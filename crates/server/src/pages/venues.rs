@@ -76,6 +76,8 @@ struct VenuesPage {
     page: Page,
     followed: Vec<Row>,
     others: Vec<Row>,
+    /// Those the person follows.
+    artists: Vec<(i64, String)>,
     curator: bool,
     wishes: usize,
 }
@@ -117,6 +119,7 @@ pub async fn list(State(app): State<App>, Me(me): Me) -> Result<Html<String>> {
         page: Page::new("Orte", "orte", &person),
         followed,
         others,
+        artists: super::artists::followed(&app, &person.follows).await?,
         wishes: app.store.suggestions(None).await?.len(),
         curator: person.profile.role >= Role::Curator,
     })

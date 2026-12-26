@@ -8,5 +8,6 @@
 {% if !venues.is_empty() %}<h2>Orte</h2><div class="tight">{% for v in venues %}<a class="row" href="/ort/{{ v.id }}"><div><b>{{ v.name }}</b><small>{{ v.city }}</small></div></a>{% endfor %}</div>{% endif %}
 {% if !lines.is_empty() %}<h2>{{ found }}</h2>{% call ui::lines(lines) %}{% endif %}
 {% if !q.is_empty() && artists.is_empty() && venues.is_empty() && lines.is_empty() %}<p class="lead" style="margin-top:24px">Nichts gefunden. Kennst du die Website dazu? <a href="/orte/neu">Ort hinzufügen</a></p>{% endif %}
+{% if !q.is_empty() && artists.is_empty() %}<p class="p" style="margin-top:24px"><a href="/kuenstler/neu?name={{ q|urlencode }}">„{{ q }}“ als Künstler*in folgen</a></p>{% endif %}
 </div></div>
 {% endblock %}
