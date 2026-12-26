@@ -180,6 +180,7 @@ details>summary::-webkit-details-marker{display:none}
 .show .when{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;margin:6px 0 10px;font-weight:600}
 .show .when i{font-style:normal;background:var(--paste);color:var(--on-paste);padding:0 8px;line-height:22px;font-size:var(--small)}
 .show .hp-btn{background:var(--wall)}.show .hp-btn[data-main]{background:var(--tear);color:var(--on-tear,#000)}
+.saw{display:flex;flex-wrap:wrap;gap:4px 12px}
 .show.done h3{font-size:20px;color:var(--ink-2)}
 /* The list of settings stays beside the open area as soon as both fit. */
 .sections{display:none}
@@ -220,5 +221,5 @@ main.beside>*{grid-column:2}.beside>.crumb{display:none}
 /* Entering events by hand. */
 .entry{border:0;padding:0;margin:0;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:12px}.entry+.entry{border-top:4px solid var(--ink);padding-top:16px;margin-top:8px}
 .entry .under{padding-inline:0}
-.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.fields.three{grid-template-columns:repeat(2,minmax(0,1fr)) minmax(0,1.6fr);gap:8px}.plain{border:0;padding:0;margin:0}.plain legend{font-weight:600;padding:0;margin-bottom:8px}@media(max-width:480px){.fields.three{grid-template-columns:repeat(2,minmax(0,1fr))}.fields.three>:last-child{grid-column:1/-1;margin-bottom:8px}}
 input[type=file]{min-width:0;max-width:100%}

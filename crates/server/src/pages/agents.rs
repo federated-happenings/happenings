@@ -427,6 +427,16 @@ async fn call(app: &App, params: &Value) -> Value {
 
 fn tools() -> Value {
     let text = |d: &str| json!({"type": "string", "description": d});
+    let sales = json!({
+        "type": "array",
+        "description": "When tickets go on sale, if the page names a date or several rounds, as festivals do",
+        "items": {"type": "object", "required": ["start"], "properties": {
+            "label": text("As printed, for example '2. Vorverkauf'"),
+            "start": text("YYYY-MM-DDTHH:MM local time, or YYYY-MM-DD"),
+            "end": text("The same, if printed"),
+            "note": text("One sentence from the page on how it works: lottery, registration, tickets with names")
+        }}
+    });
     json!([
         {
             "name": "list_venues",
@@ -453,6 +463,7 @@ fn tools() -> Value {
                     "artists": {"type": "array", "items": {"type": "string"}},
                     "url": text("The event's own page"),
                     "ticket_url": text("Where tickets are sold"),
+                    "sales": sales,
                     "cancelled": {"type": "boolean"},
                     "uid": text("The source's own id, if it has one")
                 }}}

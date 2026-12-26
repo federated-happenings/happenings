@@ -16,7 +16,7 @@ use axum::Form;
 use chrono::{Datelike, Duration, Utc};
 use chrono_tz::Tz;
 use happenings_core::{
-    classify, web_url, Answer, EventCandidate, EventStatus, SchemaType, Visibility,
+    classify, web_url, Answer, EventCandidate, EventStatus, Sale, SchemaType, Visibility,
 };
 use happenings_extract_llm::note::Note;
 use happenings_extract_llm::{self as llm, when};
@@ -45,7 +45,19 @@ pub struct Draft {
     description: String,
     url: String,
     ticket_url: String,
+    sales: Vec<Round>,
 }
+
+/// When tickets go on sale, as people type it.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Round {
+    date: String,
+    time: String,
+    label: String,
+}
+
+/// Empty lines for so many rounds.
+const ROUNDS: usize = 3;
 
 /// What the whole form says, with one or more events.
 #[derive(Debug, Default)]
@@ -89,6 +101,21 @@ impl Sheet {
             let field = match key.as_str() {
                 "take" => {
                     d.take = true;
+                    continue;
+                }
+                "sale_date" => {
+                    d.sales.push(Round {
+                        date: value,
+                        ..Round::default()
+                    });
+                    continue;
+                }
+                "sale_time" | "sale_label" => {
+                    match (d.sales.last_mut(), key.as_str()) {
+                        (Some(r), "sale_time") => r.time = value,
+                        (Some(r), _) => r.label = value,
+                        _ => {}
+                    }
                     continue;
                 }
                 "title" => &mut d.title,
@@ -137,6 +164,18 @@ impl Draft {
             city: n.city,
             artists: n.artists.join(", "),
             description: n.description,
+            sales: n
+                .sales
+                .into_iter()
+                .map(|s| {
+                    let (date, time) = split(&s.start);
+                    Round {
+                        date,
+                        time,
+                        label: s.label,
+                    }
+                })
+                .collect(),
             ..Draft::default()
         }
     }
@@ -150,6 +189,18 @@ impl Draft {
             )
         };
         let (date, time) = local(c.start_date);
+        let round = |s: Sale| {
+            let (date, time) = local(s.start);
+            Round {
+                date,
+                time: if s.all_day { String::new() } else { time },
+                label: [Some(s.label).filter(|l| !l.is_empty()), s.note]
+                    .into_iter()
+                    .flatten()
+                    .collect::<Vec<_>>()
+                    .join(", "),
+            }
+        };
         let (until, until_time) = c.end_date.map(local).unwrap_or_default();
         Draft {
             take: true,
@@ -171,7 +222,16 @@ impl Draft {
             description: c.description.unwrap_or_default(),
             url: c.url.unwrap_or_default(),
             ticket_url: c.ticket_url.unwrap_or_default(),
+            sales: c.sales.into_iter().map(round).collect(),
         }
+    }
+
+    /// The rounds typed so far and empty ones for more.
+    fn rounds(&self) -> Vec<Round> {
+        let mut all = self.sales.clone();
+        all.retain(|r| *r != Round::default());
+        all.resize(all.len().max(ROUNDS), Round::default());
+        all
     }
 
     /// Says in the person's words what is missing.
@@ -216,10 +276,24 @@ impl Draft {
         if start.year() > today.year() + 5 {
             return Err(say("Das ist zu weit weg."));
         }
+        let mut sales = Vec::new();
+        for r in self.sales.iter().filter(|r| !r.date.is_empty()) {
+            let (start, all_day) = moment(&r.date, &r.time)
+                .ok_or_else(|| say("Diesen Tag für den Vorverkauf gibt es nicht."))?;
+            sales.push(Sale {
+                label: line(&r.label, 80).unwrap_or_default(),
+                start,
+                all_day,
+                ..Sale::default()
+            });
+        }
+        sales.sort_by_key(|s| s.start);
+        sales.truncate(Sale::MOST);
         let description = text(&self.description, 2000);
         let kind: SchemaType = self.kind.parse().unwrap_or_default();
         let mut c = EventCandidate {
             source_uid: None,
+            sales,
             schema_type: match kind {
                 SchemaType::Event => {
                     classify::guess(&title, description.as_deref().unwrap_or_default())
@@ -620,6 +694,7 @@ pub async fn edit(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
                 url: e.url.clone(),
                 ticket_url: e.ticket_url.clone(),
                 price: e.price.clone(),
+                sales: e.sales.clone(),
                 performers: e.artists.iter().map(|a| a.name.clone()).collect(),
                 ..EventCandidate::new(e.title.clone(), e.start_date)
             },

@@ -3,7 +3,7 @@
 use crate::{Result, Store};
 use chrono::{DateTime, Duration, Utc};
 use happenings_core::matching::{self, Decision, Known};
-use happenings_core::{EventCandidate, EventStatus, SchemaType, Visibility};
+use happenings_core::{EventCandidate, EventStatus, Sale, SchemaType, Visibility};
 use sqlx::FromRow;
 use std::collections::HashMap;
 
@@ -31,6 +31,10 @@ pub struct EventRow {
     pub profile_id: Option<i64>,
     /// When it became known here.
     pub created_at: DateTime<Utc>,
+    sales_json: String,
+    /// When tickets go on sale. The event's own page knows best.
+    #[sqlx(skip)]
+    pub sales: Vec<Sale>,
     #[sqlx(skip)]
     pub artists: Vec<Artist>,
     /// Whoever organises it at this place: id and name of their entry among the venues.
@@ -125,6 +129,13 @@ enum Voice {
     Peer,
 }
 
+fn sales_json(c: &EventCandidate) -> Result<String> {
+    if c.sales.is_empty() {
+        return Ok(String::new());
+    }
+    Ok(serde_json::to_string(&c.sales)?)
+}
+
 #[derive(FromRow)]
 struct KnownRow {
     id: i64,
@@ -137,7 +148,8 @@ struct KnownRow {
 const EVENT: &str =
     "SELECT id, title, schema_type, start_date, end_date, all_day, door_time, status,
     venue_id, description, url, ticket_url, price, previous_start, sequence,
-    visibility, profile_id, created_at FROM event";
+    visibility, profile_id, created_at, sales AS sales_json
+    FROM event";
 
 /// Kind of the channel for what people enter themselves. One per venue, never read.
 pub const HAND: &str = "hand";
@@ -222,10 +234,41 @@ impl Store {
         for (event, id, name) in list {
             organised.entry(event).or_default().push((id, name));
         }
+        let list: Vec<(i64, String)> = sqlx::query_as(
+            "SELECT event_id, sales FROM research
+             WHERE sales != '' AND state = 'done' AND event_id BETWEEN ? AND ?",
+        )
+        .bind(first)
+        .bind(last)
+        .fetch_all(&self.db)
+        .await?;
+        let mut sales: HashMap<i64, String> = list.into_iter().collect();
         for r in &mut rows {
+            let known = sales.remove(&r.id);
+            let known = known.unwrap_or_else(|| std::mem::take(&mut r.sales_json));
+            if !known.is_empty() {
+                r.sales = serde_json::from_str(&known)?;
+            }
             r.artists = by_event.remove(&r.id).unwrap_or_default();
             r.organisers = organised.remove(&r.id).unwrap_or_default();
         }
+        Ok(rows)
+    }
+
+    /// Where this person was: said yes, and it is over. The last one first.
+    pub async fn been(&self, profile: i64, now: DateTime<Utc>) -> Result<Vec<EventRow>> {
+        let sql = format!(
+            "{EVENT} WHERE coalesce(end_date, start_date) < ? AND status != 'cancelled'
+                AND id IN (SELECT event_id FROM feedback WHERE profile_id = ? AND answer = 'yes')
+             ORDER BY start_date DESC LIMIT 100"
+        );
+        let rows = sqlx::query_as(&sql)
+            .bind(now)
+            .bind(profile)
+            .fetch_all(&self.db)
+            .await?;
+        let mut rows = self.with_artists(rows).await?;
+        rows.retain(|e| e.ends() < now);
         Ok(rows)
     }
 
@@ -419,8 +462,8 @@ impl Store {
         let now = Utc::now();
         let id = sqlx::query(
             "INSERT INTO event (title, schema_type, start_date, end_date, all_day, door_time, status,
-                venue_id, description, url, ticket_url, price, visibility, profile_id, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                venue_id, description, url, ticket_url, price, visibility, profile_id, sales, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(&c.title)
         .bind(c.schema_type.as_str())
@@ -436,6 +479,7 @@ impl Store {
         .bind(&c.price)
         .bind(c.visibility.as_str())
         .bind(by)
+        .bind(sales_json(c)?)
         .bind(now)
         .bind(now)
         .execute(&self.db)
@@ -473,7 +517,7 @@ impl Store {
         sqlx::query(
             "UPDATE event SET title = ?, schema_type = ?, start_date = ?, end_date = ?, all_day = ?,
                 door_time = ?, status = ?, venue_id = ?, description = ?, url = ?, ticket_url = ?,
-                price = ?, visibility = ?, previous_start = ?, sequence = sequence + ?, updated_at = ?
+                price = ?, visibility = ?, sales = ?, previous_start = ?, sequence = sequence + ?, updated_at = ?
              WHERE id = ?",
         )
         .bind(&c.title)
@@ -489,6 +533,7 @@ impl Store {
         .bind(&c.ticket_url)
         .bind(&c.price)
         .bind(c.visibility.as_str())
+        .bind(sales_json(c)?)
         .bind(if moved { Some(old.start_date) } else { old.previous_start })
         .bind(i64::from(changed))
         .bind(Utc::now())
@@ -624,6 +669,13 @@ impl Store {
                 .execute(&self.db)
                 .await?;
         }
+        if !c.sales.is_empty() && (owner || old.sales.is_empty()) {
+            sqlx::query("UPDATE event SET sales = ? WHERE id = ?")
+                .bind(sales_json(c)?)
+                .bind(id)
+                .execute(&self.db)
+                .await?;
+        }
         self.add_artists(id, &c.performers).await?;
         if moved {
             // The new date may not suit anyone who said yes to the old one (DESIGN.md).
@@ -635,7 +687,7 @@ impl Store {
         Ok(changed)
     }
 
-    async fn add_artists(&self, event: i64, names: &[String]) -> Result<()> {
+    pub(crate) async fn add_artists(&self, event: i64, names: &[String]) -> Result<()> {
         for (i, name) in names.iter().enumerate() {
             sqlx::query("INSERT INTO artist (name) VALUES (?) ON CONFLICT DO NOTHING")
                 .bind(name)

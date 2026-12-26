@@ -6,7 +6,7 @@ mod app;
 mod artists;
 mod entry;
 mod events;
-mod feeds;
+pub mod feeds;
 mod jobs;
 mod join;
 mod me;
@@ -53,6 +53,7 @@ pub fn router(app: App) -> Router {
         .route("/event/{id}/antwort", post(events::answer))
         .route("/museen", get(museums::list))
         .route("/event/{id}/gesehen", post(museums::seen))
+        .route("/event/{id}/erlebt", post(events::saw))
         .route("/event/{id}/ticket", post(events::ticket))
         .route("/event/{id}/ausblenden", post(mutes::hide))
         .route("/staedte", post(me::add_city))

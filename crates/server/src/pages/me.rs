@@ -25,9 +25,19 @@ struct Slip {
     maybe: bool,
     cancelled: bool,
     ticket: Option<bool>,
+    /// When tickets go on sale.
+    sale: Option<String>,
     /// Between this and the one before: walk and overlap.
     walk: Option<String>,
     clash: Option<String>,
+}
+
+struct Been {
+    event: i64,
+    title: String,
+    when: String,
+    /// Several played, and we do not know yet whom they saw.
+    ask: bool,
 }
 
 #[derive(Template)]
@@ -35,6 +45,7 @@ struct Slip {
 struct GoingPage {
     page: Page,
     days: Vec<(String, Vec<Slip>)>,
+    been: Vec<Been>,
     feed: String,
     invite_to: String,
     mail: bool,
@@ -53,6 +64,21 @@ pub async fn going(State(app): State<App>, Me(me): Me) -> Result<Html<String>> {
     };
     let mut days: Vec<(String, Vec<Slip>)> = Vec::new();
     let mut before: Option<&EventRow> = None;
+    let now = Utc::now();
+    let been = app.store.been(person.profile.id, now).await?;
+    let been = been
+        .iter()
+        .take(12)
+        .map(|e| {
+            let known = person.saw.iter().any(|s| s.0 == e.id);
+            Been {
+                event: e.id,
+                title: e.title.clone(),
+                when: labels::date(e.start_date, tz),
+                ask: e.artists.len() > 1 && !known,
+            }
+        })
+        .collect();
     let mine = world
         .events
         .iter()
@@ -72,6 +98,7 @@ pub async fn going(State(app): State<App>, Me(me): Me) -> Result<Html<String>> {
             venue: p.place(),
             time: p.time,
             ticket: person.ticket(e).filter(|bought| *bought || !p.cancelled),
+            sale: person.sale(e, now).map(|s| labels::sale(s, now, tz)),
             maybe: p.answer == "maybe",
             cancelled: p.cancelled,
         };
@@ -83,6 +110,7 @@ pub async fn going(State(app): State<App>, Me(me): Me) -> Result<Html<String>> {
     html(&GoingPage {
         page: Page::new("Dabei", "dabei", &person),
         days,
+        been,
         feed,
         invite_to: person.profile.settings.invite_to.clone(),
         mail: app.mailer.is_some(),

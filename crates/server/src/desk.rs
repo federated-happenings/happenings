@@ -5,7 +5,7 @@ use crate::pages::slug;
 use crate::style;
 use crate::{labels, publish, schedule, App};
 use chrono::{DateTime, NaiveDate, Utc};
-use happenings_core::{classify, web_url, EventCandidate, EventStatus, SchemaType};
+use happenings_core::{classify, web_url, EventCandidate, EventStatus, Sale, SchemaType};
 use happenings_extract_llm::when;
 use happenings_network::{accept_event, line};
 use happenings_store::{Outcome, RunResult, Venue};
@@ -94,6 +94,32 @@ pub struct Brought {
     pub cancelled: bool,
     /// Stable id at the source, if there is one.
     pub uid: Option<String>,
+    /// When tickets go on sale, if there is a date or several rounds.
+    pub sales: Vec<Round>,
+}
+
+/// One round of a sale. Times like those of events.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct Round {
+    pub label: String,
+    pub start: String,
+    pub end: Option<String>,
+    /// How it works: a lottery, a registration, tickets with names.
+    pub note: Option<String>,
+}
+
+impl Round {
+    fn sale(self, tz: chrono_tz::Tz) -> Option<Sale> {
+        let (start, all_day) = when(&self.start, tz)?;
+        Some(Sale {
+            label: self.label,
+            start,
+            all_day,
+            end: self.end.and_then(|e| when(&e, tz)).map(|e| e.0),
+            note: self.note,
+        })
+    }
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -208,7 +234,9 @@ fn candidate(
         .ok_or("start: use YYYY-MM-DDTHH:MM (local time) or YYYY-MM-DD")?;
     let url = b.url.as_deref().and_then(web_url);
     let kind: SchemaType = b.kind.and_then(|k| k.parse().ok()).unwrap_or_default();
+    let sales: Option<Vec<Sale>> = b.sales.into_iter().map(|r| r.sale(app.config.tz)).collect();
     let mut c = EventCandidate {
+        sales: sales.ok_or("sales: start needs a date like the one of an event")?,
         source_uid: b
             .uid
             .and_then(|u| line(&u, 300))

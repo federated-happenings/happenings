@@ -21,7 +21,11 @@
 </div>
 <p class="hint">{{ share.hint }}</p>
 {% if !bands.is_empty() %}<div class="tight" style="margin-top:16px">{% for b in bands %}<div class="hp-band"><b>{{ b.name }}</b><span>{{ b.text }}</span></div>{% endfor %}</div>{% endif %}
-{% if !artists.is_empty() %}<h2>Wer spielt</h2><div class="tight">{% for (id, name, on) in artists %}<div class="row"><a href="/kuenstler/{{ id }}"><b>{{ name }}</b></a>{% call ui::follow("kuenstler", id, *on) %}</div>{% endfor %}</div>{% endif %}
+{% if !sales.is_empty() %}<h2 id="vorverkauf">Vorverkauf</h2><div class="tight">{% for (when, note, over) in sales %}<div class="row"><div>{% if *over %}<small>{{ when }}, vorbei</small>{% else %}<b>{{ when }}</b>{% if let Some(n) = note %}<small>{{ n }}</small>{% endif %}{% endif %}</div></div>{% endfor %}</div>{% endif %}
+{% if been == Some(false) %}<form class="inline" method="post" action="/event/{{ event.id }}/antwort" style="margin-top:12px"><button class="hp-btn" name="answer" value="yes">Ich war da</button></form>{% endif %}
+{% if been == Some(true) && !saw.is_empty() %}<h2 id="gesehen">Wen hast du gesehen?</h2><form method="post" action="/event/{{ event.id }}/erlebt"><div class="saw">{% for (id, name, on) in saw %}<label class="check"><input type="checkbox" name="artist" value="{{ id }}"{% if *on %} checked{% endif %}><span>{{ name }}</span></label>{% endfor %}</div><div class="flex" style="margin-top:12px"><button class="hp-btn" data-main>Speichern</button></div></form><p class="hint" style="margin-top:8px">Spielt jemand davon wieder, hängt es weiter oben.</p>
+{% else if artists.len() > 12 %}<h2>Wer spielt</h2><div class="saw">{% for (id, name, on) in artists %}<a class="hp-tog" href="/kuenstler/{{ id }}"{% if *on %} aria-current="true"{% endif %}>{{ name }}</a>{% endfor %}</div>
+{% else if !artists.is_empty() %}<h2>Wer spielt</h2><div class="tight">{% for (id, name, on) in artists %}<div class="row"><a href="/kuenstler/{{ id }}"><b>{{ name }}</b></a>{% call ui::follow("kuenstler", id, *on) %}</div>{% endfor %}</div>{% endif %}
 <h2>Wo</h2>
 <div class="row"><a href="/ort/{{ venue.id }}"><b>{{ venue.name }}</b><small>{{ venue.address }}{% if !venue.address.is_empty() && !venue.city.is_empty() %}, {% endif %}{{ venue.city }}{% if !distance.is_empty() %}, {{ distance }}{% endif %}</small></a>{% call ui::follow("ort", venue.id, follows_venue) %}</div>
 {% for (id, name) in event.organisers %}<div class="row" style="margin-top:2px"><a href="/ort/{{ id }}"><b>{{ name }}</b><small>Veranstaltet es hier</small></a></div>{% endfor %}

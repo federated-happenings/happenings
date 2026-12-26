@@ -8,7 +8,7 @@ use crate::progress::{Claim, Step};
 use crate::reader::{ReadError, PAUSE};
 use crate::{agent, network, publish, App};
 use chrono::{DateTime, Duration, Utc};
-use happenings_core::{web_url, Details};
+use happenings_core::{web_url, Details, SchemaType};
 use happenings_extract_llm::{details, Page};
 use happenings_network::{self as net, Body, Passed};
 use happenings_store::{EventRow, Research, PEER};
@@ -54,21 +54,52 @@ pub async fn next(app: &App) -> anyhow::Result<Wait> {
         };
         let url = event.url.clone().unwrap_or_default();
         let before = app.store.research(id).await?.filter(|r| r.url == url);
-        let end = look_into(app, &event, &url, before.is_none(), &claim).await?;
+        let end = look_into(app, &event, &url, before.as_ref(), &claim).await?;
         let rest = match end {
             End::Outage(_) => OUTAGE,
             _ => PAUSE,
         };
-        keep(app, id, url, before.map_or(0, |r| r.tries), end).await?;
+        keep(app, &event, url, before, end).await?;
         return Ok(rest);
     }
     Ok(IDLE)
 }
 
-async fn keep(app: &App, event_id: i64, url: String, tries: i64, end: End) -> anyhow::Result<()> {
+/// Festivals say who plays and when tickets are sold bit by bit, the line-up sometimes two
+/// days before. So their pages are read again.
+fn again(event: &EventRow, now: DateTime<Utc>) -> DateTime<Utc> {
+    let hours = match (event.start_date - now).num_days() {
+        ..=4 => 6,
+        5..=14 => 24,
+        _ => 24 * 7,
+    };
+    now + Duration::hours(hours)
+}
+
+async fn keep(
+    app: &App,
+    event: &EventRow,
+    url: String,
+    before: Option<Research>,
+    end: End,
+) -> anyhow::Result<()> {
     let now = Utc::now();
+    let tries = before.as_ref().map_or(0, |r| r.tries);
+    if let (Some(mut r), false) = (
+        before.filter(|r| r.state == "done"),
+        matches!(end, End::Done(..)),
+    ) {
+        // What we know stays, whatever is wrong with the page today.
+        r.next_at = match end {
+            End::Later(at, _) => at,
+            End::Outage(_) => now + Duration::hours(BACK_HOURS),
+            _ => again(event, now),
+        };
+        app.store.save_research(&r).await?;
+        return Ok(());
+    }
     let mut r = Research {
-        event_id,
+        event_id: event.id,
         url,
         state: "waiting".into(),
         note: String::new(),
@@ -82,10 +113,22 @@ async fn keep(app: &App, event_id: i64, url: String, tries: i64, end: End) -> an
         raw_hash: String::new(),
         via: None,
         links: String::new(),
+        sales: String::new(),
+        lineup: String::new(),
     };
     match end {
         End::Done(d, via, raw_hash, links) => {
-            if d.description.is_none() && d.genres.is_empty() {
+            app.store.learn_lineup(event.id, &d.lineup).await?;
+            r.next_at = again(event, now);
+            r.lineup = d.lineup.join("\n");
+            if !d.sales.is_empty() {
+                r.sales = serde_json::to_string(&d.sales)?;
+            }
+            if d.description.is_none()
+                && d.genres.is_empty()
+                && d.sales.is_empty()
+                && d.lineup.is_empty()
+            {
                 r.note = "Auf der Seite steht nicht mehr".into();
             }
             r.state = "done".into();
@@ -118,13 +161,18 @@ async fn look_into(
     app: &App,
     event: &EventRow,
     url: &str,
-    first_time: bool,
+    before: Option<&Research>,
     claim: &Claim,
 ) -> anyhow::Result<End> {
     let Some(address) = web_url(url).and_then(|u| Url::parse(&u).ok()) else {
         return Ok(End::Failed("Der Link zur Eventseite ist keiner".into()));
     };
-    if let Some(twin) = app.store.twin(event.id, url, &event.title).await? {
+    let known = before.filter(|r| r.state == "done");
+    let twin = app.store.twin(event.id, url, &event.title).await?;
+    // Another date of a festival may have been read long ago.
+    let festival = event.kind() == SchemaType::Festival;
+    let twin = twin.filter(|t| !festival || Utc::now() - t.changed_at < Duration::hours(5));
+    if let Some(twin) = twin {
         return Ok(End::Done(
             twin.details(),
             twin.via,
@@ -144,7 +192,7 @@ async fn look_into(
     }
     if offers.is_empty() {
         let readers = app.store.readers(event.id).await?;
-        if first_time && readers.iter().all(|(kind, ..)| kind == PEER) {
+        if before.is_none() && readers.iter().all(|(kind, ..)| kind == PEER) {
             // Whoever told us is probably reading the page right now.
             let why = "Vielleicht liest das gerade die Instanz, von der es kommt";
             return Ok(End::Later(tomorrow, why.into()));
@@ -173,12 +221,21 @@ async fn look_into(
         return Ok(End::Failed(why.into()));
     }
     let raw_hash = agent::fingerprint([page.text.as_str()].into_iter());
+    if let Some(r) = known.filter(|r| r.raw_hash == raw_hash) {
+        return Ok(End::Done(
+            r.details(),
+            r.via.clone(),
+            raw_hash,
+            r.links.clone(),
+        ));
+    }
     let elsewhere = page.links.iter().filter(|l| l.host() != page.url.host());
     let links: Vec<&str> = elsewhere.map(Url::as_str).take(60).collect();
     let links = links.join("\n");
     for (offer, who) in offers {
-        let known = details::confirm(offer, &page);
-        if known.description.is_some() || !known.genres.is_empty() {
+        let known = details::confirm(offer, &page, app.config.tz);
+        let festive = !known.sales.is_empty() || !known.lineup.is_empty();
+        if known.description.is_some() || !known.genres.is_empty() || festive {
             return Ok(End::Done(known, Some(who), raw_hash, links));
         }
     }
@@ -193,6 +250,7 @@ async fn look_into(
     let text = page.pieces(model.window).into_iter().next();
     let question = details::question(
         &event.title,
+        event.start_date.with_timezone(&app.config.tz).date_naive(),
         &venue.name,
         page.url.as_str(),
         &text.unwrap_or_default(),
@@ -207,7 +265,7 @@ async fn look_into(
         Err(e) if app.misses.fetch_add(1, Relaxed) == 0 => return Ok(End::Again(e.to_string())),
         Err(e) => return Ok(End::Outage(e.to_string())),
     };
-    Ok(match details::answer(&reply, &page) {
+    Ok(match details::answer(&reply, &page, app.config.tz) {
         Some(mut d) => {
             d.model = Some(model.name.clone());
             End::Done(d, None, raw_hash, links)

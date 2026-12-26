@@ -444,6 +444,39 @@ impl Store {
         Ok(rows.into_iter().collect())
     }
 
+    /// Whom this person has seen on stage: (event, artist).
+    pub async fn saw(&self, profile: i64) -> Result<HashSet<(i64, i64)>> {
+        let rows: Vec<(i64, i64)> =
+            sqlx::query_as("SELECT event_id, artist_id FROM saw WHERE profile_id = ?")
+                .bind(profile)
+                .fetch_all(&self.db)
+                .await?;
+        Ok(rows.into_iter().collect())
+    }
+
+    /// Replaces the list for this event. Only who played there counts.
+    pub async fn set_saw(&self, profile: i64, event: i64, artists: &[i64]) -> Result<()> {
+        let mut tx = self.db.begin().await?;
+        sqlx::query("DELETE FROM saw WHERE profile_id = ? AND event_id = ?")
+            .bind(profile)
+            .bind(event)
+            .execute(&mut *tx)
+            .await?;
+        for artist in artists {
+            sqlx::query(
+                "INSERT OR IGNORE INTO saw (profile_id, event_id, artist_id)
+                 SELECT ?1, event_id, artist_id FROM event_artist WHERE event_id = ?2 AND artist_id = ?3",
+            )
+            .bind(profile)
+            .bind(event)
+            .bind(artist)
+            .execute(&mut *tx)
+            .await?;
+        }
+        tx.commit().await?;
+        Ok(())
+    }
+
     /// Per venue: exhibitions they liked minus those they did not.
     pub async fn liked_places(&self, profile: i64) -> Result<HashMap<String, i64>> {
         let rows: Vec<(String, i64)> = sqlx::query_as(

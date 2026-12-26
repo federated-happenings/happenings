@@ -2,9 +2,10 @@
 
 use crate::progress::Step;
 use chrono::{DateTime, Utc};
+use chrono_tz::Tz;
 use happenings_core::look::Face;
 use happenings_core::scoring::Cause;
-use happenings_core::{SchemaType, Stock};
+use happenings_core::{Sale, SchemaType, Stock};
 
 pub use happenings_poster::words::{date, kind, time, MONTHS, WEEKDAYS};
 
@@ -68,10 +69,33 @@ pub fn distance(km: f64) -> String {
     }
 }
 
+/// "Di 3.11., 20:00", or only the day.
+pub fn moment(t: DateTime<Utc>, all_day: bool, tz: Tz) -> String {
+    match all_day {
+        true => date(t, tz),
+        false => format!("{}, {}", date(t, tz), time(t, tz)),
+    }
+}
+
+/// "Vorverkauf ab Di 3.11., 20:00", with the name of the round if it has one.
+pub fn sale(s: &Sale, now: DateTime<Utc>, tz: Tz) -> String {
+    let name = if s.label.is_empty() {
+        "Vorverkauf"
+    } else {
+        &s.label
+    };
+    match (s.start <= now, s.end) {
+        (true, Some(end)) => format!("{name} bis {}", moment(end, s.all_day, tz)),
+        (true, None) => format!("{name} seit {}", moment(s.start, s.all_day, tz)),
+        _ => format!("{name} ab {}", moment(s.start, s.all_day, tz)),
+    }
+}
+
 pub fn cause(c: &Cause, kind: SchemaType) -> String {
     match c {
         Cause::FollowsArtist(name) => format!("Du folgst {name}."),
         Cause::FollowsVenue(name) => format!("Du folgst {name}."),
+        Cause::SawArtist(name) => format!("Du hast {name} schon gesehen."),
         Cause::LikedHere(name) => format!("Bei {name} hat dir schon eine Ausstellung gefallen."),
         Cause::LikesKind(n) if *n > 0 => format!("Du sagst oft Ja zu: {}.", self::kind(kind)),
         Cause::LikesKind(_) => format!("Du sagst oft Nein zu: {}.", self::kind(kind)),

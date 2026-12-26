@@ -12,7 +12,7 @@ use happenings_core::billing::billing;
 use happenings_core::geo::{self, Point};
 use happenings_core::look::{self, Face};
 use happenings_core::scoring::{self, Reason, Signals, Weights};
-use happenings_core::{Answer, SchemaType};
+use happenings_core::{Answer, Sale, SchemaType};
 use happenings_store::{City, EventRow, Follows, Mute, Profile, Result, Venue};
 use std::collections::{HashMap, HashSet};
 
@@ -62,6 +62,8 @@ pub struct Person {
     /// Exhibitions they have seen, and whether they liked them.
     pub seen: HashMap<i64, Option<bool>>,
     liked_places: HashMap<String, i64>,
+    /// Whom they saw at which event: (event, artist).
+    pub saw: HashSet<(i64, i64)>,
     /// The city they are looking at, instead of home.
     visiting: Option<City>,
     balance: HashMap<String, i64>,
@@ -77,6 +79,7 @@ impl Person {
             mutes: app.store.mutes(id).await?,
             tickets: app.store.purchases(id).await?,
             seen: app.store.seen(id).await?,
+            saw: app.store.saw(id).await?,
             liked_places: app.store.liked_places(id).await?,
             visiting: None,
             balance: app.store.kind_balance(id).await?,
@@ -102,8 +105,27 @@ impl Person {
     /// Do they have a ticket? `None` if it does not take one.
     pub fn ticket(&self, e: &EventRow) -> Option<bool> {
         let bought = self.tickets.contains(&e.id);
-        let sold = e.ticket_url.is_some() || (e.price.is_some() && !is_free(e));
+        let sold =
+            e.ticket_url.is_some() || !e.sales.is_empty() || (e.price.is_some() && !is_free(e));
         (bought || (sold && !e.cancelled())).then_some(bought)
+    }
+
+    /// The sale this person should not miss: they want to go, or follow whoever invites to a
+    /// festival, and have no ticket yet.
+    pub fn sale<'e>(&self, e: &'e EventRow, now: DateTime<Utc>) -> Option<&'e Sale> {
+        let follows = |id: &String| self.follows.venues.contains(id);
+        let wants = match self.answer(e.id) {
+            Answer::Yes | Answer::Maybe => true,
+            Answer::No => false,
+            Answer::Open => {
+                e.kind() == SchemaType::Festival
+                    && (follows(&e.venue_id) || e.organisers.iter().any(|(id, _)| follows(id)))
+            }
+        };
+        if !wants || e.cancelled() || self.tickets.contains(&e.id) {
+            return None;
+        }
+        e.sales.iter().find(|s| !s.over(now))
     }
 
     /// What hides this event. Whoever said yes to it still sees it.
@@ -161,6 +183,13 @@ impl Person {
                 .artists
                 .iter()
                 .filter(|a| self.follows.artists.contains(&a.id))
+                .map(|a| (a.id, a.name.clone()))
+                .collect(),
+            artists_seen: e
+                .artists
+                .iter()
+                .filter(|a| !self.follows.artists.contains(&a.id))
+                .filter(|a| self.saw.iter().any(|s| s.1 == a.id))
                 .map(|a| (a.id, a.name.clone()))
                 .collect(),
             organisers_followed: e

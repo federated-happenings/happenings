@@ -288,11 +288,14 @@ Categories, their pictogram and the paper they are printed on. Konzert to Markt 
 
 ### Navigation
 
-Four places and the settings, in words. The current one gets a bar in `ink` and `aria-current="page"`.
+Five places and the settings, in words. The current one gets a bar in `ink` and `aria-current="page"`.
 
 - **Desktop:** in a column on the left, icon and word. The places are at the top, *Einstellungen* stands apart at the bottom left. Beside it the column folds to its icons; the device remembers that.
 - **Phone:** in one row at the bottom, icon above word, *Einstellungen* last. The words get smaller on narrow phones, the row never wraps or scrolls.
-- **Jobs** appears on a desktop for whoever may add venues, below the four places. A phone has no room for it; the way there leads over *Orte*.
+- **Jobs** appears on a desktop for whoever may add venues, below the five places. A phone has no room for it; the way there leads over *Orte*.
+- **Neu** stands beside *Suche* at the top right on every page and leads to the form for an event of your own.
+- **Museen** has a card per house instead of a wall: exhibitions last for months, so dates do not sort them. A strip in `paste` says *Neu* or *Noch 9 Tage*. What somebody has seen gets smaller and moves down, it does not vanish.
+- **Other cities** are chips above the headline of the wall and of *Museen*. Without any there are no chips.
 - **Settings** have a list of their own. On a phone it is a page that leads to each area and back. On a desktop it also stays beside the open area.
 
 ## App icon and shared pictures

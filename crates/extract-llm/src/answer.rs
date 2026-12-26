@@ -348,7 +348,7 @@ mod tests {
         let open = read("");
         assert!(open[0].all_day && open[0].start_date <= Utc::now());
         // What a helper found is checked the same way.
-        assert_eq!(confirm(open, &[page.clone()], Berlin).len(), 1);
+        assert_eq!(confirm(open, std::slice::from_ref(&page), Berlin).len(), 1);
         assert!(read("2999-01-07").is_empty(), "an invented opening");
     }
 

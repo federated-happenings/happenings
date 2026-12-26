@@ -3,6 +3,7 @@
 {% block main %}
 <div class="withaside"><div>
 {% if !places.is_empty() %}<div style="margin-bottom:12px">{% call ui::chips(places, "Stadt") %}</div>{% endif %}
+{% for (id, title, when) in sales %}<p class="strip"><span>{{ title }}: {{ when }}</span><a href="/event/{{ id }}#vorverkauf">Ansehen</a></p>{% endfor %}
 <div class="hero"><div>
   <h1>{{ heading }}</h1>
   <div class="sub"><p class="b">{{ summary }}</p>

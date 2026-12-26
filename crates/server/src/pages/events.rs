@@ -84,6 +84,12 @@ struct EventPage {
     hidden: Option<Hidden>,
     /// Bought or not. `None` if it does not take a ticket.
     bought: Option<bool>,
+    /// Rounds of the sale: when, how it works, over.
+    sales: Vec<(String, Option<String>, bool)>,
+    /// It is over. Was this person there?
+    been: Option<bool>,
+    /// Whom they saw there, if it is over.
+    saw: Vec<(i64, String, bool)>,
     /// For exhibitions: seen, and liked.
     seen: Option<Seen>,
 }
@@ -220,6 +226,13 @@ pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
             break;
         }
     }
+    let now = chrono::Utc::now();
+    let been = if event.ends() < now && !event.cancelled() {
+        let been = app.store.been(me.id, now).await?;
+        Some(been.iter().any(|e| e.id == id))
+    } else {
+        None
+    };
     let mut ticket = show.ticket(&event, Size::A4);
     ticket.why = None; // The page below tells the whole story.
     html(&EventPage {
@@ -246,6 +259,23 @@ pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
         genres,
         merged,
         mine: app.store.is_theirs(&event, me.id).await?,
+        sales: event
+            .sales
+            .iter()
+            .map(|s| {
+                let when = labels::sale(s, now, app.config.tz);
+                (when, s.note.clone(), s.over(now))
+            })
+            .collect(),
+        saw: event
+            .artists
+            .iter()
+            .map(|a| {
+                let seen = person.saw.contains(&(event.id, a.id));
+                (a.id, a.name.clone(), seen)
+            })
+            .collect(),
+        been,
         bought: person.ticket(&event),
         seen: (event.kind() == SchemaType::ExhibitionEvent).then(|| Seen::of(&person, event.id)),
         hidden: person.muted(&event).and_then(|m| {
@@ -362,6 +392,24 @@ pub async fn answer(
         going: Page::new("", "", &person).going,
     })
     .into_response())
+}
+
+/// Whom they saw. The list replaces the one before.
+pub async fn saw(
+    State(app): State<App>,
+    Me(me): Me,
+    Path(id): Path<i64>,
+    Form(pairs): Form<Vec<(String, String)>>,
+) -> Result<Redirect> {
+    let known = app.store.event_for(id, me.id).await?;
+    known.ok_or(AppError::NotFound)?;
+    let artists: Vec<i64> = pairs
+        .iter()
+        .filter(|(key, _)| key == "artist")
+        .filter_map(|(_, id)| id.parse().ok())
+        .collect();
+    app.store.set_saw(me.id, id, &artists).await?;
+    Ok(Redirect::to(&format!("/event/{id}#gesehen")))
 }
 
 /// "I have a ticket", which also means yes.

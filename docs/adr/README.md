@@ -31,5 +31,6 @@
 | [0027](0027-events-by-hand.md) | People enter events themselves, for one, for all here, or for everybody | accepted |
 | [0028](0028-pictures-become-text.md) | Pictures become text first | accepted |
 | [0029](0029-people-say-how-to-read-a-source.md) | People say how to read a source | accepted |
+| [0030](0030-sales-are-data.md) | Sales are data, and festivals are read again | accepted |
 
 New ADR: copy the shape of an existing one, take the next number, open a pull request.

@@ -11,6 +11,8 @@ use std::collections::HashMap;
 pub enum Cause {
     FollowsArtist(String),
     FollowsVenue(String),
+    /// Saw them on stage before.
+    SawArtist(String),
     /// Net number of yes answers to this kind of event.
     LikesKind(i64),
     /// An exhibition at this venue was good.
@@ -39,6 +41,8 @@ pub struct Signals {
     /// Organisers the person follows, by the id and name of their entry among the venues.
     pub organisers_followed: Vec<(String, String)>,
     pub artists_followed: Vec<(i64, String)>,
+    /// Seen on stage, but not followed.
+    pub artists_seen: Vec<(i64, String)>,
     pub kind: String,
     pub kind_balance: i64,
     pub km: Option<f64>,
@@ -64,6 +68,10 @@ pub fn reasons(s: &Signals, weights: &Weights) -> Vec<Reason> {
             42.0,
             Cause::FollowsArtist(name.clone()),
         );
+    }
+    // At a festival people see many. One of them says something, ten do not say ten times more.
+    for (id, name) in s.artists_seen.iter().take(2) {
+        add(format!("saw:{id}"), 12.0, Cause::SawArtist(name.clone()));
     }
     if let (true, Some((id, name))) = (s.follows_venue, &s.venue) {
         add(

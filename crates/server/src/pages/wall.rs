@@ -205,6 +205,8 @@ struct WallPage {
     places: Vec<Chip>,
     /// Far away and worth it: event, date and place, why.
     trips: Vec<(i64, String, String, String)>,
+    /// Sales that begin these days or have begun: event, its title, when.
+    sales: Vec<(i64, String, String)>,
     list: bool,
     calendar: Option<Calendar>,
     calendar_href: String,
@@ -459,6 +461,19 @@ pub async fn wall(
         }
         .href()
     });
+    let now = Utc::now();
+    let mut sales: Vec<_> = world
+        .events
+        .iter()
+        .filter_map(|e| Some((e, person.sale(e, now)?)))
+        .filter(|(_, s)| s.start < now + chrono::Duration::days(7))
+        .collect();
+    sales.sort_by_key(|(_, s)| s.start);
+    let sales = sales
+        .into_iter()
+        .take(3)
+        .map(|(e, s)| (e.id, e.title.clone(), labels::sale(s, now, tz)))
+        .collect();
     let trips = if city.is_some() || filter.any() || filter.calendar() {
         Vec::new()
     } else {
@@ -497,6 +512,7 @@ pub async fn wall(
         },
         places,
         trips,
+        sales,
         summary,
         list: filter.list(),
         wall_href: filter.with(|f| f.ansicht.clear()),

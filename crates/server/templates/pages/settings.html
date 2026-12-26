@@ -25,7 +25,7 @@
 {% if !cities.is_empty() %}<div class="tight" style="margin-bottom:16px">{% for (name, slug, about) in cities %}<div class="row"><a href="/?stadt={{ slug }}"><b>{{ name }}</b><small>{{ about }}</small></a><form class="inline" method="post" action="/staedte/entfernen"><input type="hidden" name="name" value="{{ name }}"><button class="hp-btn">Entfernen</button></form></div>{% endfor %}</div>{% endif %}
 <form class="stack-form" method="post" action="/staedte">
 <label class="hp-field">Stadt<input name="name" required maxlength="80" placeholder="Berlin"></label>
-<div class="pair"><label class="hp-field">Von<input type="date" name="from"></label><label class="hp-field">Bis<input type="date" name="until"></label></div>
+<div class="fields"><label class="hp-field">Von<input type="date" name="from"></label><label class="hp-field">Bis<input type="date" name="until"></label></div>
 <p class="hint">Ohne Datum bleibt die Stadt immer da.</p>
 <label class="hp-field"><span>Umkreis: <output id="cv">15</output> km</span><input type="range" name="radius_km" min="1" max="50" value="15" data-output="cv"></label>
 <div><button class="hp-btn" data-main>Hinzufügen</button></div></form>

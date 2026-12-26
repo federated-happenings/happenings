@@ -224,7 +224,7 @@ pub async fn list(
         cards[i].1.shows.push(show(e, &person, tz, now));
     }
     if f.zeig != "gesehen" {
-        cards.sort_by(|a, b| a.0.cmp(&b.0));
+        cards.sort_by_key(|c| c.0);
     }
     let order = |s: &Show| {
         let tag = match s.tag.as_str() {
