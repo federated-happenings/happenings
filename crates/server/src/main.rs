@@ -4,10 +4,12 @@
 //! prints what it finds without saving. `happenings index` is an index
 //! node. `happenings health` is the container's health check.
 
+mod agent;
 mod assets;
 mod auth;
 mod config;
 mod demo;
+mod desk;
 mod error;
 mod geocode;
 mod invites;
@@ -39,7 +41,9 @@ pub struct Inner {
     pub store: Store,
     pub reader: Reader,
     pub mailer: Option<Mailer>,
-    /// Only one channel is read at a time: polite to the web and simple to reason about.
+    /// Reads pages that have neither feed nor event data.
+    pub model: Option<agent::Model>,
+    /// Matching compares and writes in several steps, so only one source at a time.
     pub reading: tokio::sync::Mutex<()>,
     /// Only one delivery to the index at a time.
     pub publishing: tokio::sync::Mutex<()>,
@@ -64,11 +68,23 @@ impl App {
             None => None,
         };
         let reader = Reader::new(config.tz, config.allow_private)?;
+        let model = match (&config.llm_url, &config.llm_model) {
+            (Some(url), Some(name)) => Some(agent::Model::new(
+                url,
+                name,
+                config.llm_key.clone(),
+                config.llm_daily,
+                config.llm_window,
+            )?),
+            (None, None) => None,
+            _ => bail!("HAPPENINGS_LLM_URL and HAPPENINGS_LLM_MODEL belong together"),
+        };
         Ok(App(Arc::new(Inner {
             config,
             store,
             reader,
             mailer,
+            model,
             reading: tokio::sync::Mutex::new(()),
             publishing: tokio::sync::Mutex::new(()),
         })))
@@ -169,17 +185,18 @@ async fn shutdown() {
 }
 
 async fn test_venue(config: Config, url: &str) -> anyhow::Result<()> {
-    let reader = Reader::new(config.tz, config.allow_private)?;
-    let found = reader.read(url).await?;
+    let tz = config.tz;
+    let app = App::new(config, Store::in_memory().await?)?;
+    let found = agent::read(&app, url, "").await?;
     println!("{} events with {}", found.candidates.len(), found.extractor);
     if let Some(feed) = &found.feed_url {
         println!("feed: {feed}");
     }
+    for page in &found.pages {
+        println!("page: {page}");
+    }
     for c in &found.candidates {
-        let start = c
-            .start_date
-            .with_timezone(&config.tz)
-            .format("%Y-%m-%d %H:%M");
+        let start = c.start_date.with_timezone(&tz).format("%Y-%m-%d %H:%M");
         println!("{start}  {:16} {}", c.schema_type.as_str(), c.title);
     }
     Ok(())

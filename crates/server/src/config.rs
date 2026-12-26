@@ -31,6 +31,14 @@ pub struct Config {
     pub index: Option<String>,
     /// Only for `happenings index`: let new instances in without asking.
     pub index_open: bool,
+    /// Language model for pages without feed: an address with the OpenAI chat API.
+    pub llm_url: Option<String>,
+    pub llm_model: Option<String>,
+    pub llm_key: Option<String>,
+    pub llm_daily: u32,
+    pub llm_window: usize,
+    /// Starting value of the key agents show.
+    pub agent_key: Option<String>,
     /// Instances to follow from the start.
     pub follow: Vec<String>,
     pub sync_every: std::time::Duration,
@@ -99,6 +107,12 @@ impl Config {
             name: var("NAME"),
             index: var("INDEX"),
             index_open: flag("INDEX_OPEN"),
+            llm_url: var("LLM_URL"),
+            llm_model: var("LLM_MODEL"),
+            llm_key: var("LLM_KEY"),
+            llm_daily: parsed("LLM_DAILY_LIMIT")?.unwrap_or(100),
+            llm_window: parsed("LLM_WINDOW")?.unwrap_or(16_000),
+            agent_key: var("AGENT_KEY"),
             follow: list("FOLLOW"),
             sync_every: std::time::Duration::from_secs(
                 60 * parsed::<u64>("SYNC_MINUTES")?.unwrap_or(30).max(1),
@@ -130,6 +144,12 @@ impl Config {
             name: None,
             index: None,
             index_open: false,
+            llm_url: None,
+            llm_model: None,
+            llm_key: None,
+            llm_daily: 100,
+            llm_window: 16_000,
+            agent_key: None,
             follow: Vec::new(),
             sync_every: std::time::Duration::from_secs(1800),
             allow_private: true,

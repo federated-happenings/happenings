@@ -113,9 +113,15 @@ pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
             Source {
                 name: host.unwrap_or(o.source),
                 href: link,
-                how: match o.via {
-                    Some(peer) => format!("{}, über {peer}", labels::extractor(&o.extractor)),
-                    None => labels::extractor(&o.extractor).to_owned(),
+                how: {
+                    let mut how = labels::extractor(&o.extractor).to_owned();
+                    if let Some(model) = &o.model {
+                        how.push_str(&format!(" ({model})"));
+                    }
+                    if let Some(peer) = &o.via {
+                        how.push_str(&format!(", über {peer}"));
+                    }
+                    how
                 },
                 when: labels::ago(o.observed_at),
             }

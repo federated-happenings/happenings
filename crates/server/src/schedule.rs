@@ -1,7 +1,7 @@
 //! Background jobs: read channels that are due, send and receive calendar mail.
 
 use crate::reader::ReadError;
-use crate::{demo, invites, network, publish, App};
+use crate::{agent, demo, invites, network, publish, App};
 use chrono::Utc;
 use happenings_store::{Channel, Outcome, RunResult};
 use std::time::Duration;
@@ -85,13 +85,13 @@ pub fn start(app: App) {
 
 /// Reads one channel and hands everything it finds to matching.
 pub async fn run(app: &App, channel: &Channel) -> anyhow::Result<Result<Tally, ReadError>> {
-    let _one_at_a_time = app.reading.lock().await;
     let (candidates, result) = if channel.kind == "demo" {
         let found = demo::candidates(&channel.venue_id, Utc::now(), app.config.tz);
         let result = RunResult::Read {
             extractor: "demo".into(),
             raw_hash: String::new(),
             feed_url: None,
+            pages: None,
         };
         (found, result)
     } else {
@@ -101,6 +101,18 @@ pub async fn run(app: &App, channel: &Channel) -> anyhow::Result<Result<Tally, R
         if reading.is_err() && channel.feed_url.is_some() {
             reading = app.reader.read(&channel.url).await;
         }
+        if let (Err(ReadError::Nothing), Some(model)) = (&reading, &app.model) {
+            let memory = agent::Memory {
+                pages: channel.pages.as_deref(),
+                hash: channel.raw_hash.as_deref(),
+            };
+            let venue = app
+                .store
+                .venue(&channel.venue_id)
+                .await?
+                .unwrap_or_default();
+            reading = agent::visit(app, model, &channel.url, &venue.name, memory).await;
+        }
         match reading {
             Ok(r) => {
                 let unchanged = channel.raw_hash.as_deref() == Some(r.raw_hash.as_str());
@@ -108,6 +120,10 @@ pub async fn run(app: &App, channel: &Channel) -> anyhow::Result<Result<Tally, R
                     extractor: r.extractor.into(),
                     raw_hash: r.raw_hash,
                     feed_url: r.feed_url,
+                    pages: match r.pages.is_empty() {
+                        true => channel.pages.clone(),
+                        false => Some(r.pages.join("\n")),
+                    },
                 };
                 (if unchanged { Vec::new() } else { r.candidates }, result)
             }
@@ -124,6 +140,8 @@ pub async fn run(app: &App, channel: &Channel) -> anyhow::Result<Result<Tally, R
         found: candidates.len(),
         ..Tally::default()
     };
+    // Reading may take minutes with a model at home; only matching has to be alone.
+    let _one_at_a_time = app.reading.lock().await;
     for c in &candidates {
         match app.store.observe(channel.id, &channel.venue_id, c).await? {
             Outcome::New => tally.new += 1,

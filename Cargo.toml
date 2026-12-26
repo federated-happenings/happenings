@@ -16,7 +16,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.3.0"
+version = "0.4.0"
 edition = "2021"
 license = "AGPL-3.0-or-later"
 repository = "https://github.com/strhwste/happenings"
@@ -30,6 +30,7 @@ happenings-plugin-api = { path = "crates/plugin-api" }
 happenings-store = { path = "crates/store" }
 happenings-extract-ical = { path = "crates/extract-ical" }
 happenings-extract-jsonld = { path = "crates/extract-jsonld" }
+happenings-extract-llm = { path = "crates/extract-llm" }
 happenings-output-ical = { path = "crates/output-ical" }
 happenings-output-imip = { path = "crates/output-imip" }
 

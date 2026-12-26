@@ -1,6 +1,6 @@
 [package]
 name = "happenings-extract-llm"
-description = "LLM-based extractor for Happenings, provider-agnostic"
+description = "Reads events from plain web pages with a language model, and checks what it says"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -8,3 +8,10 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+happenings-core.workspace = true
+chrono.workspace = true
+chrono-tz.workspace = true
+scraper.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+url.workspace = true

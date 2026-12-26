@@ -47,6 +47,8 @@ pub struct Channel {
     pub last_run: Option<DateTime<Utc>>,
     pub last_success: Option<DateTime<Utc>>,
     pub last_error: Option<String>,
+    /// Pages a language model found events on, one per line.
+    pub pages: Option<String>,
 }
 
 /// What a run of a channel found out about the channel itself.
@@ -56,6 +58,7 @@ pub enum RunResult {
         extractor: String,
         raw_hash: String,
         feed_url: Option<String>,
+        pages: Option<String>,
     },
     Failed(String),
 }
@@ -231,15 +234,17 @@ impl Store {
                 extractor,
                 raw_hash,
                 feed_url,
+                pages,
             } => sqlx::query(
                 "UPDATE channel SET last_run = ?, last_success = ?, last_error = NULL,
-                        extractor = ?, raw_hash = ?, feed_url = ? WHERE id = ?",
+                        extractor = ?, raw_hash = ?, feed_url = ?, pages = ? WHERE id = ?",
             )
             .bind(now)
             .bind(now)
             .bind(extractor)
             .bind(raw_hash)
             .bind(feed_url)
+            .bind(pages)
             .bind(id),
             RunResult::Failed(message) => {
                 sqlx::query("UPDATE channel SET last_run = ?, last_error = ? WHERE id = ?")
