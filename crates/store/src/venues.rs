@@ -130,15 +130,50 @@ impl Store {
         Ok(())
     }
 
-    /// `None` removes it.
-    pub async fn set_mark(&self, venue: &str, mark: Option<(&[u8], f64, &str)>) -> Result<()> {
-        match mark {
-            Some((png, ratio, hash)) => sqlx::query(
-                "INSERT OR REPLACE INTO mark (venue_id, png, ratio, hash) VALUES (?, ?, ?, ?)",
+    /// Replaces what a website offers as marks: picture, shape and version, the likeliest first.
+    /// The chosen mark stays as it is.
+    pub async fn keep_marks(&self, venue: &str, found: &[(&[u8], f64, String)]) -> Result<()> {
+        let mut tx = self.db.begin().await?;
+        sqlx::query("DELETE FROM mark_found WHERE venue_id = ?")
+            .bind(venue)
+            .execute(&mut *tx)
+            .await?;
+        for (place, (png, ratio, hash)) in found.iter().enumerate() {
+            sqlx::query(
+                "INSERT OR IGNORE INTO mark_found (venue_id, hash, png, ratio, place)
+                 VALUES (?, ?, ?, ?, ?)",
             )
             .bind(venue)
-            .bind(png)
+            .bind(hash)
+            .bind(*png)
             .bind(ratio)
+            .bind(place as i64)
+            .execute(&mut *tx)
+            .await?;
+        }
+        tx.commit().await?;
+        Ok(())
+    }
+
+    /// Version and shape of the marks to choose from.
+    pub async fn marks(&self, venue: &str) -> Result<Vec<(String, f64)>> {
+        Ok(
+            sqlx::query_as("SELECT hash, ratio FROM mark_found WHERE venue_id = ? ORDER BY place")
+                .bind(venue)
+                .fetch_all(&self.db)
+                .await?,
+        )
+    }
+
+    /// Prints one of the marks that were found. `None`: the name instead. A version that was
+    /// never found changes nothing.
+    pub async fn choose_mark(&self, venue: &str, hash: Option<&str>) -> Result<()> {
+        match hash {
+            Some(hash) => sqlx::query(
+                "INSERT OR REPLACE INTO mark (venue_id, png, ratio, hash)
+                 SELECT venue_id, png, ratio, hash FROM mark_found WHERE venue_id = ? AND hash = ?",
+            )
+            .bind(venue)
             .bind(hash),
             None => sqlx::query("DELETE FROM mark WHERE venue_id = ?").bind(venue),
         }
@@ -147,7 +182,17 @@ impl Store {
         Ok(())
     }
 
-    pub async fn mark(&self, venue: &str) -> Result<Option<Vec<u8>>> {
+    /// The picture of this version, or else of the chosen mark.
+    pub async fn mark(&self, venue: &str, hash: &str) -> Result<Option<Vec<u8>>> {
+        let found =
+            sqlx::query_scalar("SELECT png FROM mark_found WHERE venue_id = ? AND hash = ?")
+                .bind(venue)
+                .bind(hash)
+                .fetch_optional(&self.db)
+                .await?;
+        if found.is_some() {
+            return Ok(found);
+        }
         Ok(
             sqlx::query_scalar("SELECT png FROM mark WHERE venue_id = ?")
                 .bind(venue)

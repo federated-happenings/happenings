@@ -80,7 +80,7 @@ async fn add(app: &App, form: &str) -> Answered {
 
 /// A small venue website on this machine. `feed` can be changed while it runs.
 async fn website(feed: Arc<Mutex<String>>) -> String {
-    let page = r##"<html><head><meta property="og:site_name" content="Hof 12"><meta name="theme-color" content="#ff9fc6"><link rel="stylesheet" href="/stil.css"></head>
+    let page = r##"<html><head><meta property="og:site_name" content="Hof 12"><meta name="theme-color" content="#ff9fc6"><link rel="stylesheet" href="/stil.css"><link rel="mask-icon" href="/zeichen.svg"></head>
         <body><a href="/"><img class="site-logo" src="/logo.svg"></a><a href="/kalender.ics">Kalender abonnieren</a></body></html>"##;
     let detail = include_str!("../../extract-jsonld/tests/fixtures/graph.html").replace(
         "2027-01-15",
@@ -97,6 +97,10 @@ async fn website(feed: Arc<Mutex<String>>) -> String {
         .route(
             "/logo.svg",
             get(|| async { r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 60"><path d="M20 10h60v40H20z"/><circle cx="140" cy="30" r="20"/></svg>"## }),
+        )
+        .route(
+            "/zeichen.svg",
+            get(|| async { r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60"><path d="M5 5h12v50H5zM24 20h12v20H24zM43 5h12v50H43z"/></svg>"## }),
         )
         .route(
             "/kalender.ics",
@@ -173,6 +177,26 @@ async fn from_a_website_to_the_calendar() {
     assert!(wall.contains(r#"class="hp-mark" role="img" aria-label="Hof 12""#));
     let mark = open(&app, "/ort/hof-12/zeichen.png").await;
     assert!(mark.status == StatusCode::OK && mark.body.contains("PNG"));
+
+    // The website has a written name and a symbol. Whoever runs this chooses.
+    let marks = app.store.marks("hof-12").await.unwrap();
+    assert_eq!(marks.len(), 2);
+    let printed = || async { app.store.venue("hof-12").await.unwrap().unwrap().mark };
+    assert_eq!(printed().await.as_ref(), Some(&marks[0].0));
+    let page = open(&app, "/ort/hof-12").await.body;
+    assert!(page.contains(&format!(r#"name="mark" value="{}""#, marks[1].0)));
+    let look = "paper=%23ff9fc6&ink=%237a0019&face=serif";
+    let form = |mark: &str| format!("{look}&mark={mark}");
+    post(&app, "/ort/hof-12/aussehen", &form(&marks[1].0)).await;
+    assert_eq!(printed().await.as_ref(), Some(&marks[1].0));
+    // Reading the website again keeps the choice, and so does a made-up version.
+    let again = format!("{}&from=website", form(&marks[1].0));
+    post(&app, "/ort/hof-12/aussehen", &again).await;
+    post(&app, "/ort/hof-12/aussehen", &form("erfunden")).await;
+    assert_eq!(printed().await.as_ref(), Some(&marks[1].0));
+    post(&app, "/ort/hof-12/aussehen", &form("")).await;
+    assert_eq!(printed().await, None);
+    assert_eq!(app.store.marks("hof-12").await.unwrap().len(), 2);
     assert!(
         wall.contains("Hinterhof-Session &#60;b&#62;live")
             || wall.contains("Hinterhof-Session &lt;b&gt;live"),

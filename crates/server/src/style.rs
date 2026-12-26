@@ -17,7 +17,18 @@ pub struct Style {
     pub paper: Option<String>,
     pub ink: Option<String>,
     pub face: Face,
+    /// The one we propose.
     pub mark: Option<Mark>,
+    /// More marks of the same site, such as a symbol next to the written name.
+    pub others: Vec<Mark>,
+}
+
+impl Style {
+    /// Proposes no mark, but leaves all of them to choose from.
+    pub fn unmarked(mut self) -> Style {
+        self.others.splice(0..0, self.mark.take());
+        self
+    }
 }
 
 /// A mark as a mask: one colour with transparency, cropped. Made by us from their picture, so
@@ -34,6 +45,24 @@ impl Mark {
         let digest = Sha256::digest(&self.png);
         digest.iter().take(6).map(|b| format!("{b:02x}")).collect()
     }
+
+    /// The same mark in another file or size.
+    fn is_like(&self, other: &Mark) -> bool {
+        let small = |m: &Mark| -> Option<Vec<u8>> {
+            let picture = image::load_from_memory(&m.png).ok()?;
+            let small = picture.resize_exact(16, 16, image::imageops::FilterType::Triangle);
+            Some(small.to_luma_alpha8().pixels().map(|p| p[1]).collect())
+        };
+        let (Some(a), Some(b)) = (small(self), small(other)) else {
+            return false;
+        };
+        let apart: u32 = a
+            .iter()
+            .zip(&b)
+            .map(|(a, b)| u32::from(a.abs_diff(*b)))
+            .sum();
+        (self.ratio / other.ratio - 1.0).abs() < 0.1 && apart / 256 < 26
+    }
 }
 
 /// Style sheets to look at; the first ones decide how a site looks.
@@ -42,7 +71,7 @@ const MAX_LOGOS: usize = 3;
 
 pub async fn read(reader: &Reader, address: &str) -> Result<Style, ReadError> {
     let (url, html) = reader.page(address).await?;
-    let (sheets, own, logos) = survey(&html, &url);
+    let (sheets, own, logos, icon) = survey(&html, &url);
     // Linked sheets come before what the page itself adds.
     let mut css = String::new();
     for sheet in sheets.into_iter().take(MAX_SHEETS) {
@@ -54,7 +83,10 @@ pub async fn read(reader: &Reader, address: &str) -> Result<Style, ReadError> {
     css.push_str(&own);
     let theme = theme_colour(&html);
     let mut style = judge(&css, theme.as_deref(), &html);
-    for logo in logos.into_iter().take(MAX_LOGOS) {
+    let mut found: Vec<Mark> = Vec::new();
+    // An icon for the home screen is often a drawing or a letter, so it is only offered.
+    let certain = logos.len();
+    for (i, logo) in logos.into_iter().chain(icon).enumerate() {
         let bytes = match logo {
             Logo::Inline(svg) => svg.into_bytes(),
             Logo::At(url) => match reader.bytes(&url).await {
@@ -65,8 +97,15 @@ pub async fn read(reader: &Reader, address: &str) -> Result<Style, ReadError> {
         // Drawing takes a moment; other requests need not wait for it.
         let mark = tokio::task::spawn_blocking(move || mark(&bytes)).await;
         if let Ok(Some(m)) = mark {
-            style.mark = Some(m);
-            break;
+            if found.iter().any(|f| f.is_like(&m)) {
+                continue;
+            }
+            if i < certain && style.mark.is_none() {
+                style.mark = Some(m.clone());
+            } else {
+                style.others.push(m.clone());
+            }
+            found.push(m);
         }
     }
     Ok(style)
@@ -87,8 +126,9 @@ fn theme_colour(html: &str) -> Option<String> {
     found
 }
 
-/// Addresses of style sheets, CSS inside the page, and pictures that may be the mark.
-fn survey(html: &str, base: &Url) -> (Vec<Url>, String, Vec<Logo>) {
+/// Addresses of style sheets, CSS inside the page, pictures that may be the mark, and the
+/// icon for the home screen.
+fn survey(html: &str, base: &Url) -> (Vec<Url>, String, Vec<Logo>, Option<Logo>) {
     let doc = Html::parse_document(html);
     let all = |css: &str| -> Vec<ElementRef> {
         Selector::parse(css).map_or(Vec::new(), |s| doc.select(&s).collect())
@@ -108,7 +148,12 @@ fn survey(html: &str, base: &Url) -> (Vec<Url>, String, Vec<Logo>) {
             css.push_str(&format!("\n{tag}{{{inline}}}"));
         }
     }
-    (sheets, css, logos(&doc, base))
+    let icon = all(r#"link[rel="apple-touch-icon"][href]"#)
+        .iter()
+        .filter_map(|e| e.value().attr("href").filter(|h| !h.trim().is_empty()))
+        .find_map(|h| base.join(h).ok())
+        .map(Logo::At);
+    (sheets, css, logos(&doc, base), icon)
 }
 
 /// Pictures that may be the guest's own mark, the likeliest first. Marks of sponsors and
@@ -435,6 +480,7 @@ fn judge(css: &str, theme: Option<&str>, html: &str) -> Style {
             .and_then(face)
             .unwrap_or_default(),
         mark: None,
+        others: Vec::new(),
     }
 }
 
@@ -907,6 +953,12 @@ mod tests {
         // "current" is no colour, but sites write it; browsers and we print black.
         let odd = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 119 37" class="fill-current"><g transform="translate(-78)" fill-rule="evenodd" fill="current"><path d="M138 0v18h59v19H78V0zM90 5v8h30V5z"/></g></svg>"##;
         assert!((mark(odd).unwrap().ratio - 3.2).abs() < 0.1);
+
+        // The same in another size is no second choice, another one is.
+        let larger =
+            String::from_utf8_lossy(svg).replace("viewBox", r#"width="90" height="27" viewBox"#);
+        assert!(m.is_like(&mark(larger.as_bytes()).unwrap()));
+        assert!(!m.is_like(&mark(odd).unwrap()));
 
         // A logo on white, without transparency.
         let on_white = image::RgbImage::from_fn(200, 100, |x, y| {
