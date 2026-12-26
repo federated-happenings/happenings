@@ -1,0 +1,246 @@
+//! One job per event: what does its own page say (ADR 0025)?
+//!
+//! It starts at the stored event, so it does not matter whether a venue, a tour or another
+//! instance brought it. What others have found out is taken first, after a look at the page.
+//! Only then our own model is asked.
+
+use crate::progress::{Claim, Step};
+use crate::reader::{ReadError, PAUSE};
+use crate::{agent, network, publish, App};
+use chrono::{DateTime, Duration, Utc};
+use happenings_core::{web_url, Details};
+use happenings_extract_llm::{details, Page};
+use happenings_network::{self as net, Body, Passed};
+use happenings_store::{EventRow, Research, PEER};
+use std::time::Duration as Wait;
+use url::Url;
+
+/// Nothing to do: look again after this.
+const IDLE: Wait = Wait::from_secs(10);
+/// The model does not answer. A computer at home may be switched off for the night.
+const OUTAGE: Wait = Wait::from_secs(300);
+/// Tries before a job counts as failed.
+const TRIES: i64 = 3;
+
+/// How a job ended this time.
+enum End {
+    Done(Details, Option<String>, String),
+    /// Not now: when, and why.
+    Later(DateTime<Utc>, String),
+    /// Something may be broken for a moment: a few more tries.
+    Again(String),
+    Failed(String),
+    /// Our problem, not the event's.
+    Outage(String),
+}
+
+/// Does the next job, if there is one. Returns how long to rest.
+pub async fn next(app: &App) -> anyhow::Result<Wait> {
+    for id in app.store.due_research(Utc::now()).await? {
+        let Some(claim) = app.researching.claim(id) else {
+            continue;
+        };
+        // Another worker may have finished it since we asked.
+        if !app.store.due_research(Utc::now()).await?.contains(&id) {
+            continue;
+        }
+        let Some(event) = app.store.event(id).await? else {
+            continue;
+        };
+        let url = event.url.clone().unwrap_or_default();
+        let before = app.store.research(id).await?.filter(|r| r.url == url);
+        let end = look_into(app, &event, &url, before.is_none(), &claim).await?;
+        let rest = match end {
+            End::Outage(_) => OUTAGE,
+            _ => PAUSE,
+        };
+        keep(app, id, url, before.map_or(0, |r| r.tries), end).await?;
+        return Ok(rest);
+    }
+    Ok(IDLE)
+}
+
+async fn keep(app: &App, event_id: i64, url: String, tries: i64, end: End) -> anyhow::Result<()> {
+    let now = Utc::now();
+    let mut r = Research {
+        event_id,
+        url,
+        state: "waiting".into(),
+        note: String::new(),
+        tries,
+        next_at: now,
+        changed_at: now,
+        description: None,
+        genres: String::new(),
+        source: String::new(),
+        model: None,
+        raw_hash: String::new(),
+        via: None,
+    };
+    match end {
+        End::Done(d, via, raw_hash) => {
+            if d.description.is_none() && d.genres.is_empty() {
+                r.note = "Auf der Seite steht nicht mehr".into();
+            }
+            r.state = "done".into();
+            r.description = d.description;
+            r.genres = d.genres.join("\n");
+            r.source = d.source;
+            r.model = d.model;
+            (r.via, r.raw_hash) = (via, raw_hash);
+        }
+        End::Later(at, why) => (r.next_at, r.note) = (at, why),
+        End::Outage(why) => {
+            r.next_at = now + Duration::from_std(OUTAGE)?;
+            r.note = why;
+        }
+        End::Again(why) if tries + 1 < TRIES => {
+            r.tries = tries + 1;
+            r.next_at = now + Duration::hours(6);
+            r.note = why;
+        }
+        End::Again(why) | End::Failed(why) => {
+            r.state = "failed".into();
+            r.note = why;
+        }
+    }
+    app.store.save_research(&r).await?;
+    Ok(())
+}
+
+async fn look_into(
+    app: &App,
+    event: &EventRow,
+    url: &str,
+    first_time: bool,
+    claim: &Claim,
+) -> anyhow::Result<End> {
+    let Some(address) = web_url(url).and_then(|u| Url::parse(&u).ok()) else {
+        return Ok(End::Failed("Der Link zur Eventseite ist keiner".into()));
+    };
+    if let Some(twin) = app.store.twin(event.id, url, &event.title).await? {
+        return Ok(End::Done(twin.details(), twin.via, twin.raw_hash));
+    }
+    let mut offers = app.store.offered(event.id).await?;
+    if offers.is_empty() {
+        offers = ask_index(app, &address, &event.title).await?;
+    }
+    let tomorrow = Utc::now() + Duration::days(1);
+    let mut room = false;
+    if let Some(model) = &app.model {
+        room = agent::used_today(app).await? < agent::for_details(model);
+    }
+    if offers.is_empty() {
+        let readers = app.store.readers(event.id).await?;
+        if first_time && readers.iter().all(|(kind, ..)| kind == PEER) {
+            // Whoever told us is probably reading the page right now.
+            let why = "Vielleicht liest das gerade die Instanz, von der es kommt";
+            return Ok(End::Later(tomorrow, why.into()));
+        }
+        if app.model.is_none() {
+            let why = "Wartet auf ein Sprachmodell oder eine Instanz, die es schon weiß";
+            return Ok(End::Later(tomorrow, why.into()));
+        }
+        if !room {
+            return Ok(End::Later(midnight(app), ReadError::Budget.to_string()));
+        }
+    }
+
+    claim.step(Step::Opening);
+    let page = match app.reader.allowed_page(address).await {
+        Ok((url, html)) => Page::of(url, &html),
+        Err(e @ ReadError::Unreachable(_)) => return Ok(End::Again(e.to_string())),
+        Err(e @ ReadError::Status(500..)) => return Ok(End::Again(e.to_string())),
+        Err(e) => return Ok(End::Failed(e.to_string())),
+    };
+    if page.text.len() < 80 {
+        return Ok(End::Failed(ReadError::Empty.to_string()));
+    }
+    if !details::about(&event.title, &page) {
+        let why = "Auf der verlinkten Seite steht dieses Event nicht";
+        return Ok(End::Failed(why.into()));
+    }
+    let raw_hash = agent::fingerprint([page.text.as_str()].into_iter());
+    for (offer, who) in offers {
+        let known = details::confirm(offer, &page);
+        if known.description.is_some() || !known.genres.is_empty() {
+            return Ok(End::Done(known, Some(who), raw_hash));
+        }
+    }
+    let Some(model) = &app.model else {
+        let why = "Was andere Instanzen wissen, steht nicht auf der Seite";
+        return Ok(End::Later(tomorrow, why.into()));
+    };
+    if !room {
+        return Ok(End::Later(midnight(app), ReadError::Budget.to_string()));
+    }
+    let venue = app.store.venue(&event.venue_id).await?.unwrap_or_default();
+    let text = page.pieces(model.window).into_iter().next();
+    let question = details::question(
+        &event.title,
+        &venue.name,
+        page.url.as_str(),
+        &text.unwrap_or_default(),
+    );
+    let reply = match agent::ask_details(app, model, &question, claim).await {
+        Ok(reply) => reply,
+        Err(e @ ReadError::Budget) => return Ok(End::Later(midnight(app), e.to_string())),
+        Err(e) => return Ok(End::Outage(e.to_string())),
+    };
+    Ok(match details::answer(&reply, &page) {
+        Some(mut d) => {
+            d.model = Some(model.name.clone());
+            End::Done(d, None, raw_hash)
+        }
+        None => End::Again("Das Sprachmodell hat nichts Brauchbares geantwortet".into()),
+    })
+}
+
+/// The day's questions are counted anew after midnight here.
+fn midnight(app: &App) -> DateTime<Utc> {
+    let now = Utc::now();
+    let today = now.with_timezone(&app.config.tz).date_naive();
+    today
+        .succ_opt()
+        .and_then(|d| d.and_hms_opt(0, 1, 0))
+        .and_then(|t| t.and_local_timezone(app.config.tz).earliest())
+        .map_or(now + Duration::days(1), |t| t.with_timezone(&Utc))
+}
+
+/// Has anybody on our index read this page? Only its public address is told.
+async fn ask_index(app: &App, page: &Url, title: &str) -> anyhow::Result<Vec<(Details, String)>> {
+    let Some(index) = publish::index(app).await? else {
+        return Ok(Vec::new());
+    };
+    // Addresses at home are nobody's business.
+    let public = matches!(page.host(), Some(url::Host::Domain(d)) if d.contains('.') && !d.ends_with(".local"));
+    if !public && !app.config.allow_private {
+        return Ok(Vec::new());
+    }
+    let mut ask = Url::parse(&format!("{index}/net/v1/details"))?;
+    ask.query_pairs_mut().append_pair("url", page.as_str());
+    let list = match app.reader.text(ask.as_str(), None).await {
+        Ok(Some((list, _))) => list,
+        Ok(None) => return Ok(Vec::new()),
+        // An older index does not know this address.
+        Err(e) => {
+            tracing::debug!("{ask}: {e}");
+            return Ok(Vec::new());
+        }
+    };
+    let me = network::identity(app).await?.key();
+    let list: Vec<Passed> = serde_json::from_str(&list).unwrap_or_default();
+    Ok(list
+        .into_iter()
+        .filter(|p| p.author != me)
+        .filter_map(|p| {
+            let Body::Event { event, .. } = p.signed.open(&p.author).ok()?.body else {
+                return None;
+            };
+            let e = net::accept_event(*event, Utc::now())?;
+            let same = e.title.to_lowercase() == title.to_lowercase();
+            let who = net::line(&p.name, 60).unwrap_or_else(|| "Ohne Namen".into());
+            Some((e.details.filter(|_| same)?, who))
+        })
+        .collect())
+}

@@ -651,6 +651,7 @@ async fn every_page_renders_with_sample_data() {
         "/dabei",
         "/orte",
         "/orte/neu",
+        "/jobs",
         "/kuenstler/neu",
         "/ort/hof-12",
         "/einstellungen",
@@ -1951,4 +1952,181 @@ async fn a_tour_brings_only_what_is_near() {
     // Without followers the website is left alone.
     post(&app, &format!("{path}/folgen"), "on=0").await;
     assert!(app.store.touring().await.unwrap().is_empty());
+}
+
+/// A programme whose events have pages of their own. The model says how many questions run at
+/// the same time, and how often it is asked about an event's page.
+async fn with_event_pages() -> (String, String, Arc<Mutex<(u32, u32, u32)>>) {
+    let counts = Arc::new(Mutex::new((0, 0, 0)));
+    let busy = counts.clone();
+    let day = |n| Utc::now() + Duration::days(n);
+    let (a, b, c) = (day(3), day(5), day(8));
+    let list = [
+        ("Lotte Fluss", "/lotte", a),
+        ("Quizabend", "/quiz", b),
+        ("Altes Kino", "/weg", c),
+    ];
+    let programme: String = list
+        .iter()
+        .map(|(t, l, d)| format!("<p><a href={l}>{t}</a>, {}, 20 Uhr</p>", d.format("%d.%m.")))
+        .collect();
+    let found: Vec<_> = list
+        .iter()
+        .enumerate()
+        .map(|(i, (t, _, d))| serde_json::json!({"title": t, "start": format!("{}T20:00", d.format("%Y-%m-%d")), "link": i}))
+        .collect();
+    let site = Router::new()
+        .route("/", get(move || async move { Html(format!("<h1>Programm im Hof, alles bei freiem Eintritt und mit Bar</h1>{programme}")) }))
+        .route("/lotte", get(|| async { Html("<h1>Lotte Fluss</h1><p>Lotte Fluss singt leise Lieder über laute Städte und bringt ihre Band mit. Indie-Folk aus Köln.</p>") }))
+        .route("/quiz", get(|| async { Html("<h1>Quizabend</h1><p>Zwanzig Fragen, drei Runden und ein Preis für den letzten Platz. Kommt gern allein.</p>") }))
+        .route(
+            "/v1/chat/completions",
+            axum::routing::post(move |axum::Json(q): axum::Json<serde_json::Value>| async move {
+                let question = q["messages"][1]["content"].as_str().unwrap().to_owned();
+                {
+                    let mut n = busy.lock().unwrap();
+                    n.0 += 1;
+                    n.1 = n.1.max(n.0);
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(60)).await;
+                let mut n = busy.lock().unwrap();
+                n.0 -= 1;
+                let answer = if question.starts_with("Event: ") {
+                    n.2 += 1;
+                    if question.contains("Lotte") {
+                        serde_json::json!({"description":"Lotte Fluss singt leise Lieder über laute Städte.","genres":["Indie-Folk","Schlager"]})
+                    } else {
+                        serde_json::json!({"description":"Zwanzig Fragen, drei Runden und ein Preis für den letzten Platz.","genres":[]})
+                    }
+                } else {
+                    serde_json::json!({"events": found, "open": []})
+                };
+                axum::Json(serde_json::json!({"choices":[{"message":{"content":answer.to_string()}}]}))
+            }),
+        );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, site).await.unwrap() });
+    (address.clone(), format!("{address}/v1"), counts)
+}
+
+async fn research_all(app: &App) {
+    for _ in 0..20 {
+        let rest = crate::research::next(app).await.unwrap();
+        if rest > std::time::Duration::from_secs(5) {
+            return;
+        }
+    }
+    panic!("never done");
+}
+
+#[tokio::test]
+async fn every_event_is_a_job_and_its_page_is_read_once() {
+    let (site, model, counts) = with_event_pages().await;
+    let app = app(|c| (c.llm_url, c.llm_model) = (Some(model), Some("test-8b".into()))).await;
+    started(&app).await;
+    add(&app, &format!("url={site}/&name=Hof")).await;
+    let page = open(&app, "/jobs").await.body;
+    assert!(
+        page.contains("Lotte Fluss") && page.contains("data-live"),
+        "{page}"
+    );
+    assert_eq!(app.store.due_research(Utc::now()).await.unwrap().len(), 3);
+
+    // Two workers, one model: the questions queue up.
+    tokio::join!(research_all(&app), research_all(&app));
+    let (_, at_once, asked) = *counts.lock().unwrap();
+    assert_eq!((at_once, asked), (1, 2));
+    let events = app.store.upcoming(Utc::now()).await.unwrap();
+    let lotte = open(&app, &format!("/event/{}", events[0].id)).await.body;
+    assert!(lotte.contains("leise Lieder über laute Städte.") && lotte.contains("Indie-Folk"));
+    assert!(!lotte.contains("Schlager"), "not on the page");
+    assert!(lotte.contains("Eventseite, Sprachmodell (test-8b)"));
+    assert!(
+        events[0].description.is_none(),
+        "the event itself stays as it was read"
+    );
+    let page = open(&app, "/jobs").await.body;
+    assert!(
+        page.contains("Hat nicht geklappt") && page.contains("Status 404"),
+        "{page}"
+    );
+
+    // Read again, the programme changes nothing for the jobs. A button starts one anew.
+    post(&app, "/ort/hof/lesen", "").await;
+    settled(&app).await;
+    research_all(&app).await;
+    assert_eq!(counts.lock().unwrap().2, 2);
+    post(&app, &format!("/jobs/{}/nochmal", events[1].id), "").await;
+    research_all(&app).await;
+    assert_eq!(counts.lock().unwrap().2, 3);
+}
+
+#[tokio::test]
+async fn details_stop_before_the_days_questions_are_gone() {
+    let (site, model, counts) = with_event_pages().await;
+    let app = app(|c| {
+        (c.llm_url, c.llm_model) = (Some(model), Some("m".into()));
+        c.llm_daily = 3;
+    })
+    .await;
+    started(&app).await;
+    add(&app, &format!("url={site}/&name=Hof")).await;
+    research_all(&app).await;
+    assert_eq!(
+        counts.lock().unwrap().2,
+        2,
+        "3 less a quarter, rounded, one for the programme"
+    );
+}
+
+/// What one instance has found out, others on the index take over: no model needed.
+#[tokio::test]
+async fn what_the_index_knows_is_not_asked_again() {
+    let (site, model, counts) = with_event_pages().await;
+    let index = open_index().await;
+    let home =
+        app(|c| (c.llm_url, c.llm_model) = (Some(model.clone()), Some("test-8b".into()))).await;
+    // It has a model, too, but needs it only for the programme. They do not follow each other.
+    let other = app(|c| (c.llm_url, c.llm_model) = (Some(model), Some("andere".into()))).await;
+    for (a, name) in [(&home, "Zuhause"), (&other, "Andere")] {
+        started(a).await;
+        post(
+            a,
+            "/netzwerk/teilen",
+            &format!("share=1&name={name}&index={index}"),
+        )
+        .await;
+    }
+    add(&home, &format!("url={site}/&name=Hof")).await;
+    research_all(&home).await;
+    crate::publish::publish(&home).await.unwrap();
+    assert_eq!(counts.lock().unwrap().2, 2);
+
+    add(&other, &format!("url={site}/&name=Hof")).await;
+    research_all(&other).await;
+    assert_eq!(counts.lock().unwrap().2, 2, "nobody asks twice");
+    let id = other.store.upcoming(Utc::now()).await.unwrap()[0].id;
+    let page = open(&other, &format!("/event/{id}")).await.body;
+    assert!(
+        page.contains("leise Lieder") && page.contains("(test-8b), über Zuhause"),
+        "{page}"
+    );
+    assert!(open(&other, "/jobs")
+        .await
+        .body
+        .contains("schon bekannt von Zuhause"));
+
+    // Who follows gets it along with the event and need not ask the index.
+    let third = app(|_| {}).await;
+    started(&third).await;
+    let key = network::identity(&home).await.unwrap().key();
+    post(&third, "/netzwerk/folgen", &format!("url={index}/i/{key}")).await;
+    research_all(&third).await;
+    let id = third.store.upcoming(Utc::now()).await.unwrap()[0].id;
+    let page = open(&third, &format!("/event/{id}")).await.body;
+    assert!(
+        page.contains("leise Lieder") && page.contains("über Zuhause"),
+        "{page}"
+    );
 }

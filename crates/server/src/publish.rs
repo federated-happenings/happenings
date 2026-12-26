@@ -10,8 +10,8 @@ use happenings_core::geo::Point;
 use happenings_network::{
     self as net, Area, Body, Delivery, Neighbour, Receipt, Signed, Snapshot, FORMAT,
 };
-use happenings_store::Channel;
-use std::collections::HashSet;
+use happenings_store::{Channel, Research};
+use std::collections::{HashMap, HashSet};
 
 /// Something this instance says: id, since when, what.
 type Statement = (String, DateTime<Utc>, Body);
@@ -76,7 +76,18 @@ async fn statements(app: &App) -> anyhow::Result<Vec<Statement>> {
             out.push((id, DateTime::UNIX_EPOCH, Body::Artist(artist)));
         }
     }
+    let mut details: HashMap<i64, Research> = app
+        .store
+        .own_research()
+        .await?
+        .into_iter()
+        .map(|r| (r.event_id, r))
+        .collect();
     for mut e in events {
+        e.candidate.details = details
+            .remove(&e.event_id)
+            .filter(|r| Some(&r.url) == e.candidate.url.as_ref())
+            .map(|r| r.details());
         // Changes with every byte of the page, and would send everything again each time.
         e.candidate.provenance.raw_hash = String::new();
         let body = Body::Event {

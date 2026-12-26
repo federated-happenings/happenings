@@ -2,7 +2,7 @@
 
 use crate::progress::{Claim, Step};
 use crate::reader::ReadError;
-use crate::{agent, demo, invites, lend, network, plugins, publish, tour, App};
+use crate::{agent, demo, invites, lend, network, plugins, publish, research, tour, App};
 use chrono::Utc;
 use happenings_core::EventCandidate;
 use happenings_store::{Channel, Outcome, RunResult};
@@ -55,6 +55,21 @@ pub fn start(app: App) {
             tokio::time::sleep(Duration::from_secs(60)).await;
         }
     });
+    for _ in 0..app.config.llm_parallel.clamp(1, 16) {
+        let researching = app.clone();
+        tokio::spawn(async move {
+            loop {
+                let rest = match research::next(&researching).await {
+                    Ok(rest) => rest,
+                    Err(e) => {
+                        tracing::error!("research: {e:#}");
+                        Duration::from_secs(60)
+                    }
+                };
+                tokio::time::sleep(rest).await;
+            }
+        });
+    }
     let tidying = app.clone();
     tokio::spawn(async move {
         loop {

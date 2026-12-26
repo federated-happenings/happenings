@@ -14,7 +14,7 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, VecDeque};
 use std::time::{Duration as Wait, Instant};
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, Semaphore, SemaphorePermit};
 use url::Url;
 
 /// Pages of one site in one visit.
@@ -35,10 +35,10 @@ pub struct Model {
     /// Questions a day.
     pub limit: u32,
     /// Characters of page text per question.
-    window: usize,
-    /// One visit after the other: a model at home answers one question at a time, and the
-    /// venue that came first is done first.
-    turn: Mutex<()>,
+    pub window: usize,
+    /// A model at home answers one question at a time. Whoever waits here does not use up the
+    /// time a question may take, and whoever came first is done first.
+    turn: Semaphore,
     recent: Mutex<HashMap<String, (Instant, Reading)>>,
 }
 
@@ -49,6 +49,7 @@ impl Model {
         key: Option<String>,
         limit: u32,
         window: usize,
+        parallel: usize,
     ) -> anyhow::Result<Model> {
         Ok(Model {
             // A model at home is in the local network, so this client may go there. Only the
@@ -61,17 +62,25 @@ impl Model {
             key,
             limit,
             window: window.max(2000),
-            turn: Mutex::default(),
+            turn: Semaphore::new(parallel.clamp(1, 16)),
             recent: Mutex::default(),
         })
     }
 
-    async fn ask(&self, question: &str, tour: bool) -> Result<String> {
+    /// Waits until the model has time.
+    async fn my_turn(&self, claim: Option<&Claim>) -> Result<SemaphorePermit<'_>> {
+        if let Ok(turn) = self.turn.try_acquire() {
+            return Ok(turn);
+        }
+        if let Some(claim) = claim {
+            claim.step(Step::Queued);
+        }
+        let closed = |_| ReadError::Model("wird beendet".into());
+        self.turn.acquire().await.map_err(closed)
+    }
+
+    async fn ask(&self, system: &str, schema: Value, question: &str) -> Result<String> {
         // Strict answers where the server can, plain JSON where it cannot.
-        let (system, schema) = match tour {
-            true => (llm::tour_system(), llm::tour_schema()),
-            false => (llm::system(), llm::schema()),
-        };
         let strict = json!({"type": "json_schema", "json_schema": {
             "name": "events", "strict": true, "schema": schema
         }});
@@ -121,6 +130,32 @@ impl Model {
         }
         Err(ReadError::Model("lehnt die Frage ab".into()))
     }
+}
+
+/// Questions a day for the pages of single events. The rest is kept for programmes: without
+/// them there are no events.
+pub fn for_details(model: &Model) -> u32 {
+    model.limit - model.limit / 4
+}
+
+/// One question about the page of one event.
+pub async fn ask_details(
+    app: &App,
+    model: &Model,
+    question: &str,
+    claim: &Claim,
+) -> Result<String> {
+    let _my_turn = model.my_turn(Some(claim)).await?;
+    claim.step(Step::Model {
+        page: 1,
+        part: 1,
+        parts: 1,
+        found: 0,
+    });
+    spend(app, model, None).await?;
+    model
+        .ask(llm::details::system(), llm::details::schema(), question)
+        .await
 }
 
 /// Questions asked today, all of them or those for others.
@@ -264,15 +299,7 @@ async fn browse(
         return Err(ReadError::Empty);
     }
 
-    let _my_turn = match model.turn.try_lock() {
-        Ok(turn) => turn,
-        Err(_) => {
-            if let Some(claim) = claim {
-                claim.step(Step::Queued);
-            }
-            model.turn.lock().await
-        }
-    };
+    let _my_turn = model.my_turn(claim).await?;
     let now = Utc::now();
     let today = now.with_timezone(&app.config.tz).date_naive();
     let mut seen: Vec<Url> = first.iter().map(|p| p.url.clone()).collect();
@@ -306,7 +333,11 @@ async fn browse(
                 true => llm::tour_question(venue, today, address, piece),
                 false => llm::question(venue, today, address, piece),
             };
-            let reply = model.ask(&question, tour).await?;
+            let (system, schema) = match tour {
+                true => (llm::tour_system(), llm::tour_schema()),
+                false => (llm::system(), llm::schema()),
+            };
+            let reply = model.ask(system, schema, &question).await?;
             let answer = match tour {
                 true => llm::tour_answer(&reply, venue, &page, piece, tz),
                 false => llm::answer(&reply, &page, piece, tz),

@@ -91,6 +91,15 @@ pub fn extractor(e: &str) -> &'static str {
     }
 }
 
+/// The same for the page of one event.
+pub fn detail_step(s: Step) -> &'static str {
+    match s {
+        Step::Opening | Step::Searching => "Die Eventseite wird geöffnet",
+        Step::Queued => "Wartet, bis das Sprachmodell frei ist",
+        Step::Model { .. } => "Das Sprachmodell liest die Eventseite",
+    }
+}
+
 /// How far reading a venue is.
 pub fn step(s: Step) -> String {
     match s {
@@ -166,6 +175,7 @@ pub fn sign(key: &str) -> &'static str {
         "entdecken" => "M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20ZM16.5 7.5l-2.6 6.4l-6.4 2.6l2.6-6.4Z",
         "dabei" => "M2 5h20v4.5a2.5 2.5 0 0 0 0 5V19H2v-4.5a2.5 2.5 0 0 0 0-5ZM14 7.5v2h2v-2ZM14 11v2h2v-2ZM14 14.5v2h2v-2Z",
         "orte" | "ort" => "M12 2a7.5 7.5 0 0 0-7.5 7.5C4.5 15 12 22 12 22s7.5-7 7.5-12.5A7.5 7.5 0 0 0 12 2ZM12 6.5a3 3 0 1 0 0 6a3 3 0 1 0 0-6Z",
+        "jobs" => "M2 4h4v4H2ZM8 4h14v4H8ZM2 10h4v4H2ZM8 10h10v4H8ZM2 16h4v4H2ZM8 16h6v4H8Z",
         "einstellungen" => "M3 5h9V3h5v2h4v3h-4v2h-5V8H3ZM3 16h4v-2h5v2h9v3h-9v2H7v-2H3Z",
         "suche" => "M10 2a8 8 0 1 0 4.9 14.3l5 5l2.1-2.1l-5-5A8 8 0 0 0 10 2ZM10 5a5 5 0 1 1 0 10a5 5 0 1 1 0-10Z",
         "leiste" => "M3 4h18v16H3ZM10 7v10h8V7Z",

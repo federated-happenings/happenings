@@ -105,6 +105,7 @@ pub fn router(store: Store, settings: Settings) -> Router {
         .route("/net/v1/offers", get(offers))
         .route("/net/v1/wishes/{key}", get(wishes))
         .route("/net/v1/answers/{key}", get(answers))
+        .route("/net/v1/details", get(details))
         .route("/login", post(login))
         .route("/tuer/{key}", post(door))
         .route("/healthz", get(health))
@@ -256,6 +257,16 @@ async fn answers(State(app): State<App>, Path(key): Path<String>) -> Result<Resp
         return Ok(StatusCode::NOT_FOUND.into_response());
     }
     Ok(Json(app.store.answers(&key).await?).into_response())
+}
+
+#[derive(Deserialize)]
+struct About {
+    url: String,
+}
+
+/// What is known about the event with this page (ADR 0025).
+async fn details(State(app): State<App>, Query(q): Query<About>) -> Result<Response> {
+    Ok(Json(app.store.details(&q.url).await?).into_response())
 }
 
 // The page for people

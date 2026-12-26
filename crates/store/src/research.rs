@@ -1,0 +1,161 @@
+//! Jobs that find out more about one event each, and what they found (ADR 0025).
+
+use crate::{Result, Store};
+use chrono::{DateTime, Utc};
+use happenings_core::Details;
+use sqlx::FromRow;
+
+#[derive(Debug, Clone, FromRow)]
+pub struct Job {
+    pub event_id: i64,
+    pub title: String,
+    pub start_date: DateTime<Utc>,
+    pub venue: String,
+    /// `waiting`, `done` or `failed`.
+    pub state: String,
+    pub note: String,
+    pub changed_at: Option<DateTime<Utc>>,
+    pub via: Option<String>,
+}
+
+#[derive(Debug, Clone, FromRow)]
+pub struct Research {
+    pub event_id: i64,
+    pub url: String,
+    pub state: String,
+    pub note: String,
+    pub tries: i64,
+    pub next_at: DateTime<Utc>,
+    pub changed_at: DateTime<Utc>,
+    pub description: Option<String>,
+    pub genres: String,
+    pub source: String,
+    pub model: Option<String>,
+    pub raw_hash: String,
+    pub via: Option<String>,
+}
+
+impl Research {
+    pub fn details(&self) -> Details {
+        Details {
+            description: self.description.clone(),
+            genres: self.genres.lines().map(str::to_owned).collect(),
+            source: self.source.clone(),
+            model: self.model.clone(),
+        }
+    }
+}
+
+/// Upcoming events with a page of their own, except invented ones.
+const JOBS: &str = "FROM event e JOIN venue v ON v.id = e.venue_id
+    LEFT JOIN research r ON r.event_id = e.id AND r.url = e.url
+    WHERE (e.start_date >= ?1 OR e.end_date >= ?1) AND e.status != 'cancelled' AND e.url IS NOT NULL
+        AND EXISTS (SELECT 1 FROM observation o WHERE o.event_id = e.id AND o.extractor != 'demo')";
+
+impl Store {
+    /// The next events to look at, soonest first.
+    pub async fn due_research(&self, now: DateTime<Utc>) -> Result<Vec<i64>> {
+        // Something new from another instance ends the waiting.
+        let sql = format!(
+            "SELECT e.id {JOBS} AND (r.event_id IS NULL OR (r.state = 'waiting' AND (r.next_at <= ?1
+                OR EXISTS (SELECT 1 FROM observation o WHERE o.event_id = e.id AND o.observed_at > r.changed_at
+                    AND json_extract(o.extract_json, '$.details') IS NOT NULL))))
+             ORDER BY e.start_date, e.id LIMIT 50"
+        );
+        Ok(sqlx::query_scalar(&sql)
+            .bind(now)
+            .fetch_all(&self.db)
+            .await?)
+    }
+
+    pub async fn jobs(&self, now: DateTime<Utc>) -> Result<Vec<Job>> {
+        let sql = format!(
+            "SELECT e.id AS event_id, e.title, e.start_date, v.name AS venue,
+                coalesce(r.state, 'waiting') AS state, coalesce(r.note, '') AS note, r.changed_at, r.via
+             {JOBS} ORDER BY e.start_date, e.id"
+        );
+        Ok(sqlx::query_as(&sql).bind(now).fetch_all(&self.db).await?)
+    }
+
+    pub async fn research(&self, event: i64) -> Result<Option<Research>> {
+        Ok(sqlx::query_as("SELECT * FROM research WHERE event_id = ?")
+            .bind(event)
+            .fetch_optional(&self.db)
+            .await?)
+    }
+
+    /// Found out for another date of the same event on the same page.
+    pub async fn twin(&self, event: i64, url: &str, title: &str) -> Result<Option<Research>> {
+        Ok(sqlx::query_as(
+            "SELECT r.* FROM research r JOIN event e ON e.id = r.event_id
+             WHERE r.url = ? AND r.state = 'done' AND r.event_id != ? AND e.title = ? COLLATE NOCASE
+             ORDER BY r.changed_at DESC LIMIT 1",
+        )
+        .bind(url)
+        .bind(event)
+        .bind(title)
+        .fetch_optional(&self.db)
+        .await?)
+    }
+
+    /// What instances we follow say about it: (details, name of the instance).
+    pub async fn offered(&self, event: i64) -> Result<Vec<(Details, String)>> {
+        let rows: Vec<(String, String)> = sqlx::query_as(
+            "SELECT json_extract(o.extract_json, '$.details'), p.name FROM observation o
+             JOIN channel c ON c.id = o.channel_id JOIN peer p ON p.url = c.url
+             WHERE o.event_id = ? AND c.kind = 'peer'
+                AND json_extract(o.extract_json, '$.details') IS NOT NULL ORDER BY o.id",
+        )
+        .bind(event)
+        .fetch_all(&self.db)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .filter_map(|(json, name)| Some((serde_json::from_str(&json).ok()?, name)))
+            .collect())
+    }
+
+    /// The event may be gone by now, which is no reason to complain.
+    pub async fn save_research(&self, r: &Research) -> Result<()> {
+        sqlx::query(
+            "INSERT OR REPLACE INTO research (event_id, url, state, note, tries, next_at, changed_at,
+                description, genres, source, model, raw_hash, via)
+             SELECT id, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13 FROM event WHERE id = ?1",
+        )
+        .bind(r.event_id)
+        .bind(&r.url)
+        .bind(&r.state)
+        .bind(&r.note)
+        .bind(r.tries)
+        .bind(r.next_at)
+        .bind(r.changed_at)
+        .bind(&r.description)
+        .bind(&r.genres)
+        .bind(&r.source)
+        .bind(&r.model)
+        .bind(&r.raw_hash)
+        .bind(&r.via)
+        .execute(&self.db)
+        .await?;
+        Ok(())
+    }
+
+    /// Everything that waits or failed starts again, or only one event, whatever its state.
+    pub async fn research_again(&self, event: Option<i64>) -> Result<()> {
+        sqlx::query("DELETE FROM research WHERE event_id = ?1 OR (?1 IS NULL AND state != 'done')")
+            .bind(event)
+            .execute(&self.db)
+            .await?;
+        Ok(())
+    }
+
+    /// What we found out ourselves, to tell others.
+    pub async fn own_research(&self) -> Result<Vec<Research>> {
+        Ok(sqlx::query_as(
+            "SELECT * FROM research WHERE state = 'done' AND via IS NULL AND model IS NOT NULL
+                AND (description IS NOT NULL OR genres != '')",
+        )
+        .fetch_all(&self.db)
+        .await?)
+    }
+}

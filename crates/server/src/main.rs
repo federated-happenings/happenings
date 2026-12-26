@@ -24,6 +24,7 @@ mod present;
 mod progress;
 mod publish;
 mod reader;
+mod research;
 mod schedule;
 mod share;
 mod style;
@@ -57,6 +58,8 @@ pub struct Inner {
     pub reading: tokio::sync::Mutex<()>,
     /// Which channels are being read, so that nobody reads one twice.
     pub progress: progress::Progress,
+    /// Which events are being looked into, by event.
+    pub researching: progress::Progress,
     /// Only one round of plugins at a time.
     pub annotating: tokio::sync::Mutex<()>,
     /// Only one delivery to the index at a time.
@@ -89,6 +92,7 @@ impl App {
                 config.llm_key.clone(),
                 config.llm_daily,
                 config.llm_window,
+                config.llm_parallel,
             )?),
             (None, None) => None,
             _ => bail!("HAPPENINGS_LLM_URL and HAPPENINGS_LLM_MODEL belong together"),
@@ -103,6 +107,7 @@ impl App {
             limits: Default::default(),
             reading: tokio::sync::Mutex::new(()),
             progress: Default::default(),
+            researching: Default::default(),
             annotating: tokio::sync::Mutex::new(()),
             publishing: tokio::sync::Mutex::new(()),
         })))

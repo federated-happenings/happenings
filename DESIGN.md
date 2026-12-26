@@ -261,6 +261,7 @@ Four places and the settings, in words. The current one gets a bar in `ink` and 
 
 - **Desktop:** in a column on the left, icon and word. The places are at the top, *Einstellungen* stands apart at the bottom left. Beside it the column folds to its icons; the device remembers that.
 - **Phone:** in one row at the bottom, icon above word, *Einstellungen* last. The words get smaller on narrow phones, the row never wraps or scrolls.
+- **Jobs** appears on a desktop for whoever may add venues, below the four places. A phone has no room for it; the way there leads over *Orte*.
 - **Settings** have a list of their own. On a phone it is a page that leads to each area and back. On a desktop it also stays beside the open area.
 
 ## App icon and shared pictures

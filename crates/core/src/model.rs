@@ -157,6 +157,18 @@ pub struct Provenance {
     pub raw_hash: String,
 }
 
+/// What an event's own page says beyond the programme (ADR 0025).
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct Details {
+    pub description: Option<String>,
+    /// As printed on the page: "Indie-Rock", "Folk".
+    #[serde(default)]
+    pub genres: Vec<String>,
+    /// Address of the page.
+    pub source: String,
+    pub model: Option<String>,
+}
+
 /// An event as delivered by a source or agent, before matching.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EventCandidate {
@@ -182,6 +194,9 @@ pub struct EventCandidate {
     pub performers: Vec<String>,
     pub visibility: Visibility,
     pub provenance: Provenance,
+    /// Only from other instances: what they have found out already.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub details: Option<Details>,
 }
 
 impl EventCandidate {
@@ -205,6 +220,7 @@ impl EventCandidate {
             performers: Vec::new(),
             visibility: Visibility::default(),
             provenance: Provenance::default(),
+            details: None,
         }
     }
 }
