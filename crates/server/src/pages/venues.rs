@@ -4,7 +4,7 @@ use super::events::FollowForm;
 use super::{feeds, html, return_path, slug, Page};
 use crate::auth::{Curator, Me};
 use crate::error::{AppError, Result};
-use crate::present::{Line, Person, Poster, Presenter, Ticket, World};
+use crate::present::{mark_style, Line, Person, Poster, Presenter, Ticket, World};
 use crate::progress::Claim;
 use crate::reader::parse_address;
 use crate::style::{self, Style};
@@ -198,6 +198,8 @@ struct VenuePage {
     sharing: bool,
     sample: Option<Ticket>,
     look: Look,
+    /// Marks to choose from: version, style, chosen.
+    marks: Vec<(String, String, bool)>,
     feed: String,
     /// How far reading is, if somebody is at it.
     reading: Option<String>,
@@ -282,6 +284,13 @@ pub async fn show(
         venue.ink.as_deref(),
         venue.face.as_deref(),
     );
+    let marks = app.store.marks(&id).await?.into_iter();
+    let marks = marks
+        .map(|(hash, ratio)| {
+            let on = venue.mark.as_ref() == Some(&hash);
+            (hash.clone(), mark_style(&id, &hash, ratio), on)
+        })
+        .collect();
     html(&VenuePage {
         page: Page::new(venue.name.clone(), "orte", &person)
             .of(
@@ -311,6 +320,7 @@ pub async fn show(
         lines: show.lines(events),
         curator: person.profile.role >= Role::Curator,
         look,
+        marks,
         reading: steps.first().map(|s| labels::step(*s)),
         fruitless: steps.is_empty()
             && own
@@ -355,7 +365,9 @@ pub struct LookForm {
     ink: String,
     #[serde(default)]
     face: Face,
-    /// `website`: take everything from there. `reset`: no look. `nameless`: only no mark.
+    /// Version of the mark to print. Empty: the name instead.
+    mark: Option<String>,
+    /// `website`: take everything from there. `reset`: no look.
     #[serde(default)]
     from: String,
 }
@@ -370,9 +382,8 @@ pub async fn look(
     match f.from.as_str() {
         "reset" => {
             app.store.set_look(&id, None).await?;
-            app.store.set_mark(&id, None).await?;
+            app.store.choose_mark(&id, None).await?;
         }
-        "nameless" => app.store.set_mark(&id, None).await?,
         "website" => {
             let url = venue
                 .url
@@ -381,10 +392,25 @@ pub async fn look(
                 .await
                 .map_err(|e| AppError::Invalid(e.to_string()))?;
             dress(&app, &id, &style).await?;
+            // Somebody's choice stays while the website still has it. Anything else from
+            // before goes, a wrong mark too.
+            let marks = app.store.marks(&id).await?;
+            match venue
+                .mark
+                .filter(|m| marks.iter().any(|(hash, _)| hash == m))
+            {
+                Some(chosen) => app.store.choose_mark(&id, Some(&chosen)).await?,
+                None if style.mark.is_none() => app.store.choose_mark(&id, None).await?,
+                None => {}
+            }
         }
         _ if look::is_colour(&f.paper) && look::is_colour(&f.ink) => {
             let look = (f.paper.as_str(), f.ink.as_str(), f.face.as_str());
             app.store.set_look(&id, Some(look)).await?;
+            if let Some(m) = &f.mark {
+                let chosen = Some(m.as_str()).filter(|m| !m.is_empty());
+                app.store.choose_mark(&id, chosen).await?;
+            }
         }
         _ => {
             return Err(AppError::Invalid(
@@ -400,18 +426,32 @@ pub async fn dress(app: &App, id: &str, style: &Style) -> Result<()> {
         let look = (paper.as_str(), ink.as_str(), style.face.as_str());
         app.store.set_look(id, Some(look)).await?;
     }
+    let found: Vec<_> = style
+        .mark
+        .iter()
+        .chain(&style.others)
+        .map(|m| (m.png.as_slice(), m.ratio, m.version()))
+        .collect();
+    app.store.keep_marks(id, &found).await?;
     if let Some(m) = &style.mark {
-        let hash = m.version();
-        app.store
-            .set_mark(id, Some((&m.png, m.ratio, &hash)))
-            .await?;
+        app.store.choose_mark(id, Some(&m.version())).await?;
     }
     Ok(())
 }
 
+#[derive(Deserialize)]
+pub struct MarkQuery {
+    #[serde(default)]
+    v: String,
+}
+
 /// The venue's mark as a mask. Its address changes with it, so browsers may keep it.
-pub async fn mark(State(app): State<App>, Path(id): Path<String>) -> Result<Response> {
-    let png = app.store.mark(&id).await?.ok_or(AppError::NotFound)?;
+pub async fn mark(
+    State(app): State<App>,
+    Path(id): Path<String>,
+    Query(q): Query<MarkQuery>,
+) -> Result<Response> {
+    let png = app.store.mark(&id, &q.v).await?.ok_or(AppError::NotFound)?;
     Ok((
         [
             (header::CONTENT_TYPE, "image/png"),
@@ -724,7 +764,7 @@ async fn move_in(app: &App, c: &Channel, claim: Claim, mark: bool) -> Result<()>
     let venue = app.store.venue(id).await?.ok_or(AppError::NotFound)?;
     if let Ok(mut style) = style::read(&app.reader, &c.url).await {
         if !mark {
-            style.mark = None;
+            style = style.unmarked();
         }
         if venue.paper.is_some() {
             style.paper = None;

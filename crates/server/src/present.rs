@@ -162,12 +162,12 @@ pub struct Poster {
 
 /// Square marks are drawn higher than long ones, so both are equally present.
 pub fn mark(v: &Venue) -> Option<String> {
-    let (hash, ratio) = (v.mark.as_ref()?, v.mark_ratio?);
+    Some(mark_style(&v.id, v.mark.as_ref()?, v.mark_ratio?))
+}
+
+pub fn mark_style(venue: &str, hash: &str, ratio: f64) -> String {
     let scale = (3.2 / ratio).sqrt().clamp(0.85, 1.7);
-    Some(format!(
-        "--mark:url(/ort/{}/zeichen.png?v={hash});--mr:{ratio:.3};--ms:{scale:.2}",
-        v.id
-    ))
+    format!("--mark:url(/ort/{venue}/zeichen.png?v={hash});--mr:{ratio:.3};--ms:{scale:.2}")
 }
 
 impl Poster {
