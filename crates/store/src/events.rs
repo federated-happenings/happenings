@@ -3,7 +3,7 @@
 use crate::{Result, Store};
 use chrono::{DateTime, Duration, Utc};
 use happenings_core::matching::{self, Decision, Known};
-use happenings_core::{EventCandidate, EventStatus, SchemaType};
+use happenings_core::{EventCandidate, EventStatus, SchemaType, Visibility};
 use sqlx::FromRow;
 use std::collections::HashMap;
 
@@ -25,6 +25,10 @@ pub struct EventRow {
     pub price: Option<String>,
     pub previous_start: Option<DateTime<Utc>>,
     pub sequence: i64,
+    /// `public`, `circle` or `private`, see happenings_core::Visibility.
+    pub visibility: String,
+    /// Who entered it by hand.
+    pub profile_id: Option<i64>,
     #[sqlx(skip)]
     pub artists: Vec<Artist>,
 }
@@ -42,6 +46,10 @@ impl From<String> for DbType {
 impl EventRow {
     pub fn kind(&self) -> SchemaType {
         self.schema_type.0
+    }
+
+    pub fn private(&self) -> bool {
+        self.visibility == Visibility::Private.as_str()
     }
 
     pub fn cancelled(&self) -> bool {
@@ -115,15 +123,32 @@ enum Voice {
 
 const EVENT: &str =
     "SELECT id, title, schema_type, start_date, end_date, all_day, door_time, status,
-    venue_id, description, url, ticket_url, price, previous_start, sequence FROM event";
+    venue_id, description, url, ticket_url, price, previous_start, sequence,
+    visibility, profile_id FROM event";
+
+/// Kind of the channel for what people enter themselves. One per venue, never read.
+pub const HAND: &str = "hand";
 
 impl Store {
-    /// Everything that has not ended yet, by date.
+    /// Everything that has not ended yet, by date. Without private events.
     pub async fn upcoming(&self, now: DateTime<Utc>) -> Result<Vec<EventRow>> {
-        let sql = format!("{EVENT} WHERE start_date >= ? OR end_date >= ? ORDER BY start_date, id");
+        self.upcoming_for(now, None).await
+    }
+
+    /// The same with the private events of this profile.
+    pub async fn upcoming_for(
+        &self,
+        now: DateTime<Utc>,
+        profile: Option<i64>,
+    ) -> Result<Vec<EventRow>> {
+        let sql = format!(
+            "{EVENT} WHERE (start_date >= ?1 OR end_date >= ?2)
+                AND (visibility != 'private' OR profile_id = ?3) ORDER BY start_date, id"
+        );
         let rows = sqlx::query_as(&sql)
             .bind(now - Duration::hours(24))
             .bind(now)
+            .bind(profile)
             .fetch_all(&self.db)
             .await?;
         let mut rows = self.with_artists(rows).await?;
@@ -131,7 +156,18 @@ impl Store {
         Ok(rows)
     }
 
+    /// `None` also for private events: pages ask with [`Store::event_for`].
     pub async fn event(&self, id: i64) -> Result<Option<EventRow>> {
+        Ok(self.any_event(id).await?.filter(|e| !e.private()))
+    }
+
+    /// The event, if this profile may see it.
+    pub async fn event_for(&self, id: i64, profile: i64) -> Result<Option<EventRow>> {
+        let e = self.any_event(id).await?;
+        Ok(e.filter(|e| !e.private() || e.profile_id == Some(profile)))
+    }
+
+    async fn any_event(&self, id: i64) -> Result<Option<EventRow>> {
         let sql = format!("{EVENT} WHERE id = ?");
         let row: Vec<EventRow> = sqlx::query_as(&sql).bind(id).fetch_all(&self.db).await?;
         Ok(self.with_artists(row).await?.pop())
@@ -163,6 +199,20 @@ impl Store {
             r.artists = by_event.remove(&r.id).unwrap_or_default();
         }
         Ok(rows)
+    }
+
+    /// Those of the names we know already, whoever they belong to.
+    pub async fn known_artists(&self, names: &[String]) -> Result<Vec<String>> {
+        let mut out = Vec::new();
+        for name in names {
+            let known: Option<String> =
+                sqlx::query_scalar("SELECT name FROM artist WHERE name = ? COLLATE NOCASE")
+                    .bind(name)
+                    .fetch_optional(&self.db)
+                    .await?;
+            out.extend(known);
+        }
+        Ok(out)
     }
 
     pub async fn artist(&self, id: i64) -> Result<Option<Artist>> {
@@ -209,7 +259,7 @@ impl Store {
             "SELECT o.source, o.extractor, o.model, p.name AS via, o.observed_at FROM observation o
              JOIN channel c ON c.id = o.channel_id
              LEFT JOIN peer p ON c.kind = 'peer' AND p.url = c.url
-             WHERE o.event_id = ? ORDER BY CASE c.kind WHEN 'peer' THEN 2 WHEN 'tour' THEN 1 ELSE 0 END, o.id",
+             WHERE o.event_id = ? ORDER BY CASE c.kind WHEN 'peer' THEN 2 WHEN 'tour' THEN 1 WHEN 'hand' THEN 1 ELSE 0 END, o.id",
         )
         .bind(event)
         .fetch_all(&self.db)
@@ -228,6 +278,23 @@ impl Store {
 
     /// Takes in one candidate: recognise it, or compare it with what is known, or add it.
     pub async fn observe(&self, channel: i64, venue: &str, c: &EventCandidate) -> Result<Outcome> {
+        Ok(self.take_in(channel, venue, c, None).await?.0)
+    }
+
+    /// Takes in what somebody entered by hand. Returns the event, which may be one we know.
+    pub async fn enter(&self, profile: i64, venue: &str, c: &EventCandidate) -> Result<i64> {
+        let address = format!("hand:{venue}");
+        let channel = self.add_channel(venue, &address, HAND, 24 * 30).await?;
+        Ok(self.take_in(channel, venue, c, Some(profile)).await?.1)
+    }
+
+    async fn take_in(
+        &self,
+        channel: i64,
+        venue: &str,
+        c: &EventCandidate,
+        by: Option<i64>,
+    ) -> Result<(Outcome, i64)> {
         if let Some(uid) = &c.source_uid {
             let known: Option<i64> = sqlx::query_scalar(
                 "SELECT event_id FROM observation WHERE channel_id = ? AND source_uid = ?",
@@ -240,18 +307,18 @@ impl Store {
                 let voice = self.voice(channel, id).await?;
                 let changed = self.update(id, c, voice).await?;
                 self.record(channel, id, c).await?;
-                return Ok(if changed {
-                    Outcome::Changed
-                } else {
-                    Outcome::Seen
-                });
+                let outcome = match changed {
+                    true => Outcome::Changed,
+                    false => Outcome::Seen,
+                };
+                return Ok((outcome, id));
             }
         }
         // Two entries of one source are two events, however similar they look.
         let known: Vec<(i64, String, DateTime<Utc>, bool, bool)> = sqlx::query_as(
             "SELECT id, title, start_date, all_day,
                 EXISTS (SELECT 1 FROM observation o WHERE o.event_id = event.id AND o.channel_id = ?1) AS own
-             FROM event WHERE venue_id = ?2 AND start_date BETWEEN ?3 AND ?4",
+             FROM event WHERE venue_id = ?2 AND visibility != 'private' AND start_date BETWEEN ?3 AND ?4",
         )
         .bind(channel)
         .bind(venue)
@@ -269,32 +336,38 @@ impl Store {
                 all_day,
             })
             .collect();
+        if c.visibility == Visibility::Private {
+            // Nobody else may learn of it, not even by a merger.
+            return Ok((Outcome::New, self.insert(channel, venue, c, by).await?));
+        }
         match matching::decide(c, &known) {
             Decision::Same { id, reason } => {
                 self.record(channel, id, c).await?;
                 let voice = self.voice(channel, id).await?;
                 self.update(id, c, voice).await?;
                 self.log_decision(id, c, "same", &reason).await?;
-                Ok(Outcome::Merged)
+                Ok((Outcome::Merged, id))
             }
             Decision::Unclear { id, reason } => {
                 self.log_decision(id, c, "unclear", &reason).await?;
-                self.insert(channel, venue, c).await?;
-                Ok(Outcome::New)
+                Ok((Outcome::New, self.insert(channel, venue, c, by).await?))
             }
-            Decision::New => {
-                self.insert(channel, venue, c).await?;
-                Ok(Outcome::New)
-            }
+            Decision::New => Ok((Outcome::New, self.insert(channel, venue, c, by).await?)),
         }
     }
 
-    async fn insert(&self, channel: i64, venue: &str, c: &EventCandidate) -> Result<()> {
+    async fn insert(
+        &self,
+        channel: i64,
+        venue: &str,
+        c: &EventCandidate,
+        by: Option<i64>,
+    ) -> Result<i64> {
         let now = Utc::now();
         let id = sqlx::query(
             "INSERT INTO event (title, schema_type, start_date, end_date, all_day, door_time, status,
-                venue_id, description, url, ticket_url, price, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                venue_id, description, url, ticket_url, price, visibility, profile_id, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(&c.title)
         .bind(c.schema_type.as_str())
@@ -308,20 +381,107 @@ impl Store {
         .bind(&c.url)
         .bind(&c.ticket_url)
         .bind(&c.price)
+        .bind(c.visibility.as_str())
+        .bind(by)
         .bind(now)
         .bind(now)
         .execute(&self.db)
         .await?
         .last_insert_rowid();
         self.add_artists(id, &c.performers).await?;
-        self.record(channel, id, c).await
+        self.record(channel, id, c).await?;
+        Ok(id)
     }
 
-    /// Who speaks here? The venue itself comes before a tour, a tour before peers, then the first source.
+    /// Is this event only known because this profile entered it? Then it is theirs to change.
+    pub async fn is_theirs(&self, event: &EventRow, profile: i64) -> Result<bool> {
+        if event.profile_id != Some(profile) {
+            return Ok(false);
+        }
+        let readers = self.readers(event.id).await?;
+        Ok(readers.iter().all(|(kind, ..)| kind == HAND))
+    }
+
+    /// Replaces an event entered by hand, also with less than before. Whose it is was checked.
+    pub async fn rewrite(&self, id: i64, venue: &str, c: &EventCandidate) -> Result<()> {
+        let Some(old) = self.any_event(id).await? else {
+            return Ok(());
+        };
+        let moved = old.start_date != c.start_date;
+        let changed = moved || old.status != c.status.as_str();
+        sqlx::query("DELETE FROM observation WHERE event_id = ?")
+            .bind(id)
+            .execute(&self.db)
+            .await?;
+        sqlx::query("DELETE FROM event_artist WHERE event_id = ?")
+            .bind(id)
+            .execute(&self.db)
+            .await?;
+        sqlx::query(
+            "UPDATE event SET title = ?, schema_type = ?, start_date = ?, end_date = ?, all_day = ?,
+                door_time = ?, status = ?, venue_id = ?, description = ?, url = ?, ticket_url = ?,
+                price = ?, visibility = ?, previous_start = ?, sequence = sequence + ?, updated_at = ?
+             WHERE id = ?",
+        )
+        .bind(&c.title)
+        .bind(c.schema_type.as_str())
+        .bind(c.start_date)
+        .bind(c.end_date)
+        .bind(c.all_day)
+        .bind(c.door_time)
+        .bind(c.status.as_str())
+        .bind(venue)
+        .bind(&c.description)
+        .bind(&c.url)
+        .bind(&c.ticket_url)
+        .bind(&c.price)
+        .bind(c.visibility.as_str())
+        .bind(if moved { Some(old.start_date) } else { old.previous_start })
+        .bind(i64::from(changed))
+        .bind(Utc::now())
+        .bind(id)
+        .execute(&self.db)
+        .await?;
+        self.add_artists(id, &c.performers).await?;
+        let address = format!("hand:{venue}");
+        let channel = self.add_channel(venue, &address, HAND, 24 * 30).await?;
+        self.record(channel, id, c).await?;
+        if moved {
+            sqlx::query(
+                "DELETE FROM feedback WHERE event_id = ?1 AND answer IN ('yes', 'maybe')
+                    AND profile_id IS NOT (SELECT profile_id FROM event WHERE id = ?1)",
+            )
+            .bind(id)
+            .execute(&self.db)
+            .await?;
+        }
+        self.tidy_places().await
+    }
+
+    pub async fn delete_event(&self, id: i64) -> Result<()> {
+        sqlx::query("DELETE FROM event WHERE id = ?")
+            .bind(id)
+            .execute(&self.db)
+            .await?;
+        self.tidy_places().await
+    }
+
+    /// Private places without events have done their duty.
+    pub(crate) async fn tidy_places(&self) -> Result<()> {
+        sqlx::query(
+            "DELETE FROM venue WHERE profile_id IS NOT NULL
+                AND NOT EXISTS (SELECT 1 FROM event e WHERE e.venue_id = venue.id)",
+        )
+        .execute(&self.db)
+        .await?;
+        Ok(())
+    }
+
+    /// Who speaks here? The venue itself comes before a tour or a person, those before peers, then the first source.
     async fn voice(&self, channel: i64, event: i64) -> Result<Voice> {
         let first: Option<i64> = sqlx::query_scalar(
             "SELECT o.channel_id FROM observation o JOIN channel c ON c.id = o.channel_id
-             WHERE o.event_id = ? ORDER BY CASE c.kind WHEN 'peer' THEN 2 WHEN 'tour' THEN 1 ELSE 0 END, o.id LIMIT 1",
+             WHERE o.event_id = ? ORDER BY CASE c.kind WHEN 'peer' THEN 2 WHEN 'tour' THEN 1 WHEN 'hand' THEN 1 ELSE 0 END, o.id LIMIT 1",
         )
         .bind(event)
         .fetch_optional(&self.db)
@@ -341,7 +501,7 @@ impl Store {
 
     async fn update(&self, id: i64, c: &EventCandidate, voice: Voice) -> Result<bool> {
         let owner = voice == Voice::Lead;
-        let Some(old) = self.event(id).await? else {
+        let Some(old) = self.any_event(id).await? else {
             return Ok(false);
         };
         // Learning the time of a day we knew is not a new date.
@@ -395,6 +555,13 @@ impl Store {
         .bind(id)
         .execute(&self.db)
         .await?;
+        if c.visibility == Visibility::Public && old.visibility != c.visibility.as_str() {
+            // Somebody here knew of it before the world did.
+            sqlx::query("UPDATE event SET visibility = 'public' WHERE id = ?")
+                .bind(id)
+                .execute(&self.db)
+                .await?;
+        }
         self.add_artists(id, &c.performers).await?;
         if moved {
             // The new date may not suit anyone who said yes to the old one (DESIGN.md).

@@ -151,11 +151,11 @@ impl Store {
         Ok(())
     }
 
-    /// Forgets venues only a tour brought here, once it is over and nobody follows them.
+    /// Forgets venues only a tour or a person brought here, once all is over and nobody follows them.
     pub(crate) async fn tidy_tours(&self) -> Result<()> {
         sqlx::query(
             "DELETE FROM venue WHERE EXISTS (SELECT 1 FROM channel c WHERE c.venue_id = venue.id)
-                AND NOT EXISTS (SELECT 1 FROM channel c WHERE c.venue_id = venue.id AND c.kind != 'tour')
+                AND NOT EXISTS (SELECT 1 FROM channel c WHERE c.venue_id = venue.id AND c.kind NOT IN ('tour', 'hand'))
                 AND NOT EXISTS (SELECT 1 FROM event e WHERE e.venue_id = venue.id)
                 AND NOT EXISTS (SELECT 1 FROM follow f WHERE f.target_type = 'venue'
                     AND f.target_id = venue.id)",

@@ -186,6 +186,14 @@ impl Store {
     }
 
     pub async fn delete_profile(&self, id: i64) -> Result<()> {
+        // Private events go with their person. What they entered for all stays.
+        sqlx::query(
+            "DELETE FROM event WHERE visibility = 'private'
+                AND profile_id IN (SELECT id FROM profile WHERE id = ? AND is_owner = 0)",
+        )
+        .bind(id)
+        .execute(&self.db)
+        .await?;
         sqlx::query("DELETE FROM profile WHERE id = ? AND is_owner = 0")
             .bind(id)
             .execute(&self.db)

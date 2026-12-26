@@ -52,6 +52,7 @@ impl Research {
 const JOBS: &str = "FROM event e JOIN venue v ON v.id = e.venue_id
     LEFT JOIN research r ON r.event_id = e.id AND r.url = e.url
     WHERE (e.start_date >= ?1 OR e.end_date >= ?1) AND e.status != 'cancelled' AND e.url IS NOT NULL
+        AND e.visibility != 'private'
         AND EXISTS (SELECT 1 FROM observation o WHERE o.event_id = e.id AND o.extractor != 'demo')";
 
 impl Store {

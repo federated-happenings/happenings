@@ -49,7 +49,7 @@ pub struct Clues {
 /// Of an artist `a`: plays music here soon.
 const PLAYING: &str = "FROM event_artist ea JOIN event e ON e.id = ea.event_id
     WHERE ea.artist_id = a.id AND (e.start_date >= ?1 OR e.end_date >= ?1)
-        AND e.status != 'cancelled'
+        AND e.status != 'cancelled' AND e.visibility != 'private'
         AND EXISTS (SELECT 1 FROM observation o WHERE o.event_id = e.id AND o.extractor != 'demo')";
 const MUSIC: &str = "e.schema_type IN ('MusicEvent', 'DanceEvent', 'Festival')";
 

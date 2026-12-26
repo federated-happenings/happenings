@@ -32,11 +32,16 @@ fn stem(file: &str) -> Result<&str> {
     file.strip_suffix(".ics").ok_or(AppError::NotFound)
 }
 
-async fn feed(app: &App, name: &str, keep: impl Fn(&EventRow) -> Option<bool>) -> Result<Response> {
-    let venues = app.store.venues().await?;
+async fn feed(
+    app: &App,
+    p: &Profile,
+    name: &str,
+    keep: impl Fn(&EventRow) -> Option<bool>,
+) -> Result<Response> {
+    let venues = app.store.venues_for(Some(p.id)).await?;
     let items: Vec<_> = app
         .store
-        .upcoming(Utc::now())
+        .upcoming_for(Utc::now(), Some(p.id))
         .await?
         .iter()
         .filter_map(|e| {
@@ -68,7 +73,7 @@ pub async fn me(
     }
     let p = person(&app, &key).await?;
     let answers = app.store.answers(p.id).await?;
-    feed(&app, "happenings", |e| match answers.get(&e.id) {
+    feed(&app, &p, "happenings", |e| match answers.get(&e.id) {
         Some(Answer::Yes) => Some(false),
         Some(Answer::Maybe) => Some(true),
         _ => None,
@@ -80,20 +85,20 @@ pub async fn venue(
     State(app): State<App>,
     Path((key, file)): Path<(String, String)>,
 ) -> Result<Response> {
-    person(&app, &key).await?;
+    let p = person(&app, &key).await?;
     let id = stem(&file)?;
     let v = app.store.venue(id).await?.ok_or(AppError::NotFound)?;
-    feed(&app, &v.name, |e| (e.venue_id == id).then_some(false)).await
+    feed(&app, &p, &v.name, |e| (e.venue_id == id).then_some(false)).await
 }
 
 pub async fn artist(
     State(app): State<App>,
     Path((key, file)): Path<(String, String)>,
 ) -> Result<Response> {
-    person(&app, &key).await?;
+    let p = person(&app, &key).await?;
     let id: i64 = stem(&file)?.parse().map_err(|_| AppError::NotFound)?;
     let a = app.store.artist(id).await?.ok_or(AppError::NotFound)?;
-    feed(&app, &a.name, |e| {
+    feed(&app, &p, &a.name, |e| {
         e.artists.iter().any(|x| x.id == id).then_some(false)
     })
     .await
@@ -103,7 +108,10 @@ pub async fn kind(
     State(app): State<App>,
     Path((key, file)): Path<(String, String)>,
 ) -> Result<Response> {
-    person(&app, &key).await?;
+    let p = person(&app, &key).await?;
     let t: SchemaType = stem(&file)?.parse().map_err(|()| AppError::NotFound)?;
-    feed(&app, labels::kind(t), |e| (e.kind() == t).then_some(false)).await
+    feed(&app, &p, labels::kind(t), |e| {
+        (e.kind() == t).then_some(false)
+    })
+    .await
 }

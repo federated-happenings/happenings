@@ -28,5 +28,7 @@
 | [0024](0024-tours-bring-their-places.md) | Artists' websites are read as tours | accepted |
 | [0025](0025-one-job-per-event.md) | One job per event finds out more | accepted |
 | [0026](0026-artists-at-musicbrainz.md) | Artists are looked up once, at MusicBrainz | accepted |
+| [0027](0027-events-by-hand.md) | People enter events themselves, for one, for all here, or for everybody | accepted |
+| [0028](0028-pictures-become-text.md) | Pictures become text first | accepted |
 
 New ADR: copy the shape of an existing one, take the next number, open a pull request.

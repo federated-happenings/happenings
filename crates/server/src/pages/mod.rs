@@ -4,6 +4,7 @@ mod account;
 mod agents;
 mod app;
 mod artists;
+mod entry;
 mod events;
 mod feeds;
 mod jobs;
@@ -21,7 +22,7 @@ use crate::error::Result;
 use crate::present::Person;
 use crate::{assets, auth, labels, App};
 use askama::Template;
-use axum::extract::State;
+use axum::extract::{DefaultBodyLimit, State};
 use axum::middleware;
 use axum::response::{Html, Redirect};
 use axum::routing::{get, post};
@@ -36,6 +37,16 @@ pub fn router(app: App) -> Router {
         .route("/", get(wall::wall))
         .route("/entdecken", get(wall::discover))
         .route("/suche", get(wall::search))
+        .route("/neu", get(entry::new).post(entry::create))
+        .route(
+            "/neu/lesen",
+            post(entry::read).layer(DefaultBodyLimit::max(entry::MAX_PICTURE)),
+        )
+        .route(
+            "/event/{id}/bearbeiten",
+            get(entry::edit).post(entry::change),
+        )
+        .route("/event/{id}/loeschen", post(entry::delete))
         .route("/event/{id}", get(events::show))
         .route("/event/{id}/antwort", post(events::answer))
         .route("/event/{id}/gewicht", post(events::weight))

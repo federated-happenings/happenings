@@ -16,7 +16,7 @@ use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::Form;
 use chrono::Utc;
 use happenings_core::look::{self, Face};
-use happenings_store::{Channel, EventRow, Role, Venue, PEER, TOUR};
+use happenings_store::{Channel, EventRow, Role, Venue, HAND, PEER, TOUR};
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::time::Duration;
@@ -84,7 +84,7 @@ struct VenuesPage {
 }
 
 pub async fn list(State(app): State<App>, Me(me): Me) -> Result<Html<String>> {
-    let world = World::load(&app).await?;
+    let world = World::load(&app, Some(me.id)).await?;
     let person = Person::load(&app, me).await?;
     let channels = app.store.channels().await?;
     let mut rows: Vec<(f64, Row)> = world
@@ -216,7 +216,7 @@ pub async fn show(
     Me(me): Me,
     Path(id): Path<String>,
 ) -> Result<Html<String>> {
-    let world = World::load(&app).await?;
+    let world = World::load(&app, Some(me.id)).await?;
     let venue = world.venue(&id).cloned().ok_or(AppError::NotFound)?;
     let feed = feeds::address(&app, &me, &format!("ort/{id}"));
     let person = Person::load(&app, me).await?;
@@ -254,6 +254,9 @@ pub async fn show(
                     .find(|p| p.url == c.url)
                     .map(|p| p.name.clone()),
             );
+            continue;
+        }
+        if c.kind == HAND {
             continue;
         }
         if c.kind == TOUR {
@@ -322,7 +325,7 @@ pub async fn show(
             t
         }),
         lines: show.lines(events),
-        curator: person.profile.role >= Role::Curator,
+        curator: person.profile.role >= Role::Curator && venue.profile_id.is_none(),
         look,
         marks,
         reading: steps.first().map(|s| labels::step(*s)),

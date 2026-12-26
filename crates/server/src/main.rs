@@ -20,6 +20,7 @@ mod musicbrainz;
 mod network;
 mod pages;
 mod passkey;
+mod picture;
 mod plugins;
 mod present;
 mod progress;

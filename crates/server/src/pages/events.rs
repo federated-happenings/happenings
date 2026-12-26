@@ -77,6 +77,8 @@ struct EventPage {
     genres: String,
     /// How many sources tell of it.
     merged: usize,
+    /// Entered by this person, so they may change it.
+    mine: bool,
 }
 
 /// What there is to read about an event, from itself or from its own page.
@@ -126,9 +128,13 @@ pub async fn told(app: &App, event: &EventRow) -> Result<Told> {
 }
 
 pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Result<Html<String>> {
-    let event = app.store.event(id).await?.ok_or(AppError::NotFound)?;
-    let world = World::load(&app).await?;
-    let person = Person::load(&app, me).await?;
+    let event = app
+        .store
+        .event_for(id, me.id)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let world = World::load(&app, Some(me.id)).await?;
+    let person = Person::load(&app, me.clone()).await?;
     let show = Presenter {
         world: &world,
         person: &person,
@@ -232,6 +238,7 @@ pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
         text,
         genres,
         merged,
+        mine: app.store.is_theirs(&event, me.id).await?,
         venue,
         event,
     })
@@ -246,12 +253,17 @@ pub struct Picture {
 /// The poster as a picture, to share it where links do not work.
 pub async fn picture(
     State(app): State<App>,
-    Me(_): Me,
+    Me(me): Me,
     Path(id): Path<i64>,
     Query(q): Query<Picture>,
 ) -> Result<Response> {
-    let event = app.store.event(id).await?.ok_or(AppError::NotFound)?;
-    let venue = app.store.venue(&event.venue_id).await?.unwrap_or_default();
+    let event = app
+        .store
+        .event_for(id, me.id)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let world = World::load(&app, Some(me.id)).await?;
+    let venue = world.venue(&event.venue_id).cloned().unwrap_or_default();
     let poster = share::poster(&event, &venue, app.config.tz);
     let format = match q.format.as_str() {
         "quer" => Format::Wide,
@@ -298,13 +310,17 @@ pub async fn answer(
         .answer
         .parse()
         .map_err(|()| AppError::Invalid("Diese Antwort kenne ich nicht.".into()))?;
-    let event = app.store.event(id).await?.ok_or(AppError::NotFound)?;
+    let event = app
+        .store
+        .event_for(id, me.id)
+        .await?
+        .ok_or(AppError::NotFound)?;
     app.store.answer(me.id, id, answer, "web").await?;
     if headers.get("x-requested-with").is_none() {
         return Ok(Redirect::to(&return_path(&headers, "/")).into_response());
     }
     let mails = app.mailer.is_some() && !me.settings.invite_to.is_empty();
-    let world = World::load(&app).await?;
+    let world = World::load(&app, Some(me.id)).await?;
     let person = Person::load(&app, me).await?;
     let show = Presenter {
         world: &world,
@@ -374,7 +390,7 @@ pub async fn artist(
     Path(id): Path<i64>,
 ) -> Result<Html<String>> {
     let artist = app.store.artist(id).await?.ok_or(AppError::NotFound)?;
-    let world = World::load(&app).await?;
+    let world = World::load(&app, Some(me.id)).await?;
     let feed = super::feeds::address(&app, &me, &format!("kuenstler/{id}"));
     let person = Person::load(&app, me).await?;
     let show = Presenter {

@@ -104,6 +104,10 @@ async fn page(
         page: Page::settings("Agenten", "betreiben", &person).back("/betreiben", "Betreiben"),
         bad: typed.is_some(),
         form: typed.unwrap_or_else(|| ModelForm {
+            vision: model
+                .as_ref()
+                .and_then(|m| m.vision.clone())
+                .unwrap_or_default(),
             url: model
                 .as_ref()
                 .map(|m| m.address.clone())
@@ -150,6 +154,7 @@ pub struct ModelForm {
     /// Empty keeps the one we have, as long as the server stays the same.
     key: String,
     no_key: Option<String>,
+    vision: String,
     limit: u32,
     /// `off` or `env`; otherwise the fields count.
     set: String,
@@ -204,6 +209,7 @@ pub async fn set_model(
                 name,
                 key,
                 limit: f.limit.clamp(1, 10_000),
+                vision: Some(f.vision.trim().to_owned()).filter(|v| !v.is_empty()),
             };
             (Choice::Use(setup), note)
         }

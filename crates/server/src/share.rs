@@ -24,6 +24,12 @@ pub async fn link(app: &App, e: &EventRow, venue: &Venue) -> anyhow::Result<Shar
         hint,
         file: file.clone(),
     };
+    if e.private() || e.visibility == "circle" {
+        return Ok(share(
+            None,
+            "Dieses Event steht nur hier. Teilen geht als Bild.",
+        ));
+    }
     if let Some(url) = on_index(app, e.id).await? {
         return Ok(share(
             Some(url),

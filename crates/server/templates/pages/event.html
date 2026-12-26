@@ -4,6 +4,7 @@
 <h1 class="hp-sr">{{ event.title }}</h1>
 <div class="two"><div style="max-width:400px">{{ ticket }}</div><div>
 {% if event.cancelled() %}<p class="strip">Abgesagt. Eingeladene Kalender werden aktualisiert.</p>{% endif %}
+{% if mine || event.private() %}<p class="strip"><span>{% if event.private() %}Nur du siehst dieses Event{% else if event.visibility == "circle" %}Alle auf dieser Instanz sehen dieses Event{% else %}Von dir eingetragen, für alle{% endif %}</span>{% if mine %}<a href="/event/{{ event.id }}/bearbeiten">Bearbeiten</a>{% endif %}</p>{% endif %}
 {% if let Some(text) = text %}<p class="lead" style="margin:0 0 20px;white-space:pre-line">{{ text }}</p>{% endif %}
 {% if !genres.is_empty() %}<p class="b" style="margin-bottom:12px">{{ genres }}</p>{% endif %}
 {% if !facts.0.is_empty() %}<div class="facts">{% for (label, value) in facts.0 %}<div><small>{{ label }}</small><b>{{ value }}</b></div>{% endfor %}</div>{% endif %}

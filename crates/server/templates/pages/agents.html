@@ -18,6 +18,8 @@
 <label class="hp-field">Adresse<input type="url" name="url" value="{{ form.url }}" placeholder="http://192.168.1.20:11434/v1" required></label>
 <p class="hint">Dorthin gehen die Texte der Websites. Läuft das Modell auf demselben Rechner wie Happenings in Docker, heißt der Rechner host.docker.internal statt localhost.</p>
 <label class="hp-field">Modell<input name="name" value="{{ form.name }}" placeholder="qwen3:8b" maxlength="200" autocapitalize="none" spellcheck="false" required></label>
+<label class="hp-field">Modell für Bilder<input name="vision" value="{{ form.vision }}" placeholder="Leer lassen, wenn dasselbe Bilder lesen kann" maxlength="200" autocapitalize="none" spellcheck="false"></label>
+<p class="hint">Liest Flyer und Programme, die es nur als Bild gibt. Bilder werden nicht gespeichert.</p>
 <label class="hp-field">Schlüssel{% if !has_key %}, falls der Dienst einen will{% endif %}<input type="password" name="key" autocomplete="new-password"{% if has_key %} placeholder="Leer lassen behält ihn"{% endif %}></label>
 {% if has_key %}<label class="check"><input type="checkbox" name="no_key" value="1"><span>Ohne Schlüssel<small>Der gespeicherte wird gelöscht</small></span></label>{% endif %}
 <label class="hp-field">Fragen am Tag, höchstens<input type="number" name="limit" min="1" max="10000" value="{{ form.limit }}" required></label>

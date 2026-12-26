@@ -3,6 +3,7 @@
 <div class="narrow"><h1 class="m">Ort hinzufügen</h1>
 {% if !problem.is_empty() %}<p class="strip" role="alert"><span>{{ problem }}</span></p>
 <p class="p" style="margin-bottom:16px">Prüf die Adresse oder nimm eine andere Seite des Ortes.</p>{% endif %}
+{% if !url.is_empty() && problem.is_empty() %}<p class="p" style="margin-bottom:12px">Nur ein Event von dieser Seite? <a href="/neu?url={{ url|urlencode_strict }}">Event hinzufügen</a></p>{% endif %}
 <form class="stack-form" method="post">{% if let Some(w) = wish %}<input type="hidden" name="vorschlag" value="{{ w }}">{% endif %}<label class="hp-field">Website oder Kalender-Link<input name="url" type="text" inputmode="url" autocapitalize="off" autocorrect="off" value="{{ url }}" placeholder="hof12.de/programm" required autofocus></label>
 <p class="hint">Am besten die Seite mit dem Programm. Wir suchen zuerst einen Kalender-Feed, dann Event-Daten auf der Website, zuletzt liest ein Sprachmodell mit, wenn eins eingerichtet ist.</p>
 <label class="hp-field">Name<input name="name" value="{{ name }}" placeholder="Leer lassen, dann gilt der von der Website"></label>

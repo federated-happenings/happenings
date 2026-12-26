@@ -138,6 +138,19 @@ document.addEventListener("submit",function(e){
 });
 var kept=memory("scroll");if(kept){memory("scroll","");kept=kept.split("|");if(kept[0]===location.pathname+location.search)scrollTo(0,+kept[1])}
 
+/* A picture shared with the app waits in the service worker's store. */
+(function(){
+  var f=document.querySelector("[data-shared]");if(!f||location.hash!=="#geteilt"||!window.caches)return;
+  caches.open("shared").then(function(c){return c.match("/geteilt").then(function(r){
+    if(!r)return;
+    return r.blob().then(function(b){
+      var all=new DataTransfer();all.items.add(new File([b],decodeURIComponent(r.headers.get("x-name")||"bild"),{type:b.type}));
+      f.files=all.files;history.replaceState(null,"",location.pathname+location.search);
+      return c.delete("/geteilt");
+    });
+  })});
+})();
+
 /* A venue is being read: look now and then, and show everything once it is done. */
 function busy(){var s=$("stand");return s&&s.querySelector("[data-reading]")}
 function editing(){return Array.prototype.some.call(document.querySelectorAll("#main input:not([readonly])"),function(i){return i===document.activeElement||i.value!==i.defaultValue||i.checked!==i.defaultChecked})}

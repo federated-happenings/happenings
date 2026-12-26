@@ -26,7 +26,7 @@ pub const MAX_QUESTIONS: usize = 8;
 /// Whoever asks for the same address again soon gets the same answer, without a visit.
 const REMEMBER: Wait = Wait::from_secs(600);
 /// How long a person waits for a test. A model at home may have to load first.
-const PATIENCE: Wait = Wait::from_secs(120);
+pub const PATIENCE: Wait = Wait::from_secs(120);
 
 /// Pauses before asking a busy server again.
 const BUSY: [Wait; 3] = if cfg!(test) {
@@ -48,6 +48,9 @@ pub struct Setup {
     pub key: Option<String>,
     /// Questions a day.
     pub limit: u32,
+    /// Another model of the same server for pictures. `None`: the same one.
+    #[serde(default)]
+    pub vision: Option<String>,
 }
 
 impl Setup {
@@ -57,6 +60,7 @@ impl Setup {
             name: c.llm_model.clone()?,
             key: c.llm_key.clone(),
             limit: c.llm_daily,
+            vision: c.llm_vision.clone(),
         })
     }
 }
@@ -114,6 +118,8 @@ pub struct Model {
     pub key: Option<String>,
     /// Questions a day.
     pub limit: u32,
+    /// Reads pictures, if it is not the same model.
+    pub vision: Option<String>,
     /// Characters of page text per question.
     pub window: usize,
     /// A model at home answers one question at a time. Whoever waits here does not use up the
@@ -135,6 +141,7 @@ impl Model {
             name: setup.name,
             key: setup.key,
             limit: setup.limit,
+            vision: setup.vision,
             window: window.max(2000),
             turn: Semaphore::new(parallel.clamp(1, 16)),
             recent: Mutex::default(),
@@ -233,6 +240,31 @@ impl Model {
         }
         Err(ReadError::Model("lehnt die Frage ab".into()))
     }
+
+    /// Shows a picture, given as a `data:` address, and returns the words on it.
+    async fn see(&self, picture: &str) -> Result<String> {
+        let body = json!({
+            "model": self.vision.as_ref().unwrap_or(&self.name),
+            "temperature": 0,
+            "messages": [{"role": "user", "content": [
+                {"type": "text", "text": llm::note::transcribe()},
+                {"type": "image_url", "image_url": {"url": picture}}
+            ]}]
+        });
+        let (status, answer) = self.send(&body).await?;
+        if !status.is_success() {
+            return Err(ReadError::Model(format!(
+                "es kann keine Bilder lesen, Status {}",
+                status.as_u16()
+            )));
+        }
+        let answer: Value = serde_json::from_str(&answer)
+            .map_err(|_| ReadError::Model("unverständliche Antwort".into()))?;
+        let text = answer["choices"][0]["message"]["content"].as_str();
+        let text = text.ok_or_else(|| ReadError::Model("leere Antwort".into()))?;
+        let text = text.rsplit("</think>").next().unwrap_or(text);
+        Ok(text.chars().take(20_000).collect())
+    }
 }
 
 /// The model is there, but could not keep to the format. Waiting does not help, asking for
@@ -265,6 +297,26 @@ pub async fn ask_details(
     model
         .ask(llm::details::system(), llm::details::schema(), question)
         .await
+}
+
+/// The words on a picture (picture.rs).
+pub async fn look(app: &App, model: &Model, picture: &str) -> Result<String> {
+    let _my_turn = model.my_turn(None).await?;
+    spend(app, model, None).await?;
+    model.see(picture).await
+}
+
+/// What somebody wrote or photographed, as entries for a form.
+pub async fn read_note(app: &App, model: &Model, text: &str) -> Result<Vec<llm::note::Note>> {
+    let _my_turn = model.my_turn(None).await?;
+    spend(app, model, None).await?;
+    let today = Utc::now().with_timezone(&app.config.tz).date_naive();
+    let text: String = text.chars().take(model.window).collect();
+    let question = llm::note::question(today, &text);
+    let reply = model
+        .ask(llm::note::system(), llm::note::schema(), &question)
+        .await?;
+    llm::note::answer(&reply).ok_or_else(|| ReadError::Model("Antwort ohne Daten".into()))
 }
 
 /// Questions asked today, all of them or those for others.

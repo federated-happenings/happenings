@@ -86,6 +86,7 @@ pub fn extractor(e: &str) -> &'static str {
         "jsonld" => "Daten auf der Website",
         "llm" => "Sprachmodell auf der Website",
         "agent" => "Agent",
+        "hand" => "Von Hand eingetragen",
         "demo" => "Beispieldaten",
         _ => "Quelle",
     }
@@ -188,6 +189,7 @@ pub fn sign(key: &str) -> &'static str {
         "jobs" => "M2 4h4v4H2ZM8 4h14v4H8ZM2 10h4v4H2ZM8 10h10v4H8ZM2 16h4v4H2ZM8 16h6v4H8Z",
         "einstellungen" => "M3 5h9V3h5v2h4v3h-4v2h-5V8H3ZM3 16h4v-2h5v2h9v3h-9v2H7v-2H3Z",
         "suche" => "M10 2a8 8 0 1 0 4.9 14.3l5 5l2.1-2.1l-5-5A8 8 0 0 0 10 2ZM10 5a5 5 0 1 1 0 10a5 5 0 1 1 0-10Z",
+        "neu" => "M9.5 3h5v6.5H21v5h-6.5V21h-5v-6.5H3v-5h6.5Z",
         "leiste" => "M3 4h18v16H3ZM10 7v10h8V7Z",
         "konto" => "M12 2a5 5 0 1 0 0 10a5 5 0 1 0 0-10ZM3 22c0-5 3.5-8 9-8s9 3 9 8Z",
         "ansicht" => "M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20ZM12 5v14a7 7 0 0 0 0-14Z",

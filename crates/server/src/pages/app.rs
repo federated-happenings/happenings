@@ -71,12 +71,15 @@ pub async fn manifest(me: Result<Me>, Key(key): Key) -> Response {
         ]
     });
     if me.is_ok() {
-        // Share a website with the app to add or suggest it as a venue.
+        // Share a website with the app to add it as a venue, a flyer or a message to add an
+        // event. The service worker takes it (sw.js), because the picture stays on the phone
+        // until the person sends the form.
         m["share_target"] = json!({
-            "action": "/orte/neu",
-            "method": "GET",
-            "enctype": "application/x-www-form-urlencoded",
-            "params": {"title": "title", "text": "text", "url": "url"}
+            "action": "/neu/geteilt",
+            "method": "POST",
+            "enctype": "multipart/form-data",
+            "params": {"title": "title", "text": "text", "url": "url",
+                "files": [{"name": "bild", "accept": ["image/*"]}]}
         });
     }
     (

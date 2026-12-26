@@ -438,7 +438,7 @@ pub fn line(s: &str, max: usize) -> Option<String> {
     (!short.is_empty()).then_some(short)
 }
 
-fn text(s: &str, max: usize) -> Option<String> {
+pub fn text(s: &str, max: usize) -> Option<String> {
     let clean: String = s
         .chars()
         .filter(|c| *c == '\n' || !c.is_control())

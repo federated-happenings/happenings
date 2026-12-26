@@ -7,6 +7,7 @@
 
 mod answer;
 pub mod details;
+pub mod note;
 mod page;
 
 pub use answer::{answer, confirm, tour_answer, when, Answer};

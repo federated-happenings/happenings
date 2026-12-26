@@ -27,6 +27,8 @@ pub struct Venue {
     pub country: String,
     /// Where we found the address, if nobody entered it.
     pub address_source: Option<String>,
+    /// A private place: only this profile sees it.
+    pub profile_id: Option<i64>,
 }
 
 /// What a look at a website and the map told about a venue. Empty: unknown.
@@ -71,9 +73,9 @@ pub struct Channel {
 }
 
 impl Channel {
-    /// We read the venue here, rather than being told by a peer or a tour.
+    /// We read the venue here, rather than being told by a peer, a tour or a person.
     pub fn is_own(&self) -> bool {
-        self.kind != crate::PEER && self.kind != crate::TOUR
+        ![crate::PEER, crate::TOUR, crate::HAND].contains(&self.kind.as_str())
     }
 }
 
@@ -97,16 +99,47 @@ pub enum RunResult {
 }
 
 const VENUE: &str = "SELECT id, name, address, city, lat, lon, url, paper, ink, face,
-    region, state, country, address_source, m.hash AS mark, m.ratio AS mark_ratio FROM venue LEFT JOIN mark m ON m.venue_id = venue.id";
+    region, state, country, address_source, profile_id, m.hash AS mark, m.ratio AS mark_ratio FROM venue LEFT JOIN mark m ON m.venue_id = venue.id";
 
 impl Store {
+    /// All venues, without private places.
     pub async fn venues(&self) -> Result<Vec<Venue>> {
-        let sql = format!("{VENUE} ORDER BY name COLLATE NOCASE");
-        Ok(sqlx::query_as(&sql).fetch_all(&self.db).await?)
+        self.venues_for(None).await
+    }
+
+    /// The same with the private places of this profile.
+    pub async fn venues_for(&self, profile: Option<i64>) -> Result<Vec<Venue>> {
+        let sql = format!(
+            "{VENUE} WHERE profile_id IS NULL OR profile_id = ? ORDER BY name COLLATE NOCASE"
+        );
+        Ok(sqlx::query_as(&sql)
+            .bind(profile)
+            .fetch_all(&self.db)
+            .await?)
+    }
+
+    pub async fn venue_for(&self, id: &str, profile: i64) -> Result<Option<Venue>> {
+        let sql = format!("{VENUE} WHERE id = ? AND (profile_id IS NULL OR profile_id = ?)");
+        Ok(sqlx::query_as(&sql)
+            .bind(id)
+            .bind(profile)
+            .fetch_optional(&self.db)
+            .await?)
+    }
+
+    /// A place only this profile sees. Its id must be one nobody can guess or type.
+    pub async fn save_place(&self, profile: i64, v: &Venue) -> Result<()> {
+        self.save_venue(v).await?;
+        sqlx::query("UPDATE venue SET profile_id = ? WHERE id = ?")
+            .bind(profile)
+            .bind(&v.id)
+            .execute(&self.db)
+            .await?;
+        Ok(())
     }
 
     pub async fn venue(&self, id: &str) -> Result<Option<Venue>> {
-        let sql = format!("{VENUE} WHERE id = ?");
+        let sql = format!("{VENUE} WHERE id = ? AND profile_id IS NULL");
         Ok(sqlx::query_as(&sql)
             .bind(id)
             .fetch_optional(&self.db)
@@ -138,11 +171,14 @@ impl Store {
         Ok(())
     }
 
-    /// A venue whose address or country is missing and was not looked for lately. Those being
+    /// A venue whose address or country is missing and was not looked for lately. Places with
+    /// events only for people here are not looked up: it may be somebody's home. Those being
     /// added have their turn after their first reading.
     pub async fn placeless(&self, now: DateTime<Utc>) -> Result<Option<Venue>> {
         let sql = format!(
-            "{VENUE} WHERE (address = '' OR country = '')
+            "{VENUE} WHERE (address = '' OR country = '') AND profile_id IS NULL
+                AND (EXISTS (SELECT 1 FROM event e WHERE e.venue_id = venue.id AND e.visibility = 'public')
+                    OR NOT EXISTS (SELECT 1 FROM channel c WHERE c.venue_id = venue.id AND c.kind = 'hand'))
                 AND (located_at IS NULL OR located_at < ?)
                 AND NOT EXISTS (SELECT 1 FROM channel c WHERE c.venue_id = venue.id
                     AND (c.kind = 'demo' OR (c.kind = 'web' AND c.enabled AND c.last_run IS NULL)))

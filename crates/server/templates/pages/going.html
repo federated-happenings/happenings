@@ -2,6 +2,7 @@
 {% import "components/macros.html" as ui %}
 {% block main %}
 <div class="narrow"><h1 class="m">Dabei</h1>
+<div class="flex" style="margin-bottom:12px"><a class="hp-btn" href="/neu">Event hinzufügen</a></div>
 {% if days.is_empty() %}<p class="lead">Noch nichts abgerissen. <a href="/entdecken">Plakate ansehen</a></p>{% endif %}
 {% for (date, slips) in days %}
 <div class="day"><b>{{ date }}</b></div>

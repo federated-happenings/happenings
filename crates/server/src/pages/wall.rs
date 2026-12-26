@@ -193,7 +193,7 @@ pub async fn wall(
         return Ok(Redirect::to("/start").into_response());
     }
     let tz = app.config.tz;
-    let world = World::load(&app).await?;
+    let world = World::load(&app, Some(me.id)).await?;
     let person = Person::load(&app, me).await?;
     let show = Presenter {
         world: &world,
@@ -468,7 +468,7 @@ pub async fn discover(
     Me(me): Me,
     Query(flip): Query<Flip>,
 ) -> Result<Html<String>> {
-    let world = World::load(&app).await?;
+    let world = World::load(&app, Some(me.id)).await?;
     let person = Person::load(&app, me).await?;
     let show = Presenter {
         world: &world,
@@ -542,7 +542,7 @@ pub async fn search(
     Me(me): Me,
     Query(s): Query<Search>,
 ) -> Result<Html<String>> {
-    let world = World::load(&app).await?;
+    let world = World::load(&app, Some(me.id)).await?;
     let person = Person::load(&app, me).await?;
     let show = Presenter {
         world: &world,

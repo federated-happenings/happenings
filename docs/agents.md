@@ -12,6 +12,7 @@ The same as starting values in `.env`, read at the start:
 HAPPENINGS_LLM_URL=http://host.docker.internal:11434/v1   # Ollama on the same machine
 HAPPENINGS_LLM_MODEL=qwen3:8b
 HAPPENINGS_LLM_KEY=                                        # only for services that want one
+HAPPENINGS_LLM_VISION_MODEL=                               # reads pictures; empty if the first model can
 ```
 
 What is set in the app wins over `.env`, until you press *Aus der .env nehmen*. The key is kept in the instance's database, is never shown again, and is dropped when the address moves to another server.

@@ -19,17 +19,18 @@ use std::collections::{HashMap, HashSet};
 /// Followed artists may play further away than the everyday radius.
 pub const ARTIST_RADIUS_KM: f64 = 40.0;
 
-/// All upcoming events and all venues. Small enough to load for every request.
+/// All upcoming events and all venues one person may see. Small enough to load for every request.
 pub struct World {
     pub events: Vec<EventRow>,
     pub venues: HashMap<String, Venue>,
 }
 
 impl World {
-    pub async fn load(app: &App) -> Result<World> {
-        let venues = app.store.venues().await?;
+    /// For one person. `None`: only what everybody here may see.
+    pub async fn load(app: &App, profile: Option<i64>) -> Result<World> {
+        let venues = app.store.venues_for(profile).await?;
         Ok(World {
-            events: app.store.upcoming(Utc::now()).await?,
+            events: app.store.upcoming_for(Utc::now(), profile).await?,
             venues: venues.into_iter().map(|v| (v.id.clone(), v)).collect(),
         })
     }

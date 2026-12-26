@@ -1,0 +1,39 @@
+{% extends "layout.html" %}
+{% block main %}
+<div class="narrow"><h1 class="m">{% if edit.is_some() %}Event bearbeiten{% else %}Event hinzufügen{% endif %}</h1>
+{% if !problem.is_empty() %}<p class="strip" role="alert"><span>{{ problem }}</span></p>{% endif %}
+{% if !note.is_empty() %}<p class="strip" role="status"><span>{{ note }}</span></p>{% endif %}
+{% if edit.is_none() && filled_by.is_empty() %}{% if let Some(name) = model %}
+<form class="stack-form" method="post" action="/neu/lesen" enctype="multipart/form-data">
+<label class="hp-field">Nachricht, Einladung oder Link<textarea name="text" rows="4" placeholder="Samstag ab 20 Uhr feiert Mia Geburtstag, Luisenstr. 12">{{ words }}</textarea></label>
+<label class="hp-field">Flyer oder Plakat als Bild<input type="file" name="bild" accept="image/*" data-shared></label>
+<p class="hint">{{ name }} liest mit und füllt das Formular aus. Das Bild wird danach gelöscht.</p>
+<div><button class="hp-btn" data-main data-wait="Wird gelesen">Lesen</button></div></form>
+<h2>Oder von Hand</h2>{% endif %}{% endif %}
+<form class="stack-form" method="post" action="{% if let Some(id) = edit %}/event/{{ id }}/bearbeiten{% else %}/neu{% endif %}">
+<input type="hidden" name="model" value="{{ filled_by }}">
+<fieldset class="choice"><legend>Wer sieht es?</legend>
+<label><input type="radio" name="wer" value="ich"{% if who == "ich" %} checked{% endif %}><span>Nur ich</span></label>
+{% if curator %}<label><input type="radio" name="wer" value="hier"{% if who == "hier" %} checked{% endif %}><span>Alle hier</span></label>
+<label><input type="radio" name="wer" value="alle"{% if who == "alle" %} checked{% endif %}><span>Öffentlich</span></label>{% endif %}</fieldset>
+{% if curator %}<p class="hint">Alle hier sind die Leute auf dieser Instanz. Öffentliche Events gehen auch an den Index, wenn du teilst.</p>{% endif %}
+{% if edit.is_none() %}<label class="check"><input type="checkbox" name="dabei" value="1"{% if going %} checked{% endif %}><span>Ich bin dabei</span></label>{% else %}<label class="check"><input type="checkbox" name="abgesagt" value="1"{% if cancelled %} checked{% endif %}><span>Abgesagt</span></label>{% endif %}
+{% for d in drafts %}<fieldset class="entry"><legend class="hp-sr">Event {{ loop.index }}</legend>
+<label class="hp-field">Was<input name="title" value="{{ d.title }}" maxlength="200" placeholder="Geburtstag, Konzert, Ausstellung" required></label>
+{% if several %}<label class="check"><input type="checkbox" name="take" value="1"{% if d.take %} checked{% endif %}><span>Eintragen</span></label>{% endif %}
+<div class="pair"><label class="hp-field">Am, oder ab<input type="date" name="date" value="{{ d.date }}"></label><label class="hp-field">Uhr<input type="time" name="time" value="{{ d.time }}"></label></div>
+<div class="pair"><label class="hp-field">Bis, falls länger<input type="date" name="until" value="{{ d.until }}"></label><label class="hp-field">Uhr<input type="time" name="until_time" value="{{ d.until_time }}"></label></div>
+<label class="hp-field">Wo<input name="venue" value="{{ d.venue }}" maxlength="80" list="orte" placeholder="Name des Ortes"></label>
+<div class="pair"><label class="hp-field">Straße und Hausnummer<input name="address" value="{{ d.address }}" maxlength="120"></label><label class="hp-field">Stadt<input name="city" value="{{ d.city }}" maxlength="80"></label></div>
+<details class="under"{% if !several && edit.is_some() %} open{% endif %}><summary>Mehr Angaben</summary><div class="gap">
+<label class="hp-field">Art<select name="kind"><option value="">Von allein erkennen</option>{% for (value, name) in kinds %}<option value="{{ value }}"{% if d.kind == *value %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
+<label class="hp-field">Eintritt<input name="price" value="{{ d.price }}" maxlength="40" placeholder="12 €, frei, Hut"></label>
+<label class="hp-field">Wer spielt, mit Komma getrennt<input name="artists" value="{{ d.artists }}"></label>
+<label class="hp-field">Beschreibung<textarea name="description" rows="3">{{ d.description }}</textarea></label>
+<label class="hp-field">Website<input name="url" value="{{ d.url }}" inputmode="url" autocapitalize="off" autocorrect="off"></label>
+<label class="hp-field">Tickets<input name="ticket_url" value="{{ d.ticket_url }}" inputmode="url" autocapitalize="off" autocorrect="off"></label></div></details></fieldset>{% endfor %}
+<datalist id="orte">{% for v in venues %}<option value="{{ v }}">{% endfor %}</datalist>
+<div><button class="hp-btn" data-main data-wait="Moment">{% if edit.is_some() %}Speichern{% else %}Eintragen{% endif %}</button></div></form>
+{% if let Some(id) = edit %}<details style="margin-top:24px"><summary>Event löschen</summary><p class="p" style="margin-bottom:12px">Es verschwindet für alle, die es sehen.</p><form method="post" action="/event/{{ id }}/loeschen"><button class="hp-btn">Endgültig löschen</button></form></details>{% endif %}
+</div>
+{% endblock %}

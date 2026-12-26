@@ -111,6 +111,17 @@ pub enum Visibility {
     Private,
 }
 
+impl Visibility {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Visibility::Public => "public",
+            Visibility::Unlisted => "unlisted",
+            Visibility::Circle => "circle",
+            Visibility::Private => "private",
+        }
+    }
+}
+
 /// A person's answer to an event.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]

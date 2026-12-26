@@ -39,7 +39,7 @@ struct GoingPage {
 pub async fn going(State(app): State<App>, Me(me): Me) -> Result<Html<String>> {
     let tz = app.config.tz;
     let feed = feeds::address(&app, &me, "me");
-    let world = World::load(&app).await?;
+    let world = World::load(&app, Some(me.id)).await?;
     let person = Person::load(&app, me).await?;
     let show = Presenter {
         world: &world,
