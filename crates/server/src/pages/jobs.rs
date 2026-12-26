@@ -34,6 +34,12 @@ struct JobsPage {
     waiting: Vec<Row>,
     failed: Vec<Row>,
     done: Vec<Row>,
+    /// Artists nobody could tell from their namesakes.
+    unclear: Vec<Row>,
+    /// How many artists are known, unclear and not to be found.
+    artists: String,
+    /// Something may change soon.
+    live: bool,
     /// Label and number.
     counts: [(&'static str, usize); 4],
     percent: usize,
@@ -97,11 +103,40 @@ pub async fn show(State(app): State<App>, Curator(me): Curator) -> Result<Html<S
         now.iter()
             .map(|j| row(j, labels::detail_step(busy[&j.event_id]).into(), false)),
     );
+    let matches = app.store.matches().await?;
+    let number = |state: &str| matches.iter().filter(|(_, m)| m.state == state).count();
+    let artists = match app.config.musicbrainz_url {
+        Some(_) if !matches.is_empty() => format!(
+            "{} erkannt, {} unklar, {} nicht gefunden.",
+            number("done"),
+            number("open"),
+            number("none")
+        ),
+        _ => String::new(),
+    };
+    let unclear = matches
+        .iter()
+        .filter(|(_, m)| m.state == "open")
+        .take(ROWS)
+        .map(|(name, m)| Row {
+            href: format!("/kuenstler/{}#wer", m.artist_id),
+            name: name.clone(),
+            place: match m.choices().as_slice() {
+                [one] => format!("Ist es {}?", or_name(one)),
+                many => format!("{} mit diesem Namen", many.len()),
+            },
+            state: String::new(),
+            again: None,
+        })
+        .collect();
     let of = |state: &str| -> Vec<&Job> { rest.iter().filter(|j| j.state == state).collect() };
     let (waiting, failed, mut done) = (of("waiting"), of("failed"), of("done"));
     done.sort_by_key(|j| std::cmp::Reverse(j.changed_at));
     let all = now.len() + rest.len();
+    let looking = app.config.musicbrainz_url.is_some()
+        && !app.store.due_matches(Utc::now()).await?.is_empty();
     html(&JobsPage {
+        live: looking || !running.is_empty() || !waiting.is_empty() || !queued.is_empty(),
         page: Page::new("Jobs", "jobs", &person),
         counts: [
             ("Läuft", running.len()),
@@ -136,10 +171,20 @@ pub async fn show(State(app): State<App>, Curator(me): Curator) -> Result<Html<S
             })
             .collect(),
         running,
+        unclear,
+        artists,
         has_model: model.is_some(),
         used: agent::used_today(&app).await?,
         limit: model.as_ref().map_or(0, |m| m.limit),
     })
+}
+
+fn or_name(n: &happenings_store::Namesake) -> &str {
+    if n.about.is_empty() {
+        &n.name
+    } else {
+        &n.about
+    }
 }
 
 /// Everything that waits or failed, at once.

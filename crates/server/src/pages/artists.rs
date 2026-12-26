@@ -13,7 +13,7 @@ use axum::Form;
 use chrono::{Duration, Utc};
 use happenings_core::matching::same_day;
 use happenings_core::EventCandidate;
-use happenings_store::{EventRow, Follows, Role};
+use happenings_store::{EventRow, Follows, Match, Namesake, Role};
 use serde::Deserialize;
 
 const MAX_NAME: usize = 120;
@@ -104,6 +104,82 @@ pub async fn links(
 pub async fn read_now(State(app): State<App>, _: Curator, Path(id): Path<i64>) -> Result<Redirect> {
     app.store.hurry_tour(id).await?;
     Ok(Redirect::to(&format!("/kuenstler/{id}#links")))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct WhoForm {
+    /// Empty: none of them.
+    mbid: String,
+}
+
+/// A person says which entry at MusicBrainz it is. It is fetched in the background.
+pub async fn who(
+    State(app): State<App>,
+    _: Curator,
+    Path(id): Path<i64>,
+    Form(f): Form<WhoForm>,
+) -> Result<Redirect> {
+    let old = app
+        .store
+        .artist_match(id)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let known = f.mbid.is_empty() || old.choices().iter().any(|c| c.mbid == f.mbid);
+    if !known {
+        return Err(AppError::Invalid("Diesen Eintrag kennen wir nicht.".into()));
+    }
+    let now = Utc::now();
+    let none = f.mbid.is_empty();
+    app.store
+        .save_match(&Match {
+            artist_id: id,
+            state: if none { "none" } else { "waiting" }.into(),
+            mbid: (!none).then_some(f.mbid),
+            how: "person".into(),
+            next_at: now,
+            changed_at: now,
+            ..Match::default()
+        })
+        .await?;
+    Ok(Redirect::to(&format!("/kuenstler/{id}#wer")))
+}
+
+/// What MusicBrainz says about an artist, for their page.
+#[derive(Default)]
+pub struct Entry {
+    pub genres: String,
+    /// (address, name)
+    pub links: Vec<(String, String)>,
+    /// The entry itself, once it is clear which one.
+    pub href: Option<String>,
+    pub why: &'static str,
+    pub waiting: bool,
+    pub choices: Vec<Namesake>,
+}
+
+pub fn address_of(mbid: &str) -> String {
+    format!("https://musicbrainz.org/artist/{mbid}")
+}
+
+pub async fn entry(app: &App, id: i64, own_links: &str) -> Result<Entry> {
+    let Some(m) = app.store.artist_match(id).await? else {
+        return Ok(Entry::default());
+    };
+    let own: Vec<String> = own_links.lines().map(link_name).collect();
+    let links = m.links.lines().map(|l| (l.to_owned(), link_name(l)));
+    Ok(Entry {
+        genres: m.genres.lines().collect::<Vec<_>>().join(", "),
+        links: links.filter(|(_, name)| !own.contains(name)).collect(),
+        why: match m.how.as_str() {
+            "link" => "Erkannt an einem Link auf der Eventseite oder im Profil.",
+            "genre" => "Erkannt am Namen und am Genre auf der Eventseite.",
+            "peer" => "Eine andere Instanz hat das zugeordnet.",
+            _ => "Von Hand zugeordnet.",
+        },
+        waiting: m.state == "waiting",
+        choices: m.choices(),
+        href: m.mbid.filter(|_| m.state == "done").map(|i| address_of(&i)),
+    })
 }
 
 /// How reading an artist's website goes, and the dates that are not on our wall.

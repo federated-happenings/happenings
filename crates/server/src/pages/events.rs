@@ -79,6 +79,52 @@ struct EventPage {
     merged: usize,
 }
 
+/// What there is to read about an event, from itself or from its own page.
+#[derive(Default)]
+pub struct Told {
+    pub text: Option<String>,
+    pub genres: String,
+    source: Option<Source>,
+}
+
+pub async fn told(app: &App, event: &EventRow) -> Result<Told> {
+    let mut told = Told {
+        text: event.description.clone(),
+        genres: String::new(),
+        source: None,
+    };
+    let found = app.store.research(event.id).await?;
+    let Some(r) = found.filter(|r| r.state == "done" && Some(&r.url) == event.url.as_ref()) else {
+        return Ok(told);
+    };
+    let length = |t: &Option<String>| t.as_ref().map_or(0, |t| t.chars().count());
+    let longer = length(&r.description) > length(&told.text);
+    told.genres = r.genres.lines().collect::<Vec<_>>().join(", ");
+    if longer || !told.genres.is_empty() {
+        let mut how = "Eventseite".to_owned();
+        if let Some(model) = &r.model {
+            how.push_str(&format!(", Sprachmodell ({model})"));
+        }
+        if let Some(via) = &r.via {
+            how.push_str(&format!(", über {via}"));
+        }
+        let link = happenings_core::web_url(&r.source);
+        let host = link.as_deref().and_then(|u| url::Url::parse(u).ok());
+        told.source = Some(Source {
+            name: host
+                .and_then(|u| u.host_str().map(str::to_owned))
+                .unwrap_or_else(|| r.source.clone()),
+            href: link,
+            how,
+            when: labels::ago(r.changed_at),
+        });
+    }
+    if longer {
+        told.text = r.description;
+    }
+    Ok(told)
+}
+
 pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Result<Html<String>> {
     let event = app.store.event(id).await?.ok_or(AppError::NotFound)?;
     let world = World::load(&app).await?;
@@ -87,6 +133,7 @@ pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
         world: &world,
         person: &person,
         tz: app.config.tz,
+        host: None,
     };
     let venue = world.venue(&event.venue_id).cloned().unwrap_or_default();
     let reasons = person
@@ -138,34 +185,26 @@ pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
         })
         .collect();
     let merged = sources.len();
-    let mut text = event.description.clone();
-    let mut genres = String::new();
-    let found = app.store.research(id).await?;
-    if let Some(r) = found.filter(|r| r.state == "done" && Some(&r.url) == event.url.as_ref()) {
-        let length = |t: &Option<String>| t.as_ref().map_or(0, |t| t.chars().count());
-        let longer = length(&r.description) > length(&text);
-        genres = r.genres.lines().collect::<Vec<_>>().join(", ");
-        if longer || !genres.is_empty() {
-            let mut how = "Eventseite".to_owned();
-            if let Some(model) = &r.model {
-                how.push_str(&format!(", Sprachmodell ({model})"));
-            }
-            if let Some(via) = &r.via {
-                how.push_str(&format!(", über {via}"));
-            }
-            let link = happenings_core::web_url(&r.source);
-            let host = link.as_deref().and_then(|u| url::Url::parse(u).ok());
+    let Told {
+        text,
+        mut genres,
+        source,
+    } = told(&app, &event).await?;
+    sources.extend(source);
+    if genres.is_empty() {
+        for a in &event.artists {
+            let known = app.store.artist_match(a.id).await?;
+            let Some(m) = known.filter(|m| !m.genres.is_empty()) else {
+                continue;
+            };
+            genres = m.genres.lines().collect::<Vec<_>>().join(", ");
             sources.push(Source {
-                name: host
-                    .and_then(|u| u.host_str().map(str::to_owned))
-                    .unwrap_or_else(|| r.source.clone()),
-                href: link,
-                how,
-                when: labels::ago(r.changed_at),
+                name: "MusicBrainz".into(),
+                href: m.mbid.as_deref().map(super::artists::address_of),
+                how: format!("Genre von {}", a.name),
+                when: labels::ago(m.changed_at),
             });
-        }
-        if longer {
-            text = r.description;
+            break;
         }
     }
     let mut ticket = show.ticket(&event, Size::A4);
@@ -185,11 +224,7 @@ pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
                 p.lat, p.lon
             )
         }),
-        artists: event
-            .artists
-            .iter()
-            .map(|a| (a.id, a.name.clone(), person.follows.artists.contains(&a.id)))
-            .collect(),
+        artists: person.artists(&event),
         reasons,
         sources,
         share: share::link(&app, &event, &venue).await?,
@@ -275,6 +310,7 @@ pub async fn answer(
         world: &world,
         person: &person,
         tz: app.config.tz,
+        host: None,
     };
     let html = match f.size.as_str() {
         "line" => show.line(&event).render()?,
@@ -327,6 +363,7 @@ struct ArtistPage {
     /// (address, name)
     links: Vec<(String, String)>,
     elsewhere: Elsewhere,
+    entry: super::artists::Entry,
     sample: Option<Ticket>,
     look: Look,
 }
@@ -344,6 +381,7 @@ pub async fn artist(
         world: &world,
         person: &person,
         tz: app.config.tz,
+        host: Some(id),
     };
     // On their own wall the artist is the paper; the sheets show where they play.
     let dates: Vec<EventRow> = world
@@ -351,19 +389,17 @@ pub async fn artist(
         .iter()
         .filter(|e| e.artists.iter().any(|a| a.id == id))
         .cloned()
-        .map(|mut e| {
-            e.artists.retain(|a| a.id != id);
-            e
-        })
         .collect();
     let elsewhere = super::artists::elsewhere(&app, id, &dates).await?;
+    let entry = super::artists::entry(&app, id, &artist.links).await?;
     let (tickets, rest) = show.wall(dates.iter().collect());
     let sample = world
         .events
         .iter()
         .find(|e| e.artists.iter().any(|a| a.id == id))
         .map(|e| {
-            let mut t = show.ticket(e, Size::A6);
+            let own = Presenter { host: None, ..show };
+            let mut t = own.ticket(e, Size::A6);
             t.p.id = 0;
             t
         });
@@ -384,6 +420,7 @@ pub async fn artist(
         curator: person.profile.role >= Role::Curator,
         url: artist.url,
         elsewhere,
+        entry,
         links: artist
             .links
             .lines()

@@ -6,7 +6,7 @@ use happenings_core::look::Face;
 use happenings_core::scoring::Cause;
 use happenings_core::{SchemaType, Stock};
 
-pub use happenings_poster::words::{date, kind, time, WEEKDAYS};
+pub use happenings_poster::words::{date, kind, time, MONTHS, WEEKDAYS};
 
 /// Path data on a 24 px grid. Empty for events without a category.
 pub fn icon(t: SchemaType) -> &'static str {
@@ -142,6 +142,16 @@ pub fn ago(t: DateTime<Utc>) -> String {
 
 pub fn count(n: usize, one: &str, many: &str) -> String {
     format!("{n} {}", if n == 1 { one } else { many })
+}
+
+/// "Lotte Fluss, Rasterfeld und 3 weitere"
+pub fn people(names: &[String], most: usize) -> String {
+    let more = names.len().saturating_sub(most);
+    let shown = names[..names.len() - more].join(", ");
+    match more {
+        0 => shown,
+        n => format!("{shown} und {n} weitere"),
+    }
 }
 
 pub fn role(r: happenings_store::Role) -> &'static str {

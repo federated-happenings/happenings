@@ -7,6 +7,7 @@
 mod accounts;
 mod events;
 mod exchange;
+mod matches;
 mod network;
 mod people;
 mod plugins;
@@ -16,6 +17,7 @@ mod venues;
 
 pub use accounts::*;
 pub use events::*;
+pub use matches::*;
 pub use network::*;
 pub use people::*;
 pub use plugins::*;

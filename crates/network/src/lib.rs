@@ -245,6 +245,19 @@ pub struct Artist {
     pub ink: String,
     #[serde(default)]
     pub face: Option<String>,
+    /// Who it is at MusicBrainz, if the author is sure (ADR 0026). Then the colours may be
+    /// missing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub musicbrainz: Option<String>,
+}
+
+/// An identifier of MusicBrainz: a UUID.
+pub fn is_mbid(s: &str) -> bool {
+    s.len() == 36
+        && s.char_indices().all(|(i, c)| match i {
+            8 | 13 | 18 | 23 => c == '-',
+            _ => c.is_ascii_hexdigit(),
+        })
 }
 
 /// The id of an artist's record: the same for everyone who writes the name alike.
@@ -356,7 +369,17 @@ impl Artist {
         self.name = line(&self.name, 100)?;
         self.url = self.url.as_deref().and_then(web_url);
         self.face = self.face.filter(|f| f.parse::<look::Face>().is_ok());
-        (look::is_colour(&self.paper) && look::is_colour(&self.ink)).then_some(self)
+        self.musicbrainz = self.musicbrainz.filter(|m| is_mbid(m));
+        if !look::is_colour(&self.paper) || !look::is_colour(&self.ink) {
+            self.paper.clear();
+            self.ink.clear();
+        }
+        (self.dressed() || self.musicbrainz.is_some()).then_some(self)
+    }
+
+    /// Has colours, not only an identity.
+    pub fn dressed(&self) -> bool {
+        !self.paper.is_empty()
     }
 }
 

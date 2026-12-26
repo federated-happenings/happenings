@@ -293,3 +293,26 @@ weeks = [0]
 price = "frei"
 text = "Sechzig Stühle aus dem Sperrmüll, repariert von Azubis. Di bis Sa, 12 bis 18 Uhr."
 days = 45
+
+[[event]]
+venue = "kellerclub"
+title = "Clubnight"
+kind = "DanceEvent"
+weekday = 4
+weeks = [0, 2]
+time = "23:00:00"
+hours = 6
+price = "12 €"
+text = "Fünf Sets auf einer Tanzfläche, von Dub bis Techno. Einlass bis zwei Uhr."
+artists = ["Rasterfeld", "Ada Umspann", "Trafo Süd", "DJ Nordbahn", "Kabelbrand"]
+
+[[event]]
+venue = "galerie-talachse"
+title = "Stadt ohne Autos: Was aus Straßen wird, wenn niemand Verkehrsplanung macht"
+kind = "EducationEvent"
+weekday = 2
+weeks = [1]
+time = "18:00:00"
+hours = 2
+price = "frei"
+text = "Vortrag und Gespräch. Wer mag, bringt einen Stadtplan mit."

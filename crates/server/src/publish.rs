@@ -62,20 +62,47 @@ async fn statements(app: &App) -> anyhow::Result<Vec<Statement>> {
         .iter()
         .flat_map(|e| e.candidate.performers.iter().map(|p| net::artist_id(p)))
         .collect();
+    // What we were told ourselves is for whoever found out to pass on.
+    let mut known: HashMap<String, String> = app
+        .store
+        .matches()
+        .await?
+        .into_iter()
+        .filter(|(_, m)| m.state == "done" && m.how != "peer")
+        .filter_map(|(name, m)| Some((name, m.mbid?)))
+        .collect();
+    let mut artists = Vec::new();
     for a in app.store.dressed_artists().await? {
         let id = net::artist_id(&a.name);
         if let (Some(paper), Some(ink), true) = (a.paper, a.ink, playing.contains(&id)) {
             let artist = net::Artist {
-                name: a.name,
+                name: a.name.clone(),
                 url: a.url,
                 paper,
                 ink,
                 face: a.face,
+                musicbrainz: known.remove(&a.name),
             };
-            // Looks have no date of their own; any fixed one will do.
-            out.push((id, DateTime::UNIX_EPOCH, Body::Artist(artist)));
+            artists.push((id, artist));
         }
     }
+    for (name, mbid) in known {
+        let id = net::artist_id(&name);
+        if playing.contains(&id) && !artists.iter().any(|(other, _)| *other == id) {
+            let artist = net::Artist {
+                name,
+                musicbrainz: Some(mbid),
+                ..net::Artist::default()
+            };
+            artists.push((id, artist));
+        }
+    }
+    // They have no date of their own; any fixed one will do.
+    out.extend(
+        artists
+            .into_iter()
+            .map(|(id, a)| (id, DateTime::UNIX_EPOCH, Body::Artist(a))),
+    );
     let mut details: HashMap<i64, Research> = app
         .store
         .own_research()

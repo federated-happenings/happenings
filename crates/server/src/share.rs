@@ -5,6 +5,7 @@
 
 use crate::{publish, App};
 use chrono_tz::Tz;
+use happenings_core::billing::billing;
 use happenings_poster::{words, Poster};
 use happenings_store::{EventRow, Venue, PEER};
 
@@ -66,8 +67,12 @@ async fn on_index(app: &App, event: i64) -> anyhow::Result<Option<String>> {
 
 pub fn poster(e: &EventRow, venue: &Venue, tz: Tz) -> Poster {
     let (date, time) = words::when(e.start_date, e.end_date, e.all_day, tz);
+    let people: Vec<&str> = e.artists.iter().map(|a| a.name.as_str()).collect();
+    let mut names = billing(e.kind(), &e.title, &people).first;
+    names.truncate(8);
     let mut p = Poster {
         title: e.title.clone(),
+        names,
         venue: venue.name.clone(),
         city: venue.city.clone(),
         kind: words::kind(e.kind()).into(),

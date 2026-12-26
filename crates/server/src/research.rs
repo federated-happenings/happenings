@@ -28,7 +28,8 @@ const TRIES: i64 = 3;
 
 /// How a job ended this time.
 enum End {
-    Done(Details, Option<String>, String),
+    /// What it says, who found out, hash of the page, where the page leads.
+    Done(Details, Option<String>, String, String),
     /// Not now: when, and why.
     Later(DateTime<Utc>, String),
     /// Something may be broken for a moment: a few more tries.
@@ -80,9 +81,10 @@ async fn keep(app: &App, event_id: i64, url: String, tries: i64, end: End) -> an
         model: None,
         raw_hash: String::new(),
         via: None,
+        links: String::new(),
     };
     match end {
-        End::Done(d, via, raw_hash) => {
+        End::Done(d, via, raw_hash, links) => {
             if d.description.is_none() && d.genres.is_empty() {
                 r.note = "Auf der Seite steht nicht mehr".into();
             }
@@ -91,7 +93,7 @@ async fn keep(app: &App, event_id: i64, url: String, tries: i64, end: End) -> an
             r.genres = d.genres.join("\n");
             r.source = d.source;
             r.model = d.model;
-            (r.via, r.raw_hash) = (via, raw_hash);
+            (r.via, r.raw_hash, r.links) = (via, raw_hash, links);
         }
         End::Later(at, why) => (r.next_at, r.note) = (at, why),
         End::Outage(why) => {
@@ -123,7 +125,12 @@ async fn look_into(
         return Ok(End::Failed("Der Link zur Eventseite ist keiner".into()));
     };
     if let Some(twin) = app.store.twin(event.id, url, &event.title).await? {
-        return Ok(End::Done(twin.details(), twin.via, twin.raw_hash));
+        return Ok(End::Done(
+            twin.details(),
+            twin.via,
+            twin.raw_hash,
+            twin.links,
+        ));
     }
     let mut offers = app.store.offered(event.id).await?;
     if offers.is_empty() {
@@ -166,10 +173,13 @@ async fn look_into(
         return Ok(End::Failed(why.into()));
     }
     let raw_hash = agent::fingerprint([page.text.as_str()].into_iter());
+    let elsewhere = page.links.iter().filter(|l| l.host() != page.url.host());
+    let links: Vec<&str> = elsewhere.map(Url::as_str).take(60).collect();
+    let links = links.join("\n");
     for (offer, who) in offers {
         let known = details::confirm(offer, &page);
         if known.description.is_some() || !known.genres.is_empty() {
-            return Ok(End::Done(known, Some(who), raw_hash));
+            return Ok(End::Done(known, Some(who), raw_hash, links));
         }
     }
     let Some(model) = &model else {
@@ -200,7 +210,7 @@ async fn look_into(
     Ok(match details::answer(&reply, &page) {
         Some(mut d) => {
             d.model = Some(model.name.clone());
-            End::Done(d, None, raw_hash)
+            End::Done(d, None, raw_hash, links)
         }
         None => End::Again("Das Sprachmodell hat nichts Brauchbares geantwortet".into()),
     })
