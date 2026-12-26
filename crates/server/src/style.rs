@@ -386,7 +386,14 @@ fn judge(css: &str, theme: Option<&str>, html: &str) -> Style {
             }
         }
     }
-    let page = page.or(root);
+    // Without a word about it a page is white, unless light text tells of a picture behind it.
+    let dark_text = || {
+        text.as_deref()
+            .is_none_or(|t| look::contrast(t, "#ffffff").is_some_and(|c| c >= 4.5))
+    };
+    let page = page
+        .or(root)
+        .or_else(|| (built && !rules.is_empty() && dark_text()).then(|| "#ffffff".to_owned()));
     // Equal votes must not depend on the order of a hash map.
     let strongest = |among: &dyn Fn(&str) -> bool| {
         accents
@@ -828,6 +835,14 @@ mod tests {
         let css = "body{background:#fff} .top{background:#090bc7}";
         let s = judge(css, None, r#"<body><div id="app"></div></body>"#);
         assert_eq!(s.paper.as_deref(), Some("#090bc7"));
+    }
+
+    #[test]
+    fn a_page_is_white_unless_it_says_otherwise() {
+        let paper = |css: &str| judge(css, None, &page("")).paper;
+        assert_eq!(paper("html{color:#000}").as_deref(), Some("#ffffff"));
+        assert_eq!(paper("body{color:#fff;background:url(night.jpg)}"), None);
+        assert_eq!(judge("html{color:#000}", None, "").paper, None);
     }
 
     fn marks(html: &str) -> Vec<String> {
