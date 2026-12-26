@@ -154,7 +154,7 @@ impl Model {
     }
 
     /// Sends one question. A server that is busy for a moment gets a few more chances.
-    async fn send(&self, body: &Value) -> Result<reqwest::Response> {
+    async fn send(&self, body: &Value) -> Result<(StatusCode, String)> {
         let mut pauses = BUSY.into_iter();
         loop {
             let mut request = self.http.post(&self.url).json(body);
@@ -168,18 +168,21 @@ impl Model {
                     "keine Verbindung".into()
                 })
             })?;
-            if !matches!(answer.status().as_u16(), 429 | 502..=504) {
-                return Ok(answer);
-            }
-            let Some(pause) = pauses.next() else {
-                return Ok(answer);
-            };
+            let status = answer.status();
             let wished = answer
                 .headers()
                 .get("retry-after")
                 .and_then(|v| v.to_str().ok()?.parse().ok())
                 .map(Wait::from_secs);
-            tracing::info!("{}: {}, asking again", self.name, answer.status());
+            let unclear = |_| ReadError::Model("unverständliche Antwort".into());
+            let text = answer.text().await.map_err(unclear)?;
+            if !matches!(status.as_u16(), 429 | 502..=504) || is_misformed(&text) {
+                return Ok((status, text));
+            }
+            let Some(pause) = pauses.next() else {
+                return Ok((status, text));
+            };
+            tracing::info!("{}: {status}, asking again", self.name);
             tokio::time::sleep(pause.max(wished.unwrap_or_default()).min(LONGEST)).await;
         }
     }
@@ -202,12 +205,11 @@ impl Model {
             if let Some(f) = format {
                 body["response_format"] = f;
             }
-            let answer = self.send(&body).await?;
-            let status = answer.status();
+            let (status, answer) = self.send(&body).await?;
             let refused = matches!(
                 status,
                 StatusCode::BAD_REQUEST | StatusCode::UNPROCESSABLE_ENTITY
-            );
+            ) || (!status.is_success() && is_misformed(&answer));
             if refused && !last {
                 continue;
             }
@@ -222,9 +224,7 @@ impl Model {
                     status.as_u16()
                 )));
             }
-            let answer: Value = answer
-                .json()
-                .await
+            let answer: Value = serde_json::from_str(&answer)
                 .map_err(|_| ReadError::Model("unverständliche Antwort".into()))?;
             return answer["choices"][0]["message"]["content"]
                 .as_str()
@@ -233,6 +233,12 @@ impl Model {
         }
         Err(ReadError::Model("lehnt die Frage ab".into()))
     }
+}
+
+/// The model is there, but could not keep to the format. Waiting does not help, asking for
+/// less strict answers may.
+fn is_misformed(error: &str) -> bool {
+    error.contains("structured_output")
 }
 
 /// Questions a day for the pages of single events. The rest is kept for programmes: without
