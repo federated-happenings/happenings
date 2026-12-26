@@ -18,5 +18,7 @@
 | [0014](0014-profiles-by-link.md) | Profiles by link instead of accounts | accepted |
 | [0015](0015-server-rendered-components.md) | Server-rendered components with askama | accepted |
 | [0016](0016-signed-records-before-protocol.md) | Signed records and a simple exchange before the protocol decision | accepted |
+| [0017](0017-index-nodes-sqlite-push.md) | Index nodes: instances call, one SQLite file is enough | accepted |
+| [0018](0018-guest-look-from-website.md) | A guest's look is read from their website | accepted |
 
 New ADR: copy the shape of an existing one, take the next number, open a pull request.

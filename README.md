@@ -35,6 +35,7 @@ Happenings closes that gap:
 | [AGENTS.md](AGENTS.md) | Instructions for AI coding agents working on this repo |
 | [DESIGN.md](DESIGN.md) | Visual design, components and UI principles |
 | [docs/deployment.md](docs/deployment.md) | Running an instance |
+| [docs/index-node.md](docs/index-node.md) | Running an index on a server |
 | [docs/development.md](docs/development.md) | Finding your way in the code, recipes for common changes |
 | [docs/architecture.md](docs/architecture.md) | Components, data model, plugin system, network model |
 | [docs/research.md](docs/research.md) | Existing projects, data sources, APIs and legal notes |
@@ -50,9 +51,9 @@ cp .env.example .env      # set HAPPENINGS_ADMIN_TOKEN, and HAPPENINGS_DEMO=true
 docker compose up -d --build
 ```
 
-Open <http://localhost:8080>, sign in with the token, and the first start asks for the rest. [docs/deployment.md](docs/deployment.md) covers HTTPS, calendar mail, test people, backup and updates.
+Open <http://localhost:4277>, sign in with the token, and the first start asks for the rest. [docs/deployment.md](docs/deployment.md) covers HTTPS, calendar mail, test people, backup and updates.
 
-Two instances that exchange events: `docker compose -f docker-compose.network.yml up -d --build`, see [Try the network](docs/deployment.md#try-the-network).
+Instances can exchange events without an open port, through an index anybody can run: [try it on one machine](docs/deployment.md#try-the-network), [run an index](docs/index-node.md).
 
 Will it work with a venue you like? This reads an address once and saves nothing:
 
@@ -63,7 +64,7 @@ docker compose exec happenings happenings venue test https://example.org/program
 ## Develop
 
 ```sh
-HAPPENINGS_DEMO=true cargo run -p happenings-server    # http://localhost:8080
+HAPPENINGS_DEMO=true cargo run -p happenings-server    # http://localhost:4277
 cargo test --workspace
 ```
 

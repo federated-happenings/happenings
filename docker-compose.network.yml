@@ -1,7 +1,7 @@
-# Two instances on one machine that follow each other, to try out the network:
+# Try out the network on one machine: an index and two instances that only talk to it.
 #
 #   docker compose -f docker-compose.network.yml up -d --build
-#   http://localhost:8081  Tal     http://localhost:8082  Berg
+#   http://localhost:4278  Tal     http://localhost:4279  Berg     http://localhost:4280  Index
 #
 # Sample data only. No tokens: everyone who reaches the ports is the owner, so they are open
 # on this machine only. HAPPENINGS_BIND=0.0.0.0 opens them to the network at home.
@@ -9,7 +9,7 @@
 
 name: happenings-network
 
-x-instance: &instance
+x-program: &program
   build: .
   image: happenings:local
   restart: unless-stopped
@@ -17,40 +17,55 @@ x-instance: &instance
   cap_drop: [ALL]
   security_opt: ["no-new-privileges:true"]
 
-x-settings: &settings
-  HAPPENINGS_DATA_DIR: /data
-  HAPPENINGS_LISTEN: 0.0.0.0:8080
+x-instance: &instance
   HAPPENINGS_SHARE: "true"
+  HAPPENINGS_INDEX: http://index:4277
   HAPPENINGS_SYNC_MINUTES: "1"
-  # The two reach each other inside Docker's own network.
+  # The index is inside Docker's own network.
   HAPPENINGS_ALLOW_PRIVATE_ADDRESSES: "true"
 
 services:
-  tal:
-    <<: *instance
+  index:
+    <<: *program
+    command: ["/usr/local/bin/happenings", "index"]
     environment:
-      <<: *settings
+      HAPPENINGS_NAME: Testindex
+      HAPPENINGS_INDEX_OPEN: "true"
+    networks: [tal, berg]
+    ports: ["${HAPPENINGS_BIND:-127.0.0.1}:4280:4277"]
+    volumes: ["index:/data"]
+
+  # Tal and Berg are in separate networks: they cannot reach each other, only the index.
+  tal:
+    <<: *program
+    depends_on: [index]
+    networks: [tal]
+    environment:
+      <<: *instance
       HAPPENINGS_NAME: Tal
-      HAPPENINGS_PUBLIC_URL: http://localhost:8081
-      HAPPENINGS_FOLLOW: http://berg:8080
+      HAPPENINGS_PUBLIC_URL: http://localhost:4278
       HAPPENINGS_DEMO_VENUES: hof-12,kellerclub,kino-im-hof,laden-an-der-ecke,buchladen-oelberg
-    ports: ["${HAPPENINGS_BIND:-127.0.0.1}:8081:8080"]
+    ports: ["${HAPPENINGS_BIND:-127.0.0.1}:4278:4277"]
     volumes: ["tal:/data"]
 
   berg:
-    <<: *instance
-    # Starts second, so the image is built only once.
-    depends_on: [tal]
+    <<: *program
+    depends_on: [index]
+    networks: [berg]
     environment:
-      <<: *settings
+      <<: *instance
       HAPPENINGS_NAME: Berg
-      HAPPENINGS_PUBLIC_URL: http://localhost:8082
-      HAPPENINGS_FOLLOW: http://tal:8080
+      HAPPENINGS_PUBLIC_URL: http://localhost:4279
       # The Kellerclub is read by both: one venue, one event, two sources.
       HAPPENINGS_DEMO_VENUES: kellerclub,werkstatt-arrenberg,druckwerkstatt-nord,galerie-talachse,kubus
-    ports: ["${HAPPENINGS_BIND:-127.0.0.1}:8082:8080"]
+    ports: ["${HAPPENINGS_BIND:-127.0.0.1}:4279:4277"]
     volumes: ["berg:/data"]
 
+networks:
+  tal:
+  berg:
+
 volumes:
+  index:
   tal:
   berg:

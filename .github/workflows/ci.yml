@@ -28,14 +28,17 @@ jobs:
       - uses: actions/checkout@v4
       - run: cp .env.example .env
       - run: docker compose up -d --build --wait
-      - run: curl --fail --silent http://localhost:8080/healthz
-      - name: Two instances find each other
+      - run: curl --fail --silent http://localhost:4277/healthz
+      - name: Two instances meet through an index
         run: |
           docker compose -f docker-compose.network.yml up -d --wait
           for i in $(seq 30); do
-            curl --silent http://localhost:8082/orte | grep --quiet "Hof 12" && exit 0
+            tal=$(curl --silent http://localhost:4280/net/v1/instances | jq --raw-output '.[] | select(.name == "Tal") | .key')
+            test -n "$tal" && break
             sleep 5
           done
+          curl --silent --data "url=http://index:4277/i/$tal" http://localhost:4279/netzwerk/folgen
+          curl --silent http://localhost:4279/orte | grep --quiet "Hof 12" && exit 0
           docker compose -f docker-compose.network.yml logs; exit 1
       - if: failure()
         run: docker compose logs

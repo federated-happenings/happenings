@@ -11,7 +11,7 @@ ADR 0011 leaves the network protocol open until phase 4, but how instances share
 
 `happenings-network` defines signed records (venue, event, source) and nothing about how they travel. Every instance has an ed25519 key; the key is its identity, the address may change. The signature covers the exact text of the record.
 
-Until ADR 0011 is decided, records travel over a deliberately simple exchange: an instance that shares answers `GET /.well-known/happenings` (name, key) and `GET /net/v1/records` (a snapshot of everything it shares, with an ETag). Others fetch it on their own schedule. This is a test bed, not a third protocol: no push, no inboxes, no discovery.
+Until ADR 0011 is decided, records travel over a deliberately simple exchange: an instance that shares answers `GET /.well-known/happenings` (name, key) and `GET /net/v1/records` (a snapshot of everything it shares, with an ETag). Others fetch it on their own schedule. This is a test bed, not a third protocol: no push between instances, no inboxes. Index nodes are described in [ADR 0017](0017-index-nodes-sqlite-push.md).
 
 Rules that stay whatever the protocol:
 
@@ -24,4 +24,4 @@ Rules that stay whatever the protocol:
 
 ## Consequences
 
-Two instances can be tested today (`docker-compose.network.yml`). Index nodes can later pass on records without having to be trusted, because authors sign them. Switching the transport replaces `server/src/network.rs`, not the records or the merging. Snapshots are fine for hundreds of venues, not for thousands. Records that disappear from a snapshot stay with those who already have them; cancellations travel as a status.
+Two instances can be tested today (`docker-compose.network.yml`). Index nodes can later pass on records without having to be trusted, because authors sign them. Switching the transport replaces `server/src/network.rs`, not the records or the merging. Snapshots are fine for hundreds of venues; an index sends changes instead. Records that disappear from a snapshot stay with those who already have them; an index passes on withdrawals.

@@ -14,6 +14,6 @@ COPY --from=build /out/happenings /usr/local/bin/happenings
 COPY --from=build --chown=nonroot:nonroot /out/data /data
 ENV HAPPENINGS_DATA_DIR=/data HAPPENINGS_VENUES_DIR=/venues
 VOLUME /data
-EXPOSE 8080
+EXPOSE 4277
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s CMD ["/usr/local/bin/happenings", "health"]
 CMD ["/usr/local/bin/happenings"]

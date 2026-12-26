@@ -80,8 +80,8 @@ A wall of real posters looks coherent because format, glue and tear strip are th
 
 | Theirs | Ours, on every sheet |
 | --- | --- |
-| Paper colour and ink colour, for the whole sheet | A-series format and size |
-| Mark, top left, in place of the venue's name | Title, date and facts in our type |
+| Paper colour and ink colour, for the whole sheet; typeface of the title | A-series format and size |
+| Mark, top left, in place of the venue's name | Date, facts and stubs in our type |
 | Motif, on A4 only | Date and facts at the foot, in this order |
 | | Stubs, perforation, paste strip, motion |
 
@@ -89,11 +89,12 @@ A wall of real posters looks coherent because format, glue and tear strip are th
 
 - **Precedence.** Colours and motif: event, then artist, then venue, then house poster. The mark is always the venue's, because it says where to go.
 - **Quieter when smaller.** A4 may carry a motif, A5 and A6 colours and mark, the timetable only the colours behind the date.
-- **Mark.** One colour, printed in the guest's ink, at a fixed height: 36px on A4 (24px below a motif), 24px on A5, 20px on A6. No boxes behind it.
+- **Mark.** One colour, printed in the guest's ink, 36px high on A4 (24px below a motif), 24px on A5, 20px on A6, times `--ms` so that square marks are as present as long ones. It is a mask, never a picture: no boxes, no second colour.
 - **Motif.** Shown whole or cropped at the edges only. No text of ours on it, no tint, no animation.
-- **Type.** No guest typefaces. Their lettering lives in the mark and the motif.
+- **Type.** The title may speak in one of five faces, the one closest to the guest's own: narrow (ours, Bricolage), wide (Archivo), serif (DM Serif Display), mono (JetBrains Mono), round (Fredoka). Set `data-face`; `--cw` and `--ca` keep titles fitting. Dates, times and facts stay in ours, so the wall can be read at a glance.
+- **Where it comes from.** Colours, face and mark are read from the guest's website as a proposal. Whoever runs the instance can change them.
 - **Orange.** A guest may use orange paper. The stubs stay below the perforation and keep their words.
-- **Rights.** Colours can be set per venue by whoever runs the instance. A mark or motif comes only from the venue, the organizer or the artist. Flyers and story images are still deleted after extraction.
+- **Rights.** A mark names the venue whose event it is, and is printed only on the instance that chose to. A motif comes only from the venue, the organizer or the artist. Flyers and story images are still deleted after extraction.
 - **Quiet wall.** Offer a setting that shows every event as a house poster.
 
 ```toml

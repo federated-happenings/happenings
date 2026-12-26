@@ -10,6 +10,8 @@
 - **Personal links are keys.** Whoever has a person's link is that person (ADR 0014). Feed addresses carry a separate key that only opens feeds.
 - **The instance does not look around in your network.** Addresses to read are resolved and checked, also after redirects; private ranges need `HAPPENINGS_ALLOW_PRIVATE_ADDRESSES=true`.
 - **Peers are strangers with a key.** Records from other instances must be signed by the followed peer, are cut to size and validated like web content, and cannot change what we read ourselves. The key is pinned at first contact.
+- **An index can hide, not lie.** Its addresses contain the author's key and every record is checked. New instances wait for the operator; deliveries are limited in size and number.
+- **Logos are redrawn.** Pictures from websites are decoded within limits, turned into one-colour masks by us, and SVG cannot load anything.
 - **The instance's own key is in the database.** It is drawn there on first use. Whoever has a backup can speak as this instance.
 - **Foreign content is text.** Titles, descriptions and colours from the web are escaped or validated; only `http(s)` links are kept; scripts run only from the instance itself (CSP).
 

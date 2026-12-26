@@ -1,6 +1,6 @@
 # 4. SQLite for instances, PostgreSQL for index nodes
 
-- Status: accepted
+- Status: accepted for instances; the index part is replaced by [ADR 0017](0017-index-nodes-sqlite-push.md)
 - Date: 2026-12-15
 
 ## Context

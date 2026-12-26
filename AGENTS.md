@@ -23,7 +23,7 @@ Instructions for AI coding agents (Claude Code, opencode, Hermes, Codex and othe
 cargo fmt --all              # format
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
-HAPPENINGS_DEMO=true cargo run -p happenings-server   # http://localhost:8080 with sample data
+HAPPENINGS_DEMO=true cargo run -p happenings-server   # http://localhost:4277 with sample data
 ```
 
 All three must pass before a pull request. CI runs the same.
@@ -33,7 +33,7 @@ All three must pass before a pull request. CI runs the same.
 - Language: English for code, comments, docs, commits and issues.
 - Rust stable, edition 2021. No `unsafe` without an ADR.
 - Errors: `thiserror` in libraries, `anyhow` only in binaries.
-- Async runtime: tokio. Web: axum. Database: sqlx with SQLite (instance) and PostgreSQL (index node, phase 4).
+- Async runtime: tokio. Web: axum. Database: sqlx with SQLite (instance), also in the index node (ADR 0017).
 - Field and type names follow schema.org where a schema.org term exists (`startDate`, `doorTime`, `eventStatus` …), mapped to snake_case in Rust.
 - Every crate has a crate-level doc comment explaining its purpose in two or three sentences.
 - Tests next to the code; fixtures (saved HTML pages, iCal files) under `tests/fixtures/`.
@@ -54,6 +54,7 @@ All three must pass before a pull request. CI runs the same.
 | Crate | Purpose |
 | --- | --- |
 | `happenings-core` | Data model (schema.org), matching, scoring |
+| `happenings-index` | Index node: keeps signed records of others and hands them on (ADR 0017) |
 | `happenings-network` | Signed records between instances (ADR 0016), no transport |
 | `happenings-store` | SQLite storage and migrations; the only crate with SQL, the only writer of events |
 | `happenings-plugin-api` | Traits and manifest types for all plugin kinds |

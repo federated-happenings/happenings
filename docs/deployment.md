@@ -33,19 +33,20 @@ Venues can also be described in files, see [config/venues](../config/venues/open
 
 ## Try the network
 
-Two instances on one machine, with different sample venues, following each other:
+An index and two instances with different sample venues on one machine:
 
 ```sh
 docker compose -f docker-compose.network.yml up -d --build
 ```
 
-<http://localhost:8081> is Tal, <http://localhost:8082> is Berg. The first exchange takes up to two minutes. Then compare:
+<http://localhost:4278> is Tal, <http://localhost:4279> is Berg, <http://localhost:4280> is the index. Tal and Berg cannot reach each other, only the index. Give them a minute, then:
 
-1. *Orte* in Berg lists Hof 12, which only Tal reads. Its page says *Aus dem Netzwerk*.
-2. An event of the Kellerclub shows two sources: both read it, it hangs once.
-3. *Mehr → Betreiben → Netzwerk*: switch off sharing in Tal and press *Abgleichen* in Berg. Or stop following: everything that only came from Tal is gone.
+1. In Berg open *Mehr → Betreiben → Netzwerk*. *Auch in deiner Gegend* lists Tal. Press *Folgen*.
+2. *Orte* in Berg now lists Hof 12, which only Tal reads. Its page says *Aus dem Netzwerk*.
+3. An event of the Kellerclub shows two sources: both read it, it hangs once.
+4. Switch off sharing in Tal, save, and press *Abgleichen* in Berg: everything that only came from Tal is gone.
 
-With real instances: turn on sharing under *Netzwerk* and give your address to the other person. They enter it and press *Folgen*; for both directions, do the same the other way round. An instance that shares must be reachable from the outside, one that only follows need not be.
+With real people you need an index that everybody can reach: [index-node.md](index-node.md). Your own instance needs no open port for it. Without an index, instances can follow each other directly if one can reach the other's address.
 
 ## Reachable from outside
 
@@ -53,7 +54,7 @@ Put a reverse proxy with HTTPS in front and set `HAPPENINGS_PUBLIC_URL=https://�
 
 ```text
 happenings.example.org {
-    reverse_proxy localhost:8080
+    reverse_proxy localhost:4277
 }
 ```
 

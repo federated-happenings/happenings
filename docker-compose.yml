@@ -11,9 +11,9 @@ services:
       # Fixed inside the container; change the port on the left side of "ports" instead.
       HAPPENINGS_DATA_DIR: /data
       HAPPENINGS_VENUES_DIR: /venues
-      HAPPENINGS_LISTEN: 0.0.0.0:8080
+      HAPPENINGS_LISTEN: 0.0.0.0:4277
     ports:
-      - "${HAPPENINGS_PORT:-8080}:8080"
+      - "${HAPPENINGS_PORT:-4277}:4277"
     volumes:
       - data:/data
       - ./config/venues:/venues:ro
