@@ -90,8 +90,8 @@ Every release (a tag like `v0.8.0`) publishes an image for amd64 and arm64 to `g
 
 ```sh
 docker compose -f docker-compose.release.yml up -d                       # newest release
-HAPPENINGS_VERSION=0.7.0 docker compose -f docker-compose.release.yml up -d   # a fixed one
+HAPPENINGS_VERSION=0.8.0 docker compose -f docker-compose.release.yml up -d   # a fixed one
 docker compose -f docker-compose.release.yml pull && docker compose -f docker-compose.release.yml up -d   # update
 ```
 
-It uses the same `data` volume as the build variant, so switching keeps the database. Maintainers: raise `version` in `Cargo.toml`, merge, then `git tag v0.8.0 && git push origin v0.8.0`; the workflow refuses a tag that does not match the crate version.
+It uses the same `data` volume as the build variant, so switching keeps the database. Maintainers: raise `version` in `Cargo.toml`, merge, then publish a release with the new tag `v0.8.0` on GitHub, or `git tag v0.8.0 && git push origin v0.8.0`. The workflow refuses a tag that does not match the crate version.

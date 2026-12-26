@@ -1,11 +1,12 @@
 name: Release
 
-# A tag like v0.8.0 builds the image for amd64 and arm64, publishes it to
-# ghcr.io/federated-happenings/happenings and creates the GitHub release.
+# A tag like v0.8.0 or 0.8.0 builds the image for amd64 and arm64, publishes it to
+# ghcr.io/federated-happenings/happenings and creates the GitHub release. A release
+# made on the website creates the tag itself; it keeps its text and gets the image line.
 
 on:
   push:
-    tags: ["v*.*.*"]
+    tags: ["v[0-9]*.*.*", "[0-9]*.*.*"]
 
 env:
   IMAGE: ghcr.io/federated-happenings/happenings
@@ -18,7 +19,7 @@ jobs:
       - name: Tag matches the crate version
         run: |
           version=$(cargo metadata --no-deps --format-version 1 | jq --raw-output '.packages[] | select(.name == "happenings-server") | .version')
-          test "v$version" = "${GITHUB_REF_NAME}" || { echo "Tag ${GITHUB_REF_NAME} does not match version $version in Cargo.toml"; exit 1; }
+          test "$version" = "${GITHUB_REF_NAME#v}" || { echo "Tag ${GITHUB_REF_NAME} does not match version $version in Cargo.toml"; exit 1; }
 
   build:
     needs: check
@@ -99,7 +100,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          flags=""
-          case "$GITHUB_REF_NAME" in *-*) flags="--prerelease" ;; esac
-          gh release create "$GITHUB_REF_NAME" $flags --generate-notes --title "$GITHUB_REF_NAME" \
-            --notes "Image: \`docker pull ${IMAGE}:${GITHUB_REF_NAME#v}\` (amd64 and arm64). Update steps: docs/deployment.md."
+          image="Image: \`docker pull ${IMAGE}:${GITHUB_REF_NAME#v}\` (amd64 and arm64). Update steps: docs/deployment.md."
+          if gh release view "$GITHUB_REF_NAME" --json body --jq .body > /tmp/notes.md; then
+            grep --quiet --fixed-strings "docker pull ${IMAGE}:" /tmp/notes.md && exit 0
+            printf '\n\n%s\n' "$image" >> /tmp/notes.md
+            gh release edit "$GITHUB_REF_NAME" --notes-file /tmp/notes.md
+          else
+            flags=""
+            case "$GITHUB_REF_NAME" in *-*) flags="--prerelease" ;; esac
+            gh release create "$GITHUB_REF_NAME" $flags --generate-notes --title "$GITHUB_REF_NAME" --notes "$image"
+          fi
