@@ -33,6 +33,8 @@ pub const PAUSE: Wait = Wait::from_millis(700);
 pub enum ReadError {
     #[error("Eine andere Instanz liest diese Seite für dich. Das kann ein paar Stunden dauern")]
     Asked,
+    #[error("Diese Seite wird gerade schon gelesen")]
+    Busy,
     #[error("Das ist keine Web-Adresse")]
     Address,
     #[error("Adressen im lokalen Netz sind nicht erlaubt")]
@@ -188,6 +190,26 @@ impl Reader {
             return Err(ReadError::Nothing);
         }
         self.finish(found, "jsonld", None, &page.body, Some(about))
+    }
+
+    /// One look before a venue is added: may we read this, and what is the site called?
+    pub async fn glance(&self, address: &str) -> Result<Option<String>> {
+        let url = parse_address(address)?;
+        if !self.allow_private && is_private_url(&url) {
+            return Err(ReadError::Private);
+        }
+        let robots = self.robots(&url).await;
+        if robots.is_some_and(|r| !r.allowed(url.as_str())) {
+            return Err(ReadError::Robots);
+        }
+        let page = self.fetch(url).await?;
+        if page.is_feed() {
+            return Ok(None);
+        }
+        if page.reserved {
+            return Err(ReadError::Reserved);
+        }
+        Ok(About::of(&page).name)
     }
 
     fn extract(&self, extractor: &dyn Extractor, doc: &Document) -> Vec<EventCandidate> {
