@@ -17,6 +17,8 @@ Events are found through venues: a channel belongs to a venue, and all it finds 
 
 **Known venues first.** A date goes to a venue we know with the same name in the same city, otherwise to a new venue. There it is observed through a channel of kind `tour`, like what peers tell us. So matching stays the only writer, and a date both sides announce is one event. What a venue says about itself comes before what a tour says.
 
+**Finding is not researching.** Reading a tour ends with observed events and their links. Looking closer at a single event (description, genre, picture) is the same work whether a venue or a tour announced it, so it is not part of this and starts from the stored event.
+
 **Not shared for now.** Other instances get no events from tours: they would take us for a source of the venue.
 
 ## Consequences
