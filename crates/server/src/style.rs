@@ -8,7 +8,7 @@ use happenings_core::look::{self, Face};
 use image::{DynamicImage, GenericImageView, GrayAlphaImage, ImageFormat, LumaA};
 use scraper::{ElementRef, Html, Selector};
 use sha2::{Digest, Sha256};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::Cursor;
 use url::Url;
 
@@ -53,7 +53,7 @@ pub async fn read(reader: &Reader, address: &str) -> Result<Style, ReadError> {
     }
     css.push_str(&own);
     let theme = theme_colour(&html);
-    let mut style = judge(&css, theme.as_deref());
+    let mut style = judge(&css, theme.as_deref(), &html);
     for logo in logos.into_iter().take(MAX_LOGOS) {
         let bytes = match logo {
             Logo::Inline(svg) => svg.into_bytes(),
@@ -72,6 +72,7 @@ pub async fn read(reader: &Reader, address: &str) -> Result<Style, ReadError> {
     Ok(style)
 }
 
+#[derive(Debug, PartialEq)]
 enum Logo {
     Inline(String),
     At(Url),
@@ -107,21 +108,19 @@ fn survey(html: &str, base: &Url) -> (Vec<Url>, String, Vec<Logo>) {
             css.push_str(&format!("\n{tag}{{{inline}}}"));
         }
     }
-    let says_logo = |e: &ElementRef| {
-        let v = e.value();
-        ["class", "id", "alt", "src", "aria-label"]
-            .iter()
-            .filter_map(|a| v.attr(a))
-            .any(|t| t.to_ascii_lowercase().contains("logo"))
+    (sheets, css, logos(&doc, base))
+}
+
+/// Pictures that may be the guest's own mark, the likeliest first. Marks of sponsors and
+/// partners are left out: no mark is better than somebody else's.
+fn logos(doc: &Html, base: &Url) -> Vec<Logo> {
+    let Ok(pictures) = Selector::parse("img, svg") else {
+        return Vec::new();
     };
-    let mut logos = Vec::new();
-    for e in all("img, svg") {
-        let near = e
-            .ancestors()
-            .filter_map(ElementRef::wrap)
-            .take(4)
-            .any(|p| says_logo(&p) && !matches!(p.value().name(), "body" | "html"));
-        if !says_logo(&e) && !near {
+    let mut found: Vec<(i32, Logo)> = Vec::new();
+    for e in doc.select(&pictures) {
+        let score = own_mark(&e, base);
+        if score <= 0 {
             continue;
         }
         if e.value().name() == "svg" {
@@ -129,22 +128,164 @@ fn survey(html: &str, base: &Url) -> (Vec<Url>, String, Vec<Logo>) {
             if !svg.contains("xmlns=") {
                 svg = svg.replacen("<svg", r#"<svg xmlns="http://www.w3.org/2000/svg""#, 1);
             }
-            logos.push(Logo::Inline(svg));
+            found.push((score, Logo::Inline(svg)));
         } else if let Some(url) = ["src", "data-src", "data-lazy-src"]
             .iter()
             .filter_map(|a| e.value().attr(a))
             .find(|s| !s.starts_with("data:"))
             .and_then(|s| base.join(s).ok())
         {
-            logos.push(Logo::At(url));
+            found.push((score, Logo::At(url)));
         }
     }
-    (sheets, css, logos)
+    // Stable: of equals, the one further up the page.
+    found.sort_by_key(|(score, _)| std::cmp::Reverse(*score));
+    // The same logo again in the menu for phones must not use up the attempts.
+    let mut logos: Vec<Logo> = Vec::new();
+    for (_, logo) in found {
+        if !logos.contains(&logo) {
+            logos.push(logo);
+        }
+    }
+    logos.truncate(MAX_LOGOS);
+    // Made to be printed in one colour, but often only a symbol without the name.
+    let pinned = Selector::parse(r#"link[rel="mask-icon"][href]"#)
+        .ok()
+        .and_then(|s| doc.select(&s).next()?.value().attr("href"))
+        .filter(|h| !h.trim().is_empty())
+        .and_then(|h| base.join(h).ok());
+    logos.extend(pinned.map(Logo::At));
+    logos
+}
+
+/// How much speaks for a picture being the mark of the site itself. 0 and less: it is not.
+fn own_mark(e: &ElementRef, base: &Url) -> i32 {
+    let words = |e: &ElementRef| -> String {
+        ["class", "id", "alt", "src", "aria-label"]
+            .iter()
+            .filter_map(|a| e.value().attr(a))
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_ascii_lowercase()
+    };
+    let own = words(e);
+    let around: Vec<ElementRef> = e
+        .ancestors()
+        .filter_map(ElementRef::wrap)
+        .filter(|p| !matches!(p.value().name(), "body" | "html"))
+        .collect();
+    let within = |names: &[&str]| around.iter().any(|p| names.contains(&p.value().name()));
+    let named = own.contains("logo") || around.iter().take(4).any(|p| words(p).contains("logo"));
+    let host = |u: &Url| {
+        u.host_str()
+            .map(|h| h.trim_start_matches("www.").to_owned())
+            .unwrap_or_default()
+    };
+    let home = host(base);
+    let target = around
+        .iter()
+        .find(|p| p.value().name() == "a")
+        .and_then(|a| base.join(a.value().attr("href")?).ok())
+        .filter(|u| matches!(u.scheme(), "http" | "https"));
+
+    let mut score = if named { 2 } else { 0 };
+    if let Some(to) = target {
+        // "/" or a language, as in "/de/".
+        let start = to.path().trim_matches('/').len() <= 2 && to.query().is_none();
+        if host(&to) != home {
+            score -= 6;
+        } else if start {
+            score += if named || within(&["header"]) { 4 } else { 0 };
+        }
+    }
+    if score > 0 && within(&["header", "nav"]) {
+        score += 3;
+    }
+    if within(&["footer"]) {
+        score -= 4;
+    }
+    // "openground-logo.svg" on openground.club.
+    let letters = |s: &str| -> String { s.chars().filter(|c| c.is_alphanumeric()).collect() };
+    let name = letters(home.rsplit_once('.').map_or(home.as_str(), |(n, _)| n));
+    // Without the host, which every full address contains.
+    if named && name.len() >= 4 && letters(&own.replace(&home, "")).contains(&name) {
+        score += 4;
+    }
+    let others = ["partner", "sponsor", "foerder", "förder", "funding"];
+    if others.iter().any(|w| own.contains(w))
+        || around
+            .iter()
+            .any(|p| others.iter().any(|w| words(p).contains(w)))
+    {
+        score -= 8;
+    }
+    score
 }
 
 // Colours and typeface
 
-fn judge(css: &str, theme: Option<&str>) -> Style {
+/// Words for parts of a page that do not show how the guest looks.
+const NOISE: [&str; 15] = [
+    "error",
+    "alert",
+    "warning",
+    "success",
+    "danger",
+    "wp-block",
+    "has-",
+    "cookie",
+    "consent",
+    "facebook",
+    "instagram",
+    "soldout",
+    "sold-out",
+    "cancel",
+    "ausverkauft",
+];
+
+/// Is what this selector paints there to be seen? Style sheets are full of colours for buttons
+/// under the mouse, cookie banners and components the site never uses.
+fn seen(selector: &str, doc: &Html) -> bool {
+    const PASSING: [&str; 10] = [
+        ":hover",
+        ":focus",
+        ":active",
+        ":visited",
+        ":checked",
+        ":disabled",
+        ":target",
+        ":selection",
+        ":placeholder",
+        ":-",
+    ];
+    if PASSING.iter().any(|p| selector.contains(p)) {
+        return false;
+    }
+    let element = ["::before", "::after", ":before", ":after"]
+        .iter()
+        .fold(selector.to_owned(), |s, p| s.replace(p, ""));
+    let Ok(wanted) = Selector::parse(&element) else {
+        return false;
+    };
+    let found = doc.select(&wanted).any(|e| {
+        !std::iter::once(e)
+            .chain(e.ancestors().filter_map(ElementRef::wrap))
+            .filter(|p| !matches!(p.value().name(), "body" | "html"))
+            .flat_map(|p| ["class", "id"].map(|a| p.value().attr(a).unwrap_or_default()))
+            .any(|name| {
+                let name = name.to_ascii_lowercase();
+                ["cookie", "consent"].iter().any(|w| name.contains(w))
+            })
+    });
+    found
+}
+
+/// Fewer elements than this, and a script builds the page: what is on it cannot be told.
+const SHELL: usize = 30;
+
+fn judge(css: &str, theme: Option<&str>, html: &str) -> Style {
+    let doc = Html::parse_document(html);
+    let built = Selector::parse("body *").is_ok_and(|s| doc.select(&s).count() >= SHELL);
     let rules = rules(css);
     let mut vars: HashMap<&str, &str> = HashMap::new();
     for (selector, body) in &rules {
@@ -176,17 +317,22 @@ fn judge(css: &str, theme: Option<&str>) -> Style {
         v
     };
 
-    let (mut page, mut text) = (None, None);
+    // The body lies on top of the root element, wherever its rule stands.
+    let (mut root, mut page, mut text) = (None, None, None);
     let (mut body_font, mut head_font) = (None, None);
     let mut accents: HashMap<String, f64> = HashMap::new();
+    // Colours of areas, headings and links; a small coloured word does not make a poster.
+    let mut carrying: HashSet<String> = HashSet::new();
     if let Some(t) = theme.filter(|t| vivid(t)) {
         *accents.entry(t.to_owned()).or_default() += 30.0;
+        carrying.insert(t.to_owned());
     }
     for (selector, body) in &rules {
         let parts: Vec<&str> = selector.split(',').map(str::trim).collect();
         let is_page = parts
             .iter()
             .any(|s| matches!(*s, "html" | "body" | ":root"));
+        let is_body = parts.contains(&"body");
         let is_heading = parts
             .iter()
             .any(|s| matches!(*s, "h1" | "h2" | "h3") || s.ends_with(" h1") || s.ends_with(" h2"));
@@ -197,28 +343,26 @@ fn judge(css: &str, theme: Option<&str>) -> Style {
         .iter()
         .any(|w| selector.contains(w))
             || parts.contains(&"a");
-        let noise = [
-            "error",
-            "alert",
-            "warning",
-            "success",
-            "danger",
-            "wp-block",
-            "has-",
-            "cookie",
-            "facebook",
-            "instagram",
-        ]
-        .iter()
-        .any(|w| selector.contains(w));
+        let lower = selector.to_ascii_lowercase();
+        let noise = NOISE.iter().any(|w| lower.contains(w));
+        // Looked up only for rules with a colour, and once for each.
+        let mut visible = None;
+        let mut counts = |c: &str| {
+            vivid(c)
+                && !noise
+                && *visible.get_or_insert_with(|| !built || parts.iter().any(|p| seen(p, &doc)))
+        };
         for (key, value) in declarations(body) {
             match key {
                 "background" | "background-color" => {
                     if let Some(c) = colour(&resolve(value)) {
-                        if is_page {
+                        if is_body {
                             page = Some(c.clone());
+                        } else if is_page {
+                            root = Some(c.clone());
                         }
-                        if vivid(&c) && !noise {
+                        if counts(&c) {
+                            carrying.insert(c.clone());
                             *accents.entry(c).or_default() += if prominent { 6.0 } else { 2.0 };
                         }
                     }
@@ -228,7 +372,10 @@ fn judge(css: &str, theme: Option<&str>) -> Style {
                         if is_page {
                             text = Some(c.clone());
                         }
-                        if vivid(&c) && !noise {
+                        if counts(&c) {
+                            if is_heading || parts.iter().any(|s| *s == "a" || s.ends_with(" a")) {
+                                carrying.insert(c.clone());
+                            }
                             *accents.entry(c).or_default() += if prominent { 3.0 } else { 1.0 };
                         }
                     }
@@ -239,18 +386,20 @@ fn judge(css: &str, theme: Option<&str>) -> Style {
             }
         }
     }
+    let page = page.or(root);
     // Equal votes must not depend on the order of a hash map.
-    let accent = accents
-        .into_iter()
-        .max_by(|a, b| a.1.total_cmp(&b.1).then_with(|| b.0.cmp(&a.0)))
-        .map(|(c, _)| c);
+    let strongest = |among: &dyn Fn(&str) -> bool| {
+        accents
+            .iter()
+            .filter(|(c, _)| among(c))
+            .max_by(|a, b| a.1.total_cmp(b.1).then_with(|| b.0.cmp(a.0)))
+            .map(|(c, _)| c.clone())
+    };
     let readable = |ink: &str, on: &str| look::contrast(ink, on).is_some_and(|c| c >= 4.5);
-    let (paper, ink) = match (page, accent) {
+    let (paper, ink) = match (page, strongest(&|c| carrying.contains(c))) {
         // A coloured or dark page is already a poster.
-        (Some(p), accent)
-            if vivid(&p) || look::contrast(&p, "#ffffff").is_some_and(|c| c > 3.0) =>
-        {
-            let ink = accent
+        (Some(p), _) if vivid(&p) || look::contrast(&p, "#ffffff").is_some_and(|c| c > 3.0) => {
+            let ink = strongest(&|_| true)
                 .filter(|a| readable(a, &p))
                 .or(text.filter(|t| readable(t, &p)))
                 .unwrap_or_else(|| look::readable_ink(&p, None));
@@ -614,7 +763,7 @@ mod tests {
     use super::*;
 
     fn look(css: &str) -> (String, String, Face) {
-        let s = judge(css, None);
+        let s = judge(css, None, "");
         (
             s.paper.unwrap_or_default(),
             s.ink.unwrap_or_default(),
@@ -642,10 +791,81 @@ mod tests {
 
     #[test]
     fn says_nothing_about_nothing() {
-        assert_eq!(judge("", None), Style::default());
-        assert_eq!(judge("{}{{;:}}}@media{", None), Style::default());
-        let own = judge("", Some("#ff9fc6"));
+        assert_eq!(judge("", None, ""), Style::default());
+        assert_eq!(judge("{}{{;:}}}@media{", None, ""), Style::default());
+        let own = judge("", Some("#ff9fc6"), "");
         assert_eq!(own.paper.as_deref(), Some("#ff9fc6"));
+    }
+
+    /// Long enough not to be taken for the shell of a script.
+    fn page(body: &str) -> String {
+        format!("<body>{body}{}</body>", "<p>Text</p>".repeat(SHELL))
+    }
+
+    #[test]
+    fn a_cookie_banner_is_not_the_club() {
+        let html = page(
+            r#"<a class="link-button--soldout">x</a><div class="cookie"><b class="all">ok</b></div>
+            <span class="ticket">x</span><i class="tag">neu</i>"#,
+        );
+        let css = "html{--black:#000;--green:#00ff00} body{background:#fff;color:var(--black)}
+            .cookie-button{background-color:var(--green)} .all{background:var(--green)}
+            .ticket:hover{color:var(--green)} .link-button--soldout{color:red} .tag{color:#c0f}";
+        let s = judge(css, Some("#ffffff"), &html);
+        assert_eq!(s.paper.as_deref(), Some("#ffffff"));
+        assert_eq!(s.ink.as_deref(), Some("#000000"));
+    }
+
+    #[test]
+    fn colours_nobody_uses_do_not_count() {
+        let css = "body{background:#fff} html{background:#000} .color-extra{color:#601fff}
+            .hero-extra{background:#601fff} .top{background:#090bc7}";
+        let s = judge(css, None, &page(r#"<header class="top">x</header>"#));
+        assert_eq!(s.paper.as_deref(), Some("#090bc7"));
+        let s = judge(css, None, &page(""));
+        assert_eq!(s.paper.as_deref(), Some("#ffffff"));
+        // A page built by a script does not show what it uses.
+        let css = "body{background:#fff} .top{background:#090bc7}";
+        let s = judge(css, None, r#"<body><div id="app"></div></body>"#);
+        assert_eq!(s.paper.as_deref(), Some("#090bc7"));
+    }
+
+    fn marks(html: &str) -> Vec<String> {
+        let base = Url::parse("https://www.keller-club.de/programm").unwrap();
+        logos(&Html::parse_document(html), &base)
+            .into_iter()
+            .map(|l| match l {
+                Logo::Inline(svg) => svg,
+                Logo::At(url) => url.path().to_owned(),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_mark_is_their_own_and_not_the_sponsors() {
+        // Only the sponsors say "logo"; the own mark is known by its link.
+        let html = r#"<header><a href="https://parent.example/"><svg id="parent"></svg></a>
+            <a href="/"><svg id="own"><g fill="current"/></svg></a>
+            <a href="/suche"><svg id="search"></svg></a></header>
+            <div><a href="https://city.example/"><img class="logo" src="/city.png"></a></div>
+            <div class="partner"><img class="logo" src="/bank.png"></div>
+            <footer><a href="https://land.example/"><img class="logo" src="/land.png"></a></footer>"#;
+        let found = marks(html);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(found[0].contains(r#"id="own""#));
+
+        // The one with their name first, the one for browser tabs last.
+        let html = r#"<link rel="mask-icon" href="/pinned.svg">
+            <img src="/a/festival-logo.png"><img src="/a/kellerclub-logo.svg">"#;
+        assert_eq!(
+            marks(html),
+            [
+                "/a/kellerclub-logo.svg",
+                "/a/festival-logo.png",
+                "/pinned.svg"
+            ]
+        );
+        assert!(marks(r#"<link rel="mask-icon" href="">"#).is_empty());
     }
 
     #[test]
@@ -668,6 +888,10 @@ mod tests {
         let svg = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 60"><path fill="#c00" d="M20 10h60v40H20z"/><circle cx="140" cy="30" r="20"/></svg>"##;
         let m = mark(svg).unwrap();
         assert!((m.ratio - 3.5).abs() < 0.1, "{}", m.ratio);
+
+        // "current" is no colour, but sites write it; browsers and we print black.
+        let odd = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 119 37" class="fill-current"><g transform="translate(-78)" fill-rule="evenodd" fill="current"><path d="M138 0v18h59v19H78V0zM90 5v8h30V5z"/></g></svg>"##;
+        assert!((mark(odd).unwrap().ratio - 3.2).abs() < 0.1);
 
         // A logo on white, without transparency.
         let on_white = image::RgbImage::from_fn(200, 100, |x, y| {

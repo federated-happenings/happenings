@@ -380,6 +380,10 @@ pub async fn look(
             let style = style::read(&app.reader, &url)
                 .await
                 .map_err(|e| AppError::Invalid(e.to_string()))?;
+            // Everything from there, so a wrong mark from before does not stay either.
+            if style.mark.is_none() {
+                app.store.set_mark(&id, None).await?;
+            }
             dress(&app, &id, &style).await?;
         }
         _ if look::is_colour(&f.paper) && look::is_colour(&f.ink) => {
