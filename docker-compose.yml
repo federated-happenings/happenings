@@ -1,0 +1,25 @@
+# docker compose up -d
+# Settings are in .env (copy .env.example). The database lives in the volume "data".
+
+services:
+  happenings:
+    build: .
+    image: happenings:local
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      # Fixed inside the container; change the port on the left side of "ports" instead.
+      HAPPENINGS_DATA_DIR: /data
+      HAPPENINGS_VENUES_DIR: /venues
+      HAPPENINGS_LISTEN: 0.0.0.0:8080
+    ports:
+      - "${HAPPENINGS_PORT:-8080}:8080"
+    volumes:
+      - data:/data
+      - ./config/venues:/venues:ro
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+volumes:
+  data:
