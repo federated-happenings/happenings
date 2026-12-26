@@ -12,6 +12,7 @@ use happenings_core::{web_url, Details};
 use happenings_extract_llm::{details, Page};
 use happenings_network::{self as net, Body, Passed};
 use happenings_store::{EventRow, Research, PEER};
+use std::sync::atomic::Ordering::Relaxed;
 use std::time::Duration as Wait;
 use url::Url;
 
@@ -19,6 +20,9 @@ use url::Url;
 const IDLE: Wait = Wait::from_secs(10);
 /// The model does not answer. A computer at home may be switched off for the night.
 const OUTAGE: Wait = Wait::from_secs(300);
+/// When an event has its next turn after an outage. Others come first, so that no event can
+/// hold up the rest.
+const BACK_HOURS: i64 = 1;
 /// Tries before a job counts as failed.
 const TRIES: i64 = 3;
 
@@ -93,7 +97,7 @@ async fn keep(app: &App, event_id: i64, url: String, tries: i64, end: End) -> an
         }
         End::Later(at, why) => (r.next_at, r.note) = (at, why),
         End::Outage(why) => {
-            r.next_at = now + Duration::from_std(OUTAGE)?;
+            r.next_at = now + Duration::hours(BACK_HOURS);
             r.note = why;
         }
         End::Again(why) if tries + 1 < TRIES => {
@@ -194,8 +198,13 @@ async fn look_into(
         &text.unwrap_or_default(),
     );
     let reply = match agent::ask_details(app, model, &question, claim).await {
-        Ok(reply) => reply,
+        Ok(reply) => {
+            app.misses.store(0, Relaxed);
+            reply
+        }
         Err(e @ ReadError::Budget) => return Ok(End::Later(midnight(app), e.to_string())),
+        // The first failure may be about this event. If the next one fails, too, it is the model.
+        Err(e) if app.misses.fetch_add(1, Relaxed) == 0 => return Ok(End::Again(e.to_string())),
         Err(e) => return Ok(End::Outage(e.to_string())),
     };
     Ok(match details::answer(&reply, &page) {

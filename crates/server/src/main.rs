@@ -62,6 +62,8 @@ pub struct Inner {
     pub progress: progress::Progress,
     /// Which events are being looked into, by event.
     pub researching: progress::Progress,
+    /// Questions about events in a row that the model failed.
+    pub misses: std::sync::atomic::AtomicU32,
     /// Only one round of plugins at a time.
     pub annotating: tokio::sync::Mutex<()>,
     /// Only one delivery to the index at a time.
@@ -105,6 +107,7 @@ impl App {
             reading: tokio::sync::Mutex::new(()),
             progress: Default::default(),
             researching: Default::default(),
+            misses: Default::default(),
             annotating: tokio::sync::Mutex::new(()),
             publishing: tokio::sync::Mutex::new(()),
         })))
