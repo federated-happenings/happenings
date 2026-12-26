@@ -1,6 +1,6 @@
 # 24. Artists' websites are read as tours
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-26
 
 ## Context

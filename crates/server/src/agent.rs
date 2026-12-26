@@ -61,10 +61,14 @@ impl Model {
         })
     }
 
-    async fn ask(&self, question: &str) -> Result<String> {
+    async fn ask(&self, question: &str, tour: bool) -> Result<String> {
         // Strict answers where the server can, plain JSON where it cannot.
+        let (system, schema) = match tour {
+            true => (llm::tour_system(), llm::tour_schema()),
+            false => (llm::system(), llm::schema()),
+        };
         let strict = json!({"type": "json_schema", "json_schema": {
-            "name": "events", "strict": true, "schema": llm::schema()
+            "name": "events", "strict": true, "schema": schema
         }});
         for format in [Some(strict), Some(json!({"type": "json_object"})), None] {
             let last = format.is_none();
@@ -72,7 +76,7 @@ impl Model {
                 "model": self.name,
                 "temperature": 0,
                 "messages": [
-                    {"role": "system", "content": llm::system()},
+                    {"role": "system", "content": system},
                     {"role": "user", "content": question}
                 ]
             });
@@ -164,6 +168,8 @@ pub struct Memory<'a> {
     pub hash: Option<&'a str>,
     /// We read for somebody else, with this many questions a day.
     pub lent: Option<u32>,
+    /// It is the website of an artist: every date has its own place (ADR 0024).
+    pub tour: bool,
 }
 
 /// Looks for events at an address. If nothing has changed since last time, the reading is
@@ -175,9 +181,11 @@ pub async fn visit(
     venue: &str,
     memory: Memory<'_>,
 ) -> Result<Reading> {
+    // The same page read for a venue and for an artist gives two answers.
+    let key = format!("{address} {}", if memory.tour { venue } else { "" });
     if memory.hash.is_none() && memory.pages.is_none() {
         let recent = model.recent.lock().await;
-        if let Some((when, reading)) = recent.get(address) {
+        if let Some((when, reading)) = recent.get(&key) {
             if when.elapsed() < REMEMBER {
                 return Ok(reading.clone());
             }
@@ -191,22 +199,59 @@ pub async fn visit(
         .filter_map(|l| Url::parse(l).ok())
         .collect();
     let reading = if known.is_empty() {
-        browse(app, model, venue, vec![start], memory.hash, memory.lent).await?
+        browse(
+            app,
+            model,
+            venue,
+            vec![start],
+            memory.hash,
+            memory.lent,
+            memory.tour,
+        )
+        .await?
     } else {
-        match browse(app, model, venue, known, memory.hash, memory.lent).await {
+        match browse(
+            app,
+            model,
+            venue,
+            known,
+            memory.hash,
+            memory.lent,
+            memory.tour,
+        )
+        .await
+        {
             // The programme has moved: look for it again.
             Ok(r) if r.candidates.is_empty() && Some(r.raw_hash.as_str()) != memory.hash => {
-                browse(app, model, venue, vec![start], None, memory.lent).await?
+                browse(
+                    app,
+                    model,
+                    venue,
+                    vec![start],
+                    None,
+                    memory.lent,
+                    memory.tour,
+                )
+                .await?
             }
             Err(ReadError::Status(_)) => {
-                browse(app, model, venue, vec![start], None, memory.lent).await?
+                browse(
+                    app,
+                    model,
+                    venue,
+                    vec![start],
+                    None,
+                    memory.lent,
+                    memory.tour,
+                )
+                .await?
             }
             other => other?,
         }
     };
     let mut recent = model.recent.lock().await;
     recent.retain(|_, (when, _)| when.elapsed() < REMEMBER);
-    recent.insert(address.to_owned(), (Instant::now(), reading.clone()));
+    recent.insert(key, (Instant::now(), reading.clone()));
     Ok(reading)
 }
 
@@ -217,6 +262,7 @@ async fn browse(
     from: Vec<Url>,
     hash: Option<&str>,
     lent: Option<u32>,
+    tour: bool,
 ) -> Result<Reading> {
     let fetched = |url: Url| async move {
         let (url, html) = app.reader.allowed_page(url).await?;
@@ -259,9 +305,17 @@ async fn browse(
             }
             spend(app, model, lent).await?;
             questions += 1;
-            let question = llm::question(venue, today, page.url.as_str(), &piece);
-            let reply = model.ask(&question).await?;
-            let Some(a) = llm::answer(&reply, &page, &piece, app.config.tz) else {
+            let (address, tz) = (page.url.as_str(), app.config.tz);
+            let question = match tour {
+                true => llm::tour_question(venue, today, address, &piece),
+                false => llm::question(venue, today, address, &piece),
+            };
+            let reply = model.ask(&question, tour).await?;
+            let answer = match tour {
+                true => llm::tour_answer(&reply, venue, &page, &piece, tz),
+                false => llm::answer(&reply, &page, &piece, tz),
+            };
+            let Some(a) = answer else {
                 return Err(ReadError::Model("Antwort ohne Daten".into()));
             };
             hits += a.events.len();
@@ -304,7 +358,7 @@ async fn browse(
     let mut once = std::collections::HashSet::new();
     reading
         .candidates
-        .retain(|c| once.insert((c.title.to_lowercase(), c.start_date)));
+        .retain(|c| once.insert((c.title.to_lowercase(), c.start_date, c.city.clone())));
     Ok(reading)
 }
 

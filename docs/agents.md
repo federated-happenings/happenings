@@ -31,6 +31,10 @@ docker compose exec happenings happenings venue test https://example.org/program
 
 It cannot read pages that are empty without JavaScript, pictures of flyers, or Instagram.
 
+## Artists' websites
+
+If somebody follows an artist whose website is entered, it is read too, every three days. Dates near a follower go on the wall, the others stand on the artist's page. For that, every date needs its city on the page, and the followers have to say where they are. Enter the address of the tour page if there is one. Details: [ADR 0024](adr/0024-tours-bring-their-places.md).
+
 ## Lend your model, or borrow one
 
 Instances on the same [index](index-node.md) can help each other.

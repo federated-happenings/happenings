@@ -10,7 +10,7 @@ use happenings_core::geo::Point;
 use happenings_network::{
     self as net, Area, Body, Delivery, Neighbour, Receipt, Signed, Snapshot, FORMAT,
 };
-use happenings_store::{Channel, PEER};
+use happenings_store::Channel;
 use std::collections::HashSet;
 
 /// Something this instance says: id, since when, what.
@@ -25,7 +25,7 @@ async fn statements(app: &App) -> anyhow::Result<Vec<Statement>> {
         .channels()
         .await?
         .into_iter()
-        .filter(|c| c.kind != PEER && c.share)
+        .filter(|c| c.is_own() && c.share)
         .collect();
     let mut out = Vec::new();
     for v in app.store.venues().await? {

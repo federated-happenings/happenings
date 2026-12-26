@@ -1,7 +1,7 @@
 //! Background jobs: read channels that are due, send and receive calendar mail.
 
 use crate::reader::ReadError;
-use crate::{agent, demo, invites, lend, network, plugins, publish, App};
+use crate::{agent, demo, invites, lend, network, plugins, publish, tour, App};
 use chrono::Utc;
 use happenings_core::EventCandidate;
 use happenings_store::{Channel, Outcome, RunResult};
@@ -31,6 +31,10 @@ pub fn start(app: App) {
                         if let Ok(Ok(t)) = run(&reading, &channel).await {
                             news |= t.new + t.changed > 0;
                         }
+                    }
+                    match tour::round(&reading).await {
+                        Ok(n) => news |= n,
+                        Err(e) => tracing::error!("tours: {e:#}"),
                     }
                     if news {
                         if let Err(e) = publish::publish(&reading).await {
@@ -124,7 +128,7 @@ pub async fn run(app: &App, channel: &Channel) -> anyhow::Result<Result<Tally, R
             let memory = agent::Memory {
                 pages: channel.pages.as_deref(),
                 hash: channel.raw_hash.as_deref(),
-                lent: None,
+                ..agent::Memory::default()
             };
             let venue = app
                 .store

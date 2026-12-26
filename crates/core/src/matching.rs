@@ -29,7 +29,12 @@ const UNCLEAR: f64 = 0.55;
 pub fn decide(candidate: &EventCandidate, known: &[Known]) -> Decision {
     let best = known
         .iter()
-        .filter(|k| (k.start_date - candidate.start_date).num_hours().abs() < 14)
+        .filter(|k| {
+            same_day(
+                (k.start_date, k.all_day),
+                (candidate.start_date, candidate.all_day),
+            )
+        })
         .map(|k| (similarity(&k.title, &candidate.title), k))
         .max_by(|a, b| a.0.total_cmp(&b.0));
     match best {
@@ -42,6 +47,17 @@ pub fn decide(candidate: &EventCandidate, known: &[Known]) -> Decision {
             reason: format!("same venue and day, but title similarity only {s:.2}"),
         },
         _ => Decision::New,
+    }
+}
+
+/// Two starts, each with "no time known". Such a start is midnight, so an evening on that day is
+/// far from it by the clock.
+pub fn same_day(a: (DateTime<Utc>, bool), b: (DateTime<Utc>, bool)) -> bool {
+    let hours = (b.0 - a.0).num_minutes() as f64 / 60.0;
+    match (a.1, b.1) {
+        (true, false) => (0.0..24.0).contains(&hours),
+        (false, true) => (0.0..24.0).contains(&-hours),
+        _ => hours.abs() < 14.0,
     }
 }
 
@@ -113,6 +129,16 @@ mod tests {
             start_date: at(h),
             all_day: false,
         }]
+    }
+
+    #[test]
+    fn a_day_without_a_time_is_the_whole_day() {
+        // Midnight in Berlin, and evenings around it.
+        let day = (Utc.with_ymd_and_hms(2027, 1, 1, 23, 0, 0).unwrap(), true);
+        assert!(same_day(day, (at(19), false)) && same_day((at(19), false), day));
+        let before = Utc.with_ymd_and_hms(2027, 1, 1, 19, 0, 0).unwrap();
+        assert!(!same_day(day, (before, false)));
+        assert!(!same_day((before, false), (at(19), false)));
     }
 
     #[test]

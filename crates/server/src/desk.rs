@@ -8,7 +8,7 @@ use chrono::{DateTime, NaiveDate, Utc};
 use happenings_core::{classify, web_url, EventCandidate, EventStatus, SchemaType};
 use happenings_extract_llm::when;
 use happenings_network::{accept_event, line};
-use happenings_store::{Outcome, RunResult, Venue, PEER};
+use happenings_store::{Outcome, RunResult, Venue};
 use serde::{Deserialize, Serialize};
 
 /// Something the agent can put right.
@@ -128,7 +128,7 @@ pub async fn submit(app: &App, p: Parcel) -> Result<Thanks> {
     let channels = app.store.channels().await?;
     let own: Vec<_> = channels
         .iter()
-        .filter(|c| c.venue_id == venue.id && c.kind != PEER && c.kind != "demo")
+        .filter(|c| c.venue_id == venue.id && c.is_own() && c.kind != "demo")
         .collect();
     let source = p
         .source

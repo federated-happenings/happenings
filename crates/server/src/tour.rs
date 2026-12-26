@@ -1,0 +1,232 @@
+//! Reads the websites of followed artists and takes in what is near (ADR 0024).
+//!
+//! A tour finds events, it does not research them: it ends where they are observed.
+
+use crate::agent::{self, Memory};
+use crate::present::ARTIST_RADIUS_KM;
+use crate::reader::ReadError;
+use crate::{geocode, pages, App};
+use chrono::{Duration, Utc};
+use happenings_core::geo::{distance_km, Point};
+use happenings_core::{matching, EventCandidate};
+use happenings_store::{Artist, Outcome, Tour, Venue};
+use std::time::Duration as Wait;
+
+/// Venues of the same name so close to each other are one.
+const SAME_PLACE_KM: f64 = 30.0;
+/// Nominatim asks for at most one question a second.
+const GEOCODER_PAUSE: Wait = Wait::from_millis(1100);
+
+/// Where a follower is, and how far they go for an artist.
+struct Reach {
+    home: Point,
+    km: f64,
+}
+
+/// Once a minute, after the venues. `true` if there is news.
+pub async fn round(app: &App) -> anyhow::Result<bool> {
+    let mut news = false;
+    for artist in app.store.touring().await? {
+        let Some(mut tour) = app.store.tour(artist.id).await? else {
+            continue;
+        };
+        if tour.is_due(Utc::now()) {
+            let before = tour.found.clone();
+            read(app, &artist, &mut tour).await?;
+            if tour.found != before {
+                tour.reach.clear();
+            }
+            app.store.save_tour(&tour).await?;
+        }
+        news |= place(app, &artist, tour).await?;
+    }
+    Ok(news)
+}
+
+/// Feed, event data, language model, like for a venue.
+async fn read(app: &App, artist: &Artist, tour: &mut Tour) -> anyhow::Result<()> {
+    let known = tour.feed_url.as_deref().unwrap_or(&tour.url);
+    let mut reading = app.reader.read(known).await;
+    if reading.is_err() && tour.feed_url.is_some() {
+        reading = app.reader.read(&tour.url).await;
+    }
+    if let (Err(ReadError::Nothing), Some(model)) = (&reading, &app.model) {
+        let memory = Memory {
+            pages: tour.pages.as_deref(),
+            hash: tour.raw_hash.as_deref(),
+            tour: true,
+            ..Memory::default()
+        };
+        reading = agent::visit(app, model, &tour.url, &artist.name, memory).await;
+    }
+    tour.last_run = Some(Utc::now());
+    match reading {
+        Ok(r) => {
+            if tour.raw_hash.as_deref() != Some(r.raw_hash.as_str()) {
+                let dates: Vec<_> = r
+                    .candidates
+                    .into_iter()
+                    .map(|c| of_artist(c, artist))
+                    .collect();
+                tracing::info!("{}: {} dates", tour.url, dates.len());
+                tour.set_dates(&dates)?;
+                tour.raw_hash = Some(r.raw_hash);
+                tour.feed_url = r.feed_url;
+                if !r.pages.is_empty() {
+                    tour.pages = Some(r.pages.join("\n"));
+                }
+            }
+            tour.extractor = Some(r.extractor.into());
+            tour.last_success = tour.last_run;
+            tour.last_error = None;
+        }
+        Err(e) => {
+            tracing::warn!("{}: {e}", tour.url);
+            tour.last_error = Some(e.to_string());
+        }
+    }
+    Ok(())
+}
+
+/// Whose website it is plays there, whether or not every date says so.
+fn of_artist(mut c: EventCandidate, artist: &Artist) -> EventCandidate {
+    let name = artist.name.to_lowercase();
+    if !c.performers.iter().any(|p| p.to_lowercase() == name) {
+        c.performers.insert(0, artist.name.clone());
+    }
+    if c.source_uid.is_none() {
+        // Without it every look would count as another merger.
+        let place = pages::slug(&locality(&c).unwrap_or_default());
+        c.source_uid = Some(format!("{}#{place}", c.start_date.format("%Y%m%d")));
+    }
+    c
+}
+
+/// What to ask the map for: the city, or whatever a calendar says about the place.
+fn locality(c: &EventCandidate) -> Option<String> {
+    c.city.clone().or_else(|| c.venue_name.clone())
+}
+
+/// Hands dates near a follower to matching, unless that was done for the same people.
+async fn place(app: &App, artist: &Artist, mut tour: Tour) -> anyhow::Result<bool> {
+    let reach = reach(app, artist.id).await?;
+    let mut state: Vec<String> = reach
+        .iter()
+        .map(|r| format!("{:.2},{:.2},{:.0}", r.home.lat, r.home.lon, r.km))
+        .collect();
+    state.sort();
+    state.dedup();
+    // Never empty: that means "not placed yet".
+    let state = format!("for {}", state.join(";"));
+    let doubtful = format!("{state} ? {}", Utc::now().date_naive());
+    if tour.reach == state || tour.reach == doubtful {
+        return Ok(false);
+    }
+    let now = Utc::now();
+    let (mut new, mut unknown) = (0, false);
+    for c in tour.dates() {
+        let end = c.end_date.unwrap_or(c.start_date + Duration::hours(24));
+        let (Some(place), Some(name)) = (locality(&c), c.venue_name.clone()) else {
+            continue;
+        };
+        if end < now || reach.is_empty() {
+            continue;
+        }
+        let Some(point) = locate(app, &place).await? else {
+            unknown = true;
+            continue;
+        };
+        if !reach.iter().any(|r| distance_km(r.home, point) <= r.km) {
+            continue;
+        }
+        let venue = venue(app, &name, c.city.as_deref().unwrap_or_default(), point).await?;
+        let channel = app.store.tour_channel(&venue, &tour.url).await?;
+        let _one_at_a_time = app.reading.lock().await;
+        let outcome = app.store.observe(channel, &venue, &c).await?;
+        new += usize::from(matches!(outcome, Outcome::New | Outcome::Changed));
+    }
+    tour.reach = if unknown { doubtful } else { state };
+    app.store.save_tour(&tour).await?;
+    if new > 0 {
+        tracing::info!("{}: {new} dates near", artist.name);
+    }
+    Ok(new > 0)
+}
+
+async fn reach(app: &App, artist: i64) -> anyhow::Result<Vec<Reach>> {
+    let mut out = Vec::new();
+    for p in app.store.profiles().await? {
+        let (Some(lat), Some(lon)) = (p.settings.lat, p.settings.lon) else {
+            continue;
+        };
+        if app.store.follows(p.id).await?.artists.contains(&artist) {
+            out.push(Reach {
+                home: Point { lat, lon },
+                km: p.settings.radius_km.max(ARTIST_RADIUS_KM),
+            });
+        }
+    }
+    Ok(out)
+}
+
+async fn locate(app: &App, place: &str) -> anyhow::Result<Option<Point>> {
+    if let Some(known) = app.store.locality(place).await? {
+        return Ok(known);
+    }
+    let found = geocode::find(app, place).await;
+    app.store.set_locality(place, found).await?;
+    tokio::time::sleep(GEOCODER_PAUSE).await;
+    Ok(found)
+}
+
+/// The venue we know under this name around there, or a new one.
+async fn venue(app: &App, name: &str, city: &str, around: Point) -> anyhow::Result<String> {
+    // Calendars write "Columbiahalle, Columbiadamm 13, Berlin".
+    let (name, address) = match name.split_once(',') {
+        Some((n, rest)) if city.is_empty() => (n.trim(), rest.trim()),
+        _ => (name, ""),
+    };
+    let known = app.store.venues().await?;
+    let near = |v: &Venue| match v.point() {
+        Some(p) => distance_km(p, around) <= SAME_PLACE_KM,
+        None => !city.is_empty() && v.city.to_lowercase() == city.to_lowercase(),
+    };
+    let best = known
+        .iter()
+        .filter(|v| near(v))
+        .map(|v| (matching::similarity(&v.name, name), v))
+        .filter(|(s, _)| *s >= 0.85)
+        .max_by(|a, b| a.0.total_cmp(&b.0));
+    if let Some((_, v)) = best {
+        return Ok(v.id.clone());
+    }
+    let whole = [name, address, city]
+        .into_iter()
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>()
+        .join(", ");
+    // The hall itself if the map knows it, and if it is not one of the same name elsewhere.
+    let exact = locate(app, &whole)
+        .await?
+        .filter(|p| distance_km(*p, around) <= SAME_PLACE_KM);
+    let at = exact.unwrap_or(around);
+    let slug = pages::slug(name);
+    let mut id = slug.clone();
+    let mut n = 2;
+    while known.iter().any(|v| v.id == id) {
+        id = format!("{slug}-{n}");
+        n += 1;
+    }
+    app.store
+        .save_venue(&Venue {
+            id: id.clone(),
+            name: name.to_owned(),
+            address: address.to_owned(),
+            city: city.to_owned(),
+            lat: Some(at.lat),
+            lon: Some(at.lon),
+            ..Venue::default()
+        })
+        .await?;
+    Ok(id)
+}

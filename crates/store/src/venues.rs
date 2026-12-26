@@ -51,6 +51,13 @@ pub struct Channel {
     pub pages: Option<String>,
 }
 
+impl Channel {
+    /// We read the venue here, rather than being told by a peer or a tour.
+    pub fn is_own(&self) -> bool {
+        self.kind != crate::PEER && self.kind != crate::TOUR
+    }
+}
+
 /// What a run of a channel found out about the channel itself.
 #[derive(Debug, Clone)]
 pub enum RunResult {
@@ -210,7 +217,7 @@ impl Store {
         Ok(())
     }
 
-    /// Channels whose interval has passed. Peers bring their readings themselves. A failed channel is tried again after six hours.
+    /// Channels whose interval has passed. Peers and tours bring their readings themselves. A failed channel is tried again after six hours.
     pub async fn due_channels(&self, now: DateTime<Utc>) -> Result<Vec<Channel>> {
         Ok(self
             .channels()
@@ -223,7 +230,7 @@ impl Store {
                     c.interval_hours
                 };
                 c.enabled
-                    && c.kind != crate::PEER
+                    && c.is_own()
                     && c.last_run.is_none_or(|t| now - t >= Duration::hours(wait))
             })
             .collect())

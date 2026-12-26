@@ -17,6 +17,7 @@ crates/server/src
   plugins.rs           installs plugins and shows them the events (ADR 0023)
   lend.rs              asking others to read, and reading for them (ADR 0022)
   desk.rs              what agents from outside can do; doors in pages/agents.rs
+  tour.rs              artists' websites: which dates are near, and at which venue (ADR 0024)
   network.rs           who we are, and reading those we follow
   publish.rs           what we say, and telling an index
   share.rs             which link is handed on
