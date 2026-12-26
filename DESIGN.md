@@ -130,7 +130,7 @@ A plugin gets a **band**: one strip of `paper` with the plugin's name first. It 
 
 ## Finding your way
 
-- **One event, one place per view.** The wall shows the best matches, below it only what is not on the wall. Someone who wants everything by date switches to the list.
+- **One event, one place per view.** The wall shows the best matches, below it only what is not on the wall. Someone who wants everything by date switches to the list or the calendar.
 - **When and what combine.** Days and kinds of evening are separate filters. The kind filters carry their paper colour, so they are also the key to the stack.
 - **Back means back:** to the page you came from, at the same scroll position, and the link names it. To take back an answer the words are "Ändern" on the ticket and "Rückgängig" in the message.
 
@@ -242,6 +242,17 @@ The next two weeks as piles of paper, one slip per event in its category colour.
 - Each day links to that day in the timetable. Give the link a name with day and count.
 - On the page of a single day use one pile per hour.
 - Guest colours do not appear here: this is about kinds of events.
+
+### Calendar
+
+All coming days side by side, as one band that scrolls sideways.
+
+- It is a band and not a month grid, because a band glides under a touchpad or a finger and has no page to turn. Scrolling is the browser's own; a script never moves it by itself.
+- A day with events is as wide as a slip, a day without is narrow. Ten and more empty days in a row, beyond the next two weeks, are one narrow column.
+- A slip has time, headline, kind and venue in the guest's colours. The headline is the people or the title, as in lists (see Who comes first). It has no stubs, the whole slip leads to the event. A given answer lies at its foot, *Dabei* in `tear`.
+- Month and day stay in view while you scroll. Today is filled with `ink`.
+- The stack above it shows on `paper` which days are in view and leads to them, the months do the same. Days are places here, not filters. On a phone the stack is left out, the band says the same.
+- The band is as high as the room that is left. Only a day with more slips than that scrolls downwards.
 
 ### Evening
 

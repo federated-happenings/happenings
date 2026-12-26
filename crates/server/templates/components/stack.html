@@ -1,4 +1,4 @@
 <div class="hp-stack">
-{% for d in piles %}<a class="hp-pile" href="{{ d.href }}" data-swap aria-label="{{ d.label }}"{% if d.current %} aria-current="true"{% endif %}>{% for (paper, height) in d.slips %}<i class="{{ paper }}" style="height:{{ height }}px"></i>{% endfor %}<span>{{ d.weekday }}<br>{{ d.day }}</span></a>
+{% for d in piles %}<a class="hp-pile" href="{{ d.href }}"{% if d.href.starts_with('#') %} data-day{% else %} data-swap{% endif %} aria-label="{{ d.label }}"{% if d.current %} aria-current="true"{% endif %}>{% for (paper, height) in d.slips %}<i class="{{ paper }}" style="height:{{ height }}px"></i>{% endfor %}<span>{{ d.weekday }}<br>{{ d.day }}</span></a>
 {% endfor %}
 </div>
