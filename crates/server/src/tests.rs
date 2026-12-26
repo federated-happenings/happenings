@@ -1801,3 +1801,154 @@ async fn plugins_come_in_by_hand_and_as_listed() {
     assert!(!p.enabled && !p.listed && p.last_error.is_some());
     assert!(!page().await.contains("Test zwei"));
 }
+
+/// Tour page, language model and map of a small world on this machine.
+async fn tour_site(questions: Arc<Mutex<Vec<String>>>) -> String {
+    let day = |n: i64| {
+        (Utc::now() + Duration::days(n))
+            .format("%Y-%m-%d")
+            .to_string()
+    };
+    let (a, b, c) = (day(20), day(24), day(30));
+    let page = format!(
+        "<h1>Welttournee, alle Termine auf einen Blick, Karten überall im Vorverkauf</h1>
+        <p>{a} Cologne, Germany<br>Palladium <a href='https://tickets.example/k'>Tickets</a></p>
+        <p>{b} Wuppertal, Germany<br>Alte Halle</p><p>{c} Prague, Czech Republic<br>Forum</p>"
+    );
+    let answer = serde_json::json!({"open": [], "events": [
+        {"title": "", "start": a, "venue": "Palladium", "city": "Cologne", "link": 0},
+        {"title": "", "start": b, "venue": "Alte Halle", "city": "Wuppertal"},
+        {"title": "", "start": c, "venue": "Forum", "city": "Prague"},
+        {"title": "", "start": c, "venue": "Forum", "city": "Atlantis"}
+    ]})
+    .to_string();
+    let asked = questions.clone();
+    let site = Router::new()
+        .route("/tour", get(move || async move { Html(page) }))
+        .route(
+            "/v1/chat/completions",
+            axum::routing::post(move |axum::Json(q): axum::Json<serde_json::Value>| {
+                let question = q["messages"][1]["content"].as_str().unwrap().to_owned();
+                asked.lock().unwrap().push(question);
+                async move {
+                    axum::Json(serde_json::json!({"choices":[{"message":{"content":answer}}]}))
+                }
+            }),
+        )
+        .route(
+            "/karte",
+            get(move |uri: axum::http::Uri| async move {
+                let q = uri.query().unwrap_or_default().to_owned();
+                questions.lock().unwrap().push(q.clone());
+                let at = [
+                    ("Cologne", ("50.94", "6.96")),
+                    ("Wuppertal", ("51.25", "7.15")),
+                    ("Prague", ("50.08", "14.42")),
+                ];
+                let hit = at.iter().find(|(name, _)| q.contains(name));
+                axum::Json(match hit {
+                    Some((_, (lat, lon))) => serde_json::json!([{"lat": lat, "lon": lon}]),
+                    None => serde_json::json!([]),
+                })
+            }),
+        );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, site).await.unwrap() });
+    address
+}
+
+#[tokio::test]
+async fn a_tour_brings_only_what_is_near() {
+    let questions = Arc::new(Mutex::new(Vec::new()));
+    let site = tour_site(questions.clone()).await;
+    let app = app(|c| {
+        c.geocoder_url = format!("{site}/karte");
+        c.llm_url = Some(format!("{site}/v1"));
+        c.llm_model = Some("klein".into());
+    })
+    .await;
+    started(&app).await;
+    // The hall in Cologne is known under its German city, with the same concert.
+    let hall = happenings_store::Venue {
+        id: "palladium".into(),
+        name: "Palladium".into(),
+        city: "Köln".into(),
+        lat: Some(50.97),
+        lon: Some(7.01),
+        ..Default::default()
+    };
+    app.store.save_venue(&hall).await.unwrap();
+    let own = app
+        .store
+        .add_channel("palladium", "https://palladium.example/", "web", 72)
+        .await
+        .unwrap();
+    let when = (Utc::now() + Duration::days(20)).date_naive();
+    let concert = happenings_core::EventCandidate {
+        source_uid: Some("1".into()),
+        ..happenings_core::EventCandidate::new(
+            "Die Probe: Welttournee",
+            when.and_hms_opt(19, 0, 0).unwrap().and_utc(),
+        )
+    };
+    app.store.observe(own, "palladium", &concert).await.unwrap();
+
+    let form = format!("name=Die+Probe&url={site}/tour");
+    let path = post(&app, "/kuenstler/neu", &form).await.location;
+    assert!(crate::tour::round(&app).await.unwrap());
+
+    let events = app.store.upcoming(Utc::now()).await.unwrap();
+    assert_eq!(events.len(), 2, "one merged, one new, none in Prague");
+    assert_eq!(events[0].title, "Die Probe: Welttournee", "the hall leads");
+    assert_eq!(events[0].artists[0].name, "Die Probe");
+    let new = app.store.venue(&events[1].venue_id).await.unwrap().unwrap();
+    assert_eq!(
+        (new.name.as_str(), new.city.as_str()),
+        ("Alte Halle", "Wuppertal")
+    );
+    let page = open(&app, &path).await.body;
+    assert!(page.contains("Anderswo") && page.contains("Forum, Prague"));
+    assert!(!page.contains("Palladium, Cologne"));
+    let venue = open(&app, &format!("/ort/{}", new.id)).await.body;
+    assert!(venue.contains("Von der eigenen Website"));
+    assert!(
+        !venue.contains("Jetzt lesen"),
+        "it has no source of its own"
+    );
+    // Nobody is told that we read the hall.
+    assert_eq!(app.store.shared_events(Utc::now()).await.unwrap().len(), 1);
+
+    // Nothing is asked twice, neither the model nor the map.
+    let before = questions.lock().unwrap().len();
+    assert!(!crate::tour::round(&app).await.unwrap());
+    app.store.hurry_tour(1).await.unwrap();
+    crate::tour::round(&app).await.unwrap();
+    assert!(questions.lock().unwrap().len() <= before + 1);
+    assert_eq!(app.store.upcoming(Utc::now()).await.unwrap().len(), 2);
+
+    // The new hall is read itself later and knows the time: the same evening, not a new date.
+    let me = app.store.owner().await.unwrap().unwrap().id;
+    app.store
+        .answer(me, events[1].id, Answer::Yes, "web")
+        .await
+        .unwrap();
+    let own = app
+        .store
+        .add_channel(&new.id, "https://halle.example/", "web", 72)
+        .await
+        .unwrap();
+    let evening = events[1].start_date + Duration::hours(20);
+    let concert = happenings_core::EventCandidate::new("Die Probe", evening);
+    app.store.observe(own, &new.id, &concert).await.unwrap();
+    let known = app.store.event(events[1].id).await.unwrap().unwrap();
+    assert_eq!(
+        (known.start_date, known.all_day, known.previous_start),
+        (evening, false, None)
+    );
+    assert_eq!(app.store.answers(me).await.unwrap().len(), 1);
+
+    // Without followers the website is left alone.
+    post(&app, &format!("{path}/folgen"), "on=0").await;
+    assert!(app.store.touring().await.unwrap().is_empty());
+}

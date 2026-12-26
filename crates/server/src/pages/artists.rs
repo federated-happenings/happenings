@@ -5,12 +5,15 @@ use crate::auth::{Curator, Me};
 use crate::error::{AppError, Result};
 use crate::present::Person;
 use crate::reader::parse_address;
-use crate::App;
+use crate::{labels, App};
 use askama::Template;
 use axum::extract::{Path, Query, State};
 use axum::response::{Html, Redirect};
 use axum::Form;
-use happenings_store::{Follows, Role};
+use chrono::{Duration, Utc};
+use happenings_core::matching::same_day;
+use happenings_core::EventCandidate;
+use happenings_store::{EventRow, Follows, Role};
 use serde::Deserialize;
 
 const MAX_NAME: usize = 120;
@@ -96,6 +99,50 @@ pub async fn links(
         .set_artist_links(id, website(&f.url)?.as_deref(), &profiles(&f.links)?)
         .await?;
     Ok(Redirect::to(&format!("/kuenstler/{id}#links")))
+}
+
+pub async fn read_now(State(app): State<App>, _: Curator, Path(id): Path<i64>) -> Result<Redirect> {
+    app.store.hurry_tour(id).await?;
+    Ok(Redirect::to(&format!("/kuenstler/{id}#links")))
+}
+
+/// How reading an artist's website goes, and the dates that are not on our wall.
+#[derive(Default)]
+pub struct Elsewhere {
+    pub state: String,
+    pub problem: Option<String>,
+    /// (day, place)
+    pub dates: Vec<(String, String)>,
+}
+
+pub async fn elsewhere(app: &App, id: i64, here: &[EventRow]) -> Result<Elsewhere> {
+    let Some(tour) = app.store.tour(id).await? else {
+        return Ok(Elsewhere::default());
+    };
+    let now = Utc::now();
+    let known = |c: &EventCandidate| {
+        here.iter()
+            .any(|e| same_day((e.start_date, e.all_day), (c.start_date, c.all_day)))
+    };
+    Ok(Elsewhere {
+        state: match (tour.last_run, tour.last_success) {
+            (None, _) => "Wird in den nächsten Minuten gelesen, sobald jemand folgt.".into(),
+            (_, Some(t)) => format!("Zuletzt gelesen {}.", labels::ago(t)),
+            _ => String::new(),
+        },
+        problem: tour.last_error.clone(),
+        dates: tour
+            .dates()
+            .iter()
+            .filter(|c| c.end_date.unwrap_or(c.start_date + Duration::hours(24)) > now)
+            .filter(|c| !known(c))
+            .map(|c| {
+                let place = [c.venue_name.as_deref(), c.city.as_deref()];
+                let place: Vec<&str> = place.into_iter().flatten().collect();
+                (labels::date(c.start_date, app.config.tz), place.join(", "))
+            })
+            .collect(),
+    })
 }
 
 fn address(s: &str) -> Result<String> {

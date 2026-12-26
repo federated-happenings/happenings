@@ -29,6 +29,7 @@ mod share;
 mod style;
 #[cfg(test)]
 mod tests;
+mod tour;
 
 use crate::config::Config;
 use crate::reader::Reader;

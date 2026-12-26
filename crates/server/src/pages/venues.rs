@@ -16,8 +16,9 @@ use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::Form;
 use chrono::Utc;
 use happenings_core::look::{self, Face};
-use happenings_store::{Channel, EventRow, Role, Venue, PEER};
+use happenings_store::{Channel, EventRow, Role, Venue, PEER, TOUR};
 use serde::Deserialize;
+use std::collections::HashMap;
 use std::time::Duration;
 
 /// A venue in a list.
@@ -190,6 +191,8 @@ struct VenuePage {
     channels: Vec<ChannelView>,
     /// Peers that tell us about this venue.
     told_by: String,
+    /// Artists whose websites name this venue.
+    touring: String,
     own: bool,
     shares: bool,
     sharing: bool,
@@ -223,6 +226,14 @@ pub async fn show(
     let peers = app.store.peers().await?;
     let mut channels: Vec<ChannelView> = Vec::new();
     let mut told_by = Vec::new();
+    let mut touring = Vec::new();
+    let artist_of: HashMap<String, String> = app
+        .store
+        .touring()
+        .await?
+        .into_iter()
+        .filter_map(|a| Some((a.url?, a.name)))
+        .collect();
     let mut own = false;
     let mut failed = false;
     let mut steps = Vec::new();
@@ -238,6 +249,10 @@ pub async fn show(
                     .find(|p| p.url == c.url)
                     .map(|p| p.name.clone()),
             );
+            continue;
+        }
+        if c.kind == TOUR {
+            touring.extend(artist_of.get(&c.url).cloned());
             continue;
         }
         own = true;
@@ -312,6 +327,7 @@ pub async fn show(
             None => String::new(),
         },
         told_by: told_by.join(", "),
+        touring: touring.join(", "),
         own,
         shares: channels.iter().any(|c| c.c.share),
         sharing: network::sharing(&app).await?,
@@ -413,7 +429,7 @@ pub async fn read_now(
 ) -> Result<Redirect> {
     app.store.venue(&id).await?.ok_or(AppError::NotFound)?;
     for c in app.store.channels().await? {
-        if c.venue_id != id || c.kind == PEER {
+        if c.venue_id != id || !c.is_own() {
             continue;
         }
         let Some(claim) = app.progress.claim(c.id) else {
@@ -472,7 +488,7 @@ pub async fn save(
     app.store.save_venue(&v).await?;
     let hours = f.hours.filter(|h| (6..=24 * 30).contains(h));
     for c in app.store.channels().await? {
-        if c.venue_id == id && c.kind != PEER {
+        if c.venue_id == id && c.is_own() {
             let hours = hours.unwrap_or(c.interval_hours);
             app.store.configure_channel(c.id, hours, c.enabled).await?;
             app.store.set_share(c.id, f.share.is_some()).await?;
@@ -617,7 +633,7 @@ pub async fn create(
     // Added before: that is where the events are.
     if let Ok(address) = parse_address(&f.url) {
         for c in app.store.channels().await? {
-            if c.kind == PEER || c.url != address.as_str() {
+            if !c.is_own() || c.url != address.as_str() {
                 continue;
             }
             let known = app.store.venue(&c.venue_id).await?;

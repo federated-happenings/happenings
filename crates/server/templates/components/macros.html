@@ -18,4 +18,4 @@
 {% macro addresses(url, links) %}<label class="hp-field">Website<input name="url" type="text" inputmode="url" autocapitalize="off" autocorrect="off" value="{{ url }}" placeholder="www.beispiel.de"></label>
 <label class="hp-field">Profile, eins pro Zeile<textarea name="links" rows="3" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="instagram.com/beispiel">{% for (u, _name) in links %}{{ u }}
 {% endfor %}</textarea></label>
-<p class="hint">Alle hier sehen diese Links. Termine lesen wir dort noch nicht.</p>{% endmacro %}
+<p class="hint">Alle hier sehen diese Links. Auf der Website suchen wir nach Terminen in der Nähe, am besten mit der Adresse der Tourseite. Profile lesen wir nicht.</p>{% endmacro %}

@@ -16,7 +16,7 @@ use happenings_store::{EventRow, Follows, Profile, Result, Venue};
 use std::collections::{HashMap, HashSet};
 
 /// Followed artists may play further away than the everyday radius.
-const ARTIST_RADIUS_KM: f64 = 40.0;
+pub const ARTIST_RADIUS_KM: f64 = 40.0;
 
 /// All upcoming events and all venues. Small enough to load for every request.
 pub struct World {
