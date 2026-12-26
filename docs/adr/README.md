@@ -20,5 +20,6 @@
 | [0016](0016-signed-records-before-protocol.md) | Signed records and a simple exchange before the protocol decision | accepted |
 | [0017](0017-index-nodes-sqlite-push.md) | Index nodes: instances call, one SQLite file is enough | accepted |
 | [0018](0018-guest-look-from-website.md) | A guest's look is read from their website | accepted |
+| [0019](0019-agents-come-last-and-are-checked.md) | Agents come last, and what they say is checked | accepted |
 
 New ADR: copy the shape of an existing one, take the next number, open a pull request.

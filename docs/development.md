@@ -9,6 +9,8 @@ crates/store           all SQL; events.rs holds the matching stage
 crates/output-*        calendars and invitations
 crates/server/src
   reader.rs            web address → candidates (feed, page, event pages)
+  agent.rs             the built-in agent: opens pages, asks the model
+  desk.rs              what agents from outside can do; doors in pages/agents.rs
   network.rs           who we are, and reading those we follow
   publish.rs           what we say, and telling an index
   style.rs             a website's colours, typeface and logo
