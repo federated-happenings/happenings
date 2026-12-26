@@ -10,6 +10,7 @@ mod me;
 mod members;
 mod network;
 mod operate;
+mod plugins;
 mod suggest;
 pub mod venues;
 mod wall;
@@ -102,6 +103,10 @@ pub fn router(app: App) -> Router {
             get(|| async { Redirect::permanent("/static/favicon.ico") }),
         )
         .route("/event/{id}/bild.png", get(events::picture))
+        .route("/plugins", get(plugins::show))
+        .route("/plugins/datei", post(plugins::upload))
+        .route("/plugins/{name}/installieren", post(plugins::install))
+        .route("/plugins/{name}/zustand", post(plugins::change))
         .route("/agenten", get(agents::show))
         .route("/agenten/schluessel", post(agents::set_key))
         .route("/agenten/verleihen", post(agents::lend))

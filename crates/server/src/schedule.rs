@@ -1,7 +1,7 @@
 //! Background jobs: read channels that are due, send and receive calendar mail.
 
 use crate::reader::ReadError;
-use crate::{agent, demo, invites, lend, network, publish, App};
+use crate::{agent, demo, invites, lend, network, plugins, publish, App};
 use chrono::Utc;
 use happenings_core::EventCandidate;
 use happenings_store::{Channel, Outcome, RunResult};
@@ -70,6 +70,15 @@ pub fn start(app: App) {
                 pause
             })
             .await;
+        }
+    });
+    let noting = app.clone();
+    tokio::spawn(async move {
+        loop {
+            if let Err(e) = plugins::round(&noting).await {
+                tracing::error!("plugins: {e:#}");
+            }
+            tokio::time::sleep(Duration::from_secs(120)).await;
         }
     });
     let helping = app.clone();

@@ -7,6 +7,7 @@ members = [
     "crates/poster",
     "crates/store",
     "crates/plugin-api",
+    "crates/plugin-host",
     "crates/extract-ical",
     "crates/extract-jsonld",
     "crates/extract-recipe",
@@ -17,17 +18,18 @@ members = [
 ]
 
 [workspace.package]
-version = "0.7.0"
+version = "0.8.0"
 edition = "2021"
 license = "AGPL-3.0-or-later"
 repository = "https://github.com/federated-happenings/happenings"
-rust-version = "1.85"
+rust-version = "1.86"
 
 [workspace.dependencies]
 happenings-core = { path = "crates/core" }
 happenings-index = { path = "crates/index" }
 happenings-network = { path = "crates/network" }
 happenings-plugin-api = { path = "crates/plugin-api" }
+happenings-plugin-host = { path = "crates/plugin-host" }
 happenings-poster = { path = "crates/poster" }
 happenings-store = { path = "crates/store" }
 happenings-extract-ical = { path = "crates/extract-ical" }
@@ -69,6 +71,10 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 ttf-parser = "0.25"
 url = "2"
+# portable-dispatch is a loop. The faster ways rely on tail calls that a debug build does not
+# make, and then a plugin that never ends takes the whole program with it.
+wasmi = { version = "2", default-features = false, features = ["portable-dispatch", "stable", "std", "validate"] }
+wat = "1"
 webpki-roots = "1"
 
 [profile.release]

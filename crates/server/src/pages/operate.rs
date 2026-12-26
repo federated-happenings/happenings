@@ -32,6 +32,7 @@ struct OperatePage {
     sharing: bool,
     mail: bool,
     replies: bool,
+    plugins: usize,
 }
 
 pub async fn show(State(app): State<App>, Admin(me): Admin) -> Result<Html<String>> {
@@ -93,6 +94,7 @@ pub async fn show(State(app): State<App>, Admin(me): Admin) -> Result<Html<Strin
         model: app.model.as_ref().map(|m| m.name.clone()),
         peers: labels::count(app.store.peers().await?.len(), "Instanz", "Instanzen"),
         sharing: crate::network::sharing(&app).await?,
+        plugins: app.store.plugins().await?.len(),
         mail: app.mailer.is_some(),
         replies: app.config.imap_url.is_some(),
     })

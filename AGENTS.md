@@ -43,7 +43,7 @@ All three must pass before a pull request. CI runs the same.
 1. **Provenance:** Every stored fact links to an `observation` (source, time, raw hash, extractor, model). Never store an event without it.
 2. **Annotate, never overwrite:** Enrichment plugins write annotations in their own namespace. They never change core event fields.
 3. **Only matching writes events:** Sources and agents deliver candidates; the matching stage is the only writer of `event` rows.
-4. **No executable code from the network:** Shared recipes are declarative (feed URL, JSON-LD mapping, CSS selectors). Never add a feature that downloads and runs code.
+4. **No code from the network, with one exception:** What peers, indexes and shared recipes send is data and never run. The exception are plugins an admin installs; they run in `plugin-host` without imports and with limits (ADR 0023). Never give them more than that without a new ADR.
 5. **Manifests:** Every plugin declares what it reads, writes and needs. The core enforces the declaration.
 6. **Privacy:** Circle and private events never reach an index node. Images (flyers, story screenshots) are deleted after extraction and never shared.
 7. **Respect sources:** Honor robots.txt and machine-readable text-and-data-mining reservations. Keep fetch intervals polite (default: once every three days per page).
@@ -60,6 +60,7 @@ All three must pass before a pull request. CI runs the same.
 | `happenings-poster` | Draws events as pictures; German words and dates shared with the index |
 | `happenings-store` | SQLite storage and migrations; the only crate with SQL, the only writer of events |
 | `happenings-plugin-api` | Traits and manifest types for all plugin kinds |
+| `happenings-plugin-host` | Runs installed plugins as WebAssembly, without I/O (ADR 0023) |
 | `happenings-extract-ical` | iCal/ICS extractor |
 | `happenings-extract-jsonld` | schema.org JSON-LD extractor |
 | `happenings-extract-recipe` | Declarative CSS recipe extractor |

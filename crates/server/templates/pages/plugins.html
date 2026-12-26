@@ -1,0 +1,21 @@
+{% extends "layout.html" %}
+{% block main %}
+<div class="narrow"><h1 class="m">Plugins</h1>
+<p class="p">Kleine Programme, die zu Events etwas dazusagen. Sie laufen abgeschottet: Ein Plugin sieht nur die Angaben eines Events, die hier stehen, nichts über Personen, und kommt nicht ins Netz.</p>
+<h2>Installiert</h2>
+{% if installed.is_empty() %}<p class="p">Noch keine.</p>{% endif %}
+<div class="tight">{% for p in installed %}<div class="row tall"><div><b>{{ p.title }}{% if !p.enabled %} (aus){% endif %}</b><small>{{ p.description }}</small><small>Liest {{ p.reads }}. {{ p.notes }}.</small><small>Version {{ p.version }}{% if !p.listed %}, aus einer Datei{% endif %}{% if let Some(s) = p.source %}, <a href="{{ s }}" rel="noopener noreferrer">Quellcode</a>{% endif %}</small></div>
+<div class="flex">{% if let Some((version, reads)) = p.update %}<form class="inline" method="post" action="/plugins/{{ p.name }}/installieren"><button class="hp-btn" data-main data-wait="Moment">Auf {{ version }} aktualisieren</button></form>{% endif %}
+<form class="flex" method="post" action="/plugins/{{ p.name }}/zustand"><button class="hp-btn" name="zustand" value="{% if p.enabled %}aus{% else %}an{% endif %}">{% if p.enabled %}Ausschalten{% else %}Einschalten{% endif %}</button><button class="hp-btn" name="zustand" value="weg" aria-label="Entfernen: {{ p.title }}">Entfernen</button></form></div>
+{% if let Some((_, reads)) = p.update %}<small>Die neue Version liest {{ reads }}.</small>{% endif %}</div>
+{% if let Some(e) = p.problem %}<p class="strip" style="margin:0"><span>{{ e }}</span></p>{% endif %}{% endfor %}</div>
+{% if directory %}<h2>Aus dem Verzeichnis</h2>
+{% if offers.is_empty() %}<p class="p">{% if installed.is_empty() %}Das Verzeichnis ist leer oder antwortet gerade nicht.{% else %}Mehr gibt es gerade nicht.{% endif %}</p>{% endif %}
+<div class="tight">{% for o in offers %}<div class="row tall"><div><b>{{ o.p.title }}</b><small>{{ o.p.description }}</small><small>Liest {{ o.reads }}.</small><small>Version {{ o.p.version }}, <a href="{{ o.p.source }}" rel="noopener noreferrer">Quellcode</a></small></div><form class="flex" method="post" action="/plugins/{{ o.p.name }}/installieren"><button class="hp-btn" data-main data-wait="Wird installiert">Installieren</button></form></div>{% endfor %}</div>
+<p class="hint" style="margin-top:8px">Diese Plugins hat jemand vom Projekt durchgesehen. Aktualisiert wird nur, wenn du es sagst.</p>{% endif %}
+<h2>Eigene Datei</h2>
+<form class="stack-form" method="post" action="/plugins/datei" enctype="multipart/form-data"><label class="hp-field">Plugin (.wasm)<input name="datei" type="file" accept=".wasm,application/wasm" required></label>
+<p class="hint">Zum Entwickeln. Auch solche Plugins laufen abgeschottet.</p>
+<div><button class="hp-btn" data-wait="Wird installiert">Installieren</button></div></form>
+</div>
+{% endblock %}

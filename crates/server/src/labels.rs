@@ -114,3 +114,18 @@ pub fn role(r: happenings_store::Role) -> &'static str {
         happenings_store::Role::Admin => "Admin",
     }
 }
+
+/// What plugins read, in words.
+pub fn field(name: &str) -> &str {
+    match name {
+        "title" => "Titel",
+        "description" => "Beschreibung",
+        "type" => "Art",
+        "venue" => "Ort",
+        "city" => "Stadt",
+        "artists" => "Künstler*innen",
+        "price" => "Preis",
+        "start" => "Beginn",
+        other => other,
+    }
+}

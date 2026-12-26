@@ -101,7 +101,7 @@ network = false
 default = "public"
 ```
 
-Built-in plugins are Rust traits behind feature flags. Third-party plugins run as separate processes and use the same HTTP interface as agents.
+Built-in plugins are Rust traits. Enrichment plugins by others are WebAssembly modules that an admin installs in the app ([ADR 0023](adr/0023-plugins-as-webassembly.md), [plugins.md](plugins.md)); `types`, `schema`, `llm_role` and `sharing` are for later. Plugins that need a network or a browser run as separate programs and use the same HTTP interface as agents.
 
 ## Network model (phase 4)
 

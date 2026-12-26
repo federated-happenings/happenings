@@ -609,6 +609,7 @@ async fn every_page_renders_with_sample_data() {
         "/konto",
         "/ueber",
         "/orte/vorschlaege",
+        "/plugins",
         "/start?schritt=1",
         "/start?schritt=2",
         "/start?schritt=3",
@@ -1533,4 +1534,131 @@ async fn lending_stops_at_its_limit_and_strangers_cannot_answer() {
     assert_eq!(*asked.lock().unwrap(), 2, "two questions, one venue");
     crate::lend::round(&small).await.unwrap();
     assert_eq!(small.store.wishes().await.unwrap().len(), 2);
+}
+
+/// A plugin that has one thing to say about everything, or never stops.
+fn a_plugin(name: &str, version: &str, run: &str) -> Vec<u8> {
+    let note = r#"{"text":"Nur ein <b>Test</b>"}"#;
+    let manifest = format!(
+        "[plugin]\\0aname='{name}'\\0atitle='Test {name}'\\0aversion='{version}'\\0akind='enrichment'\\0a[reads]\\0afields=['title']\\0a[writes]\\0anamespace='{name}'"
+    );
+    let run = run.replace(
+        "NOTE",
+        &format!("(i64.const {})", (8u64 << 32) | note.len() as u64),
+    );
+    let text = format!(
+        r#"(module (memory (export "memory") 1) (data (i32.const 8) "{}")
+        (func (export "alloc") (param i32) (result i32) (i32.const 4096))
+        (func (export "run") (param i32 i32) (result i64) {run})
+        (@custom "happenings" "{manifest}"))"#,
+        note.replace('"', "\\22")
+    );
+    wat::parse_str(text).unwrap()
+}
+
+#[tokio::test]
+async fn plugins_come_in_by_hand_and_as_listed() {
+    let shelf: Arc<Mutex<(Vec<u8>, String)>> = Arc::default();
+    let (files, list) = (shelf.clone(), shelf.clone());
+    let site = Router::new()
+        .route(
+            "/p.wasm",
+            get(move || async move { files.lock().unwrap().0.clone() }),
+        )
+        .route(
+            "/index.json",
+            get(move || async move { list.lock().unwrap().1.clone() }),
+        );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let at = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, site).await.unwrap() });
+    let list = |module: &[u8], version: &str, reads: &str| {
+        use sha2::{Digest, Sha256};
+        let sum: String = Sha256::digest(module)
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        format!(
+            r#"{{"format":1,"plugins":[{{"new":"kind"}},{{"name":"eins","title":"Eins","description":"Sagt etwas","version":"{version}","reads":["{reads}"],"url":"{at}/p.wasm","sha256":"{sum}","source":"https://code.example/eins"}}]}}"#
+        )
+    };
+    let app = app(|c| (c.demo, c.plugins) = (true, Some(format!("{at}/index.json")))).await;
+    crate::demo::seed(&app).await.unwrap();
+    for c in app.store.channels().await.unwrap() {
+        schedule::run(&app, &c).await.unwrap().unwrap();
+    }
+    started(&app).await;
+    let event = app.store.upcoming(Utc::now()).await.unwrap()[0].id;
+    let page = || async { open(&app, &format!("/event/{event}")).await.body };
+
+    let good = a_plugin("eins", "1.0.0", "NOTE");
+    *shelf.lock().unwrap() = (good.clone(), list(&good, "1.0.0", "title"));
+    let shown = open(&app, "/plugins").await.body;
+    assert!(
+        shown.contains("Sagt etwas") && shown.contains("Liest Titel"),
+        "{shown}"
+    );
+    assert!(
+        app.store.plugins().await.unwrap().is_empty(),
+        "looking installs nothing"
+    );
+
+    // Not the file that was listed, or one that reads more than it says.
+    let other = a_plugin("eins", "1.0.0", "(i64.const 1) drop NOTE");
+    shelf.lock().unwrap().0 = other;
+    let no = post(&app, "/plugins/eins/installieren", "").await;
+    assert!(
+        no.body.contains("nicht die, die im Verzeichnis steht"),
+        "{}",
+        no.body
+    );
+    *shelf.lock().unwrap() = (good.clone(), list(&good, "1.0.0", "price"));
+    post(&app, "/plugins/eins/installieren", "").await;
+    assert!(app.store.plugins().await.unwrap().is_empty());
+
+    shelf.lock().unwrap().1 = list(&good, "1.0.0", "title");
+    assert_eq!(
+        post(&app, "/plugins/eins/installieren", "").await.location,
+        "/plugins"
+    );
+    let shown = page().await;
+    assert!(
+        shown.contains("Nur ein &#60;b&#62;Test") && shown.contains("Test eins"),
+        "{shown}"
+    );
+
+    // A new version waits for the button.
+    let newer = a_plugin("eins", "1.1.0", "NOTE");
+    *shelf.lock().unwrap() = (newer.clone(), list(&newer, "1.1.0", "title"));
+    crate::plugins::round(&app).await.unwrap();
+    assert!(open(&app, "/plugins")
+        .await
+        .body
+        .contains("Auf 1.1.0 aktualisieren"));
+    assert_eq!(app.store.plugins().await.unwrap()[0].version, "1.0.0");
+    post(&app, "/plugins/eins/installieren", "").await;
+    assert_eq!(app.store.plugins().await.unwrap()[0].version, "1.1.0");
+
+    // Off hides the notes, gone removes them.
+    post(&app, "/plugins/eins/zustand", "zustand=aus").await;
+    assert!(!page().await.contains("Test eins"));
+    post(&app, "/plugins/eins/zustand", "zustand=an").await;
+    assert!(page().await.contains("Test eins"));
+    post(&app, "/plugins/eins/zustand", "zustand=weg").await;
+    assert!(app.store.annotated("eins").await.unwrap().is_empty());
+
+    // From a file. One that crashes switches itself off, and the app goes on.
+    let mut body =
+        b"--x\r\nContent-Disposition: form-data; name=\"datei\"; filename=\"a.wasm\"\r\n\r\n"
+            .to_vec();
+    body.extend(a_plugin("zwei", "0.1.0", "unreachable"));
+    body.extend(b"\r\n--x--\r\n");
+    let r = Request::post("/plugins/datei")
+        .header(header::CONTENT_TYPE, "multipart/form-data; boundary=x")
+        .body(Body::from(body))
+        .unwrap();
+    assert_eq!(call(&app, r).await.location, "/plugins");
+    let p = app.store.plugins().await.unwrap().remove(0);
+    assert!(!p.enabled && !p.listed && p.last_error.is_some());
+    assert!(!page().await.contains("Test zwei"));
 }

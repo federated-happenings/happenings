@@ -96,6 +96,10 @@ The key and a ready-made task to copy are in the app under *Mehr â†’ Betreiben â
 
 **No model?** Instances with one can read for those without. They get the address of a venue, never your key or a question. [How that works](docs/agents.md#lend-your-model-or-borrow-one)
 
+## Plugins
+
+Small programs that add a note to events, like the [SDG check](https://github.com/federated-happenings/plugin-sdg). Install them in the app with one tap from the [directory](https://github.com/federated-happenings/plugins). They run sealed off, without network and without knowledge about people. [Write your own](docs/plugins.md)
+
 ## Network
 
 Instances can follow each other, so not everybody has to read the same websites. They meet at an index that anybody can run on a small server. Your instance calls it; you need no open port.
@@ -114,8 +118,8 @@ Everything is signed by its author: an index can leave things out, but not make 
 
 | | |
 | --- | --- |
-| **Works** | Feeds, event data, language model and agents, duplicates, answers, calendar feeds and invitations, looks of venues and artists, network with index, installable app, sharing, accounts for shared instances, lending a language model |
-| **Next** | Plugins, Declarative recipes for single websites, flyers as pictures, a model for unclear duplicates |
+| **Works** | Feeds, event data, language model and agents, duplicates, answers, calendar feeds and invitations, looks of venues and artists, network with index, installable app, sharing, accounts for shared instances, lending a language model, plugins |
+| **Next** | Declarative recipes for single websites, flyers as pictures, a model for unclear duplicates |
 | **Planned** | Taste from ListenBrainz, Last.fm and others, artists linked to MusicBrainz and Wikidata, circles and friends, Fediverse bridge |
 | **Not yet proven** | Four weeks with ten real venues. Tell us which ones are read wrongly |
 
@@ -125,7 +129,7 @@ Everything is signed by its author: an index can leave things out, but not make 
 
 - **Yours first.** One container, one SQLite file. No account needed at home, no passwords anywhere.
 - **Every fact knows its source.** Nothing is overwritten; plugins add notes.
-- **No code over the network.** What instances share is data.
+- **No code from other instances.** What they share is data. Plugins are your choice and cannot get out.
 - **Standards.** schema.org, iCalendar, iMIP, MCP, later AT Protocol or ActivityPub.
 - **Respect.** Facts are shared; flyers, photos and anything about people are not.
 

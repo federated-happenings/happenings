@@ -16,6 +16,7 @@ happenings-core.workspace = true
 happenings-index.workspace = true
 happenings-network.workspace = true
 happenings-plugin-api.workspace = true
+happenings-plugin-host.workspace = true
 happenings-store.workspace = true
 happenings-extract-ical.workspace = true
 happenings-extract-jsonld.workspace = true
@@ -49,3 +50,4 @@ url.workspace = true
 
 [dev-dependencies]
 tower.workspace = true
+wat.workspace = true
