@@ -328,6 +328,12 @@ async fn absorb(
         }
     }
     for a in artists {
+        if let Some(mbid) = &a.musicbrainz {
+            app.store.suggest_match(&a.name, mbid, &peer.name).await?;
+        }
+        if !a.dressed() {
+            continue;
+        }
         let face = a.face.as_deref().unwrap_or("narrow");
         app.store
             .suggest_look(&a.name, a.url.as_deref(), (&a.paper, &a.ink, face))

@@ -27,5 +27,6 @@
 | [0023](0023-plugins-as-webassembly.md) | Installed plugins are WebAssembly without a way out | accepted |
 | [0024](0024-tours-bring-their-places.md) | Artists' websites are read as tours | accepted |
 | [0025](0025-one-job-per-event.md) | One job per event finds out more | accepted |
+| [0026](0026-artists-at-musicbrainz.md) | Artists are looked up once, at MusicBrainz | accepted |
 
 New ADR: copy the shape of an existing one, take the next number, open a pull request.

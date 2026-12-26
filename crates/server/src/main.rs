@@ -16,6 +16,7 @@ mod geocode;
 mod invites;
 mod labels;
 mod lend;
+mod musicbrainz;
 mod network;
 mod pages;
 mod passkey;

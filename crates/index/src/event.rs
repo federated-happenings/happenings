@@ -44,8 +44,10 @@ async fn find(app: &App, key: &str, id: &str) -> Result<Option<Found>> {
     for name in &event.performers {
         let record = app.store.record(key, &artist_id(name)).await?;
         if let Some(Body::Artist(a)) = record.and_then(open) {
-            artist = a.accept();
-            break;
+            artist = a.accept().filter(|a| a.dressed());
+            if artist.is_some() {
+                break;
+            }
         }
     }
     let (date, time) = words::when(

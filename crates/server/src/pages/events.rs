@@ -168,6 +168,22 @@ pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
             text = r.description;
         }
     }
+    if genres.is_empty() {
+        for a in &event.artists {
+            let known = app.store.artist_match(a.id).await?;
+            let Some(m) = known.filter(|m| !m.genres.is_empty()) else {
+                continue;
+            };
+            genres = m.genres.lines().collect::<Vec<_>>().join(", ");
+            sources.push(Source {
+                name: "MusicBrainz".into(),
+                href: m.mbid.as_deref().map(super::artists::address_of),
+                how: format!("Genre von {}", a.name),
+                when: labels::ago(m.changed_at),
+            });
+            break;
+        }
+    }
     let mut ticket = show.ticket(&event, Size::A4);
     ticket.why = None; // The page below tells the whole story.
     html(&EventPage {
@@ -327,6 +343,7 @@ struct ArtistPage {
     /// (address, name)
     links: Vec<(String, String)>,
     elsewhere: Elsewhere,
+    entry: super::artists::Entry,
     sample: Option<Ticket>,
     look: Look,
 }
@@ -357,6 +374,7 @@ pub async fn artist(
         })
         .collect();
     let elsewhere = super::artists::elsewhere(&app, id, &dates).await?;
+    let entry = super::artists::entry(&app, id, &artist.links).await?;
     let (tickets, rest) = show.wall(dates.iter().collect());
     let sample = world
         .events
@@ -384,6 +402,7 @@ pub async fn artist(
         curator: person.profile.role >= Role::Curator,
         url: artist.url,
         elsewhere,
+        entry,
         links: artist
             .links
             .lines()
