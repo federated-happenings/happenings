@@ -1,0 +1,19 @@
+{% extends "layout.html" %}
+{% import "components/macros.html" as ui %}
+{% block main %}
+<div class="narrow"><h1 class="m">Dabei</h1>
+{% if days.is_empty() %}<p class="lead">Noch nichts abgerissen. <a href="/entdecken">Plakate ansehen</a></p>{% endif %}
+{% for (date, slips) in days %}
+<div class="day"><b>{{ date }}</b></div>
+<ol class="hp-eve">{% for s in slips %}
+{% if let Some(w) = s.walk %}<li><span class="hp-walk">{{ w }}</span></li>{% endif %}
+{% if let Some(c) = s.clash %}<li><span class="hp-clash">{{ c }}</span></li>{% endif %}
+{% if s.cancelled %}<li><span class="hp-clash">abgesagt</span></li>{% endif %}
+<li><a class="hp-own" href="/event/{{ s.event }}"{% if s.maybe || s.cancelled %} data-maybe{% endif %}><span>{{ s.time }}</span><div><b>{{ s.title }}</b><small>{{ s.venue }}{% if s.maybe %}, vielleicht{% endif %}</small></div></a></li>
+{% endfor %}</ol>
+{% endfor %}
+<h2>In deinem Kalender</h2>
+{% if mail && !invite_to.is_empty() %}<p class="p" style="margin-bottom:12px">Einladungen gehen an {{ invite_to }}. Antworten aus dem Kalender kommen hier an. <a href="/mehr#kalender">Ändern</a></p>{% else %}<p class="p" style="margin-bottom:12px">Abonniere diese Adresse in deinem Kalender, dann steht dort alles, wo du dabei bist.</p>{% endif %}
+{% call ui::copy("Dein Kalender-Feed", feed) %}
+</div>
+{% endblock %}

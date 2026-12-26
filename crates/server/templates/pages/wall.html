@@ -1,0 +1,30 @@
+{% extends "layout.html" %}
+{% import "components/macros.html" as ui %}
+{% block main %}
+<div class="withaside"><div>
+<div class="hero"><div>
+  <h1>{{ heading }}</h1>
+  <div class="sub"><p class="b">{{ summary }}</p>
+    <div class="view" role="group" aria-label="Ansicht"><a class="hp-tog" href="{{ wall_href }}" data-swap{% if !list %} aria-current="true"{% endif %}>Wand</a><a class="hp-tog" href="{{ list_href }}" data-swap{% if list %} aria-current="true"{% endif %}>Liste</a></div>
+  </div></div>
+  <div class="stackbox">{{ stack }}</div>
+</div>
+{% call ui::chips(when, "Wann") %}
+<div style="height:0"></div>
+{% call ui::chips(what, "Was") %}
+{% if let Some(href) = clear %}<p class="b res"><a class="crumb" href="{{ href }}" data-swap>Filter löschen</a></p>{% else %}<div style="height:14px"></div>{% endif %}
+{% if tickets.is_empty() && lines.is_empty() %}
+  {% if empty_house %}
+  <p class="lead">Hier hängt noch nichts. <a href="/orte/neu">Füge einen Ort hinzu</a>, dann wird er gleich gelesen.</p>
+  {% else %}
+  <p class="lead">Hier hängt gerade nichts. <a href="/mehr#ort">Vergrößere den Umkreis</a> oder <a href="/orte">folge einem Ort</a>.</p>
+  {% endif %}
+{% elif list %}{% call ui::lines(lines) %}
+{% else %}{% call ui::wall(tickets) %}{% endif %}
+{% if !trouble.is_empty() %}<div style="margin-top:32px">{% for (id, name) in trouble %}<p class="strip"><span>{{ name }} lässt sich gerade nicht lesen</span><a href="/ort/{{ id }}#quelle">Ansehen</a></p>{% endfor %}</div>{% endif %}
+{% if !rest.is_empty() %}<h2>Außerdem</h2>{% call ui::lines(rest) %}{% endif %}
+{% if !running.is_empty() %}<h2>Läuft gerade</h2>{% call ui::lines(running) %}{% endif %}
+</div>
+<aside><h2>Dabei</h2>{% if next.is_empty() %}<p class="p">Noch nichts abgerissen.</p>{% else %}<ol class="hp-eve">{% for l in next %}<li><a class="hp-own" href="/event/{{ l.p.id }}"><span style="font-size:23px">{{ l.p.date }}</span><div><b>{{ l.p.title }}</b><small>{{ l.p.time }} {{ l.p.venue }}</small></div></a></li>{% endfor %}</ol>{% endif %}</aside>
+</div>
+{% endblock %}

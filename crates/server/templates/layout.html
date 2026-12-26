@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="de" data-theme-setting="{{ page.theme }}"{% if page.theme == "tag" || page.theme == "nacht" %} data-theme="{{ page.theme }}"{% endif %} data-text="{{ page.text }}">
+<head>
+<meta charset="utf-8">
+<title>{{ page.title }} – happenings</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<link rel="manifest" href="/static/app.webmanifest">
+<link rel="preload" href="/static/fonts/Bricolage-Narrow-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/static/happenings.css?v={{ page.version() }}">
+<link rel="stylesheet" href="/static/app.css?v={{ page.version() }}">
+</head>
+<body>
+<a class="skip" href="#main">Zum Inhalt</a>
+<div class="app{% if page.bare %} bare{% endif %}">
+<header class="bar">
+  <a class="brand hp-n" href="/"><span id="mark" aria-hidden="true">{% include "components/mark.html" %}</span>happenings</a>
+  {% if !page.bare %}<nav aria-label="Schnellzugriff"><a href="/suche">Suche</a></nav>{% endif %}
+</header>
+{% if !page.bare %}
+<nav class="hp-nav tabs" aria-label="Hauptmenü">
+  {% for m in page.menu() %}
+  <a href="{{ m.href }}"{% if m.current %} aria-current="page"{% endif %}>{{ m.label }}{% if m.counts %}<sup id="going">{% if page.going > 0 %}{{ page.going }}{% endif %}</sup>{% endif %}</a>
+  {% endfor %}
+</nav>
+{% endif %}
+<main id="main">
+{% if let Some((href, name)) = page.back %}<a class="crumb" href="{{ href }}" data-back>Zurück zu {{ name }}</a>{% endif %}
+{% block main %}{% endblock %}
+</main>
+</div>
+<p class="strip toast" id="toast" role="status" hidden></p>
+<script src="/static/happenings.js?v={{ page.version() }}" defer></script>
+<script src="/static/app.js?v={{ page.version() }}" defer></script>
+</body>
+</html>

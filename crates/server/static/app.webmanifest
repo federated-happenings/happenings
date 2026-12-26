@@ -1,0 +1,16 @@
+{
+ "name": "happenings",
+ "short_name": "happenings",
+ "start_url": "/",
+ "display": "standalone",
+ "background_color": "#d3d7d5",
+ "theme_color": "#d3d7d5",
+ "icons": [
+  {
+   "src": "/static/icon.svg",
+   "sizes": "any",
+   "type": "image/svg+xml",
+   "purpose": "any"
+  }
+ ]
+}

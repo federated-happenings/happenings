@@ -1,0 +1,13 @@
+{# The three stubs, or what is left of them. Needs `p` (Poster). #}
+{% if p.cancelled %}
+<span class="hp-gap"><span>Findet nicht statt</span></span>
+{% elif p.is_open() %}
+<button class="hp-stub" name="answer" value="yes" aria-label="Ja: {{ p.title }}">Ja</button>
+<button class="hp-stub" name="answer" value="maybe" aria-label="Vielleicht: {{ p.title }}">Vielleicht</button>
+<button class="hp-stub" name="answer" value="no" aria-label="Nein: {{ p.title }}">Nein</button>
+{% elif p.answer == "maybe" %}
+<span class="hp-stub hp-hang">Vielleicht</span>
+<span class="hp-gap" style="justify-content:flex-end"><button class="hp-back" name="answer" value="open" aria-label="Antwort ändern: {{ p.title }}">Ändern</button></span>
+{% else %}
+<span class="hp-gap"><b>{{ p.answered() }}</b><button class="hp-back" name="answer" value="open" aria-label="Antwort ändern: {{ p.title }}">Ändern</button></span>
+{% endif %}

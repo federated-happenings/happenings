@@ -1,0 +1,11 @@
+{% extends "layout.html" %}
+{% import "components/macros.html" as ui %}
+{% block main %}
+<h1 class="m">{{ name }}</h1>
+{% call ui::follow("kuenstler", id, follows) %}
+<p class="p" style="margin-top:12px">Wenn du folgst, hängen auch Termine bis 40 km Entfernung an deiner Wand.</p>
+<h2>Termine</h2>
+{% if tickets.is_empty() %}<p class="p">Gerade nichts angekündigt.</p>{% else %}{% call ui::wall(tickets) %}{% endif %}
+{% if !rest.is_empty() %}<div style="height:16px"></div>{% call ui::lines(rest) %}{% endif %}
+<div class="narrow"><h2>Im Kalender abonnieren</h2>{% call ui::copy("Kalender-Feed", feed) %}</div>
+{% endblock %}

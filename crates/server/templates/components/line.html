@@ -1,0 +1,10 @@
+<li class="hp-line" data-id="{{ p.id }}" data-stock="{{ p.stock }}" data-answer="{{ p.answer }}" style="{{ p.style }}">
+<span class="hp-line-when">{% let parts = p.date_parts() %}{% if parts.0 == "bis" %}<small>bis</small>{{ parts.1 }}{% else %}{{ parts.1 }}{% if p.cancelled %}<span class="hp-tag">abgesagt</span>{% else %}<small>{{ parts.0 }} {{ p.time }}</small>{% endif %}{% endif %}</span>
+<span class="hp-line-main"><b lang="de"><a class="hp-link" href="/event/{{ p.id }}">{{ p.title }}</a></b><small>{{ p.kind }}, {{ p.venue }}</small><span class="hp-far">{{ p.distance }}<br>{{ p.price }}</span></span>
+<form method="post" action="/event/{{ p.id }}/antwort" aria-live="polite">
+<input type="hidden" name="size" value="line">
+{% if p.cancelled %}
+{% elif p.is_open() %}<button class="hp-stub" name="answer" value="yes" aria-label="Ja: {{ p.title }}">Ja</button>
+{% else %}<span class="hp-gap"><b>{% if p.answer == "no" %}Nein{% else %}{{ p.answered() }}{% endif %}</b><button class="hp-back" name="answer" value="open" aria-label="Antwort ändern: {{ p.title }}">Ändern</button></span>{% endif %}
+</form>
+</li>

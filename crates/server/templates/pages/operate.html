@@ -1,0 +1,20 @@
+{% extends "layout.html" %}
+{% import "components/macros.html" as ui %}
+{% block main %}
+<div class="narrow"><h1 class="m">Betreiben</h1>
+<p class="p" style="margin-bottom:16px">Für die Person, die diese Instanz betreut. Wer nur ausgehen will, braucht das nie.</p>
+{% for w in warnings %}<p class="strip"><span>{{ w }}</span></p>{% endfor %}
+<h2 id="personen">Testpersonen</h2>
+<p class="p" style="margin-bottom:12px">Jede Person bekommt einen eigenen Link und damit eigene Antworten, Orte und Einstellungen. Wer den Link hat, ist diese Person.</p>
+<div class="tight">{% for p in people %}<div class="row"><div><b>{{ p.name }}</b><small>{{ p.seen }}</small></div><form class="inline" method="post" action="/betreiben/person/{{ p.id }}/entfernen"><button class="hp-btn">Entfernen</button></form></div>{% call ui::copy("Persönlicher Link", p.link) %}{% endfor %}</div>
+<form class="stack-form" method="post" action="/betreiben/person" style="margin-top:16px"><label class="hp-field">Name<input name="name" placeholder="Jana" maxlength="40"></label><div><button class="hp-btn" data-main>Person hinzufügen</button></div></form>
+<h2>Quellen</h2>
+{% if sources.is_empty() %}<p class="p">Noch keine. <a href="/orte/neu">Ort hinzufügen</a></p>{% endif %}
+<div class="tight">{% for s in sources %}<a class="row" href="/ort/{{ s.venue }}#quelle"><div><b>{{ s.name }}</b><small>{{ s.how }}</small></div><small>{% if s.trouble %}klemmt: {% endif %}{{ s.state }}</small></a>{% endfor %}</div>
+<h2>Kalender-Mail</h2>
+<p class="p">{% if mail && replies %}Einladungen gehen raus, Antworten kommen zurück.{% elif mail %}Einladungen gehen raus. Antworten brauchen HAPPENINGS_IMAP_URL.{% else %}Aus. Dafür braucht die Instanz ein Postfach (HAPPENINGS_SMTP_URL). Kalender-Feeds gehen auch ohne.{% endif %}</p>
+<h2>Doppelte</h2>
+{% if decisions.is_empty() %}<p class="p">Noch nichts zusammengeführt.</p>{% endif %}
+<ul class="steps tight">{% for (d, when) in decisions %}<li><span><a href="/event/{{ d.event_id }}"><b>{{ d.title }}</b></a><br><small>{% if d.decision == "same" %}zusammengeführt mit „{{ d.candidate }}“{% else %}ähnlich wie „{{ d.candidate }}“, als zwei Events behalten{% endif %}</small></span><small>{{ when }}</small></li>{% endfor %}</ul>
+</div>
+{% endblock %}

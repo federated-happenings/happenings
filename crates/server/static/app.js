@@ -1,0 +1,101 @@
+/* Page behaviour. Everything works without this file; it only makes it nicer:
+   tearing, turning the column, filters without a jump, copying, waiting. */
+(function(){
+"use strict";
+var H=window.Happenings,$=function(id){return document.getElementById(id)},timer;
+function calm(){return matchMedia("(prefers-reduced-motion: reduce)").matches}
+function memory(key,value){try{if(value===undefined)return sessionStorage.getItem(key);sessionStorage.setItem(key,value)}catch(e){return null}}
+
+/* The column turns with the page and goes one poster further on every new page. */
+var mark=document.querySelector("#mark svg"),base=parseFloat(memory("column"))||20,waiting=false;
+function paint(){waiting=false;H.column(mark,base+(calm()?0:scrollY*.22))}
+function step(){
+  if(calm()){base+=60;paint();return}
+  var from=base,start=0;
+  requestAnimationFrame(function f(t){start=start||t;var p=Math.min(1,(t-start)/700);base=from+60*(1-Math.pow(1-p,3));paint();if(p<1)requestAnimationFrame(f)});
+}
+addEventListener("scroll",function(){if(!waiting){waiting=true;requestAnimationFrame(paint)}},{passive:true});
+addEventListener("pagehide",function(){memory("column",(base+(calm()?0:scrollY*.22))%360)});
+paint();if(memory("column"))step();
+
+/* Day and night follow the device unless the person chose one. */
+var night=matchMedia("(prefers-color-scheme: dark)"),root=document.documentElement;
+function theme(){if(!/^(tag|nacht)$/.test(root.dataset.themeSetting))root.dataset.theme=night.matches?"nacht":"tag"}
+theme();night.addEventListener("change",theme);
+
+function toast(text,undo){
+  clearTimeout(timer);var t=$("toast");t.textContent="";
+  t.appendChild(document.createElement("span")).textContent=text;
+  if(undo){var b=t.appendChild(document.createElement("button"));b.textContent="Rückgängig";b.onclick=function(){t.hidden=true;undo()}}
+  t.hidden=false;t.classList.remove("hp-paste-in");void t.offsetWidth;t.classList.add("hp-paste-in");
+  timer=setTimeout(function(){t.hidden=true},undo?9000:4000);
+}
+
+/* Answers: the server sends the same component in its new state. */
+function send(id,size,value){
+  return fetch("/event/"+id+"/antwort",{method:"POST",headers:{"X-Requested-With":"happenings"},body:new URLSearchParams({answer:value,size:size})})
+    .then(function(r){if(!r.ok||r.redirected)throw r;return r.json()});
+}
+function element(html){var t=document.createElement("template");t.innerHTML=html.trim();return t.content.firstElementChild}
+function going(n){var g=$("going");if(g)g.textContent=n||""}
+H.wire(document,{answer:function(t,value){
+  var id=t.dataset.id,size=t.dataset.size||"line",deck=t.closest("[data-next]");
+  return send(id,size,value).then(function(r){
+    going(r.going);
+    var undo=function(){send(id,size,"open").then(function(){swap(location.href)})};
+    if(r.toast)toast(r.toast,undo);
+    if(deck&&value!=="open")return swap("/entdecken").then(function(){var n=document.querySelector("[data-next] .hp-ticket");if(n)n.classList.add("hp-in");return n});
+    var n=element(r.html);t.replaceWith(n);return n;
+  }).catch(function(e){toast("Das hat nicht geklappt. Bist du online?");throw e});
+}});
+H.pull(document);
+
+/* Filters: exchange the content, keep the place. */
+function swap(url,push){
+  return fetch(url,{headers:{"X-Requested-With":"happenings"}}).then(function(r){if(!r.ok)throw r;return r.text()}).then(function(html){
+    var next=new DOMParser().parseFromString(html,"text/html"),y=scrollY;
+    $("main").innerHTML=next.getElementById("main").innerHTML;
+    if(push){history.pushState({swap:1},"",url)}
+    scrollTo(0,y);
+  });
+}
+addEventListener("popstate",function(){swap(location.href).catch(function(){location.reload()})});
+
+document.addEventListener("click",function(e){
+  var a=e.target.closest("a,button");if(!a)return;
+  if(a.matches("a[data-swap]")&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey){
+    e.preventDefault();var label=a.getAttribute("aria-label")||a.textContent;
+    swap(a.href,true).then(function(){
+      Array.prototype.some.call(document.querySelectorAll("a[data-swap]"),function(x){if((x.getAttribute("aria-label")||x.textContent)===label){x.focus({preventScroll:true});return true}});
+    }).catch(function(){location.href=a.href});
+  }else if(a.matches("[data-back]")&&history.length>1&&document.referrer.indexOf(location.origin)===0){e.preventDefault();history.back()}
+  else if(a.dataset.copy){
+    var url=a.dataset.copy;
+    if("share"in a.dataset&&navigator.share){navigator.share({title:document.title,url:url}).catch(function(){});return}
+    var done=function(){toast("Adresse kopiert")},show=function(){toast(url)};
+    if(navigator.clipboard)navigator.clipboard.writeText(url).then(done,show);else show();
+  }
+});
+document.addEventListener("submit",function(e){
+  var b=e.submitter;if(!b||e.defaultPrevented)return;
+  if(b.dataset.wait){setTimeout(function(){b.disabled=true;b.textContent=b.dataset.wait;b.classList.add("wait")})}
+  if("keep"in b.dataset)memory("scroll",location.pathname+location.search+"|"+scrollY);
+});
+var kept=memory("scroll");if(kept){memory("scroll","");kept=kept.split("|");if(kept[0]===location.pathname+location.search)scrollTo(0,+kept[1])}
+
+var typing;
+document.addEventListener("input",function(e){
+  var t=e.target;
+  if(t.dataset.output)$(t.dataset.output).textContent=t.value;
+  if("textPreview"in t.dataset)root.dataset.text=t.value;
+  if(t.id==="q"){clearTimeout(typing);typing=setTimeout(function(){
+    var url="/suche?q="+encodeURIComponent(t.value);
+    fetch(url).then(function(r){return r.text()}).then(function(html){$("hits").innerHTML=new DOMParser().parseFromString(html,"text/html").getElementById("hits").innerHTML;history.replaceState(null,"",url)});
+  },250)}
+  if(t.type==="color"){
+    var f=t.form,s=document.querySelector("#look .hp-ticket"),p=f.elements.paper.value,i=f.elements.ink.value,r=H.contrast(p,i),used=H.ink(p,i);
+    if(s){s.style.setProperty("--gp",p);s.style.setProperty("--gi",used)}
+    $("contrast").textContent="Kontrast "+r.toFixed(1).replace(".",",")+" zu 1. "+(r>=4.5?"Gut lesbar.":"Zu schwach, die Schrift wird "+(used==="#000000"?"schwarz.":"weiß."));
+  }
+});
+})();

@@ -1,0 +1,21 @@
+<article class="hp-ticket" data-id="{{ p.id }}" data-size="{{ size }}" data-stock="{{ p.stock }}" data-answer="{{ p.answer }}" style="{{ p.style }}">
+<div class="hp-sheet">
+  <p class="hp-head"><span>{{ p.venue }}</span>{% if !p.icon.is_empty() %}<svg class="hp-pic" viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="{{ p.icon }}"/></svg>{% endif %}</p>
+  <h3 class="hp-title" lang="de">{% if p.id > 0 %}<a class="hp-link" href="/event/{{ p.id }}">{{ p.title }}</a>{% else %}{{ p.title }}{% endif %}</h3>
+  {% if let Some(why) = why %}<p class="hp-why">{{ why }}</p>{% endif %}
+  {% if p.cancelled %}<p class="hp-paste">Abgesagt</p>{% endif %}
+  {% if let Some(was) = p.was %}
+  <p class="hp-paste"><span>{{ p.date }}</span><i>neu{% if !p.time.is_empty() %}, {{ p.time }}{% endif %}</i></p>
+  <p class="hp-was">statt {{ was }}</p>
+  {% else %}
+  <p class="hp-when"><span>{{ p.date }}</span><span>{{ p.time }}</span></p>
+  {% endif %}
+  <p class="hp-facts"><span>{{ p.kind }}{% if !p.distance.is_empty() %}, {{ p.distance }}{% endif %}</span><span>{{ p.price }}</span></p>
+</div>
+{% if p.id > 0 %}
+<form class="hp-stubs" method="post" action="/event/{{ p.id }}/antwort" aria-live="polite">
+<input type="hidden" name="size" value="{{ size }}">
+{% include "stubs.html" %}
+</form>
+{% endif %}
+</article>

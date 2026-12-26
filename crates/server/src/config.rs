@@ -1,0 +1,236 @@
+//! Configuration of the instance: environment variables and venue files.
+//! Personal settings live in the database (happenings_store::Settings).
+
+use crate::App;
+use anyhow::Context;
+use chrono_tz::Tz;
+use happenings_store::Venue;
+use serde::Deserialize;
+use std::net::SocketAddr;
+use std::path::PathBuf;
+
+#[derive(Debug, Clone)]
+pub struct Config {
+    pub listen: SocketAddr,
+    /// Address people use, for links in feeds and mails.
+    pub public_url: String,
+    pub data_dir: PathBuf,
+    pub venues_dir: PathBuf,
+    pub tz: Tz,
+    pub admin_token: Option<String>,
+    pub demo: bool,
+    /// Allow reading addresses inside the local network. Off, so nobody can use the
+    /// instance to look around in it.
+    pub allow_private: bool,
+    pub geocoder_url: String,
+    pub home: Option<(f64, f64)>,
+    pub radius_km: Option<f64>,
+    pub smtp_url: Option<String>,
+    pub imap_url: Option<String>,
+    pub mail_from: Option<String>,
+    pub invite_to: Option<String>,
+}
+
+fn var(name: &str) -> Option<String> {
+    std::env::var(format!("HAPPENINGS_{name}"))
+        .ok()
+        .map(|v| v.trim().to_owned())
+        .filter(|v| !v.is_empty())
+}
+
+fn parsed<T: std::str::FromStr>(name: &str) -> anyhow::Result<Option<T>>
+where
+    T::Err: std::fmt::Display,
+{
+    var(name)
+        .map(|v| {
+            v.parse()
+                .map_err(|e| anyhow::anyhow!("HAPPENINGS_{name}={v}: {e}"))
+        })
+        .transpose()
+}
+
+fn flag(name: &str) -> bool {
+    var(name).is_some_and(|v| matches!(v.as_str(), "1" | "true" | "yes" | "on"))
+}
+
+impl Config {
+    pub fn from_env() -> anyhow::Result<Self> {
+        let listen: SocketAddr = parsed("LISTEN")?.unwrap_or(([0, 0, 0, 0], 8080).into());
+        Ok(Config {
+            public_url: var("PUBLIC_URL")
+                .unwrap_or_else(|| format!("http://localhost:{}", listen.port()))
+                .trim_end_matches('/')
+                .to_owned(),
+            listen,
+            data_dir: var("DATA_DIR").unwrap_or_else(|| "./data".into()).into(),
+            venues_dir: var("VENUES_DIR")
+                .unwrap_or_else(|| "./config/venues".into())
+                .into(),
+            tz: parsed("TZ")?.unwrap_or(chrono_tz::Europe::Berlin),
+            admin_token: var("ADMIN_TOKEN"),
+            demo: flag("DEMO"),
+            allow_private: flag("ALLOW_PRIVATE_ADDRESSES"),
+            geocoder_url: var("GEOCODER_URL")
+                .unwrap_or_else(|| "https://nominatim.openstreetmap.org/search".into()),
+            home: parsed("HOME_LAT")?.zip(parsed("HOME_LON")?),
+            radius_km: parsed("RADIUS_KM")?,
+            smtp_url: var("SMTP_URL"),
+            imap_url: var("IMAP_URL"),
+            mail_from: var("MAIL_FROM"),
+            invite_to: var("INVITE_TO"),
+        })
+    }
+
+    #[cfg(test)]
+    pub fn for_tests() -> Self {
+        Config {
+            listen: ([127, 0, 0, 1], 0).into(),
+            public_url: "http://happenings.test".into(),
+            data_dir: ".".into(),
+            venues_dir: "/nonexistent".into(),
+            tz: chrono_tz::Europe::Berlin,
+            admin_token: None,
+            demo: false,
+            allow_private: true,
+            geocoder_url: "http://127.0.0.1:9/".into(),
+            home: None,
+            radius_km: None,
+            smtp_url: None,
+            imap_url: None,
+            mail_from: None,
+            invite_to: None,
+        }
+    }
+}
+
+/// `config/venues/<id>.toml`, see open-ground.toml.example.
+#[derive(Debug, Deserialize)]
+struct VenueFile {
+    venue: VenueInfo,
+    #[serde(default, rename = "channel")]
+    channels: Vec<ChannelInfo>,
+}
+
+#[derive(Debug, Deserialize)]
+struct VenueInfo {
+    name: String,
+    #[serde(default)]
+    city: String,
+    #[serde(default)]
+    address: String,
+    lat: Option<f64>,
+    lon: Option<f64>,
+    url: Option<String>,
+    look: Option<Look>,
+}
+
+#[derive(Debug, Deserialize)]
+struct Look {
+    paper: String,
+    ink: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct ChannelInfo {
+    url: Option<String>,
+    interval: Option<String>,
+    #[serde(default = "yes")]
+    enabled: bool,
+    /// `ical`, `jsonld` or nothing: found out automatically. Others need a later phase.
+    extractor: Option<String>,
+}
+
+fn yes() -> bool {
+    true
+}
+
+/// `12h` or `3d`.
+fn hours(s: &str) -> Option<i64> {
+    let (number, unit) = s.trim().split_at_checked(s.trim().len().checked_sub(1)?)?;
+    let n: i64 = number.parse().ok().filter(|n| *n > 0)?;
+    match unit {
+        "h" => Some(n),
+        "d" => Some(n * 24),
+        _ => None,
+    }
+}
+
+/// Files are the source of truth for the venues they describe and are read at every start.
+pub async fn load_venues(app: &App) -> anyhow::Result<()> {
+    let Ok(dir) = std::fs::read_dir(&app.config.venues_dir) else {
+        return Ok(());
+    };
+    for path in dir.flatten().map(|e| e.path()) {
+        if path.extension().is_none_or(|e| e != "toml") {
+            continue;
+        }
+        let name = path.display();
+        let text = std::fs::read_to_string(&path).with_context(|| format!("{name}"))?;
+        let file: VenueFile = toml::from_str(&text).with_context(|| format!("{name}"))?;
+        let id = path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .map(crate::pages::slug)
+            .unwrap_or_default();
+        let v = file.venue;
+        app.store
+            .save_venue(&Venue {
+                id: id.clone(),
+                name: v.name,
+                address: v.address,
+                city: v.city,
+                lat: v.lat,
+                lon: v.lon,
+                url: v.url,
+                paper: None,
+                ink: None,
+            })
+            .await?;
+        if let Some(l) = v.look.filter(|l| {
+            happenings_core::look::is_colour(&l.paper) && happenings_core::look::is_colour(&l.ink)
+        }) {
+            app.store.set_look(&id, Some((&l.paper, &l.ink))).await?;
+        }
+        for c in file.channels {
+            let (Some(url), true) = (c.url, c.enabled) else {
+                continue;
+            };
+            if let Some(other) = c
+                .extractor
+                .filter(|e| !matches!(e.as_str(), "ical" | "jsonld"))
+            {
+                tracing::warn!("{name}: extractor {other} is not built yet, channel skipped");
+                continue;
+            }
+            let every = match c.interval.as_deref() {
+                None => 72,
+                Some(i) => {
+                    hours(i).with_context(|| format!("{name}: interval {i}, expected 12h or 3d"))?
+                }
+            };
+            app.store.add_channel(&id, &url, "web", every).await?;
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn intervals() {
+        assert_eq!(hours("3d"), Some(72));
+        assert_eq!(hours("12h"), Some(12));
+        assert_eq!(hours("0h"), None);
+        assert_eq!(hours("ü"), None);
+    }
+
+    #[test]
+    fn the_example_file_is_valid() {
+        let text = include_str!("../../../config/venues/open-ground.toml.example");
+        let file: VenueFile = toml::from_str(text).unwrap();
+        assert_eq!(file.venue.name, "Open Ground");
+    }
+}

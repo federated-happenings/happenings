@@ -1,0 +1,11 @@
+{% macro lines(list) %}<ul class="hp-lines">{% for l in list %}{{ l }}{% endfor %}</ul>{% endmacro %}
+
+{% macro wall(tickets) %}<div class="hp-wall-box"><div class="hp-wall">{% for t in tickets %}{{ t }}{% endfor %}</div></div>{% endmacro %}
+
+{% macro copy(label, value) %}<div class="copy"><input readonly value="{{ value }}" aria-label="{{ label }}"><button type="button" class="hp-btn" data-copy="{{ value }}">Kopieren</button></div>{% endmacro %}
+
+{% macro follow(kind, id, on) %}<form class="inline" method="post" action="/{{ kind }}/{{ id }}/folgen"><input type="hidden" name="on" value="{% if on %}0{% else %}1{% endif %}"><button class="hp-btn"{% if !on %} data-main{% endif %}>{% if on %}Nicht mehr folgen{% else %}Folgen{% endif %}</button></form>{% endmacro %}
+
+{% macro chips(list, name) %}<div class="hp-togs" role="group" aria-label="{{ name }}">{% for c in list %}<a class="hp-tog" href="{{ c.href }}" data-swap aria-label="{{ c.long }}"{% if c.on %} aria-current="true"{% endif %}>{% if !c.dot.is_empty() %}<i class="dot" style="background:var(--stock-{{ c.dot }})"></i>{% endif %}{{ c.label }}</a>{% endfor %}</div>{% endmacro %}
+
+{% macro row(r) %}<a class="row seal" href="/ort/{{ r.venue.id }}"><span class="hp-seal" style="{{ r.style }}">{{ r.seal }}</span><div><b>{{ r.venue.name }}</b><small>{{ r.venue.city }}{% if !r.venue.city.is_empty() && !r.distance.is_empty() %}, {% endif %}{{ r.distance }}{% if r.trouble %}, lässt sich gerade nicht lesen{% endif %}</small></div><small>{{ r.events }}</small></a>{% endmacro %}

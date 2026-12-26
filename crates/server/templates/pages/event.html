@@ -1,0 +1,27 @@
+{% extends "layout.html" %}
+{% import "components/macros.html" as ui %}
+{% block main %}
+<h1 class="hp-sr">{{ event.title }}</h1>
+<div class="two"><div style="max-width:400px">{{ ticket }}</div><div>
+{% if event.cancelled() %}<p class="strip">Abgesagt. Eingeladene Kalender werden aktualisiert.</p>{% endif %}
+{% if let Some(text) = event.description %}<p class="lead" style="margin:0 0 20px;white-space:pre-line">{{ text }}</p>{% endif %}
+{% if !facts.0.is_empty() %}<div class="facts">{% for (label, value) in facts.0 %}<div><small>{{ label }}</small><b>{{ value }}</b></div>{% endfor %}</div>{% endif %}
+<div class="flex" style="margin:12px 0">
+{% if let Some(url) = event.ticket_url %}<a class="hp-btn" data-main href="{{ url }}" rel="noopener noreferrer">Tickets</a>{% endif %}
+{% if let Some(url) = event.url %}<a class="hp-btn" href="{{ url }}" rel="noopener noreferrer">Website</a>{% endif %}
+<button type="button" class="hp-btn" data-copy="{{ share }}" data-share>Teilen</button>
+</div>
+{% if !artists.is_empty() %}<h2>Wer spielt</h2><div class="tight">{% for (id, name, on) in artists %}<div class="row"><a href="/kuenstler/{{ id }}"><b>{{ name }}</b></a>{% call ui::follow("kuenstler", id, *on) %}</div>{% endfor %}</div>{% endif %}
+<h2>Wo</h2>
+<div class="row"><a href="/ort/{{ venue.id }}"><b>{{ venue.name }}</b><small>{{ venue.address }}{% if !venue.address.is_empty() && !venue.city.is_empty() %}, {% endif %}{{ venue.city }}{% if !distance.is_empty() %}, {{ distance }}{% endif %}</small></a>{% call ui::follow("ort", venue.id, follows_venue) %}</div>
+{% if let Some(url) = map %}<p style="margin-top:4px"><a class="crumb" href="{{ url }}" rel="noopener noreferrer">Route in OpenStreetMap</a></p>{% endif %}
+<h2 id="warum">Warum hängt das hier?</h2>
+{% if reasons.is_empty() %}<p class="p">Neu in deinem Umkreis. Deine Antwort hilft beim Sortieren.</p>{% else %}<div class="tight">
+{% for r in reasons %}<div class="row"><div><b>{{ r.text }}</b>{% if !r.key.is_empty() %}<small>{{ r.weight }}</small>{% endif %}</div>
+{% if !r.key.is_empty() %}<form class="flex" method="post" action="/event/{{ event.id }}/gewicht"><input type="hidden" name="key" value="{{ r.key }}">
+<button class="hp-btn" name="value" value="{% if r.less %}1{% else %}0{% endif %}" aria-pressed="{{ r.less }}">Weniger</button><button class="hp-btn" name="value" value="{% if r.more %}1{% else %}2{% endif %}" aria-pressed="{{ r.more }}">Mehr</button></form>{% endif %}</div>{% endfor %}</div>{% endif %}
+<h2>Quelle</h2>
+<ul class="steps tight">{% for s in sources %}<li><span>{% if let Some(url) = s.href %}<a href="{{ url }}" rel="noopener noreferrer"><b>{{ s.name }}</b></a>{% else %}<b>{{ s.name }}</b>{% endif %}<br><small>{{ s.how }}</small></span><small>gelesen {{ s.when }}</small></li>{% endfor %}</ul>
+{% if sources.len() > 1 %}<p class="hp-imprint" style="margin-top:8px">Aus {{ sources.len() }} Quellen zusammengeführt.</p>{% endif %}
+</div></div>
+{% endblock %}

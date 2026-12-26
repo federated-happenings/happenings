@@ -1,0 +1,291 @@
+# Invented sample data. Nothing in here exists.
+
+[[venue]]
+id = "hof-12"
+name = "Hof 12"
+city = "Elberfeld"
+lat = 51.259
+lon = 7.145
+paper = "#ff9fc6"
+ink = "#7a0019"
+
+[[venue]]
+id = "kellerclub"
+name = "Kellerclub"
+city = "Ostersbaum"
+lat = 51.263
+lon = 7.158
+paper = "#0c0c0c"
+ink = "#b6ff9c"
+
+[[venue]]
+id = "kino-im-hof"
+name = "Kino im Hof"
+city = "Luisenviertel"
+lat = 51.254
+lon = 7.139
+paper = "#7d1128"
+ink = "#ffd9e4"
+
+[[venue]]
+id = "laden-an-der-ecke"
+name = "Laden an der Ecke"
+city = "Elberfeld"
+lat = 51.255
+lon = 7.15
+paper = "#f3e9ff"
+ink = "#4b0082"
+
+[[venue]]
+id = "buchladen-oelberg"
+name = "Buchladen Ölberg"
+city = "Ölberg"
+lat = 51.26
+lon = 7.14
+
+[[venue]]
+id = "werkstatt-arrenberg"
+name = "Werkstatt Arrenberg"
+city = "Arrenberg"
+lat = 51.25
+lon = 7.133
+
+[[venue]]
+id = "druckwerkstatt-nord"
+name = "Druckwerkstatt Nord"
+city = "Nordstadt"
+lat = 51.268
+lon = 7.16
+
+[[venue]]
+id = "galerie-talachse"
+name = "Galerie Talachse"
+city = "Vohwinkel"
+lat = 51.233
+lon = 7.072
+paper = "#e6ff3f"
+ink = "#111111"
+
+[[venue]]
+id = "kubus"
+name = "Kubus"
+city = "Köln"
+lat = 50.95
+lon = 6.93
+
+[[event]]
+venue = "werkstatt-arrenberg"
+title = "Offene Werkstatt"
+kind = "SocialEvent"
+weekday = 5
+weeks = [0, 1]
+time = "18:00:00"
+hours = 3
+price = "frei"
+text = "Kaputtes mitbringen, Werkzeug ist da. Zwei Leute helfen beim ersten Schnitt."
+
+[[event]]
+venue = "hof-12"
+title = "Hinterhof-Session"
+kind = "MusicEvent"
+weekday = 5
+weeks = [0, 2]
+time = "20:00:00"
+hours = 3
+price = "Hut"
+text = "Zwei Bands, der Hut geht rum. Bei Regen in der Werkstatt nebenan."
+artists = ["Blechkombinat", "Trio Treppenhaus"]
+door = "19:00:00"
+
+[[event]]
+venue = "kellerclub"
+title = "Tanzen im Keller"
+kind = "DanceEvent"
+weekday = 5
+weeks = [0, 1, 2]
+time = "22:00:00"
+hours = 6
+price = "8 €"
+text = "Klein, laut, bis spät. Keine Fotos auf der Tanzfläche."
+artists = ["DJ Nordbahn"]
+
+[[event]]
+venue = "buchladen-oelberg"
+title = "Lesung im Hinterzimmer"
+kind = "LiteraryEvent"
+weekday = 6
+weeks = [0]
+time = "19:00:00"
+hours = 2
+price = "5 €"
+text = "Drei kurze Texte über Nachbarschaft, danach offene Runde mit Wein."
+
+[[event]]
+venue = "kino-im-hof"
+title = "Kurzfilmabend"
+kind = "ScreeningEvent"
+weekday = 6
+weeks = [0, 2]
+time = "19:30:00"
+hours = 2
+price = "frei"
+text = "Sieben Filme aus der Region. Das Publikum stimmt ab."
+
+[[event]]
+venue = "werkstatt-arrenberg"
+title = "Flohmarkt"
+kind = "SaleEvent"
+weekday = 6
+weeks = [0]
+time = "11:00:00"
+hours = 5
+price = "frei"
+text = "Vierzig Stände, Kaffee aus der Thermoskanne."
+
+[[event]]
+venue = "laden-an-der-ecke"
+title = "Kneipenquiz"
+kind = "SocialEvent"
+weekday = 0
+weeks = [0, 1]
+time = "20:30:00"
+hours = 3
+price = "frei"
+text = "Teams bis sechs Leute."
+cancelled = true
+
+[[event]]
+venue = "kino-im-hof"
+title = "Der letzte Webstuhl"
+kind = "ScreeningEvent"
+weekday = 1
+weeks = [0]
+time = "20:00:00"
+hours = 2
+price = "7 €"
+text = "Dokumentarfilm über die Textilindustrie im Tal, mit Gespräch."
+
+[[event]]
+venue = "druckwerkstatt-nord"
+title = "Siebdruck-Workshop"
+kind = "EducationEvent"
+weekday = 2
+weeks = [0, 1]
+time = "18:00:00"
+hours = 3
+price = "12 €"
+text = "Dein eigenes Plakat in zwei Farben. Material ist dabei."
+
+[[event]]
+venue = "hof-12"
+title = "Offener Chor"
+kind = "SocialEvent"
+weekday = 2
+weeks = [0, 1]
+time = "19:30:00"
+hours = 2
+price = "frei"
+text = "Ohne Vorsingen, ohne Noten."
+
+[[event]]
+venue = "hof-12"
+title = "Langer Tisch"
+kind = "SocialEvent"
+weekday = 3
+weeks = [0, 1]
+time = "19:00:00"
+hours = 5
+price = "Hut"
+text = "Alle bringen etwas mit, die Küche ist offen."
+
+[[event]]
+venue = "laden-an-der-ecke"
+title = "Plattenabend"
+kind = "MusicEvent"
+weekday = 3
+weeks = [0, 1]
+time = "21:00:00"
+hours = 3
+price = "frei"
+text = "Bring deine Lieblingsplatte, wir hören sie ganz."
+
+[[event]]
+venue = "hof-12"
+title = "Lotte Fluss"
+kind = "MusicEvent"
+weekday = 4
+weeks = [0]
+time = "20:00:00"
+hours = 2
+price = "12 €"
+text = "Solo mit Gitarre und Loopgerät. Vierzig Plätze."
+artists = ["Lotte Fluss"]
+door = "19:00:00"
+
+[[event]]
+venue = "kellerclub"
+title = "Moiré Moiré"
+kind = "MusicEvent"
+weekday = 4
+weeks = [2]
+time = "20:00:00"
+hours = 3
+price = "14 €"
+text = "Zwei Gitarren, zwei Projektoren. Das Muster entsteht live zur Musik."
+artists = ["Moiré Moiré", "Rasterfeld"]
+door = "19:00:00"
+
+[[event]]
+venue = "kubus"
+title = "Moiré Moiré"
+kind = "MusicEvent"
+weekday = 5
+weeks = [2]
+time = "20:00:00"
+hours = 3
+price = "18 €"
+text = "Zweiter Termin der Tour."
+artists = ["Moiré Moiré"]
+door = "19:00:00"
+
+[[event]]
+venue = "buchladen-oelberg"
+title = "Was wäre, wenn das Tal autofrei wäre? Ein Abend mit Karten"
+kind = "LiteraryEvent"
+weekday = 2
+weeks = [1]
+time = "19:00:00"
+hours = 2
+price = "frei"
+text = "Stadtplanung zum Mitzeichnen."
+
+[[event]]
+venue = "druckwerkstatt-nord"
+title = "Zine an einem Abend"
+kind = "EducationEvent"
+weekday = 0
+weeks = [1]
+time = "18:30:00"
+hours = 3
+price = "8 €"
+text = "Falten, kleben, kopieren."
+
+[[event]]
+venue = "galerie-talachse"
+title = "Farben der Wupper"
+kind = "ExhibitionEvent"
+weekday = 0
+weeks = [0]
+price = "4 €"
+text = "Proben aus 150 Jahren Färberei, vom Fluss aus gesehen. Do bis So, 14 bis 18 Uhr."
+days = 60
+
+[[event]]
+venue = "galerie-talachse"
+title = "Stühle"
+kind = "ExhibitionEvent"
+weekday = 0
+weeks = [0]
+price = "frei"
+text = "Sechzig Stühle aus dem Sperrmüll, repariert von Azubis. Di bis Sa, 12 bis 18 Uhr."
+days = 45

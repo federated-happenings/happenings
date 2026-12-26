@@ -1,0 +1,102 @@
+//! Background jobs: read channels that are due, send and receive calendar mail.
+
+use crate::reader::ReadError;
+use crate::{demo, invites, App};
+use chrono::Utc;
+use happenings_store::{Channel, Outcome, RunResult};
+use std::time::Duration;
+
+/// What a run changed, for the log and for the person who pressed the button.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct Tally {
+    pub found: usize,
+    pub new: usize,
+    pub changed: usize,
+}
+
+pub fn start(app: App) {
+    let reading = app.clone();
+    tokio::spawn(async move {
+        loop {
+            match reading.store.due_channels(Utc::now()).await {
+                Ok(due) => {
+                    for channel in due {
+                        let _ = run(&reading, &channel).await;
+                    }
+                }
+                Err(e) => tracing::error!("scheduler: {e}"),
+            }
+            tokio::time::sleep(Duration::from_secs(60)).await;
+        }
+    });
+    if app.mailer.is_some() {
+        tokio::spawn(async move {
+            loop {
+                if let Err(e) = invites::run(&app).await {
+                    tracing::error!("calendar mail: {e:#}");
+                }
+                tokio::time::sleep(Duration::from_secs(300)).await;
+            }
+        });
+    }
+}
+
+/// Reads one channel and hands everything it finds to matching.
+pub async fn run(app: &App, channel: &Channel) -> anyhow::Result<Result<Tally, ReadError>> {
+    let _one_at_a_time = app.reading.lock().await;
+    let (candidates, result) = if channel.kind == "demo" {
+        let found = demo::candidates(&channel.venue_id, Utc::now(), app.config.tz);
+        let result = RunResult::Read {
+            extractor: "demo".into(),
+            raw_hash: String::new(),
+            feed_url: None,
+        };
+        (found, result)
+    } else {
+        // A feed found last time saves the way over the web page.
+        let known = channel.feed_url.as_deref().unwrap_or(&channel.url);
+        let mut reading = app.reader.read(known).await;
+        if reading.is_err() && channel.feed_url.is_some() {
+            reading = app.reader.read(&channel.url).await;
+        }
+        match reading {
+            Ok(r) => {
+                let unchanged = channel.raw_hash.as_deref() == Some(r.raw_hash.as_str());
+                let result = RunResult::Read {
+                    extractor: r.extractor.into(),
+                    raw_hash: r.raw_hash,
+                    feed_url: r.feed_url,
+                };
+                (if unchanged { Vec::new() } else { r.candidates }, result)
+            }
+            Err(e) => {
+                tracing::warn!("{}: {e}", channel.url);
+                app.store
+                    .finish_run(channel.id, &RunResult::Failed(e.to_string()))
+                    .await?;
+                return Ok(Err(e));
+            }
+        }
+    };
+    let mut tally = Tally {
+        found: candidates.len(),
+        ..Tally::default()
+    };
+    for c in &candidates {
+        match app.store.observe(channel.id, &channel.venue_id, c).await? {
+            Outcome::New => tally.new += 1,
+            Outcome::Changed => tally.changed += 1,
+            Outcome::Merged | Outcome::Seen => {}
+        }
+    }
+    // Last, so that a failure half-way is read again next time.
+    app.store.finish_run(channel.id, &result).await?;
+    tracing::info!(
+        "{}: {} found, {} new, {} changed",
+        channel.url,
+        tally.found,
+        tally.new,
+        tally.changed
+    );
+    Ok(Ok(tally))
+}
