@@ -8,7 +8,7 @@ For everybody who does not want to host at home: one instance on a small server,
 2. Install Docker, then:
 
 ```sh
-git clone https://github.com/strhwste/happenings.git && cd happenings/deploy/community
+git clone https://github.com/federated-happenings/happenings.git && cd happenings/deploy/community
 cp .env.example .env      # domain, token, mailbox
 docker compose up -d --build
 ```

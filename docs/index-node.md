@@ -8,7 +8,7 @@ An index is where instances meet that nobody can reach from outside. They call i
 2. Install Docker, then:
 
 ```sh
-git clone https://github.com/strhwste/happenings.git && cd happenings/deploy/index
+git clone https://github.com/federated-happenings/happenings.git && cd happenings/deploy/index
 cp .env.example .env      # domain, name, token
 docker compose up -d --build
 ```

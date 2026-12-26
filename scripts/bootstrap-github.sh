@@ -11,7 +11,7 @@
 # Usage: scripts/bootstrap-github.sh [owner/repo]
 set -euo pipefail
 
-REPO="${1:-strhwste/happenings}"
+REPO="${1:-federated-happenings/happenings}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 TSV="$ROOT/docs/roadmap/issues.tsv"
 
