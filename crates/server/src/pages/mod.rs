@@ -50,6 +50,7 @@ pub fn router(app: App) -> Router {
         .route("/event/{id}/loeschen", post(entry::delete))
         .route("/event/{id}", get(events::show))
         .route("/event/{id}/antwort", post(events::answer))
+        .route("/event/{id}/ticket", post(events::ticket))
         .route("/event/{id}/ausblenden", post(mutes::hide))
         .route("/ausblenden", post(mutes::add))
         .route("/ausblenden/{id}", post(mutes::change))

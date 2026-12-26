@@ -40,6 +40,13 @@ impl World {
     }
 }
 
+pub fn is_free(e: &EventRow) -> bool {
+    e.price.as_deref().is_some_and(|p| {
+        let p = p.to_lowercase();
+        p.starts_with("frei") || p.starts_with("hut")
+    })
+}
+
 /// A profile with everything that influences what it sees.
 pub struct Person {
     pub profile: Profile,
@@ -47,6 +54,8 @@ pub struct Person {
     pub answers: HashMap<i64, Answer>,
     pub weights: Weights,
     pub mutes: Vec<Mute>,
+    /// Events they have a ticket for.
+    tickets: HashSet<i64>,
     balance: HashMap<String, i64>,
 }
 
@@ -58,6 +67,7 @@ impl Person {
             answers: app.store.answers(id).await?,
             weights: app.store.weights(id).await?,
             mutes: app.store.mutes(id).await?,
+            tickets: app.store.purchases(id).await?,
             balance: app.store.kind_balance(id).await?,
             profile,
         })
@@ -65,6 +75,13 @@ impl Person {
 
     pub fn answer(&self, event: i64) -> Answer {
         self.answers.get(&event).copied().unwrap_or_default()
+    }
+
+    /// Do they have a ticket? `None` if it does not take one.
+    pub fn ticket(&self, e: &EventRow) -> Option<bool> {
+        let bought = self.tickets.contains(&e.id);
+        let sold = e.ticket_url.is_some() || (e.price.is_some() && !is_free(e));
+        (bought || (sold && !e.cancelled())).then_some(bought)
     }
 
     /// What hides this event. Whoever said yes to it still sees it.

@@ -6,7 +6,7 @@ use crate::auth::Me;
 use crate::error::Result;
 use crate::labels::{self, count};
 use crate::present::{
-    Calendar, Line, Person, Pile, Presenter, Size, Stack, Ticket, World, NEAR_DAYS,
+    is_free, Calendar, Line, Person, Pile, Presenter, Size, Stack, Ticket, World, NEAR_DAYS,
 };
 use crate::App;
 use askama::Template;
@@ -138,13 +138,6 @@ impl Filter {
         (self.was.is_empty() || e.kind().stock().is_some_and(|s| self.has(s)))
             && (self.frei.is_none() || is_free(e))
     }
-}
-
-fn is_free(e: &EventRow) -> bool {
-    e.price.as_deref().is_some_and(|p| {
-        let p = p.to_lowercase();
-        p.starts_with("frei") || p.starts_with("hut")
-    })
 }
 
 /// A filter chip: address, label, active, colour of its dot.

@@ -520,6 +520,9 @@ pub async fn import(
         let event = here.get(&fact(&a.title, a.start_date, &a.venue));
         if let (Some(id), Ok(answer)) = (event, a.answer.parse::<Answer>()) {
             app.store.answer(me.id, *id, answer, "import").await?;
+            if a.bought {
+                app.store.set_purchase(me.id, *id, true).await?;
+            }
             answers += 1;
         }
     }

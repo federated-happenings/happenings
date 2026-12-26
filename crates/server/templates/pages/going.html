@@ -10,7 +10,7 @@
 {% if let Some(w) = s.walk %}<li><span class="hp-walk">{{ w }}</span></li>{% endif %}
 {% if let Some(c) = s.clash %}<li><span class="hp-clash">{{ c }}</span></li>{% endif %}
 {% if s.cancelled %}<li><span class="hp-clash">abgesagt</span></li>{% endif %}
-<li><a class="hp-own" href="/event/{{ s.event }}"{% if s.maybe || s.cancelled %} data-maybe{% endif %}><span>{{ s.time }}</span><div><b>{{ s.title }}</b><small>{{ s.venue }}{% if s.maybe %}, vielleicht{% endif %}</small></div></a></li>
+<li><a class="hp-own" href="/event/{{ s.event }}"{% if s.maybe || s.cancelled %} data-maybe{% endif %}><span>{{ s.time }}</span><div><b>{{ s.title }}</b><small>{{ s.venue }}{% if s.maybe %}, vielleicht{% endif %}</small>{% if s.ticket == Some(true) %}<small>Ticket da</small>{% else if s.ticket == Some(false) && !s.maybe %}<small><b>Ticket fehlt noch</b></small>{% endif %}</div></a></li>
 {% endfor %}</ol>
 {% endfor %}
 <h2>In deinem Kalender</h2>

@@ -17,6 +17,7 @@ use tower::ServiceExt;
 mod entry;
 mod mutes;
 mod sources;
+mod tickets;
 mod whereabouts;
 
 async fn app(change: impl FnOnce(&mut Config)) -> App {

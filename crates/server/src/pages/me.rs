@@ -22,6 +22,7 @@ struct Slip {
     venue: String,
     maybe: bool,
     cancelled: bool,
+    ticket: Option<bool>,
     /// Between this and the one before: walk and overlap.
     walk: Option<String>,
     clash: Option<String>,
@@ -68,6 +69,7 @@ pub async fn going(State(app): State<App>, Me(me): Me) -> Result<Html<String>> {
             title: p.head(),
             venue: p.place(),
             time: p.time,
+            ticket: person.ticket(e).filter(|bought| *bought || !p.cancelled),
             maybe: p.answer == "maybe",
             cancelled: p.cancelled,
         };

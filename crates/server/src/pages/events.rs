@@ -81,6 +81,8 @@ struct EventPage {
     /// Entered by this person, so they may change it.
     mine: bool,
     hidden: Option<Hidden>,
+    /// Bought or not. `None` if it does not take a ticket.
+    bought: Option<bool>,
 }
 
 /// What there is to read about an event, from itself or from its own page.
@@ -241,6 +243,7 @@ pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
         genres,
         merged,
         mine: app.store.is_theirs(&event, me.id).await?,
+        bought: person.ticket(&event),
         hidden: person.muted(&event).and_then(|m| {
             let all = mutes::hidden(&world, &person);
             all.into_iter().find(|h| h.id == m.id)
@@ -350,6 +353,22 @@ pub async fn answer(
         going: Page::new("", "", &person).going,
     })
     .into_response())
+}
+
+/// "I have a ticket", which also means yes.
+pub async fn ticket(
+    State(app): State<App>,
+    Me(me): Me,
+    Path(id): Path<i64>,
+    Form(f): Form<FollowForm>,
+) -> Result<Redirect> {
+    let known = app.store.event_for(id, me.id).await?;
+    known.ok_or(AppError::NotFound)?;
+    app.store.set_purchase(me.id, id, f.on == 1).await?;
+    if f.on == 1 {
+        app.store.answer(me.id, id, Answer::Yes, "web").await?;
+    }
+    Ok(Redirect::to(&format!("/event/{id}")))
 }
 
 #[derive(Deserialize)]

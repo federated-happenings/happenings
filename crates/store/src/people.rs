@@ -357,6 +357,37 @@ impl Store {
         Ok(())
     }
 
+    /// Events this person has a ticket for.
+    pub async fn purchases(&self, profile: i64) -> Result<HashSet<i64>> {
+        let ids: Vec<i64> =
+            sqlx::query_scalar("SELECT event_id FROM purchase WHERE profile_id = ?")
+                .bind(profile)
+                .fetch_all(&self.db)
+                .await?;
+        Ok(ids.into_iter().collect())
+    }
+
+    pub async fn set_purchase(&self, profile: i64, event: i64, on: bool) -> Result<()> {
+        if !on {
+            sqlx::query("DELETE FROM purchase WHERE profile_id = ? AND event_id = ?")
+                .bind(profile)
+                .bind(event)
+                .execute(&self.db)
+                .await?;
+            return Ok(());
+        }
+        sqlx::query(
+            "INSERT INTO purchase (profile_id, event_id, bought_at) VALUES (?, ?, ?)
+             ON CONFLICT DO NOTHING",
+        )
+        .bind(profile)
+        .bind(event)
+        .bind(Utc::now())
+        .execute(&self.db)
+        .await?;
+        Ok(())
+    }
+
     /// Yes minus no per kind of event: the simplest thing to learn from answers.
     pub async fn kind_balance(&self, profile: i64) -> Result<HashMap<String, i64>> {
         let rows: Vec<(String, i64)> = sqlx::query_as(

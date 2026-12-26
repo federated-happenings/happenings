@@ -9,8 +9,10 @@
 {% if let Some(text) = text %}<p class="lead" style="margin:0 0 20px;white-space:pre-line">{{ text }}</p>{% endif %}
 {% if !genres.is_empty() %}<p class="b" style="margin-bottom:12px">{{ genres }}</p>{% endif %}
 {% if !facts.0.is_empty() %}<div class="facts">{% for (label, value) in facts.0 %}<div><small>{{ label }}</small><b>{{ value }}</b></div>{% endfor %}</div>{% endif %}
+{% if bought == Some(true) %}<div class="row" style="margin-top:12px"><div><b>Du hast ein Ticket</b></div><form class="inline" method="post" action="/event/{{ event.id }}/ticket"><button class="hp-btn">Doch nicht</button></form></div>{% endif %}
 <div class="flex" style="margin:12px 0">
-{% if let Some(url) = event.ticket_url %}<a class="hp-btn" data-main href="{{ url }}" rel="noopener noreferrer">Tickets</a>{% endif %}
+{% if let Some(url) = event.ticket_url %}<a class="hp-btn"{% if bought != Some(true) %} data-main{% endif %} href="{{ url }}" rel="noopener noreferrer">Tickets</a>{% endif %}
+{% if bought == Some(false) %}<form class="inline" method="post" action="/event/{{ event.id }}/ticket"><button class="hp-btn" name="on" value="1">Ticket schon gekauft</button></form>{% endif %}
 {% if let Some(url) = event.url %}<a class="hp-btn" href="{{ url }}" rel="noopener noreferrer">Website</a>{% endif %}
 {% if let Some(url) = share.url %}<button type="button" class="hp-btn" data-copy="{{ url }}" data-share data-title="{{ event.title }}">Teilen</button>{% endif %}
 <a class="hp-btn" href="/event/{{ event.id }}/bild.png" download="{{ share.file }}" data-picture data-title="{{ event.title }}">Als Bild</a>
