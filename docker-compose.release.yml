@@ -1,0 +1,26 @@
+# Runs the published image instead of building one:
+#   HAPPENINGS_VERSION=0.7.0 docker compose -f docker-compose.release.yml up -d
+# Without HAPPENINGS_VERSION the newest release is used (latest).
+# Settings are in .env, the database lives in the volume "data" – as in docker-compose.yml.
+
+services:
+  happenings:
+    image: ghcr.io/federated-happenings/happenings:${HAPPENINGS_VERSION:-latest}
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      HAPPENINGS_DATA_DIR: /data
+      HAPPENINGS_VENUES_DIR: /venues
+      HAPPENINGS_LISTEN: 0.0.0.0:4277
+    ports:
+      - "${HAPPENINGS_PORT:-4277}:4277"
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    volumes:
+      - data:/data
+      - ./config/venues:/venues:ro
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+volumes:
+  data:
