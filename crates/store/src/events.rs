@@ -1,7 +1,8 @@
 //! Events, and the matching stage that is their only writer (AGENTS.md, rule 3).
 
-use crate::{Result, Store};
+use crate::{Result, Store, Venue};
 use chrono::{DateTime, Duration, Utc};
+use happenings_core::look::Look;
 use happenings_core::matching::{self, Decision, Known};
 use happenings_core::{EventCandidate, EventStatus, Sale, SchemaType, Visibility};
 use sqlx::FromRow;
@@ -35,6 +36,10 @@ pub struct EventRow {
     /// When tickets go on sale. The event's own page knows best.
     #[sqlx(skip)]
     pub sales: Vec<Sale>,
+    /// A look of its own, from `event_look`. Use [`EventRow::look`].
+    paper: Option<String>,
+    ink: Option<String>,
+    face: Option<String>,
     #[sqlx(skip)]
     pub artists: Vec<Artist>,
     /// Whoever organises it at this place: id and name of their entry among the venues.
@@ -52,7 +57,43 @@ impl From<String> for DbType {
     }
 }
 
+/// Paper, ink and typeface.
+pub type Colours<'a> = (&'a str, Option<&'a str>, Option<&'a str>);
+
+/// Whose colours a sheet wears.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Wears<'a> {
+    Own,
+    Artist(&'a str),
+    Venue,
+}
+
 impl EventRow {
+    /// The event's own look, then the artist's, then the venue's (DESIGN.md, Guests). `None`: the
+    /// house poster. `host` is the artist on whose page this hangs; their colours are the wall.
+    pub fn look<'a>(
+        &'a self,
+        venue: Option<&'a Venue>,
+        host: Option<i64>,
+    ) -> Option<(Wears<'a>, Colours<'a>)> {
+        fn of<'a>(
+            who: Wears<'a>,
+            paper: &'a Option<String>,
+            ink: &'a Option<String>,
+            face: &'a Option<String>,
+        ) -> Option<(Wears<'a>, Colours<'a>)> {
+            Some((who, (paper.as_deref()?, ink.as_deref(), face.as_deref())))
+        }
+        of(Wears::Own, &self.paper, &self.ink, &self.face)
+            .or_else(|| {
+                self.artists
+                    .iter()
+                    .filter(|a| Some(a.id) != host)
+                    .find_map(|a| of(Wears::Artist(&a.name), &a.paper, &a.ink, &a.face))
+            })
+            .or_else(|| venue.and_then(|v| of(Wears::Venue, &v.paper, &v.ink, &v.face)))
+    }
+
     pub fn kind(&self) -> SchemaType {
         self.schema_type.0
     }
@@ -153,8 +194,8 @@ struct KnownRow {
 const EVENT: &str =
     "SELECT id, title, schema_type, start_date, end_date, all_day, door_time, status,
     venue_id, description, url, ticket_url, price, previous_start, sequence,
-    visibility, profile_id, created_at, sales AS sales_json
-    FROM event";
+    visibility, profile_id, created_at, sales AS sales_json, paper, ink, face
+    FROM event LEFT JOIN event_look ON event_look.event_id = event.id";
 
 /// Kind of the channel for what people enter themselves. One per venue, never read.
 pub const HAND: &str = "hand";
@@ -341,6 +382,71 @@ impl Store {
             .execute(&self.db)
             .await?;
         Ok(())
+    }
+
+    /// Gives one event a look of its own. `None`: like artist or venue, whatever peers say.
+    pub async fn dress_event(&self, id: i64, look: Option<Colours<'_>>) -> Result<()> {
+        sqlx::query(
+            "INSERT OR REPLACE INTO event_look (event_id, paper, ink, face) VALUES (?, ?, ?, ?)",
+        )
+        .bind(id)
+        .bind(look.map(|l| l.0))
+        .bind(look.and_then(|l| l.1))
+        .bind(look.and_then(|l| l.2))
+        .execute(&self.db)
+        .await?;
+        Ok(())
+    }
+
+    /// What a peer says about the look of the event it calls `uid`. Never replaces what was
+    /// chosen here or came from somebody else first.
+    pub async fn suggest_event_look(
+        &self,
+        channel: i64,
+        uid: &str,
+        look: Option<&Look>,
+    ) -> Result<()> {
+        let Some(look) = look else {
+            sqlx::query(
+                "DELETE FROM event_look WHERE channel_id = ?1 AND event_id =
+                    (SELECT event_id FROM observation WHERE channel_id = ?1 AND source_uid = ?2)",
+            )
+            .bind(channel)
+            .bind(uid)
+            .execute(&self.db)
+            .await?;
+            return Ok(());
+        };
+        sqlx::query(
+            "INSERT INTO event_look (event_id, channel_id, paper, ink, face)
+             SELECT event_id, channel_id, ?3, ?4, ?5 FROM observation
+                WHERE channel_id = ?1 AND source_uid = ?2
+             ON CONFLICT (event_id) DO UPDATE
+                SET paper = excluded.paper, ink = excluded.ink, face = excluded.face
+                WHERE channel_id = excluded.channel_id",
+        )
+        .bind(channel)
+        .bind(uid)
+        .bind(&look.paper)
+        .bind(&look.ink)
+        .bind(&look.face)
+        .execute(&self.db)
+        .await?;
+        Ok(())
+    }
+
+    /// Looks chosen here, by event. What peers chose is for them to pass on.
+    pub async fn own_event_looks(&self) -> Result<HashMap<i64, Look>> {
+        let rows: Vec<(i64, String, String, Option<String>)> = sqlx::query_as(
+            "SELECT event_id, paper, ink, face FROM event_look
+             WHERE channel_id IS NULL AND paper IS NOT NULL AND ink IS NOT NULL",
+        )
+        .fetch_all(&self.db)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|(id, paper, ink, face)| (id, Look { paper, ink, face }))
+            .collect())
     }
 
     pub async fn observations(&self, event: i64) -> Result<Vec<Observation>> {

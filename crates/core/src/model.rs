@@ -1,5 +1,6 @@
 //! Types follow schema.org names where a schema.org term exists.
 
+use crate::look::Look;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::str::FromStr;
@@ -244,6 +245,9 @@ pub struct EventCandidate {
     /// Only from other instances: what they have found out already.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub details: Option<Details>,
+    /// Only from other instances: a look somebody there gave to this event alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub look: Option<Look>,
 }
 
 impl EventCandidate {
@@ -269,6 +273,7 @@ impl EventCandidate {
             visibility: Visibility::default(),
             provenance: Provenance::default(),
             details: None,
+            look: None,
         }
     }
 }

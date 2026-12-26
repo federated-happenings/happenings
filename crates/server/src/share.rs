@@ -88,14 +88,7 @@ pub fn poster(e: &EventRow, venue: &Venue, tz: Tz) -> Poster {
         cancelled: e.cancelled(),
         ..Poster::default()
     };
-    let artist = e
-        .artists
-        .iter()
-        .find_map(|a| Some((a.paper.as_deref()?, a.ink.as_deref(), a.face.as_deref())));
-    let look = artist.or_else(|| {
-        let paper = venue.paper.as_deref()?;
-        Some((paper, venue.ink.as_deref(), venue.face.as_deref()))
-    });
+    let look = e.look(Some(venue), None).map(|l| l.1);
     p.dress(look, e.kind().stock());
     p
 }

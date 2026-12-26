@@ -101,7 +101,7 @@ A wall of real posters looks coherent because format, glue and tear strip are th
 
 **On their own page the guest is the host.** The page of a venue or an artist wears their colours: the wall is their paper, text their ink, surfaces lie in between. Frame, type, order and stubs stay ours, so nobody has to find their way again. Posters on an artist's page show the venue's colours, because there the question is where.
 
-- **Precedence.** Colours and motif: event, then artist, then venue, then house poster. The mark is always the venue's, because it says where to go.
+- **Precedence.** Colours and motif: event, then artist, then venue, then house poster. The mark is always the venue's, because it says where to go. A curator gives an event its own colours and face on the event's page; it starts with what the sheet wears already and holds for this event only. It travels with the event, but never replaces what was chosen on the receiving instance.
 - **Quieter when smaller.** A4 may carry a motif, A5 and A6 colours and mark, the timetable only the colours behind the date.
 - **Mark.** One colour, printed in the guest's ink, 36px high on A4 (24px below a motif), 24px on A5, 20px on A6, times `--ms` so that square marks are as present as long ones. It is a mask, never a picture: no boxes, no second colour.
 - **Motif.** Shown whole or cropped at the edges only. No text of ours on it, no tint, no animation.
