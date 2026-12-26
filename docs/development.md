@@ -23,6 +23,7 @@ crates/server/src
   share.rs             which link is handed on
   style.rs             a website's colours, typeface and logo
   schedule.rs          when to read, and what happens with what was found
+  musicbrainz.rs       who an artist is, for genres and links (ADR 0026)
   research.rs          one job per event: what its own page says (ADR 0025)
   progress.rs          what is being read right now, so nobody reads it twice
   present.rs           events → tickets, rows, wall

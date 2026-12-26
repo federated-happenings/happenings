@@ -2326,6 +2326,264 @@ async fn a_venue_that_failed_is_a_failed_job() {
         .contains("Hat nicht geklappt"));
 }
 
+/// A small MusicBrainz: two bands called Nebel, one singer, one entry without content.
+async fn small_musicbrainz(asked: Arc<Mutex<Vec<String>>>) -> String {
+    let id = |n: u8| format!("00000000-0000-4000-8000-00000000000{n}");
+    let entry = |n: u8, name: &str, about: &str, genre: &str, links: &[(&str, &str)]| {
+        let links: Vec<_> = links
+            .iter()
+            .map(|(kind, url)| serde_json::json!({"type": kind, "ended": false, "url": {"resource": url}}))
+            .collect();
+        let genres: Vec<_> = [genre]
+            .iter()
+            .filter(|g| !g.is_empty())
+            .map(|g| serde_json::json!({"name": g, "count": 3}))
+            .collect();
+        serde_json::json!({"id": id(n), "name": name, "disambiguation": about, "area": {"name": "Germany"},
+            "aliases": [], "genres": genres, "relations": links})
+    };
+    let all = vec![
+        entry(
+            1,
+            "Nebel",
+            "shoegaze band",
+            "shoegaze",
+            &[("official homepage", "https://nebel.example/")],
+        ),
+        entry(2, "Nebel", "techno duo", "techno", &[]),
+        entry(
+            3,
+            "Lotte Fluss",
+            "",
+            "folk",
+            &[
+                ("official homepage", "https://lotte.example/"),
+                ("social network", "https://www.instagram.com/lottefluss/"),
+                ("discogs", "https://www.discogs.com/artist/1"),
+            ],
+        ),
+        entry(4, "Leer", "", "", &[]),
+    ];
+    let (list, one) = (all.clone(), all);
+    let more = asked.clone();
+    let site = Router::new()
+        .route(
+            "/artist",
+            get(move |uri: axum::http::Uri| async move {
+                asked.lock().unwrap().push(uri.to_string());
+                axum::Json(serde_json::json!({"artists": list}))
+            }),
+        )
+        .route(
+            "/artist/{id}",
+            get(
+                move |axum::extract::Path(id): axum::extract::Path<String>| async move {
+                    more.lock().unwrap().push(id.clone());
+                    match one.iter().find(|e| e["id"] == id.as_str()) {
+                        Some(e) => Ok(axum::Json(e.clone())),
+                        None => Err(StatusCode::NOT_FOUND),
+                    }
+                },
+            ),
+        );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, site).await.unwrap() });
+    address
+}
+
+async fn concert(app: &App, artist: &str, uid: &str, page: Option<&str>) -> i64 {
+    let hall = happenings_store::Venue {
+        id: "halle".into(),
+        name: "Halle".into(),
+        ..Default::default()
+    };
+    app.store.save_venue(&hall).await.unwrap();
+    let channel = app
+        .store
+        .add_channel("halle", "https://halle.example/", "web", 72)
+        .await
+        .unwrap();
+    let concert = happenings_core::EventCandidate {
+        source_uid: Some(uid.into()),
+        schema_type: happenings_core::SchemaType::MusicEvent,
+        performers: vec![artist.into()],
+        url: page.map(str::to_owned),
+        ..happenings_core::EventCandidate::new(
+            format!("Konzert: {artist}"),
+            Utc::now() + Duration::days(4),
+        )
+    };
+    app.store.observe(channel, "halle", &concert).await.unwrap();
+    let read = happenings_store::RunResult::Read {
+        extractor: "test".into(),
+        raw_hash: String::new(),
+        feed_url: None,
+        pages: None,
+    };
+    app.store.finish_run(channel, &read).await.unwrap();
+    let events = app.store.upcoming(Utc::now()).await.unwrap();
+    let event = events.iter().find(|e| e.title.ends_with(artist)).unwrap();
+    event.id
+}
+
+/// What an event's page said.
+async fn read_page(app: &App, event: i64, genres: &str, links: &str) {
+    let now = Utc::now();
+    let page = happenings_store::Research {
+        event_id: event,
+        url: "https://halle.example/e".into(),
+        state: "done".into(),
+        note: String::new(),
+        tries: 0,
+        next_at: now,
+        changed_at: now,
+        description: None,
+        genres: genres.into(),
+        source: String::new(),
+        model: None,
+        raw_hash: String::new(),
+        via: None,
+        links: links.into(),
+    };
+    app.store.save_research(&page).await.unwrap();
+}
+
+async fn name_all(app: &App) {
+    for _ in 0..20 {
+        if app.store.due_matches(Utc::now()).await.unwrap().is_empty() {
+            return;
+        }
+        crate::musicbrainz::next(app).await.unwrap();
+    }
+    panic!("never done");
+}
+
+#[tokio::test]
+async fn artists_are_looked_up_once_and_never_guessed() {
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let address = small_musicbrainz(asked.clone()).await;
+    let app = app(|c| c.musicbrainz_url = Some(address)).await;
+    started(&app).await;
+    let lotte = concert(&app, "Lotte Fluss", "1", None).await;
+    let nebel = concert(&app, "Nebel", "2", None).await;
+    concert(&app, "Leer", "3", None).await;
+    concert(&app, "Support", "4", None).await;
+    let artist = |events: Vec<happenings_store::EventRow>, id: i64| {
+        let event = events.into_iter().find(|e| e.id == id).unwrap();
+        event.artists[0].id
+    };
+    let events = app.store.upcoming(Utc::now()).await.unwrap();
+    let (lotte_id, nebel_id) = (artist(events.clone(), lotte), artist(events, nebel));
+    name_all(&app).await;
+
+    // Even a single entry of that name may be somebody else.
+    let state = |id| {
+        let app = app.clone();
+        async move { app.store.artist_match(id).await.unwrap().unwrap().state }
+    };
+    assert_eq!(
+        (state(lotte_id).await, state(nebel_id).await),
+        ("open".into(), "open".into())
+    );
+    assert!(app
+        .store
+        .artist(lotte_id)
+        .await
+        .unwrap()
+        .unwrap()
+        .url
+        .is_none());
+    let jobs = open(&app, "/jobs").await.body;
+    assert!(
+        jobs.contains("0 erkannt, 2 unklar, 2 nicht gefunden"),
+        "{jobs}"
+    );
+
+    // The event's page links to her profile: that is her.
+    read_page(&app, lotte, "", "https://instagram.com/lottefluss").await;
+    name_all(&app).await;
+    assert_eq!(state(lotte_id).await, "done");
+    let page = open(&app, &format!("/kuenstler/{lotte_id}")).await.body;
+    assert!(
+        page.contains("folk")
+            && page.contains(">Instagram<")
+            && page.contains("https://lotte.example/")
+    );
+    assert!(!page.contains("discogs") && page.contains("CC BY-NC-SA"));
+    let page = open(&app, &format!("/event/{lotte}")).await.body;
+    assert!(page.contains("folk") && page.contains("Genre von Lotte Fluss"));
+
+    // Of two bands one plays the genre on the page.
+    read_page(&app, nebel, "Techno", "").await;
+    name_all(&app).await;
+    let page = open(&app, &format!("/kuenstler/{nebel_id}")).await.body;
+    assert!(
+        page.contains("techno") && page.contains("am Genre"),
+        "{page}"
+    );
+
+    // Nobody is asked about again, and a person has the last word.
+    let before = asked.lock().unwrap().len();
+    name_all(&app).await;
+    assert_eq!(asked.lock().unwrap().len(), before);
+    post(&app, &format!("/kuenstler/{lotte_id}/wer"), "mbid=").await;
+    name_all(&app).await;
+    assert_eq!(state(lotte_id).await, "none");
+    assert!(app
+        .store
+        .artist(lotte_id)
+        .await
+        .unwrap()
+        .unwrap()
+        .url
+        .is_none());
+}
+
+#[tokio::test]
+async fn a_person_says_who_it_is_and_followers_hear_of_it() {
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let address = small_musicbrainz(asked.clone()).await;
+    let (index, api) = (open_index().await, Some(address));
+    let home = app(|c| c.musicbrainz_url = api.clone()).await;
+    let other = app(|c| c.musicbrainz_url = api).await;
+    for a in [&home, &other] {
+        started(a).await;
+    }
+    post(
+        &home,
+        "/netzwerk/teilen",
+        &format!("share=1&name=Zuhause&index={index}"),
+    )
+    .await;
+    let event = concert(&home, "Nebel", "1", None).await;
+    let id = home.store.event(event).await.unwrap().unwrap().artists[0].id;
+    name_all(&home).await;
+    let page = open(&home, &format!("/kuenstler/{id}")).await.body;
+    assert!(page.contains("shoegaze band, Germany") && page.contains("Niemand davon"));
+    let wrong = post(&home, &format!("/kuenstler/{id}/wer"), "mbid=x").await;
+    assert_eq!(wrong.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let first = "mbid=00000000-0000-4000-8000-000000000001";
+    post(&home, &format!("/kuenstler/{id}/wer"), first).await;
+    name_all(&home).await;
+    let page = open(&home, &format!("/kuenstler/{id}")).await.body;
+    assert!(page.contains("Von Hand zugeordnet") && page.contains("https://nebel.example/"));
+
+    crate::publish::publish(&home).await.unwrap();
+    let key = network::identity(&home).await.unwrap().key();
+    post(&other, "/netzwerk/folgen", &format!("url={index}/i/{key}")).await;
+    asked.lock().unwrap().clear();
+    name_all(&other).await;
+    assert_eq!(asked.lock().unwrap().len(), 1, "no search, only the entry");
+    let events = other.store.upcoming(Utc::now()).await.unwrap();
+    let there = events[0].artists[0].id;
+    let page = open(&other, &format!("/kuenstler/{there}")).await.body;
+    assert!(
+        page.contains("shoegaze") && page.contains("andere Instanz"),
+        "{page}"
+    );
+}
+
 /// Five events with pages. The model answers about each as `status` says.
 async fn moody_model(
     status: impl Fn(&str, bool) -> (StatusCode, &'static str) + Clone + Send + Sync + 'static,

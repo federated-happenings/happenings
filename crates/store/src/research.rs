@@ -33,6 +33,8 @@ pub struct Research {
     pub model: Option<String>,
     pub raw_hash: String,
     pub via: Option<String>,
+    /// Where the page leads, away from its own website. One address per line.
+    pub links: String,
 }
 
 impl Research {
@@ -119,8 +121,8 @@ impl Store {
     pub async fn save_research(&self, r: &Research) -> Result<()> {
         sqlx::query(
             "INSERT OR REPLACE INTO research (event_id, url, state, note, tries, next_at, changed_at,
-                description, genres, source, model, raw_hash, via)
-             SELECT id, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13 FROM event WHERE id = ?1",
+                description, genres, source, model, raw_hash, via, links)
+             SELECT id, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14 FROM event WHERE id = ?1",
         )
         .bind(r.event_id)
         .bind(&r.url)
@@ -135,6 +137,7 @@ impl Store {
         .bind(&r.model)
         .bind(&r.raw_hash)
         .bind(&r.via)
+        .bind(&r.links)
         .execute(&self.db)
         .await?;
         Ok(())

@@ -2,7 +2,9 @@
 
 use crate::progress::{Claim, Step};
 use crate::reader::ReadError;
-use crate::{agent, demo, invites, lend, network, plugins, publish, research, tour, App};
+use crate::{
+    agent, demo, invites, lend, musicbrainz, network, plugins, publish, research, tour, App,
+};
 use chrono::Utc;
 use happenings_core::EventCandidate;
 use happenings_store::{Channel, Outcome, RunResult};
@@ -70,6 +72,19 @@ pub fn start(app: App) {
             }
         });
     }
+    let naming = app.clone();
+    tokio::spawn(async move {
+        loop {
+            let rest = match musicbrainz::next(&naming).await {
+                Ok(rest) => rest,
+                Err(e) => {
+                    tracing::error!("artists: {e:#}");
+                    Duration::from_secs(60)
+                }
+            };
+            tokio::time::sleep(rest).await;
+        }
+    });
     let tidying = app.clone();
     tokio::spawn(async move {
         loop {

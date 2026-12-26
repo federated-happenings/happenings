@@ -2,7 +2,7 @@
 {% macro rows(list) %}<div class="tight">{% for r in list %}<div class="row"><div><a href="{{ r.href }}"><b>{{ r.name }}</b></a><small>{{ r.place }}</small>{% if !r.state.is_empty() %}<small>{{ r.state }}</small>{% endif %}</div>{% if let Some(again) = r.again %}<form class="inline" method="post" action="{{ again }}"><button class="hp-btn">Nochmal</button></form>{% endif %}</div>{% endfor %}</div>{% endmacro %}
 {% block main %}
 <div class="narrow"><h1 class="m">Jobs</h1>
-<div id="jobs"{% if !running.is_empty() || !waiting.is_empty() %} data-live{% endif %}>
+<div id="jobs"{% if live %} data-live{% endif %}>
 <div class="facts" style="grid-template-columns:repeat(4,minmax(0,1fr))">{% for (label, n) in counts %}<div><small>{{ label }}</small><b>{{ n }}</b></div>{% endfor %}</div>
 <div class="meter" role="img" aria-label="{{ percent }} Prozent erledigt"><i style="width:{{ percent }}%"></i></div>
 <p class="hint" style="margin-top:8px">Zu jedem kommenden Event wird die eigene Seite gelesen, die nächsten zuerst. Weiß eine andere Instanz schon Bescheid, übernehmen wir das.{% if has_model %} Heute {{ used }} von {{ limit }} Fragen ans Sprachmodell.{% endif %}</p>
@@ -11,6 +11,7 @@
 {% if !running.is_empty() %}<h2>Läuft gerade</h2>{% call rows(running) %}{% endif %}
 {% if !failed.is_empty() %}<h2>Hat nicht geklappt</h2>{% call rows(failed) %}{% endif %}
 {% if !waiting.is_empty() %}<h2>Wartet</h2>{% call rows(waiting) %}{% if more > 0 %}<p class="p">Und {{ more }} weitere.</p>{% endif %}{% endif %}
+{% if !artists.is_empty() %}<h2>Künstler*innen</h2><p class="p" style="margin-bottom:8px">Wir suchen sie bei MusicBrainz. {{ artists }}{% if !unclear.is_empty() %} Bei diesen kannst du helfen:{% endif %}</p>{% call rows(unclear) %}{% endif %}
 {% if !done.is_empty() %}<h2>Zuletzt fertig</h2>{% call rows(done) %}{% endif %}
 </div>
 {% if !waiting.is_empty() || !failed.is_empty() %}<form method="post" action="/jobs/nochmal" style="margin-top:24px"><button class="hp-btn">Alles Offene jetzt versuchen</button></form>{% endif %}
