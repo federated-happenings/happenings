@@ -5,7 +5,7 @@ use crate::auth::{same_token, Admin};
 use crate::desk::{self, DeskError};
 use crate::error::Result;
 use crate::present::Person;
-use crate::{agent, labels, App};
+use crate::{agent, labels, lend, publish, App};
 use askama::Template;
 use axum::extract::{FromRequestParts, Query, State};
 use axum::http::request::Parts;
@@ -35,6 +35,12 @@ struct AgentsPage {
     task: String,
     waiting: Vec<Waiting>,
     read_by_model: usize,
+    /// An index lets us in: only then can instances help each other.
+    index: bool,
+    lending: lend::Lending,
+    lent: u32,
+    offers: Vec<lend::Offered>,
+    wishes: usize,
 }
 
 pub async fn show(State(app): State<App>, Admin(me): Admin) -> Result<Html<String>> {
@@ -67,7 +73,52 @@ pub async fn show(State(app): State<App>, Admin(me): Admin) -> Result<Html<Strin
             .iter()
             .filter(|c| c.extractor.as_deref() == Some("llm"))
             .count(),
+        index: publish::index(&app).await?.is_some()
+            && matches!(
+                app.store.instance("index_state").await?.as_deref(),
+                None | Some("" | "open")
+            ),
+        lending: lend::lending(&app).await?,
+        lent: agent::lent_today(&app).await?,
+        offers: match app.model {
+            None => lend::offers(&app).await?,
+            Some(_) => Vec::new(),
+        },
+        wishes: app.store.wishes().await?.len(),
     })
+}
+
+#[derive(Deserialize)]
+pub struct LendForm {
+    #[serde(default)]
+    on: Option<String>,
+    per_day: u32,
+}
+
+pub async fn lend(State(app): State<App>, _: Admin, Form(f): Form<LendForm>) -> Result<Redirect> {
+    let lending = lend::Lending {
+        on: f.on.is_some(),
+        per_day: f.per_day.clamp(1, 1000),
+    };
+    lend::set_lending(&app, lending).await?;
+    Ok(Redirect::to("/agenten#helfen"))
+}
+
+#[derive(Deserialize)]
+pub struct HelperForm {
+    key: String,
+    #[serde(default)]
+    name: String,
+    on: u8,
+}
+
+pub async fn helper(
+    State(app): State<App>,
+    _: Admin,
+    Form(f): Form<HelperForm>,
+) -> Result<Redirect> {
+    lend::accept(&app, &f.key, &f.name, f.on == 1).await?;
+    Ok(Redirect::to("/agenten#hilfe"))
 }
 
 #[derive(Deserialize)]

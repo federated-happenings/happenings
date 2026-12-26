@@ -210,15 +210,7 @@ async fn deliver(app: &App, index: &str, wanted: Vec<Statement>) -> Result<Strin
     for part in parts {
         let mut records = vec![hello.clone()];
         records.extend(part.iter().map(|p| p.2.clone()));
-        let delivery = Delivery {
-            format: FORMAT,
-            author: me.key(),
-            records,
-        };
-        let body = serde_json::to_string(&delivery).context("delivery")?;
-        let address = format!("{index}/net/v1/deliver");
-        let answer = app.reader.post(&address, body).await?;
-        let receipt: Receipt = serde_json::from_str(&answer).map_err(|_| SyncError::NoIndex)?;
+        let receipt = send(app, index, me.key(), records).await?;
         state = receipt.state;
         if state != "open" {
             break;
@@ -232,6 +224,23 @@ async fn deliver(app: &App, index: &str, wanted: Vec<Statement>) -> Result<Strin
         app.store.set_published(index, &done).await?;
     }
     Ok(state)
+}
+
+pub async fn send(
+    app: &App,
+    index: &str,
+    author: String,
+    records: Vec<Signed>,
+) -> Result<Receipt, SyncError> {
+    let delivery = Delivery {
+        format: FORMAT,
+        author,
+        records,
+    };
+    let body = serde_json::to_string(&delivery).context("delivery")?;
+    let address = format!("{index}/net/v1/deliver");
+    let answer = app.reader.post(&address, body).await?;
+    serde_json::from_str(&answer).map_err(|_| SyncError::NoIndex)
 }
 
 /// Where the owner lives, roughly. `None` if they did not say.

@@ -61,6 +61,8 @@ pub enum RunResult {
         pages: Option<String>,
     },
     Failed(String),
+    /// Somebody else reads it for us. Only a problem while there is nothing yet.
+    Asked(String),
 }
 
 const VENUE: &str = "SELECT id, name, address, city, lat, lon, url, paper, ink, face,
@@ -227,6 +229,36 @@ impl Store {
             .collect())
     }
 
+    /// When we asked another instance to read this, if there is no answer yet.
+    pub async fn wish(&self, channel: i64) -> Result<Option<DateTime<Utc>>> {
+        Ok(
+            sqlx::query_scalar("SELECT asked_at FROM wish WHERE channel_id = ?")
+                .bind(channel)
+                .fetch_optional(&self.db)
+                .await?,
+        )
+    }
+
+    pub async fn wishes(&self) -> Result<Vec<(i64, DateTime<Utc>)>> {
+        Ok(sqlx::query_as("SELECT channel_id, asked_at FROM wish")
+            .fetch_all(&self.db)
+            .await?)
+    }
+
+    pub async fn set_wish(&self, channel: i64, asked: Option<DateTime<Utc>>) -> Result<()> {
+        match asked {
+            Some(at) => {
+                sqlx::query("INSERT OR REPLACE INTO wish (channel_id, asked_at) VALUES (?, ?)")
+                    .bind(channel)
+                    .bind(at)
+            }
+            None => sqlx::query("DELETE FROM wish WHERE channel_id = ?").bind(channel),
+        }
+        .execute(&self.db)
+        .await?;
+        Ok(())
+    }
+
     pub async fn finish_run(&self, id: i64, result: &RunResult) -> Result<()> {
         let now = Utc::now();
         match result {
@@ -252,6 +284,12 @@ impl Store {
                     .bind(message)
                     .bind(id)
             }
+            RunResult::Asked(message) => sqlx::query(
+                "UPDATE channel SET last_run = ?, last_error = CASE WHEN last_success IS NULL THEN ? END WHERE id = ?",
+            )
+            .bind(now)
+            .bind(message)
+            .bind(id),
         }
         .execute(&self.db)
         .await?;

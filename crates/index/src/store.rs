@@ -1,7 +1,9 @@
 //! One SQLite file (ADR 0017). The only place with SQL.
 
 use chrono::{DateTime, Duration, Utc};
-use happenings_network::{artist_id, Area, Body, Neighbour, Record, Signed, Snapshot, FORMAT};
+use happenings_network::{
+    artist_id, Area, Body, Neighbour, Passed, Record, Signed, Snapshot, FORMAT,
+};
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous};
 use sqlx::{FromRow, QueryBuilder, Sqlite, SqlitePool};
 use std::collections::BTreeSet;
@@ -154,6 +156,8 @@ impl Store {
                 continue;
             }
             let (mut venue, mut artists, mut place) = (None, None, None);
+            let mut target = None;
+            let days = |n: i64| Some((r.at + Duration::days(n)).timestamp_millis());
             let month = |n: i64| Some((r.at + Duration::days(30 * n)).timestamp_millis());
             let ends = match &r.body {
                 Body::Venue(v) => {
@@ -173,6 +177,16 @@ impl Store {
                     venue = Some(v.as_str());
                     month(2)
                 }
+                Body::Wish { helpers, .. } => {
+                    target = Some(helpers.join("\n"));
+                    days(4)
+                }
+                Body::Answer(a) => {
+                    venue = Some(a.wish.as_str());
+                    target = Some(a.to.clone());
+                    days(4)
+                }
+                Body::Offer { .. } => days(3),
                 Body::Gone => month(14),
                 Body::Artist(_) | Body::Instance { .. } => None,
             };
@@ -184,8 +198,8 @@ impl Store {
                     .await?;
             }
             sqlx::query(
-                "INSERT OR REPLACE INTO record (author, id, kind, at, ends, venue, artists, lat, lon, payload, sig)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT OR REPLACE INTO record (author, id, kind, at, ends, venue, artists, lat, lon, payload, sig, target)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             )
             .bind(&r.author)
             .bind(&r.id)
@@ -198,6 +212,7 @@ impl Store {
             .bind(place.map(|p| p.lon))
             .bind(&signed.payload)
             .bind(&signed.sig)
+            .bind(target)
             .execute(&mut *tx)
             .await?;
             taken += 1;
@@ -282,6 +297,63 @@ impl Store {
             cursor: Some(cursor),
             more,
         })
+    }
+
+    pub async fn offers(&self) -> Result<Vec<Passed>> {
+        self.passed("r.kind = 'offer'", "").await
+    }
+
+    /// Oldest first, only what nobody has answered, and only a few of each author, so that
+    /// nobody is crowded out.
+    pub async fn wishes(&self, helper: &str) -> Result<Vec<Passed>> {
+        self.passed(
+            "r.kind = 'wish' AND instr(r.target, ?2) > 0 AND NOT EXISTS (SELECT 1 FROM record a
+                WHERE a.kind = 'answer' AND a.target = r.author AND a.venue = r.id AND a.at >= r.at
+                AND instr(r.target, a.author) > 0)",
+            helper,
+        )
+        .await
+        .map(|all| {
+            let mut turn = std::collections::HashMap::<String, usize>::new();
+            all.into_iter()
+                .filter(|p| {
+                    let n = turn.entry(p.author.clone()).or_default();
+                    *n += 1;
+                    *n <= 10
+                })
+                .take(100)
+                .collect()
+        })
+    }
+
+    pub async fn answers(&self, asker: &str) -> Result<Vec<Passed>> {
+        self.passed(
+            "r.kind = 'answer' AND r.target = ?2 AND EXISTS (SELECT 1 FROM record w
+                WHERE w.author = ?2 AND w.id = r.venue AND w.kind = 'wish' AND w.at <= r.at
+                AND instr(w.target, r.author) > 0)",
+            asker,
+        )
+        .await
+    }
+
+    /// `condition` is one of the above, never something that came in.
+    async fn passed(&self, condition: &str, key: &str) -> Result<Vec<Passed>> {
+        let rows: Vec<(String, String, String, String)> = sqlx::query_as(&format!(
+            "SELECT r.author, a.name, r.payload, r.sig FROM record r JOIN author a ON a.key = r.author
+             WHERE a.state = 'open' AND r.ends > ?1 AND {condition} ORDER BY r.at LIMIT 1000"
+        ))
+        .bind(Utc::now().timestamp_millis())
+        .bind(key)
+        .fetch_all(&self.db)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|(author, name, payload, sig)| Passed {
+                author,
+                name,
+                signed: Signed { payload, sig },
+            })
+            .collect())
     }
 
     pub async fn record(&self, author: &str, id: &str) -> Result<Option<Signed>> {

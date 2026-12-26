@@ -28,6 +28,8 @@ use tokio::sync::Mutex;
 pub const MAX_DELIVERY: usize = 500;
 const MAX_BYTES: usize = 4 * 1024 * 1024;
 const MAX_PAYLOAD: usize = 16 * 1024;
+/// A whole programme in one record.
+pub const MAX_ANSWER: usize = 200 * 1024;
 const MAX_WAITING: i64 = 200;
 
 #[derive(Debug, Clone)]
@@ -100,6 +102,9 @@ pub fn router(store: Store, settings: Settings) -> Router {
         .route("/favicon.ico", get(event::favicon))
         .route("/net/v1/deliver", post(deliver))
         .route("/net/v1/instances", get(instances))
+        .route("/net/v1/offers", get(offers))
+        .route("/net/v1/wishes/{key}", get(wishes))
+        .route("/net/v1/answers/{key}", get(answers))
         .route("/login", post(login))
         .route("/tuer/{key}", post(door))
         .route("/healthz", get(health))
@@ -147,8 +152,9 @@ async fn deliver(State(app): State<App>, Json(d): Json<Delivery>) -> Result<Resp
     let good: Vec<_> = d
         .records
         .iter()
-        .filter(|s| s.payload.len() <= MAX_PAYLOAD)
+        .filter(|s| s.payload.len() <= MAX_ANSWER)
         .filter_map(|s| Some((s.open(&d.author).ok()?, s)))
+        .filter(|(r, s)| s.payload.len() <= MAX_PAYLOAD || matches!(r.body, Body::Answer(_)))
         .filter(|(r, _)| r.at <= soon && r.id.len() <= 200)
         .collect();
     if good.is_empty() {
@@ -227,6 +233,29 @@ async fn records(
 
 async fn instances(State(app): State<App>, Query(ask): Query<Ask>) -> Result<Response> {
     Ok(Json(app.store.neighbours(ask.area()).await?).into_response())
+}
+
+// Instances that read for others (ADR 0022). Everything here is about public pages, so
+// nobody has to prove who they are.
+
+async fn offers(State(app): State<App>) -> Result<Response> {
+    Ok(Json(app.store.offers().await?).into_response())
+}
+
+/// Wishes this instance may fulfil and nobody has.
+async fn wishes(State(app): State<App>, Path(key): Path<String>) -> Result<Response> {
+    if !net::is_key(&key) {
+        return Ok(StatusCode::NOT_FOUND.into_response());
+    }
+    Ok(Json(app.store.wishes(&key).await?).into_response())
+}
+
+/// Answers for this instance.
+async fn answers(State(app): State<App>, Path(key): Path<String>) -> Result<Response> {
+    if !net::is_key(&key) {
+        return Ok(StatusCode::NOT_FOUND.into_response());
+    }
+    Ok(Json(app.store.answers(&key).await?).into_response())
 }
 
 // The page for people

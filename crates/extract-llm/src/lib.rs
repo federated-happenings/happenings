@@ -8,7 +8,7 @@
 mod answer;
 mod page;
 
-pub use answer::{answer, when, Answer};
+pub use answer::{answer, confirm, when, Answer};
 pub use page::Page;
 
 use chrono::NaiveDate;

@@ -173,8 +173,52 @@ pub enum Body {
     Instance {
         name: String,
     },
+    /// Please read this page for us: we have no language model (ADR 0022). An address, never
+    /// a question, so nobody can use a lent model for anything else.
+    Wish {
+        url: String,
+        venue: String,
+        /// Pages where the events were last time.
+        #[serde(default)]
+        pages: Vec<String>,
+        /// Keys of the instances we accept help from.
+        helpers: Vec<String>,
+    },
+    Answer(Box<Answer>),
+    /// The author lends its model.
+    Offer {
+        model: String,
+        per_day: u32,
+    },
     /// The record with this id is withdrawn.
     Gone,
+}
+
+/// What a helper found.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Answer {
+    /// Key of whoever asked.
+    pub to: String,
+    /// Id and time of the wish.
+    pub wish: String,
+    pub asked: DateTime<Utc>,
+    pub events: Vec<EventCandidate>,
+    pub pages: Vec<String>,
+    pub model: String,
+    /// Why there is nothing.
+    #[serde(default)]
+    pub problem: Option<String>,
+}
+
+/// A record as an index hands it on when it is not clear from the address whose it is. The
+/// name is hearsay, the rest is signed.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Passed {
+    pub author: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(flatten)]
+    pub signed: Signed,
 }
 
 impl Body {
@@ -185,6 +229,9 @@ impl Body {
             Body::Source { .. } => "source",
             Body::Artist(_) => "artist",
             Body::Instance { .. } => "instance",
+            Body::Wish { .. } => "wish",
+            Body::Answer(_) => "answer",
+            Body::Offer { .. } => "offer",
             Body::Gone => "gone",
         }
     }

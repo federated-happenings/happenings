@@ -23,5 +23,6 @@
 | [0019](0019-agents-come-last-and-are-checked.md) | Agents come last, and what they say is checked | accepted |
 | [0020](0020-app-and-shared-links.md) | Installed app, and links that everybody can open | accepted |
 | [0021](0021-accounts-same-program.md) | Accounts for shared instances, in the same program | accepted |
+| [0022](0022-lending-a-model.md) | Instances at home lend their language model | accepted |
 
 New ADR: copy the shape of an existing one, take the next number, open a pull request.

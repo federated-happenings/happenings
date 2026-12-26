@@ -14,6 +14,7 @@ crates/server/src
   auth.rs              who is asking: sessions, roles, cookies
   community.rs         who may join, limits (ADR 0021)
   passkey.rs           checks passkeys
+  lend.rs              asking others to read, and reading for them (ADR 0022)
   desk.rs              what agents from outside can do; doors in pages/agents.rs
   network.rs           who we are, and reading those we follow
   publish.rs           what we say, and telling an index

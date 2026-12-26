@@ -275,7 +275,11 @@ async fn absorb(
             } if read_at <= now + Duration::minutes(5) => sources.push((venue, url, read_at)),
             Body::Artist(a) => artists.extend(a.accept()),
             Body::Gone => gone.push(record.id),
-            Body::Source { .. } | Body::Instance { .. } => {}
+            Body::Source { .. }
+            | Body::Instance { .. }
+            | Body::Wish { .. }
+            | Body::Answer(_)
+            | Body::Offer { .. } => {}
         }
     }
     if bad > 0 {

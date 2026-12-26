@@ -15,7 +15,7 @@
 {% else %}
 {% if !problem.is_empty() %}<p class="strip" role="alert"><span>{{ problem }}</span></p>
 <p class="p" style="margin-bottom:16px">Oft hilft die Adresse der Programmseite statt der Startseite, oder ein Link namens „Kalender abonnieren“ oder „iCal“.</p>{% endif %}
-{% if anyway %}<h2>Trotzdem anlegen</h2><p class="p" style="margin-bottom:12px">Dann wartet der Ort auf einen <a href="/agenten">Agenten</a>, der die Seite liest.</p>
+{% if anyway %}<h2>Trotzdem anlegen</h2><p class="p" style="margin-bottom:12px">Dann wartet der Ort auf einen <a href="/agenten">Agenten</a> oder eine Instanz, die hilft.</p>
 <form class="stack-form" method="post" action="/orte/anlegen" style="margin-bottom:40px"><input type="hidden" name="url" value="{{ url }}">{% if let Some(w) = wish %}<input type="hidden" name="vorschlag" value="{{ w }}">{% endif %}<label class="hp-field">Name<input name="name" value="{{ name }}" required></label><label class="hp-field">Straße und Hausnummer<input name="address"></label><label class="hp-field">Stadt<input name="city"></label><div><button class="hp-btn" data-main data-wait="Wird angelegt">Anlegen und folgen</button></div></form>
 <h2>Andere Adresse</h2>{% endif %}
 <form class="stack-form" method="post">{% if let Some(w) = wish %}<input type="hidden" name="vorschlag" value="{{ w }}">{% endif %}<label class="hp-field">Website oder Kalender-Link<input name="url" type="text" inputmode="url" autocapitalize="off" autocorrect="off" value="{{ url }}" placeholder="hof12.de/programm" required{% if !anyway %} autofocus{% endif %}></label>
