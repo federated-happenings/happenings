@@ -31,6 +31,9 @@ pub struct EventRow {
     pub profile_id: Option<i64>,
     #[sqlx(skip)]
     pub artists: Vec<Artist>,
+    /// Whoever organises it at this place: id and name of their entry among the venues.
+    #[sqlx(skip)]
+    pub organisers: Vec<(String, String)>,
 }
 
 /// Lets unknown types from a newer version fall back to a plain event instead of failing.
@@ -195,8 +198,23 @@ impl Store {
         for on in list {
             by_event.entry(on.event_id).or_default().push(on.artist);
         }
+        let list: Vec<(i64, String, String)> = sqlx::query_as(
+            "SELECT DISTINCT o.event_id, v.id, v.name FROM channel own
+             JOIN channel c ON c.url = own.url AND c.kind = 'tour' JOIN observation o ON o.channel_id = c.id
+             JOIN venue v ON v.id = own.venue_id
+             WHERE own.roams AND o.event_id BETWEEN ? AND ? ORDER BY v.name",
+        )
+        .bind(first)
+        .bind(last)
+        .fetch_all(&self.db)
+        .await?;
+        let mut organised: HashMap<i64, Vec<(String, String)>> = HashMap::new();
+        for (event, id, name) in list {
+            organised.entry(event).or_default().push((id, name));
+        }
         for r in &mut rows {
             r.artists = by_event.remove(&r.id).unwrap_or_default();
+            r.organisers = organised.remove(&r.id).unwrap_or_default();
         }
         Ok(rows)
     }

@@ -97,6 +97,12 @@ impl Person {
                 .filter(|a| self.follows.artists.contains(&a.id))
                 .map(|a| (a.id, a.name.clone()))
                 .collect(),
+            organisers_followed: e
+                .organisers
+                .iter()
+                .filter(|(id, _)| self.follows.venues.contains(id))
+                .cloned()
+                .collect(),
             kind: kind.to_owned(),
             kind_balance: self.balance.get(kind).copied().unwrap_or_default(),
             km: self.km(venue),

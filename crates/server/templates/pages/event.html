@@ -19,6 +19,7 @@
 {% if !artists.is_empty() %}<h2>Wer spielt</h2><div class="tight">{% for (id, name, on) in artists %}<div class="row"><a href="/kuenstler/{{ id }}"><b>{{ name }}</b></a>{% call ui::follow("kuenstler", id, *on) %}</div>{% endfor %}</div>{% endif %}
 <h2>Wo</h2>
 <div class="row"><a href="/ort/{{ venue.id }}"><b>{{ venue.name }}</b><small>{{ venue.address }}{% if !venue.address.is_empty() && !venue.city.is_empty() %}, {% endif %}{{ venue.city }}{% if !distance.is_empty() %}, {{ distance }}{% endif %}</small></a>{% call ui::follow("ort", venue.id, follows_venue) %}</div>
+{% for (id, name) in event.organisers %}<div class="row" style="margin-top:2px"><a href="/ort/{{ id }}"><b>{{ name }}</b><small>Veranstaltet es hier</small></a></div>{% endfor %}
 {% if let Some(url) = map %}<p style="margin-top:4px"><a class="crumb" href="{{ url }}" rel="noopener noreferrer">Route in OpenStreetMap</a></p>{% endif %}
 <h2 id="warum">Warum hängt das hier?</h2>
 {% if reasons.is_empty() %}<p class="p">Neu in deinem Umkreis. Deine Antwort hilft beim Sortieren.</p>{% else %}<div class="tight">

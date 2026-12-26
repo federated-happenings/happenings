@@ -32,6 +32,8 @@ pub struct Reason {
 pub struct Signals {
     pub venue: Option<(String, String)>,
     pub follows_venue: bool,
+    /// Organisers the person follows, by the id and name of their entry among the venues.
+    pub organisers_followed: Vec<(String, String)>,
     pub artists_followed: Vec<(i64, String)>,
     pub kind: String,
     pub kind_balance: i64,
@@ -60,6 +62,13 @@ pub fn reasons(s: &Signals, weights: &Weights) -> Vec<Reason> {
         );
     }
     if let (true, Some((id, name))) = (s.follows_venue, &s.venue) {
+        add(
+            format!("venue:{id}"),
+            24.0,
+            Cause::FollowsVenue(name.clone()),
+        );
+    }
+    for (id, name) in &s.organisers_followed {
         add(
             format!("venue:{id}"),
             24.0,

@@ -3,6 +3,7 @@
 use crate::{Result, Store};
 use chrono::{DateTime, Duration, Utc};
 use happenings_core::geo::Point;
+use happenings_core::{choice, EventCandidate};
 use sqlx::FromRow;
 
 #[derive(Debug, Clone, Default, PartialEq, FromRow)]
@@ -70,6 +71,34 @@ pub struct Channel {
     pub last_error: Option<String>,
     /// Pages a language model found events on, one per line.
     pub pages: Option<String>,
+    #[sqlx(flatten)]
+    pub rules: Rules,
+}
+
+/// What people tell us about a source, so that we read it well (ADR 0029).
+#[derive(Debug, Clone, Default, PartialEq, FromRow)]
+pub struct Rules {
+    /// See `happenings_core::choice::wanted`.
+    pub only_with: String,
+    /// Separated by commas. Empty: any city.
+    pub cities: String,
+    /// A remark for the language model.
+    pub hint: String,
+    /// An organiser whose events are at changing places.
+    pub roams: bool,
+    /// The programme is in pictures.
+    pub pictures: bool,
+}
+
+impl Rules {
+    pub fn any(&self) -> bool {
+        *self != Rules::default()
+    }
+
+    pub fn fit(&self, e: &EventCandidate) -> bool {
+        choice::wanted(e, &self.only_with)
+            && (self.cities.is_empty() || choice::city(e, &self.cities).is_some())
+    }
 }
 
 impl Channel {
@@ -367,6 +396,50 @@ impl Store {
             .bind(id)
             .execute(&self.db)
             .await?;
+        Ok(())
+    }
+
+    /// The next reading looks at everything again.
+    pub async fn set_rules(&self, id: i64, r: &Rules) -> Result<()> {
+        sqlx::query(
+            "UPDATE channel SET only_with = ?, cities = ?, hint = ?, roams = ?, pictures = ?,
+                raw_hash = NULL WHERE id = ?",
+        )
+        .bind(&r.only_with)
+        .bind(&r.cities)
+        .bind(&r.hint)
+        .bind(r.roams)
+        .bind(r.pictures)
+        .bind(id)
+        .execute(&self.db)
+        .await?;
+        Ok(())
+    }
+
+    /// Upcoming events only this source told of and nobody answered go, if they do not fit
+    /// its rules any more. `all`: whether they fit or not.
+    pub async fn sort_out(&self, channel: &Channel, all: bool) -> Result<()> {
+        let told: Vec<(i64, String)> = sqlx::query_as(
+            "SELECT o.event_id, o.extract_json FROM observation o JOIN channel c ON c.id = o.channel_id
+             JOIN event e ON e.id = o.event_id
+             WHERE c.url = ?1 AND (c.id = ?2 OR c.kind = 'tour') AND e.start_date > ?3
+                AND NOT EXISTS (SELECT 1 FROM feedback f WHERE f.event_id = e.id)
+                AND NOT EXISTS (SELECT 1 FROM observation p JOIN channel d ON d.id = p.channel_id
+                    WHERE p.event_id = e.id AND d.url != ?1)",
+        )
+        .bind(&channel.url)
+        .bind(channel.id)
+        .bind(Utc::now())
+        .fetch_all(&self.db)
+        .await?;
+        for (event, json) in told {
+            if all || !channel.rules.fit(&serde_json::from_str(&json)?) {
+                sqlx::query("DELETE FROM event WHERE id = ?")
+                    .bind(event)
+                    .execute(&self.db)
+                    .await?;
+            }
+        }
         Ok(())
     }
 

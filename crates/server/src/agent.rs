@@ -7,9 +7,10 @@
 use crate::config::Config;
 use crate::progress::{Claim, Step};
 use crate::reader::{ReadError, Reading};
-use crate::App;
-use chrono::{Duration, Utc};
+use crate::{picture, App};
+use chrono::{Duration, NaiveDate, Utc};
 use happenings_extract_llm::{self as llm, Page};
+use happenings_store::Rules;
 use reqwest::StatusCode;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -400,6 +401,29 @@ pub struct Memory<'a> {
     pub claim: Option<&'a Claim>,
     /// It is the website of an artist: every date has its own place (ADR 0024).
     pub tour: bool,
+    /// What people told us about the page.
+    pub rules: Option<&'a Rules>,
+}
+
+impl Memory<'_> {
+    /// Pictures of a page worth looking at. Whoever reads for others leaves them: the others
+    /// could not check what is on them.
+    fn pictures(&self, page: &Page, today: NaiveDate) -> Vec<Url> {
+        let sure = self.rules.is_some_and(|r| r.pictures);
+        if self.lent.is_some() || (!sure && page.dated()) {
+            return Vec::new();
+        }
+        page.programme(today, sure)
+    }
+
+    /// What has to stay the same, so that nobody asks again.
+    fn state(&self, page: &Page, today: NaiveDate) -> String {
+        let mut state = page.text.clone();
+        for url in self.pictures(page, today) {
+            state.push_str(url.as_str());
+        }
+        state
+    }
 }
 
 /// Looks for events at an address. If nothing has changed since last time, the reading is
@@ -414,7 +438,8 @@ pub async fn visit(
     let start = crate::reader::parse_address(address)?;
     // "hof12.de" and "https://hof12.de/" are the same place.
     // Read for a venue and for an artist, it gives two answers.
-    let key = format!("{start} {}", if memory.tour { venue } else { "" });
+    let rules = memory.rules.filter(|r| r.any());
+    let key = format!("{start} {} {rules:?}", if memory.tour { venue } else { "" });
     if memory.hash.is_none() && memory.pages.is_none() {
         let recent = model.recent.lock().await;
         if let Some((when, reading)) = recent.get(&key) {
@@ -459,6 +484,14 @@ async fn browse(
     memory: &Memory<'_>,
 ) -> Result<Reading> {
     let (lent, claim, tour) = (memory.lent, memory.claim, memory.tour);
+    let roams = memory.rules.is_some_and(|r| r.roams);
+    let remark = memory
+        .rules
+        .map(|r| llm::remark(&r.hint))
+        .unwrap_or_default();
+    let now = Utc::now();
+    let today = now.with_timezone(&app.config.tz).date_naive();
+    let state = |p: &Page| memory.state(p, today);
     let fetched = |url: Url| async move {
         let (url, html) = app.reader.allowed_page(url).await?;
         Ok::<_, ReadError>(Page::of(url, &html))
@@ -470,7 +503,8 @@ async fn browse(
             first.push(page);
         }
     }
-    let raw_hash = fingerprint(first.iter().map(|p| p.text.as_str()));
+    let states: Vec<String> = first.iter().map(state).collect();
+    let raw_hash = fingerprint(states.iter().map(String::as_str));
     let mut reading = Reading {
         candidates: Vec::new(),
         extractor: "llm",
@@ -482,14 +516,13 @@ async fn browse(
     if hash == Some(reading.raw_hash.as_str()) {
         return Ok(reading);
     }
-    if first.iter().all(|p| p.text.len() < 80) {
+    let bare = |p: &Page| p.text.len() < 80 && memory.pictures(p, today).is_empty();
+    if first.iter().all(bare) {
         // The site draws itself with scripts. An agent with a browser can read it, we cannot.
         return Err(ReadError::Empty);
     }
 
     let _my_turn = model.my_turn(claim).await?;
-    let now = Utc::now();
-    let today = now.with_timezone(&app.config.tz).date_naive();
     let mut seen: Vec<Url> = first.iter().map(|p| p.url.clone()).collect();
     let mut known = first.clone();
     let mut queue: VecDeque<Page> = first.into();
@@ -501,15 +534,19 @@ async fn browse(
         number += 1;
         let mut hits = 0;
         let mut open = Vec::new();
-        let pieces = page.pieces(model.window);
-        for (i, piece) in pieces.iter().enumerate() {
+        let mut pieces = page.pieces(model.window);
+        let mut looked = false;
+        let mut i = 0;
+        while let Some(piece) = pieces.get(i).cloned() {
+            let piece = &piece;
+            i += 1;
             if questions >= MAX_QUESTIONS {
                 break;
             }
             if let Some(claim) = claim {
                 claim.step(Step::Model {
                     page: number,
-                    part: i + 1,
+                    part: i,
                     parts: pieces.len(),
                     found: reading.candidates.len(),
                 });
@@ -521,14 +558,17 @@ async fn browse(
                 true => llm::tour_question(venue, today, address, piece),
                 false => llm::question(venue, today, address, piece),
             };
-            let (system, schema) = match tour {
-                true => (llm::tour_system(), llm::tour_schema()),
-                false => (llm::system(), llm::schema()),
+            let question = format!("{remark}{question}");
+            let (system, schema) = match (tour, roams) {
+                (true, _) => (llm::tour_system(), llm::tour_schema()),
+                (_, true) => (llm::roaming_system(), llm::tour_schema()),
+                _ => (llm::system(), llm::schema()),
             };
             let reply = model.ask(system, schema, &question).await?;
-            let answer = match tour {
-                true => llm::tour_answer(&reply, venue, &page, piece, tz),
-                false => llm::answer(&reply, &page, piece, tz),
+            let answer = match (tour, roams) {
+                (true, _) => llm::tour_answer(&reply, venue, &page, piece, tz),
+                (_, true) => llm::roaming_answer(&reply, &page, piece, tz),
+                _ => llm::answer(&reply, &page, piece, tz),
             };
             let Some(a) = answer else {
                 return Err(ReadError::Model("Antwort ohne Daten".into()));
@@ -537,10 +577,20 @@ async fn browse(
             doubtful += a.doubtful;
             open.extend(a.open);
             reading.candidates.extend(a.events);
+            // The text is read. Nothing in it, or not all: now the pictures.
+            let sure = memory.rules.is_some_and(|r| r.pictures);
+            if i == pieces.len() && !looked && (hits == 0 || sure) {
+                looked = true;
+                let urls = memory.pictures(&page, today);
+                let room = MAX_QUESTIONS.saturating_sub(questions + 1);
+                let (words, asked) = on_pictures(app, model, urls, room, sure).await?;
+                questions += asked;
+                pieces.extend(words.pieces(model.window));
+            }
         }
         if hits > 0 {
             reading.pages.push(page.url.to_string());
-            programme.push(page.text.clone());
+            programme.push(state(&page));
         }
         for url in open {
             if seen.len() >= MAX_PAGES || seen.contains(&url) {
@@ -579,6 +629,48 @@ async fn browse(
         .candidates
         .retain(|c| once.insert((c.title.to_lowercase(), c.start_date, c.city.clone())));
     Ok(reading)
+}
+
+/// The words on pictures of a programme, as a page of their own. Returns the questions, too.
+async fn on_pictures(
+    app: &App,
+    model: &Model,
+    urls: Vec<Url>,
+    room: usize,
+    sure: bool,
+) -> Result<(Page, usize)> {
+    let mut page = Page {
+        url: Url::parse("about:blank").map_err(|_| ReadError::Address)?,
+        text: String::new(),
+        links: Vec::new(),
+        pictures: Vec::new(),
+    };
+    let mut asked = 0;
+    for url in urls.into_iter().take(room) {
+        tokio::time::sleep(crate::reader::PAUSE).await;
+        let name = url.path().rsplit('/').next().unwrap_or_default().to_owned();
+        let picture = match picture::fetch(app, url).await {
+            Ok(Some(p)) => p,
+            Ok(None) => continue,
+            Err(e) => {
+                tracing::info!("{name}: {e}");
+                continue;
+            }
+        };
+        spend(app, model, None).await?;
+        asked += 1;
+        match model.see(&picture).await {
+            // The name often says which month it is.
+            Ok(words) => page.text.push_str(&format!("Picture {name}\n{words}\n\n")),
+            // Nobody promised that there is something in it.
+            Err(e) if !sure => {
+                tracing::info!("{name}: {e}");
+                break;
+            }
+            Err(e) => return Err(e),
+        }
+    }
+    Ok((page, asked))
 }
 
 /// The same page: one address after all redirects, or the same words.

@@ -7,11 +7,11 @@ use crate::App;
 use base64::Engine;
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader};
 use std::io::Cursor;
+use url::Url;
 
 /// Enough to read small print, and what most models look at anyway.
 const LONGEST_SIDE: u32 = 1600;
 /// Smaller pictures are logos and buttons.
-#[allow(dead_code)] // used by the next step
 pub const SMALLEST_SIDE: u32 = 300;
 
 /// The picture upright, small and without its metadata: photos know where they were taken.
@@ -47,10 +47,29 @@ pub fn prepare(bytes: &[u8]) -> Option<Vec<u8>> {
     Some(out.into_inner())
 }
 
+/// The picture as models take it.
+pub fn address(jpeg: &[u8]) -> String {
+    let data = base64::engine::general_purpose::STANDARD.encode(jpeg);
+    format!("data:image/jpeg;base64,{data}")
+}
+
 /// The words on a picture. Costs one question.
 pub async fn words(app: &App, model: &Model, jpeg: &[u8]) -> Result<String, ReadError> {
-    let data = base64::engine::general_purpose::STANDARD.encode(jpeg);
-    agent::look(app, model, &format!("data:image/jpeg;base64,{data}")).await
+    agent::look(app, model, &address(jpeg)).await
+}
+
+/// A picture of a website, ready to be shown. `None`: too small for a programme.
+pub async fn fetch(app: &App, url: Url) -> Result<Option<String>, ReadError> {
+    let bytes = app.reader.allowed_bytes(url).await?;
+    let made = tokio::task::spawn_blocking(move || {
+        let (w, h) = image::ImageReader::new(Cursor::new(&bytes))
+            .with_guessed_format()
+            .ok()?
+            .into_dimensions()
+            .ok()?;
+        (w.min(h) >= SMALLEST_SIDE).then(|| prepare(&bytes))?
+    });
+    Ok(made.await.ok().flatten().map(|jpeg| address(&jpeg)))
 }
 
 #[cfg(test)]

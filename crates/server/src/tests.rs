@@ -15,6 +15,7 @@ use std::sync::{Arc, Mutex};
 use tower::ServiceExt;
 
 mod entry;
+mod sources;
 mod whereabouts;
 
 async fn app(change: impl FnOnce(&mut Config)) -> App {

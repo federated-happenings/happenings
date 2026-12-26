@@ -13,6 +13,12 @@
 {% macro looks(look) %}<label class="hp-field">Papier<input type="color" name="paper" value="{{ look.paper }}"></label><label class="hp-field">Schriftfarbe<input type="color" name="ink" value="{{ look.ink }}"></label><p class="hint" id="contrast">{{ look.contrast }}</p>
 <fieldset class="choice"><legend>Schrift der Titel</legend>{% for (value, name, on) in look.faces %}<label><input type="radio" name="face" value="{{ value }}"{% if *on %} checked{% endif %}><span data-face="{{ value }}" class="voice">{{ name }}</span></label>{% endfor %}</fieldset>{% endmacro %}
 
+{% macro rules(r) %}<label class="hp-field">Nur Events mit, eins pro Zeile<textarea name="only_with" rows="2" placeholder="Gysi&#10;Göpel + Leipzig">{{ r.only_with }}</textarea></label>
+<label class="hp-field">Nur in diesen Städten<input name="cities" value="{{ r.cities }}" placeholder="Köln, Düsseldorf"></label>
+<label class="hp-field">Hinweis für das Sprachmodell<input name="hint" value="{{ r.hint }}" maxlength="500" placeholder="Die Stadt steht am Ende des Titels"></label>
+<label class="check"><input type="checkbox" name="roams" value="1"{% if r.roams %} checked{% endif %}><span>Findet an wechselnden Orten statt<small>Für Reihen, Podcasts und Veranstalter. Jedes Event kommt an den Ort, der dabeisteht.</small></span></label>
+<label class="check"><input type="checkbox" name="pictures" value="1"{% if r.pictures %} checked{% endif %}><span>Das Programm steht in Bildern<small>Braucht ein Sprachmodell, das Bilder lesen kann.</small></span></label>{% endmacro %}
+
 {% macro icon(d) %}<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="{{ d }}"/></svg>{% endmacro %}
 
 {% macro addresses(url, links) %}<label class="hp-field">Website<input name="url" type="text" inputmode="url" autocapitalize="off" autocorrect="off" value="{{ url }}" placeholder="www.beispiel.de"></label>

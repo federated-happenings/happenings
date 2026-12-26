@@ -1,4 +1,5 @@
 {% extends "layout.html" %}
+{% import "components/macros.html" as ui %}
 {% block main %}
 <div class="narrow"><h1 class="m">Ort hinzufügen</h1>
 {% if !problem.is_empty() %}<p class="strip" role="alert"><span>{{ problem }}</span></p>
@@ -9,6 +10,7 @@
 <label class="hp-field">Name<input name="name" value="{{ name }}" placeholder="Leer lassen, dann gilt der von der Website"></label>
 <label class="hp-field">Stadt<input name="city" value="{{ city }}" placeholder="Leer lassen, dann suchen wir im Impressum"></label>
 <label class="check"><input type="checkbox" name="mark" value="1"{% if mark %} checked{% endif %}><span>Logo auf die Plakate drucken<small>Von der Website, einfarbig in der Schriftfarbe. Es bleibt auf dieser Instanz.</small></span></label>
+<details class="under" style="padding-inline:0"{% if rules.any() %} open{% endif %}><summary>Nur bestimmte Events, wechselnde Orte, Bilder</summary><div class="gap">{% call ui::rules(rules) %}</div></details>
 <div><button class="hp-btn" data-main data-wait="Wird angelegt">Hinzufügen und folgen</button></div></form>
 </div>
 {% endblock %}

@@ -336,6 +336,23 @@ impl Reader {
         Ok((doc.url, doc.body))
     }
 
+    /// A picture of a programme, if its server allows it. Often that is another server.
+    pub async fn allowed_bytes(&self, url: Url) -> Result<Vec<u8>> {
+        if !self.allow_private && is_private_url(&url) {
+            return Err(ReadError::Private);
+        }
+        let robots = self.robots(&url).await;
+        if robots.is_some_and(|r| !r.allowed(url.as_str())) {
+            return Err(ReadError::Robots);
+        }
+        let response = checked(self.http.get(url).send().await)?;
+        let reserved = response.headers().get("tdm-reservation");
+        if reserved.is_some_and(|v| v.as_bytes() == b"1") {
+            return Err(ReadError::Reserved);
+        }
+        body(response).await
+    }
+
     pub async fn bytes(&self, url: &Url) -> Result<Vec<u8>> {
         if !matches!(url.scheme(), "http" | "https") {
             return Err(ReadError::Address);

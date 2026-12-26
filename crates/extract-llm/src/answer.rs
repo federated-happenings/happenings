@@ -40,18 +40,31 @@ struct Found {
     city: Option<String>,
 }
 
+/// Whose page it is decides what an entry must say.
+#[derive(Clone, Copy)]
+enum Host<'a> {
+    Venue,
+    Artist(&'a str),
+    Organiser,
+}
+
 /// `None` if there is no JSON in the answer.
 pub fn answer(reply: &str, page: &Page, piece: &str, tz: Tz) -> Option<Answer> {
-    collect(reply, page, piece, tz, None)
+    collect(reply, page, piece, tz, Host::Venue)
+}
+
+/// The same for events at changing places, with the place as far as it is printed.
+pub fn roaming_answer(reply: &str, page: &Page, piece: &str, tz: Tz) -> Option<Answer> {
+    collect(reply, page, piece, tz, Host::Organiser)
 }
 
 /// The same for the dates of an artist on tour. A date without a printed city does not count:
 /// nobody could say whether it is near.
 pub fn tour_answer(reply: &str, artist: &str, page: &Page, piece: &str, tz: Tz) -> Option<Answer> {
-    collect(reply, page, piece, tz, Some(artist))
+    collect(reply, page, piece, tz, Host::Artist(artist))
 }
 
-fn collect(reply: &str, page: &Page, piece: &str, tz: Tz, artist: Option<&str>) -> Option<Answer> {
+fn collect(reply: &str, page: &Page, piece: &str, tz: Tz, host: Host) -> Option<Answer> {
     // Some models think aloud first, others wrap the answer in a code block.
     let reply = reply.rsplit("</think>").next().unwrap_or(reply);
     let json = reply.get(reply.find('{')?..=reply.rfind('}')?)?;
@@ -63,9 +76,10 @@ fn collect(reply: &str, page: &Page, piece: &str, tz: Tz, artist: Option<&str>) 
         // One broken entry does not spoil the others.
         let candidate = serde_json::from_value::<Found>(value)
             .ok()
-            .and_then(|f| match artist {
-                Some(artist) => stop(f, artist, page, &words, tz),
-                None => candidate(f, page, &words, tz),
+            .and_then(|f| match host {
+                Host::Artist(artist) => stop(f, artist, page, &words, tz),
+                Host::Venue => candidate(f, page, &words, tz),
+                Host::Organiser => somewhere(f, page, &words, tz),
             });
         match candidate {
             Some(c) => out.events.push(c),
@@ -148,6 +162,20 @@ fn candidate(f: Found, page: &Page, words: &HashSet<String>, tz: Tz) -> Option<E
     Some(c)
 }
 
+fn place(s: Option<String>, words: &HashSet<String>) -> Option<String> {
+    s.map(|s| s.split_whitespace().collect::<Vec<_>>().join(" "))
+        .filter(|s| printed(s, words))
+}
+
+fn somewhere(mut f: Found, page: &Page, words: &HashSet<String>, tz: Tz) -> Option<EventCandidate> {
+    let (venue_name, city) = (place(f.venue.take(), words), place(f.city.take(), words));
+    Some(EventCandidate {
+        venue_name,
+        city,
+        ..candidate(f, page, words, tz)?
+    })
+}
+
 /// One stop of a tour. Such pages print place and day, and seldom a title.
 fn stop(
     mut f: Found,
@@ -156,12 +184,8 @@ fn stop(
     words: &HashSet<String>,
     tz: Tz,
 ) -> Option<EventCandidate> {
-    let place = |s: Option<String>| {
-        s.map(|s| s.split_whitespace().collect::<Vec<_>>().join(" "))
-            .filter(|s| printed(s, words))
-    };
-    let city = place(f.city.take())?;
-    let venue_name = place(f.venue.take());
+    let city = place(f.city.take(), words)?;
+    let venue_name = place(f.venue.take(), words);
     if tokens(&f.title).is_empty() || !printed(&f.title, words) {
         f.title = artist.to_owned();
     }

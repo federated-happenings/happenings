@@ -16,7 +16,7 @@ use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::Form;
 use chrono::Utc;
 use happenings_core::look::{self, Face};
-use happenings_store::{Channel, EventRow, Role, Venue, HAND, PEER, TOUR};
+use happenings_store::{Channel, EventRow, Role, Rules, Venue, HAND, PEER, TOUR};
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::time::Duration;
@@ -196,6 +196,10 @@ struct VenuePage {
     /// Artists whose websites name this venue.
     touring: String,
     own: bool,
+    /// An organiser rather than a place.
+    roams: bool,
+    /// Only some of its events are wanted.
+    filtered: bool,
     shares: bool,
     sharing: bool,
     sample: Option<Ticket>,
@@ -226,7 +230,11 @@ pub async fn show(
         tz: app.config.tz,
         host: None,
     };
-    let events: Vec<&EventRow> = world.events.iter().filter(|e| e.venue_id == id).collect();
+    let events: Vec<&EventRow> = world
+        .events
+        .iter()
+        .filter(|e| e.venue_id == id || e.organisers.iter().any(|(o, _)| *o == id))
+        .collect();
     let events_empty = events.is_empty();
     let peers = app.store.peers().await?;
     let mut channels: Vec<ChannelView> = Vec::new();
@@ -238,6 +246,14 @@ pub async fn show(
         .await?
         .into_iter()
         .filter_map(|a| Some((a.url?, a.name)))
+        .collect();
+    let organisers: HashMap<String, String> = app
+        .store
+        .channels()
+        .await?
+        .into_iter()
+        .filter(|c| c.rules.roams)
+        .filter_map(|c| Some((c.url, world.venue(&c.venue_id)?.name.clone())))
         .collect();
     let mut own = false;
     let mut failed = false;
@@ -260,7 +276,7 @@ pub async fn show(
             continue;
         }
         if c.kind == TOUR {
-            touring.extend(artist_of.get(&c.url).cloned());
+            touring.extend(artist_of.get(&c.url).or(organisers.get(&c.url)).cloned());
             continue;
         }
         own = true;
@@ -346,6 +362,11 @@ pub async fn show(
         told_by: told_by.join(", "),
         touring: touring.join(", "),
         own,
+        roams: channels.iter().any(|c| c.c.rules.roams),
+        filtered: channels.iter().any(|c| {
+            let r = &c.c.rules;
+            !r.cities.is_empty() || !r.only_with.is_empty()
+        }),
         shares: channels.iter().any(|c| c.c.share),
         sharing: network::sharing(&app).await?,
         channels,
@@ -545,6 +566,62 @@ pub async fn save(
     Ok(Redirect::to(&format!("/ort/{id}")))
 }
 
+/// How to read a source, in people's words.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct RulesForm {
+    only_with: String,
+    cities: String,
+    hint: String,
+    roams: Option<String>,
+    pictures: Option<String>,
+}
+
+impl RulesForm {
+    fn rules(&self) -> Rules {
+        let list = |s: &str, by: &[char], with: &str| {
+            let parts = s.split(by).map(str::trim).filter(|p| !p.is_empty());
+            let short: Vec<String> = parts
+                .take(50)
+                .map(|p| p.chars().take(100).collect())
+                .collect();
+            short.join(with)
+        };
+        Rules {
+            only_with: list(&self.only_with, &['\n'], "\n"),
+            cities: list(&self.cities, &[',', '\n'], ", "),
+            hint: self.hint.trim().chars().take(500).collect(),
+            roams: self.roams.is_some(),
+            pictures: self.pictures.is_some(),
+        }
+    }
+}
+
+pub async fn rules(
+    State(app): State<App>,
+    curator: Curator,
+    Path((id, channel)): Path<(String, i64)>,
+    Form(f): Form<RulesForm>,
+) -> Result<Redirect> {
+    let old = app.store.channel(channel).await?;
+    let old = old
+        .filter(|c| c.venue_id == id && c.is_own())
+        .ok_or(AppError::NotFound)?;
+    let new = Channel {
+        rules: f.rules(),
+        ..old.clone()
+    };
+    if new.rules != old.rules {
+        app.store.set_rules(channel, &new.rules).await?;
+        let _one_at_a_time = app.reading.lock().await;
+        // Between a house and none, every event finds its place anew.
+        let all = old.rules.roams != new.rules.roams;
+        app.store.sort_out(&old, all).await?;
+        app.store.sort_out(&new, all).await?;
+    }
+    read_now(State(app), curator, Path(id)).await
+}
+
 /// `neu`: the address was the wrong one, go on with another.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
@@ -581,6 +658,7 @@ struct NewPage {
     problem: String,
     /// The suggestion this comes from.
     wish: Option<i64>,
+    rules: Rules,
 }
 
 impl NewPage {
@@ -594,6 +672,7 @@ impl NewPage {
             mark: true,
             problem: String::new(),
             wish: None,
+            rules: Rules::default(),
         }
     }
 }
@@ -653,6 +732,16 @@ pub struct CreateForm {
     mark: Option<String>,
     #[serde(default)]
     vorschlag: Option<i64>,
+    #[serde(default)]
+    only_with: String,
+    #[serde(default)]
+    cities: String,
+    #[serde(default)]
+    hint: String,
+    #[serde(default)]
+    roams: Option<String>,
+    #[serde(default)]
+    pictures: Option<String>,
 }
 
 pub async fn create(
@@ -660,6 +749,14 @@ pub async fn create(
     Curator(me): Curator,
     Form(f): Form<CreateForm>,
 ) -> Result<Response> {
+    let rules = RulesForm {
+        only_with: f.only_with,
+        cities: f.cities,
+        hint: f.hint,
+        roams: f.roams,
+        pictures: f.pictures,
+    }
+    .rules();
     let done = if me.settings.started {
         None
     } else {
@@ -700,6 +797,7 @@ pub async fn create(
                 mark: f.mark.is_some(),
                 problem: e.to_string(),
                 wish: f.vorschlag,
+                rules,
                 ..NewPage::new(&person, f.url)
             })?
             .into_response());
@@ -740,6 +838,9 @@ pub async fn create(
         .store
         .add_channel(&id, address.as_str(), "web", 72)
         .await?;
+    if rules.any() {
+        app.store.set_rules(channel, &rules).await?;
+    }
     let claim = app.progress.claim(channel);
     app.store.set_follow(person_id, "venue", &id, true).await?;
     if let Some(w) = f.vorschlag {

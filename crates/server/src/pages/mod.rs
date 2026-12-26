@@ -115,6 +115,7 @@ pub fn router(app: App) -> Router {
         .route("/ort/{id}/aussehen", post(venues::look))
         .route("/ort/{id}/zeichen.png", get(venues::mark))
         .route("/ort/{id}/lesen", post(venues::read_now))
+        .route("/ort/{id}/quelle/{channel}", post(venues::rules))
         .route("/ort/{id}/angaben", post(venues::save))
         .route("/ort/{id}/entfernen", post(venues::delete))
         .route("/jobs", get(jobs::show))
