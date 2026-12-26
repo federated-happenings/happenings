@@ -81,6 +81,15 @@ h1.m{font-size:48px}
 .withaside{display:grid;grid-template-columns:minmax(0,1fr) 250px;gap:24px;align-items:start}aside{display:block}aside h2:first-child{margin-top:0}
 }
 .sub{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px}.sub p{line-height:20px}
+/* The calendar takes the height that is left, so the page itself stays put.
+   app.js knows the exact place (--top), without it this is a good guess. */
+.hp-cal{max-height:max(340px,calc(100dvh - var(--top,340px) - 16px))}
+.stackbox .hp-pile.seen span{background:var(--paper)}
+@media(max-width:759px){
+.hp-cal{--w:150px;margin-inline:-12px;padding-inline:12px;scroll-padding-left:12px;scrollbar-width:none;max-height:max(340px,calc(100dvh - var(--top,320px) - var(--tabs) - env(safe-area-inset-bottom) - 8px))}
+.stackbox.jump{display:none}
+#monate .hp-tog{flex:none}
+}
 .view{display:flex;gap:2px;flex:none}.hp-togs{margin-bottom:2px;padding-block:0}.hp-togs.last{margin-bottom:10px}
 .dot{width:14px;height:14px;flex:none}.res{margin-bottom:12px}.res button{min-height:44px;font-weight:600;text-decoration:underline;text-underline-offset:4px;margin-left:8px}
 @media(max-width:759px){.hp-togs .hp-tog,.view .hp-tog{padding:0 11px}.hp-togs .hp-tog{flex:1 0 auto;justify-content:center}}

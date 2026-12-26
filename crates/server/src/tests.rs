@@ -642,6 +642,7 @@ async fn every_page_renders_with_sample_data() {
     for path in [
         "/",
         "/?ansicht=liste",
+        "/?ansicht=kalender",
         "/?wann=heute&was=join&frei=1",
         "/?tag=2020-01-01",
         "/entdecken",
@@ -719,7 +720,13 @@ async fn many_events_and_artists() {
             app.store.observe(c, &id, &event).await.unwrap();
         }
     }
-    for path in ["/", "/?ansicht=liste", "/suche?q=abend", "/ort/ort-7"] {
+    for path in [
+        "/",
+        "/?ansicht=liste",
+        "/?ansicht=kalender",
+        "/suche?q=abend",
+        "/ort/ort-7",
+    ] {
         let start = std::time::Instant::now();
         let page = open(&app, path).await;
         println!(

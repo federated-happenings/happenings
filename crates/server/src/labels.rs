@@ -6,7 +6,7 @@ use happenings_core::look::Face;
 use happenings_core::scoring::Cause;
 use happenings_core::{SchemaType, Stock};
 
-pub use happenings_poster::words::{date, kind, time, WEEKDAYS};
+pub use happenings_poster::words::{date, kind, time, MONTHS, WEEKDAYS};
 
 /// Path data on a 24 px grid. Empty for events without a category.
 pub fn icon(t: SchemaType) -> &'static str {

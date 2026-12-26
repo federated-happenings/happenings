@@ -4,7 +4,9 @@ use super::{html, Page};
 use crate::auth::Me;
 use crate::error::Result;
 use crate::labels::{self, count};
-use crate::present::{Line, Person, Pile, Presenter, Size, Stack, Ticket, World};
+use crate::present::{
+    Calendar, Line, Person, Pile, Presenter, Size, Stack, Ticket, World, NEAR_DAYS,
+};
 use crate::App;
 use askama::Template;
 use axum::extract::{Query, State};
@@ -32,6 +34,8 @@ pub struct Filter {
 
 /// Rows of a list at first, and with every "Mehr zeigen".
 const ROWS: usize = 60;
+/// Events in the calendar at first. A day is never cut in two.
+const SLIPS: usize = 400;
 
 impl Filter {
     fn has(&self, s: Stock) -> bool {
@@ -44,6 +48,19 @@ impl Filter {
 
     fn list(&self) -> bool {
         self.ansicht == "liste"
+    }
+
+    fn calendar(&self) -> bool {
+        self.ansicht == "kalender"
+    }
+
+    /// In the calendar the days are places to go to, not a filter.
+    fn settled(mut self) -> Filter {
+        if self.calendar() {
+            self.wann.clear();
+            self.tag = None;
+        }
+        self
     }
 
     fn href(&self) -> String {
@@ -75,6 +92,14 @@ impl Filter {
         f.zeilen = None;
         change(&mut f);
         f.href()
+    }
+
+    fn as_calendar(&self) -> String {
+        self.with(|f| {
+            f.ansicht = "kalender".into();
+            f.wann.clear();
+            f.tag = None;
+        })
     }
 
     fn toggled(&self, s: Stock) -> String {
@@ -137,6 +162,9 @@ struct WallPage {
     heading: String,
     summary: String,
     list: bool,
+    calendar: Option<Calendar>,
+    calendar_href: String,
+    nothing: bool,
     wall_href: String,
     list_href: String,
     when: Vec<Chip>,
@@ -159,6 +187,7 @@ pub async fn wall(
     Me(me): Me,
     Query(filter): Query<Filter>,
 ) -> Result<Response> {
+    let filter = filter.settled();
     if !me.settings.started {
         return Ok(Redirect::to("/start").into_response());
     }
@@ -198,7 +227,7 @@ pub async fn wall(
         ),
     };
 
-    let piles = (0..14)
+    let piles = (0..NEAR_DAYS)
         .map(|i| {
             let d = today + Days::new(i);
             let mut on_day: Vec<_> = dated
@@ -219,10 +248,14 @@ pub async fn wall(
                 14
             };
             Pile {
-                href: filter.with(|f| {
-                    f.tag = if f.tag == Some(d) { None } else { Some(d) };
-                    f.wann.clear();
-                }),
+                href: if filter.calendar() {
+                    format!("#t-{d}")
+                } else {
+                    filter.with(|f| {
+                        f.tag = if f.tag == Some(d) { None } else { Some(d) };
+                        f.wann.clear();
+                    })
+                },
                 weekday,
                 day: d.day(),
                 label: format!(
@@ -251,7 +284,25 @@ pub async fn wall(
                 && person.answer(e.id) != Answer::No
         })
         .collect();
-    let (tickets, mut rest) = if filter.list() {
+    let none_fits = fits.is_empty();
+    let calendar = filter.calendar().then(|| {
+        let mut slips: Vec<_> = fits.iter().map(|e| (day(e), *e)).collect();
+        slips.sort_by_key(|(d, e)| (*d, !e.all_day, e.start_date));
+        let mut shown = slips.len().min(filter.zeilen.unwrap_or(SLIPS).max(SLIPS));
+        while shown < slips.len() && slips[shown].0 == slips[shown - 1].0 {
+            shown += 1;
+        }
+        let left = slips.len() - shown;
+        let posters = slips.into_iter().take(shown);
+        let mut calendar =
+            Calendar::new(posters.map(|(d, e)| (d, show.poster(e))).collect(), today);
+        calendar.more = (left > 0).then(|| {
+            let href = filter.with(|f| f.zeilen = Some(shown + SLIPS));
+            (href, left)
+        });
+        calendar
+    });
+    let (tickets, mut rest) = if filter.list() || filter.calendar() {
         (Vec::new(), Vec::new())
     } else {
         let (off, on): (Vec<&EventRow>, Vec<&EventRow>) = fits.iter().partition(|e| e.cancelled());
@@ -356,6 +407,16 @@ pub async fn wall(
         summary,
         list: filter.list(),
         wall_href: filter.with(|f| f.ansicht.clear()),
+        calendar_href: match filter.tag {
+            Some(d) => format!("{}#t-{d}", filter.as_calendar()),
+            None => filter.as_calendar(),
+        },
+        calendar,
+        nothing: if filter.calendar() {
+            none_fits
+        } else {
+            tickets.is_empty() && lines.is_empty()
+        },
         list_href: filter.with(|f| f.ansicht = "liste".into()),
         when,
         what,

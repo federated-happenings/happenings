@@ -222,6 +222,34 @@ span.hp-mark{background:currentColor;-webkit-mask:var(--mark) 0 0/contain no-rep
 .hp-line .hp-gap{flex-direction:column;justify-content:center;font-size:var(--small)}.hp-line .hp-gap b{font-size:var(--body)}.hp-line .hp-back{min-height:24px}
 .hp-line .hp-tag{margin-top:2px;justify-self:stretch;height:16px;background:var(--paste);color:var(--on-paste);font:600 var(--small)/16px var(--font-text);text-align:center}
 
+/* Calendar: all days side by side in one band that scrolls sideways. A day with events is as
+   wide as a slip, a day without is narrow. Month and day stay in view while you scroll. */
+.hp-cal{--w:176px;--month:26px;position:relative;display:flex;gap:var(--fold);overflow:auto;overscroll-behavior-x:contain;scrollbar-width:thin;scrollbar-color:var(--ink-2) transparent;padding-bottom:6px}
+.hp-month{flex:none;display:flex;flex-direction:column}
+.hp-month>h2{position:sticky;top:0;left:0;z-index:3;align-self:flex-start;height:var(--month);margin:0;padding-right:12px;background:var(--wall);font-family:var(--font-narrow);font-weight:800;font-size:20px;line-height:var(--month);white-space:nowrap}
+.hp-month>ol{flex:1;display:flex;gap:var(--cut)}
+.hp-day{flex:none;width:var(--w)}
+.hp-free{width:36px}
+.hp-monday:not(:first-child){margin-left:calc(var(--fold) - var(--cut))}
+.hp-day>h3{position:sticky;top:var(--month);z-index:2;display:flex;align-items:baseline;gap:5px;height:32px;padding:4px 0 0 2px;background:var(--wall);font-family:var(--font-narrow);font-weight:800;font-size:23px;line-height:1;font-feature-settings:"tnum";white-space:nowrap}
+/* Slips pass below the row of the months, too. */
+.hp-day>h3::before{content:"";position:absolute;inset:calc(-1*var(--month)) 0 100%;background:var(--wall)}
+.hp-day>h3 small{font:600 var(--small)/1 var(--font-text)}
+.hp-free>h3{flex-direction:column;align-items:center;gap:3px;height:auto;padding:4px 0;font-size:20px;color:var(--ink-2)}
+.hp-free>h3.hp-end{color:var(--ink)}
+.hp-day[aria-current]>h3{background:var(--ink);color:var(--on-ink);padding-left:10px}.hp-free[aria-current]>h3{padding-left:0}
+.hp-day>ul{display:grid;gap:var(--cut)}
+.hp-slip{position:relative;padding:8px 10px;background:var(--gp,var(--st));color:var(--gi,var(--si));font-size:var(--small);line-height:1.3;font-weight:600}
+.hp-slip-when{display:flex;justify-content:space-between;align-items:center;min-height:16px}
+.hp-slip-when b{font-family:var(--font-narrow);font-weight:800;font-size:20px;line-height:.9;font-feature-settings:"tnum"}
+.hp-slip h4{margin:5px 0 4px;font-family:var(--font-guest);font-weight:var(--fw);letter-spacing:-.01em;line-height:1;hyphens:auto;hyphenate-limit-chars:12 5 4;overflow-wrap:break-word;font-size:max(14px,min(23px,calc((var(--w) - 20px)/(var(--word)*var(--cw)))))}
+.hp-slip .hp-news{margin:-8px -10px 8px;padding:3px 10px;background:var(--paste);color:var(--on-paste)}
+.hp-slip .hp-said{margin:8px -10px -8px;padding:3px 10px;background:var(--paper);color:var(--ink)}
+.hp-slip[data-answer=yes] .hp-said{background:var(--tear);color:var(--on-tear)}
+.hp-later{flex:none;align-self:center;padding:0 12px}
+/* A finger comes to rest at a day; a touchpad glides on as its owner is used to. */
+@media (pointer:coarse){.hp-cal{scroll-snap-type:x proximity}.hp-day{scroll-snap-align:start}}
+
 /* Stack: days or hours as piles of paper */
 .hp-stack{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:2px;align-items:end}
 .hp-pile{display:grid;gap:2px;text-decoration:none;align-content:end;min-height:44px;font-size:var(--small);line-height:1.3;font-weight:600;font-feature-settings:"tnum"}
