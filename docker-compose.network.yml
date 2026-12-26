@@ -30,6 +30,7 @@ services:
     command: ["/usr/local/bin/happenings", "index"]
     environment:
       HAPPENINGS_NAME: Testindex
+      HAPPENINGS_PUBLIC_URL: http://localhost:4280
       HAPPENINGS_INDEX_OPEN: "true"
     networks: [tal, berg]
     ports: ["${HAPPENINGS_BIND:-127.0.0.1}:4280:4277"]

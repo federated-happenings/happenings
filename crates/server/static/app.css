@@ -117,3 +117,14 @@ details>summary::-webkit-details-marker{display:none}
 /* Long names shrink until their longest word fits. */
 .guest h1.m{font-family:var(--font-guest);font-weight:var(--fw);line-height:var(--lh);font-size:min(64px,calc((100vw - 32px)/(var(--word,8)*var(--cw))))}
 @media(min-width:760px){.guest h1.m{font-size:min(90px,calc((100vw - 260px)/(var(--word,8)*var(--cw))))}}
+
+/* Installed app. Phones: keep clear of notch and home bar at the sides, too. */
+@supports(padding:max(0px)){.bar,main{padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right))}}
+@media(min-width:760px){.bar,main{padding-left:max(32px,env(safe-area-inset-left));padding-right:max(32px,env(safe-area-inset-right))}}
+@media(display-mode:standalone){body{overscroll-behavior-y:contain}.bar,.tabs{-webkit-user-select:none;user-select:none}.bar,.tabs a{-webkit-touch-callout:none}}
+/* Desktop window without title bar: our bar takes its place, beside the window's buttons. */
+@media(display-mode:window-controls-overlay){
+.bar{padding-top:4px;padding-left:max(32px,calc(env(titlebar-area-x,0px) + 16px));padding-right:max(32px,calc(100vw - env(titlebar-area-x,0px) - env(titlebar-area-width,100vw) + 16px));min-height:env(titlebar-area-height,33px);-webkit-app-region:drag;app-region:drag}
+.bar a{-webkit-app-region:no-drag;app-region:no-drag}
+}
+@media(min-width:760px){.stackbox .hp-pile span{font-size:11px;letter-spacing:-.02em}}

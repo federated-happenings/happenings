@@ -18,7 +18,8 @@ pub async fn serve(Path(path): Path<String>) -> Response {
         "js" => "text/javascript; charset=utf-8",
         "svg" => "image/svg+xml",
         "woff2" => "font/woff2",
-        "webmanifest" => "application/manifest+json",
+        "png" => "image/png",
+        "ico" => "image/x-icon",
         _ => "text/plain; charset=utf-8",
     };
     // In development files are read from disk and must not stick in the browser.

@@ -20,6 +20,7 @@ mod present;
 mod publish;
 mod reader;
 mod schedule;
+mod share;
 mod style;
 #[cfg(test)]
 mod tests;
@@ -159,6 +160,8 @@ async fn serve_index(config: Config) -> anyhow::Result<()> {
         name: config.name.unwrap_or_else(|| "Index".into()),
         open: config.index_open,
         token: config.admin_token,
+        url: config.public_url,
+        tz: config.tz,
         quota: 50_000,
     };
     let router = happenings_index::router(store, settings)

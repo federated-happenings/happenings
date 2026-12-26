@@ -449,6 +449,8 @@ async fn through_an_index_without_an_open_port() {
         name: "Bergisch".into(),
         open: false,
         token: None,
+        url: "http://index.test".into(),
+        tz: chrono_tz::Europe::Berlin,
         quota: 1000,
     };
     let router = happenings_index::router(shelf.clone(), settings);
@@ -486,6 +488,19 @@ async fn through_an_index_without_an_open_port() {
     assert_eq!(met.location, "/netzwerk?neu=2", "{}", met.body);
     let hof = open(&berg, "/ort/hof-12").await.body;
     assert!(hof.contains(r#"data-face="round""#) && hof.contains("--wall:#ff9fc6"));
+
+    // Sharing leads to the index, from the reader and from the follower, never home.
+    for (who, app) in [("tal", &tal), ("berg", &berg)] {
+        let id = app.store.upcoming(Utc::now()).await.unwrap()[0].id;
+        let page = open(app, &format!("/event/{id}")).await.body;
+        let link = format!(r#"data-copy="{address}/e/"#);
+        assert!(page.contains(&link), "{who}: {page}");
+        assert!(!page.contains("happenings.test/event"));
+        let start = page.find(&link).unwrap() + r#"data-copy=""#.len();
+        let url = &page[start..start + page[start..].find('"').unwrap()];
+        let shown = app.reader.text(url, None).await.unwrap().unwrap().0;
+        assert!(shown.contains("og:image") && shown.contains("Hof 12"));
+    }
 
     // Only what changed goes there and back.
     let again = |fresh| {
@@ -848,4 +863,68 @@ async fn an_agent_from_outside_brings_events() {
         say(key, "ping", serde_json::json!({})).await.status,
         StatusCode::UNAUTHORIZED
     );
+}
+
+#[tokio::test]
+async fn the_app_can_be_installed_and_opens_signed_in() {
+    let app = app(|c| (c.admin_token, c.demo) = (Some("richtig".into()), true)).await;
+    crate::demo::seed(&app).await.unwrap();
+    for c in app.store.channels().await.unwrap() {
+        schedule::run(&app, &c).await.unwrap().unwrap();
+    }
+    let as_json = |a: Answered| serde_json::from_str::<serde_json::Value>(&a.body).unwrap();
+    let stranger = as_json(open(&app, "/app.webmanifest").await);
+    assert_eq!(stranger["start_url"], "/");
+    assert!(stranger.get("share_target").is_none());
+
+    let jana = app.store.create_profile("Jana", false).await.unwrap();
+    let with = |path: &str| {
+        let cookie = format!("happenings={}", jana.secret);
+        let r = Request::get(path).header(header::COOKIE, cookie);
+        r.body(Body::empty()).unwrap()
+    };
+    let hers = as_json(call(&app, with("/app.webmanifest")).await);
+    let start = hers["start_url"].as_str().unwrap().to_owned();
+    assert!(start.starts_with("/app/") && !start.contains(&jana.secret));
+    let opened = open(&app, &start).await;
+    assert!(opened.location == "/" && opened.cookie.contains(&jana.secret));
+    assert_eq!(open(&app, "/app/falsch").await.location, "/login");
+    // Every picture the manifest and the pages name is there.
+    let mut files: Vec<String> = ["icons", "screenshots"]
+        .iter()
+        .flat_map(|k| hers[*k].as_array().unwrap().clone())
+        .map(|i| i["src"].as_str().unwrap().to_owned())
+        .collect();
+    let page = open(&app, "/login").await.body;
+    files.extend(
+        page.split("href=\"/static/")
+            .skip(1)
+            .map(|p| format!("/static/{}", p.split(['"', '?']).next().unwrap())),
+    );
+    for f in files {
+        assert_eq!(open(&app, &f).await.status, StatusCode::OK, "{f}");
+    }
+    let worker = open(&app, "/sw.js").await.body;
+    assert!(worker.contains(env!("CARGO_PKG_VERSION")) && !worker.contains("@VERSION@"));
+    assert_eq!(open(&app, "/offline").await.status, StatusCode::OK);
+
+    // Without an index the picture is always there, and no private link.
+    let id = app.store.upcoming(Utc::now()).await.unwrap()[0].id;
+    let picture = call(&app, with(&format!("/event/{id}/bild.png"))).await;
+    assert!(picture.body.contains("PNG"));
+    assert_eq!(
+        open(&app, &format!("/event/{id}/bild.png")).await.location,
+        "/login"
+    );
+}
+
+#[tokio::test]
+async fn a_website_shared_with_the_app_fills_the_form() {
+    let app = app(|_| {}).await;
+    started(&app).await;
+    let shared = "/orte/neu?title=Hof&text=Schau+mal+https%3A%2F%2Fhof.example%2Fprogramm";
+    assert!(open(&app, shared)
+        .await
+        .body
+        .contains(r#"value="https://hof.example/programm""#));
 }

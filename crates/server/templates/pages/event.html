@@ -9,8 +9,10 @@
 <div class="flex" style="margin:12px 0">
 {% if let Some(url) = event.ticket_url %}<a class="hp-btn" data-main href="{{ url }}" rel="noopener noreferrer">Tickets</a>{% endif %}
 {% if let Some(url) = event.url %}<a class="hp-btn" href="{{ url }}" rel="noopener noreferrer">Website</a>{% endif %}
-<button type="button" class="hp-btn" data-copy="{{ share }}" data-share>Teilen</button>
+{% if let Some(url) = share.url %}<button type="button" class="hp-btn" data-copy="{{ url }}" data-share data-title="{{ event.title }}">Teilen</button>{% endif %}
+<a class="hp-btn" href="/event/{{ event.id }}/bild.png" download="{{ share.file }}" data-picture data-title="{{ event.title }}">Als Bild</a>
 </div>
+<p class="hint">{{ share.hint }}</p>
 {% if !artists.is_empty() %}<h2>Wer spielt</h2><div class="tight">{% for (id, name, on) in artists %}<div class="row"><a href="/kuenstler/{{ id }}"><b>{{ name }}</b></a>{% call ui::follow("kuenstler", id, *on) %}</div>{% endfor %}</div>{% endif %}
 <h2>Wo</h2>
 <div class="row"><a href="/ort/{{ venue.id }}"><b>{{ venue.name }}</b><small>{{ venue.address }}{% if !venue.address.is_empty() && !venue.city.is_empty() %}, {% endif %}{{ venue.city }}{% if !distance.is_empty() %}, {{ distance }}{% endif %}</small></a>{% call ui::follow("ort", venue.id, follows_venue) %}</div>

@@ -284,6 +284,17 @@ impl Store {
         })
     }
 
+    pub async fn record(&self, author: &str, id: &str) -> Result<Option<Signed>> {
+        let row: Option<(String, String)> = sqlx::query_as(
+            "SELECT payload, sig FROM record WHERE author = ? AND id = ? AND kind != 'gone'",
+        )
+        .bind(author)
+        .bind(id)
+        .fetch_optional(&self.db)
+        .await?;
+        Ok(row.map(|(payload, sig)| Signed { payload, sig }))
+    }
+
     pub async fn author(&self, key: &str) -> Result<Option<Author>> {
         sqlx::query_as("SELECT key, name, state, seen_at, 0 AS events FROM author WHERE key = ?")
             .bind(key)

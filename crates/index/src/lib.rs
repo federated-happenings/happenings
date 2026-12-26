@@ -4,6 +4,7 @@
 //! because receivers check the author's signature. It can only leave things out, and it decides
 //! whom it lets in: new instances wait until whoever runs the index opens the door.
 
+mod event;
 mod store;
 
 pub use store::{Author, Store, Totals};
@@ -16,8 +17,10 @@ use axum::routing::{get, post};
 use axum::{Form, Json, Router};
 use chrono::{Duration, Utc};
 use happenings_network::{self as net, Area, Body, Card, Delivery, Receipt, FORMAT};
+use happenings_poster::{Format, Poster};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Instant;
 use tokio::sync::Mutex;
@@ -33,6 +36,9 @@ pub struct Settings {
     /// New instances are let in without asking.
     pub open: bool,
     pub token: Option<String>,
+    /// Address people reach the index under, for links in previews.
+    pub url: String,
+    pub tz: chrono_tz::Tz,
     /// Records one instance may keep here.
     pub quota: i64,
 }
@@ -42,6 +48,7 @@ struct Inner {
     settings: Settings,
     /// Counting takes seconds with a million events, so visitors share one count.
     overview: Mutex<Option<(Instant, Totals, Vec<Author>)>>,
+    pictures: Mutex<HashMap<(Poster, Format), axum::body::Bytes>>,
 }
 
 const RECOUNT: std::time::Duration = std::time::Duration::from_secs(300);
@@ -89,6 +96,8 @@ pub fn router(store: Store, settings: Settings) -> Router {
         .route("/i/{key}", get(author))
         .route("/i/{key}/.well-known/happenings", get(card))
         .route("/i/{key}/records", get(records))
+        .route("/i/{key}/e/{file}", get(event::show))
+        .route("/favicon.ico", get(event::favicon))
         .route("/net/v1/deliver", post(deliver))
         .route("/net/v1/instances", get(instances))
         .route("/login", post(login))
@@ -99,6 +108,7 @@ pub fn router(store: Store, settings: Settings) -> Router {
             store,
             settings,
             overview: Mutex::default(),
+            pictures: Mutex::default(),
         }))
 }
 
@@ -246,6 +256,7 @@ impl From<Author> for Row {
 #[derive(Template)]
 #[template(path = "index.html")]
 struct Home {
+    base: String,
     name: String,
     totals: Totals,
     open: Vec<Row>,
@@ -306,6 +317,7 @@ async fn home(State(app): State<App>, headers: HeaderMap) -> Result<Response> {
     };
     let (totals, open) = app.overview().await?;
     page(&Home {
+        base: app.settings.url.clone(),
         name: app.settings.name.clone(),
         totals,
         open: rows(open),
@@ -399,6 +411,8 @@ mod tests {
             name: "Test".into(),
             open,
             token: Some("auf".into()),
+            url: "https://index.example".into(),
+            tz: chrono_tz::Europe::Berlin,
             quota: 1000,
         }
     }
@@ -540,6 +554,48 @@ mod tests {
         assert_eq!(status, StatusCode::BAD_REQUEST);
         let near = read(&r, "/net/v1/instances?near=51.3,7.2,50").await.1;
         assert!(near.contains(&tal.key()) && near.contains(r#""venues":1"#));
+    }
+
+    #[tokio::test]
+    async fn a_shared_link_shows_the_poster_to_everyone() {
+        let store = Store::in_memory().await.unwrap();
+        let r = router(store.clone(), settings(true));
+        let tal = Identity::from_seed(&"0a".repeat(32)).unwrap();
+        let mut hof = Venue {
+            name: "Hof 12".into(),
+            city: "Wuppertal".into(),
+            ..Venue::default()
+        };
+        (hof.paper, hof.ink) = (Some("#ff9fc6".into()), Some("#7a0019".into()));
+        let all = vec![
+            say(&tal, "venue/a", 1, Body::Venue(hof)),
+            say(&tal, "event/7", 1, event("venue/a", "Lotte <Fluss>")),
+        ];
+        send(&r, &tal, all).await;
+        let path = format!("/i/{}/e/7", tal.key());
+        let (status, html) = read(&r, &path).await;
+        assert_eq!(status, StatusCode::OK);
+        let image = format!("content=\"https://index.example{path}.png\"");
+        assert!(
+            html.contains(&image) && html.contains("--wall:#ff9fc6"),
+            "{html}"
+        );
+        assert!(html.contains("Hof 12, Wuppertal") && !html.contains("<Fluss>"));
+        assert!(read(&r, &format!("{path}.png")).await.1.contains("PNG"));
+        assert!(read(&r, &format!("{path}.png?format=story"))
+            .await
+            .0
+            .is_success());
+        assert!(read(&r, &format!("{path}.ics"))
+            .await
+            .1
+            .contains("SUMMARY:Lotte <Fluss>"));
+        for no in ["8", "7.exe", "../venue/a"] {
+            let path = format!("/i/{}/e/{no}", tal.key());
+            assert_eq!(read(&r, &path).await.0, StatusCode::NOT_FOUND, "{no}");
+        }
+        store.set_state(&tal.key(), "waiting").await.unwrap();
+        assert_eq!(read(&r, &path).await.0, StatusCode::NOT_FOUND);
     }
 
     #[tokio::test]

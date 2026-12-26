@@ -1,5 +1,9 @@
 {% extends "base.html" %}
 {% block title %}{{ name }}{% endblock %}
+{% block head %}<meta property="og:title" content="{{ name }}">
+<meta property="og:description" content="Ein Index für happenings: was um dich herum los ist, von Instanz zu Instanz.">
+<meta property="og:image" content="{{ base }}/static/icons/share.png">
+<meta name="twitter:card" content="summary_large_image">{% endblock %}
 {% block main %}
 <h1 class="m">{{ name }}</h1>
 <p class="lead">Ein Index für happenings. Hier hinterlegen Instanzen ihre Events, und andere holen sie ab. Niemand muss dafür einen Port öffnen.</p>

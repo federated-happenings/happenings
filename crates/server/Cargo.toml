@@ -22,6 +22,7 @@ happenings-extract-jsonld.workspace = true
 happenings-extract-llm.workspace = true
 happenings-output-ical.workspace = true
 happenings-output-imip.workspace = true
+happenings-poster.workspace = true
 anyhow.workspace = true
 askama.workspace = true
 axum.workspace = true

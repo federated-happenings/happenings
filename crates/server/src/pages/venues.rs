@@ -490,12 +490,37 @@ struct Found {
     mark: bool,
 }
 
-pub async fn new(State(app): State<App>, Owner(me): Owner) -> Result<Html<String>> {
+/// What phones hand over when somebody shares a page with the app. Some put the address
+/// into the text.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct Shared {
+    url: String,
+    text: String,
+    title: String,
+}
+
+impl Shared {
+    fn address(&self) -> String {
+        [&self.url, &self.text, &self.title]
+            .into_iter()
+            .flat_map(|t| t.split_whitespace())
+            .find(|w| w.starts_with("https://") || w.starts_with("http://"))
+            .unwrap_or_default()
+            .to_owned()
+    }
+}
+
+pub async fn new(
+    State(app): State<App>,
+    Owner(me): Owner,
+    Query(shared): Query<Shared>,
+) -> Result<Html<String>> {
     let person = Person::load(&app, me).await?;
     let page = Page::new("Ort hinzufügen", "orte", &person).back("/orte", "Orte");
     html(&NewPage {
         page,
-        url: String::new(),
+        url: shared.address(),
         problem: String::new(),
         anyway: false,
         name: String::new(),

@@ -6,14 +6,16 @@ use crate::auth::{Me, Owner};
 use crate::error::{AppError, Result};
 use crate::labels;
 use crate::present::{Line, Person, Presenter, Size, Ticket, World};
+use crate::share::{self, Share};
 use crate::App;
 use askama::Template;
-use axum::extract::{Path, State};
-use axum::http::HeaderMap;
+use axum::extract::{Path, Query, State};
+use axum::http::{header, HeaderMap};
 use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::{Form, Json};
 use chrono_tz::Tz;
 use happenings_core::{look, Answer};
+use happenings_poster::Format;
 use happenings_store::{EventRow, Venue};
 use serde::{Deserialize, Serialize};
 
@@ -66,7 +68,7 @@ struct EventPage {
     artists: Vec<(i64, String, bool)>,
     reasons: Vec<Why>,
     sources: Vec<Source>,
-    share: String,
+    share: Share,
 }
 
 pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Result<Html<String>> {
@@ -151,10 +153,43 @@ pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
             .collect(),
         reasons,
         sources,
-        share: format!("{}/event/{id}", app.config.public_url),
+        share: share::link(&app, &event, &venue).await?,
         venue,
         event,
     })
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct Picture {
+    format: String,
+}
+
+/// The poster as a picture, to share it where links do not work.
+pub async fn picture(
+    State(app): State<App>,
+    Me(_): Me,
+    Path(id): Path<i64>,
+    Query(q): Query<Picture>,
+) -> Result<Response> {
+    let event = app.store.event(id).await?.ok_or(AppError::NotFound)?;
+    let venue = app.store.venue(&event.venue_id).await?.unwrap_or_default();
+    let poster = share::poster(&event, &venue, app.config.tz);
+    let format = match q.format.as_str() {
+        "quer" => Format::Wide,
+        _ => Format::Story,
+    };
+    let png = tokio::task::spawn_blocking(move || happenings_poster::png(&poster, format))
+        .await?
+        .ok_or(AppError::NotFound)?;
+    Ok((
+        [
+            (header::CONTENT_TYPE, "image/png"),
+            (header::CACHE_CONTROL, "private, max-age=600"),
+        ],
+        png,
+    )
+        .into_response())
 }
 
 #[derive(Deserialize)]
