@@ -1366,3 +1366,171 @@ async fn people_can_move_to_another_instance_and_leave() {
     owner.post("/konto/loeschen", "sure=1").await;
     assert!(there.store.owner().await.unwrap().is_some());
 }
+
+/// An index on this machine that lets everybody in.
+async fn open_index() -> String {
+    let shelf = happenings_index::Store::in_memory().await.unwrap();
+    let settings = happenings_index::Settings {
+        name: "Bergisch".into(),
+        open: true,
+        token: None,
+        url: "http://index.test".into(),
+        tz: chrono_tz::Europe::Berlin,
+        quota: 1000,
+    };
+    let router = happenings_index::router(shelf, settings);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    address
+}
+
+#[tokio::test]
+async fn an_instance_with_a_model_reads_for_one_without() {
+    let lines = Arc::new(Mutex::new("Plattenabend".to_owned()));
+    let (site, model, asked) = handmade(lines.clone()).await;
+    let index = open_index().await;
+    let (small, home) = (
+        app(|_| {}).await,
+        app(|c| (c.llm_url, c.llm_model) = (Some(model), Some("test-8b".into()))).await,
+    );
+    for (a, name) in [(&small, "Klein"), (&home, "Zuhause")] {
+        started(a).await;
+        post(a, "/netzwerk/teilen", &format!("name={name}&index={index}")).await;
+    }
+    let count = || *asked.lock().unwrap();
+
+    // Without help the venue waits, and nobody hears of it.
+    post(&small, "/orte/anlegen", &format!("url={site}/&name=Laden")).await;
+    assert!(small.store.wishes().await.unwrap().is_empty());
+    crate::lend::round(&home).await.unwrap();
+    assert_eq!(count(), 0);
+
+    // One offers, the other accepts.
+    assert!(open(&small, "/agenten")
+        .await
+        .body
+        .contains("bietet das gerade niemand an"));
+    post(&home, "/agenten/verleihen", "on=1&per_day=20").await;
+    let page = open(&small, "/agenten").await.body;
+    assert!(page.contains("Zuhause") && page.contains("test-8b") && page.contains("Annehmen"));
+    let key = network::identity(&home).await.unwrap().key();
+    post(
+        &small,
+        "/agenten/helfer",
+        &format!("key={key}&name=Zuhause&on=1"),
+    )
+    .await;
+    assert!(open(&small, "/agenten")
+        .await
+        .body
+        .contains("Gerade gefragt: 1 Ort"));
+
+    crate::lend::round(&home).await.unwrap();
+    assert_eq!(count(), 2, "start page and programme");
+    assert!(open(&home, "/agenten")
+        .await
+        .body
+        .contains("Heute 2 von 20 Fragen"));
+    assert!(
+        home.store.venues().await.unwrap().is_empty(),
+        "nothing stays with the helper"
+    );
+    crate::lend::round(&small).await.unwrap();
+    let events = small.store.upcoming(Utc::now()).await.unwrap();
+    assert_eq!(
+        (events.len(), events[0].title.as_str()),
+        (1, "Plattenabend")
+    );
+    let page = open(&small, &format!("/event/{}", events[0].id)).await.body;
+    assert!(page.contains("test-8b, über Zuhause"), "{page}");
+    assert!(small.store.wishes().await.unwrap().is_empty());
+    // Answered is answered.
+    crate::lend::round(&home).await.unwrap();
+    assert_eq!(count(), 2);
+
+    // The same page: nobody is asked. A new one: straight to the programme.
+    let run = || async {
+        let c = small.store.channels().await.unwrap().remove(0);
+        schedule::run(&small, &c).await.unwrap()
+    };
+    assert_eq!(run().await.unwrap().found, 0);
+    assert!(small.store.wishes().await.unwrap().is_empty());
+    *lines.lock().unwrap() = "Quizabend".into();
+    assert!(matches!(run().await, Err(crate::reader::ReadError::Asked)));
+    let c = small.store.channels().await.unwrap().remove(0);
+    assert!(c.last_error.is_none(), "still has its events");
+    crate::lend::round(&home).await.unwrap();
+    assert_eq!(count(), 3);
+    crate::lend::round(&small).await.unwrap();
+    let titles: Vec<_> = small.store.upcoming(Utc::now()).await.unwrap();
+    assert!(titles.iter().any(|e| e.title == "Quizabend"));
+
+    // No longer accepted: not asked. No longer offered: not shown.
+    *lines.lock().unwrap() = "Plattenabend und Tee".into();
+    post(&small, "/agenten/helfer", &format!("key={key}&on=0")).await;
+    assert!(matches!(
+        run().await,
+        Err(crate::reader::ReadError::Nothing)
+    ));
+    post(&home, "/agenten/verleihen", "per_day=20").await;
+    assert!(open(&small, "/agenten")
+        .await
+        .body
+        .contains("bietet das gerade niemand an"));
+}
+
+#[tokio::test]
+async fn lending_stops_at_its_limit_and_strangers_cannot_answer() {
+    use happenings_network as net;
+    let (site, model, asked) = handmade(Arc::new(Mutex::new("Plattenabend".into()))).await;
+    let index = open_index().await;
+    let small = app(|_| {}).await;
+    let home = app(|c| (c.llm_url, c.llm_model) = (Some(model), Some("m".into()))).await;
+    for a in [&small, &home] {
+        started(a).await;
+        post(a, "/netzwerk/teilen", &format!("name=X&index={index}")).await;
+    }
+    post(&home, "/agenten/verleihen", "on=1&per_day=2").await;
+    let key = network::identity(&home).await.unwrap().key();
+    post(&small, "/agenten/helfer", &format!("key={key}&name=Z&on=1")).await;
+    for (name, path) in [("A", "/"), ("B", "/?b"), ("C", "/?c")] {
+        post(
+            &small,
+            "/orte/anlegen",
+            &format!("url={site}{path}&name={name}"),
+        )
+        .await;
+    }
+    assert_eq!(small.store.wishes().await.unwrap().len(), 3);
+
+    // Somebody nobody asked sends an answer with a real title.
+    let eve = net::Identity::from_seed(&"0e".repeat(32)).unwrap();
+    let (channel, at) = small.store.wishes().await.unwrap()[0];
+    let wish = format!("wish/{channel}");
+    let answer = net::Answer {
+        to: network::identity(&small).await.unwrap().key(),
+        wish: wish.clone(),
+        asked: at,
+        events: vec![happenings_core::EventCandidate::new(
+            "Plattenabend",
+            Utc::now() + Duration::days(6),
+        )],
+        pages: vec![format!("{site}/termine")],
+        model: "x".into(),
+        problem: None,
+    };
+    let signed = eve.sign("a", Utc::now(), net::Body::Answer(Box::new(answer)));
+    crate::publish::send(&small, &index, eve.key(), vec![signed])
+        .await
+        .unwrap();
+    crate::lend::round(&small).await.unwrap();
+    assert_eq!(small.store.wishes().await.unwrap().len(), 3);
+    assert!(small.store.upcoming(Utc::now()).await.unwrap().is_empty());
+
+    crate::lend::round(&home).await.unwrap();
+    crate::lend::round(&home).await.unwrap();
+    assert_eq!(*asked.lock().unwrap(), 2, "two questions, one venue");
+    crate::lend::round(&small).await.unwrap();
+    assert_eq!(small.store.wishes().await.unwrap().len(), 2);
+}

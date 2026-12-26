@@ -17,9 +17,9 @@ use tokio::sync::Mutex;
 use url::Url;
 
 /// Pages of one site in one visit.
-const MAX_PAGES: usize = 5;
+pub const MAX_PAGES: usize = 5;
 /// Questions to the model in one visit; long pages take several.
-const MAX_QUESTIONS: usize = 8;
+pub const MAX_QUESTIONS: usize = 8;
 /// Trying a venue and then adding it should cost one visit.
 const REMEMBER: Wait = Wait::from_secs(600);
 
@@ -114,27 +114,46 @@ impl Model {
     }
 }
 
-/// Questions asked today.
+/// Questions asked today, all of them or those for others.
 pub async fn used_today(app: &App) -> anyhow::Result<u32> {
+    counted(app, "model_day").await
+}
+
+pub async fn lent_today(app: &App) -> anyhow::Result<u32> {
+    counted(app, "lent_day").await
+}
+
+async fn counted(app: &App, counter: &str) -> anyhow::Result<u32> {
     let today = Utc::now().with_timezone(&app.config.tz).date_naive();
-    let counted = app.store.instance("model_day").await?.unwrap_or_default();
+    let counted = app.store.instance(counter).await?.unwrap_or_default();
     Ok(match counted.split_once(' ') {
         Some((day, n)) if day == today.to_string() => n.parse().unwrap_or(0),
         _ => 0,
     })
 }
 
-async fn spend(app: &App, model: &Model) -> Result<()> {
+/// Counts a question before it is asked. Those for others count twice: they have a limit of
+/// their own, and they never go beyond ours.
+async fn spend(app: &App, model: &Model, lent: Option<u32>) -> Result<()> {
     let internal = |_| ReadError::Model("Zähler nicht lesbar".into());
-    let used = used_today(app).await.map_err(internal)?;
-    if used >= model.limit {
-        return Err(ReadError::Budget);
-    }
     let today = Utc::now().with_timezone(&app.config.tz).date_naive();
-    app.store
-        .set_instance("model_day", &format!("{today} {}", used + 1))
-        .await
-        .map_err(|e| internal(e.into()))
+    let counters = [("model_day", Some(model.limit)), ("lent_day", lent)];
+    let mut next = Vec::new();
+    for (counter, limit) in counters {
+        let Some(limit) = limit else { continue };
+        let used = counted(app, counter).await.map_err(internal)?;
+        if used >= limit {
+            return Err(ReadError::Budget);
+        }
+        next.push((counter, format!("{today} {}", used + 1)));
+    }
+    for (counter, value) in next {
+        app.store
+            .set_instance(counter, &value)
+            .await
+            .map_err(|e| internal(e.into()))?;
+    }
+    Ok(())
 }
 
 /// What the agent knows from its last visit.
@@ -143,6 +162,8 @@ pub struct Memory<'a> {
     /// Pages with events, one per line.
     pub pages: Option<&'a str>,
     pub hash: Option<&'a str>,
+    /// We read for somebody else, with this many questions a day.
+    pub lent: Option<u32>,
 }
 
 /// Looks for events at an address. If nothing has changed since last time, the reading is
@@ -154,7 +175,7 @@ pub async fn visit(
     venue: &str,
     memory: Memory<'_>,
 ) -> Result<Reading> {
-    if memory.hash.is_none() {
+    if memory.hash.is_none() && memory.pages.is_none() {
         let recent = model.recent.lock().await;
         if let Some((when, reading)) = recent.get(address) {
             if when.elapsed() < REMEMBER {
@@ -170,14 +191,16 @@ pub async fn visit(
         .filter_map(|l| Url::parse(l).ok())
         .collect();
     let reading = if known.is_empty() {
-        browse(app, model, venue, vec![start], memory.hash).await?
+        browse(app, model, venue, vec![start], memory.hash, memory.lent).await?
     } else {
-        match browse(app, model, venue, known, memory.hash).await {
+        match browse(app, model, venue, known, memory.hash, memory.lent).await {
             // The programme has moved: look for it again.
             Ok(r) if r.candidates.is_empty() && Some(r.raw_hash.as_str()) != memory.hash => {
-                browse(app, model, venue, vec![start], None).await?
+                browse(app, model, venue, vec![start], None, memory.lent).await?
             }
-            Err(ReadError::Status(_)) => browse(app, model, venue, vec![start], None).await?,
+            Err(ReadError::Status(_)) => {
+                browse(app, model, venue, vec![start], None, memory.lent).await?
+            }
             other => other?,
         }
     };
@@ -193,6 +216,7 @@ async fn browse(
     venue: &str,
     from: Vec<Url>,
     hash: Option<&str>,
+    lent: Option<u32>,
 ) -> Result<Reading> {
     let fetched = |url: Url| async move {
         let (url, html) = app.reader.allowed_page(url).await?;
@@ -233,7 +257,7 @@ async fn browse(
             if questions >= MAX_QUESTIONS {
                 break;
             }
-            spend(app, model).await?;
+            spend(app, model, lent).await?;
             questions += 1;
             let question = llm::question(venue, today, page.url.as_str(), &piece);
             let reply = model.ask(&question).await?;
@@ -284,7 +308,7 @@ async fn browse(
     Ok(reading)
 }
 
-fn fingerprint<'a>(texts: impl Iterator<Item = &'a str>) -> String {
+pub fn fingerprint<'a>(texts: impl Iterator<Item = &'a str>) -> String {
     let mut digest = Sha256::new();
     for t in texts {
         digest.update(t);

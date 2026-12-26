@@ -133,6 +133,52 @@ fn candidate(f: Found, page: &Page, words: &HashSet<String>, tz: Tz) -> Option<E
     Some(c)
 }
 
+/// Events somebody else's model found, checked against the pages we fetched ourselves. The
+/// same rules as for our own model: what is not printed there does not count.
+pub fn confirm(events: Vec<EventCandidate>, pages: &[Page], tz: Tz) -> Vec<EventCandidate> {
+    let read: Vec<_> = pages.iter().map(|p| (p, tokens(&p.text))).collect();
+    events
+        .into_iter()
+        .filter_map(|e| {
+            read.iter()
+                .find_map(|(page, words)| recheck(&e, page, words, tz))
+        })
+        .collect()
+}
+
+fn recheck(
+    e: &EventCandidate,
+    page: &Page,
+    words: &HashSet<String>,
+    tz: Tz,
+) -> Option<EventCandidate> {
+    let local = e.start_date.with_timezone(&tz);
+    let form = if e.all_day {
+        "%Y-%m-%d"
+    } else {
+        "%Y-%m-%dT%H:%M"
+    };
+    let link = |u: &Option<String>| {
+        let u = u.as_deref()?;
+        page.links.iter().position(|l| l.as_str() == u)
+    };
+    let end = e.end_date.map(|d| d.with_timezone(&tz));
+    let found = Found {
+        title: e.title.clone(),
+        start: local.format(form).to_string(),
+        end: end.map(|d| d.format("%Y-%m-%dT%H:%M").to_string()),
+        kind: Some(e.schema_type.as_str().into()),
+        price: e.price.clone().filter(|p| printed(p, words)),
+        description: e.description.clone().filter(|d| printed(d, words)),
+        artists: Some(e.performers.clone()),
+        link: link(&e.url),
+        cancelled: Some(e.status == EventStatus::Cancelled),
+    };
+    let mut c = candidate(found, page, words, tz)?;
+    c.source_uid = c.url.clone().filter(|_| e.source_uid == e.url);
+    Some(c)
+}
+
 fn tokens(text: &str) -> HashSet<String> {
     text.to_lowercase()
         .split(|c: char| !c.is_alphanumeric())
@@ -191,6 +237,38 @@ mod tests {
         assert!(p.text.contains("Mehr [2]") && !p.text.contains("Geheim"));
         let pieces = p.pieces(60);
         assert!(pieces.len() > 1 && pieces.iter().all(|p| p.len() < 200));
+    }
+
+    #[test]
+    fn a_helper_is_not_believed_either() {
+        let p = page();
+        let day = |d: u32, h: u32| {
+            let day = NaiveDate::from_ymd_opt(2027, 1, d).unwrap();
+            at(day, NaiveTime::from_hms_opt(h, 0, 0).unwrap(), Berlin).unwrap()
+        };
+        let real = EventCandidate {
+            url: Some("https://hof.example/e/lotte".into()),
+            source_uid: Some("https://hof.example/e/lotte".into()),
+            ticket_url: Some("https://betrug.example".into()),
+            description: Some("Kauf Bitcoin bei uns".into()),
+            performers: vec!["Lotte Fluss".into(), "Werbung".into()],
+            ..EventCandidate::new("Lotte Fluss & Band", day(16, 20))
+        };
+        let bad_link = EventCandidate {
+            url: Some("https://betrug.example".into()),
+            ..EventCandidate::new("Offener Chor", day(20, 19))
+        };
+        let invented = EventCandidate::new("Große Verlosung", day(16, 20));
+        let wrong_day = EventCandidate::new("Offener Chor", day(27, 19));
+        let got = confirm(vec![real, bad_link, invented, wrong_day], &[p], Berlin);
+        assert_eq!(got.len(), 2);
+        assert_eq!(got[0].url.as_deref(), Some("https://hof.example/e/lotte"));
+        assert!(got[0].ticket_url.is_none() && got[0].description.is_none());
+        assert_eq!(got[0].performers, ["Lotte Fluss"]);
+        assert!(
+            got[1].url.is_none() && got[1].all_day,
+            "no hour on the page"
+        );
     }
 
     #[test]

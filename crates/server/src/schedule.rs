@@ -1,8 +1,9 @@
 //! Background jobs: read channels that are due, send and receive calendar mail.
 
 use crate::reader::ReadError;
-use crate::{agent, demo, invites, network, publish, App};
+use crate::{agent, demo, invites, lend, network, publish, App};
 use chrono::Utc;
+use happenings_core::EventCandidate;
 use happenings_store::{Channel, Outcome, RunResult};
 use std::time::Duration;
 
@@ -71,6 +72,15 @@ pub fn start(app: App) {
             .await;
         }
     });
+    let helping = app.clone();
+    tokio::spawn(async move {
+        loop {
+            tokio::time::sleep(helping.config.sync_every.min(Duration::from_secs(600))).await;
+            if let Err(e) = lend::round(&helping).await {
+                tracing::error!("helping: {e:#}");
+            }
+        }
+    });
     if app.mailer.is_some() {
         tokio::spawn(async move {
             loop {
@@ -105,6 +115,7 @@ pub async fn run(app: &App, channel: &Channel) -> anyhow::Result<Result<Tally, R
             let memory = agent::Memory {
                 pages: channel.pages.as_deref(),
                 hash: channel.raw_hash.as_deref(),
+                lent: None,
             };
             let venue = app
                 .store
@@ -112,6 +123,9 @@ pub async fn run(app: &App, channel: &Channel) -> anyhow::Result<Result<Tally, R
                 .await?
                 .unwrap_or_default();
             reading = agent::visit(app, model, &channel.url, &venue.name, memory).await;
+        }
+        if matches!(reading, Err(ReadError::Nothing)) && app.model.is_none() {
+            reading = lend::instead(app, channel).await?;
         }
         match reading {
             Ok(r) => {
@@ -127,6 +141,11 @@ pub async fn run(app: &App, channel: &Channel) -> anyhow::Result<Result<Tally, R
                 };
                 (if unchanged { Vec::new() } else { r.candidates }, result)
             }
+            Err(ReadError::Asked) => {
+                let asked = RunResult::Asked(ReadError::Asked.to_string());
+                app.store.finish_run(channel.id, &asked).await?;
+                return Ok(Err(ReadError::Asked));
+            }
             Err(e) => {
                 tracing::warn!("{}: {e}", channel.url);
                 app.store
@@ -136,6 +155,16 @@ pub async fn run(app: &App, channel: &Channel) -> anyhow::Result<Result<Tally, R
             }
         }
     };
+    settle(app, channel, candidates, &result).await.map(Ok)
+}
+
+/// Hands what was found to matching, whoever found it.
+pub async fn settle(
+    app: &App,
+    channel: &Channel,
+    candidates: Vec<EventCandidate>,
+    result: &RunResult,
+) -> anyhow::Result<Tally> {
     let mut tally = Tally {
         found: candidates.len(),
         ..Tally::default()
@@ -150,7 +179,7 @@ pub async fn run(app: &App, channel: &Channel) -> anyhow::Result<Result<Tally, R
         }
     }
     // Last, so that a failure half-way is read again next time.
-    app.store.finish_run(channel.id, &result).await?;
+    app.store.finish_run(channel.id, result).await?;
     tracing::info!(
         "{}: {} found, {} new, {} changed",
         channel.url,
@@ -158,5 +187,5 @@ pub async fn run(app: &App, channel: &Channel) -> anyhow::Result<Result<Tally, R
         tally.new,
         tally.changed
     );
-    Ok(Ok(tally))
+    Ok(tally)
 }

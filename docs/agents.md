@@ -1,6 +1,6 @@
 # Agents
 
-For venues without a calendar feed and without event data on their website. There are two ways, and they work side by side: the built-in agent reads what it can, an agent of yours does the rest.
+For venues without a calendar feed and without event data on their website. The built-in agent reads what it can, an agent of yours does the rest, and instances with a model can read for those without.
 
 ## The built-in agent
 
@@ -30,6 +30,15 @@ docker compose exec happenings happenings venue test https://example.org/program
 ```
 
 It cannot read pages that are empty without JavaScript, pictures of flyers, or Instagram.
+
+## Lend your model, or borrow one
+
+Instances on the same [index](index-node.md) can help each other.
+
+- **You have a model:** *Mehr → Betreiben → Agenten → Anderen helfen*. Set how many questions a day others may cost you (20 to start with). They count towards your daily limit.
+- **You have none:** *Hilfe von anderen* lists who offers help. Compare the fingerprint and press *Annehmen*. Venues that wait are asked for at once; answers take up to an hour.
+
+Whoever asks sends only name and address of a venue, never a question, so your model cannot be used for anything else. Whoever is helped checks every event against the page. Details: [ADR 0022](adr/0022-lending-a-model.md).
 
 ## Your own agent
 

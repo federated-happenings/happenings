@@ -31,6 +31,8 @@ pub const PAUSE: Wait = Wait::from_millis(700);
 
 #[derive(Debug, thiserror::Error)]
 pub enum ReadError {
+    #[error("Eine andere Instanz liest diese Seite für dich. Das kann ein paar Stunden dauern")]
+    Asked,
     #[error("Das ist keine Web-Adresse")]
     Address,
     #[error("Adressen im lokalen Netz sind nicht erlaubt")]

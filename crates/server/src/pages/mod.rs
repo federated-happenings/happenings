@@ -104,6 +104,8 @@ pub fn router(app: App) -> Router {
         .route("/event/{id}/bild.png", get(events::picture))
         .route("/agenten", get(agents::show))
         .route("/agenten/schluessel", post(agents::set_key))
+        .route("/agenten/verleihen", post(agents::lend))
+        .route("/agenten/helfer", post(agents::helper))
         .route("/mcp", post(agents::mcp))
         .route(
             "/api/v1/venues",

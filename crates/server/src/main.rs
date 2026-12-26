@@ -15,6 +15,7 @@ mod error;
 mod geocode;
 mod invites;
 mod labels;
+mod lend;
 mod network;
 mod pages;
 mod passkey;

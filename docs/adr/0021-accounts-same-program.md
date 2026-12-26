@@ -28,4 +28,4 @@ Whoever opens an instance to others has legal duties; the program helps with a p
 
 Passkeys belong to a domain. Changing it means new passkeys, so a mailbox is worth having. Without one, a member who loses all devices needs a new invitation.
 
-Shared instances have no language model of their own. How instances at home can lend them theirs is the next decision.
+Shared instances have no language model of their own. Instances at home can lend them theirs ([ADR 0022](0022-lending-a-model.md)).

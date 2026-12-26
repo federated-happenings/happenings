@@ -2,7 +2,7 @@
 {% import "components/macros.html" as ui %}
 {% block main %}
 <div class="narrow"><h1 class="m">Agenten</h1>
-<p class="p">Viele Orte haben keinen Kalender-Feed. Für sie gibt es zwei Wege: Diese Instanz liest die Website selbst mit einem Sprachmodell, oder ein Agent von dir bringt die Events.</p>
+<p class="p">Viele Orte haben keinen Kalender-Feed. Für sie gibt es drei Wege: Diese Instanz liest die Website selbst mit einem Sprachmodell, eine andere Instanz tut es für sie, oder ein Agent von dir bringt die Events.</p>
 <h2>Wartet auf einen Agenten</h2>
 {% if waiting.is_empty() %}<p class="p">Niemand. Alle Orte werden gelesen.</p>{% endif %}
 <div class="tight">{% for v in waiting %}<a class="row" href="/ort/{{ v.id }}#quelle"><div><b>{{ v.name }}</b><small>{{ v.problem }}</small></div></a>{% endfor %}</div>
@@ -11,6 +11,19 @@
 <p class="p">{{ name }} liest mit, wenn eine Website weder Feed noch Event-Daten hat. Gefragt wird es nur, wenn sich die Seite geändert hat.</p>
 <div class="facts" style="margin-top:12px"><div><small>Orte</small><b>{{ read_by_model }}</b></div><div><small>Fragen heute</small><b>{{ used }}</b></div><div><small>Höchstens</small><b>{{ limit }}</b></div></div>
 {% else %}<p class="p">Aus. Trag in der .env HAPPENINGS_LLM_URL und HAPPENINGS_LLM_MODEL ein, zum Beispiel von Ollama bei dir zu Hause, und starte neu.</p>{% endif %}
+{% if model.is_some() %}<h2 id="helfen">Anderen helfen</h2>
+<p class="p" style="margin-bottom:12px">Nicht jede Instanz hat ein Sprachmodell. Deins kann für andere Websites von Orten lesen. Sie nennen nur die Adresse, die Frage stellt immer deine Instanz. Für etwas anderes lässt sich dein Modell so nicht benutzen.</p>
+{% if index %}<form class="stack-form" method="post" action="/agenten/verleihen"><label class="check"><input type="checkbox" name="on" value="1"{% if lending.on %} checked{% endif %}><span>Für andere lesen<small>{% if lending.on %}Heute {{ lent }} von {{ lending.per_day }} Fragen{% else %}Gerade aus{% endif %}</small></span></label>
+<label class="hp-field">Fragen am Tag für andere<input type="number" name="per_day" min="1" max="1000" value="{{ lending.per_day }}"></label><p class="hint">Eine Website braucht eine bis acht. Sie zählen zu deinem Tageslimit von {{ limit }} dazu.</p>
+<div><button class="hp-btn" data-main data-wait="Moment">Speichern</button></div></form>
+{% else %}<p class="p">Dafür braucht deine Instanz einen <a href="/netzwerk">Index</a>, der sie eingelassen hat.</p>{% endif %}
+{% else %}<h2 id="hilfe">Hilfe von anderen</h2>
+<p class="p" style="margin-bottom:12px">Instanzen mit Sprachmodell können Websites für dich lesen. Sie erfahren Name und Adresse der Orte, sonst nichts. Was sie finden, prüft deine Instanz auf der Website nach.</p>
+{% if !index %}<p class="p">Dafür braucht deine Instanz einen <a href="/netzwerk">Index</a>, der sie eingelassen hat.</p>
+{% else if offers.is_empty() %}<p class="p">Auf deinem Index bietet das gerade niemand an.</p>{% endif %}
+<div class="tight">{% for o in offers %}<div class="row"><div><b>{{ o.name }}</b><small>{% if o.model.is_empty() %}bietet gerade nichts an{% else %}{{ o.model }}{% endif %}<br>Kennung {{ o.fingerprint }}</small></div><form class="inline" method="post" action="/agenten/helfer"><input type="hidden" name="key" value="{{ o.key }}"><input type="hidden" name="name" value="{{ o.name }}"><button class="hp-btn"{% if !o.accepted %} data-main{% endif %} name="on" value="{% if o.accepted %}0{% else %}1{% endif %}" data-wait="Moment">{% if o.accepted %}Nicht mehr{% else %}Annehmen{% endif %}</button></form></div>{% endfor %}</div>
+{% if wishes > 0 %}<p class="hint" style="margin-top:8px">Gerade gefragt: {{ wishes }} {% if wishes == 1 %}Ort{% else %}Orte{% endif %}.</p>{% endif %}
+{% endif %}
 <h2 id="eigene">Eigener Agent</h2>
 <p class="p" style="margin-bottom:12px">Hermes, Claude oder ein anderer Agent mit Browser schafft auch Seiten, die erst im Browser entstehen. Er fragt hier nach, welche Orte warten, und gibt die Events ab.</p>
 {% if let Some(k) = key %}
