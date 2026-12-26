@@ -4,6 +4,7 @@ use super::{html, Page};
 use crate::auth::Curator;
 use crate::error::Result;
 use crate::present::Person;
+use crate::reader::ReadError;
 use crate::{agent, labels, App};
 use askama::Template;
 use axum::extract::{Path, State};
@@ -21,8 +22,8 @@ struct Row {
     /// Date and venue.
     place: String,
     state: String,
-    /// Can be started again.
-    event: Option<i64>,
+    /// Where to start it again.
+    again: Option<String>,
 }
 
 #[derive(Template)]
@@ -51,25 +52,40 @@ pub async fn show(State(app): State<App>, Curator(me): Curator) -> Result<Html<S
         name: j.title.clone(),
         place: format!("{}, {}", labels::date(j.start_date, tz), j.venue),
         state,
-        event: again.then_some(j.event_id),
+        again: again.then(|| format!("/jobs/{}/nochmal", j.event_id)),
     };
 
     // Venues first: they bring the events.
     let mut running = Vec::new();
     let reading: HashMap<i64, _> = app.progress.running().into_iter().collect();
-    if !reading.is_empty() {
-        for c in app.store.channels().await? {
-            let Some(step) = reading.get(&c.id) else {
-                continue;
-            };
-            let venue = app.store.venue(&c.venue_id).await?.unwrap_or_default();
-            running.push(Row {
-                href: format!("/ort/{}", venue.id),
-                name: venue.name,
-                place: "Programm".into(),
-                state: labels::step(*step),
-                event: None,
-            });
+    let (mut queued, mut broken) = (Vec::new(), Vec::new());
+    for c in app.store.channels().await? {
+        let step = reading.get(&c.id);
+        let asked = ReadError::Asked.to_string();
+        let problem = c.last_error.as_ref().filter(|e| **e != asked);
+        let new = c.last_run.is_none();
+        if step.is_none() && (!c.enabled || !c.is_own() || (!new && problem.is_none())) {
+            continue;
+        }
+        let venue = app.store.venue(&c.venue_id).await?.unwrap_or_default();
+        let mut row = Row {
+            href: format!("/ort/{}", venue.id),
+            name: venue.name,
+            place: "Programm".into(),
+            state: String::new(),
+            again: None,
+        };
+        match (step, problem) {
+            (Some(step), _) => {
+                row.state = labels::step(*step);
+                running.push(row);
+            }
+            (None, Some(problem)) if !new => {
+                row.state = problem.clone();
+                row.again = Some(format!("/ort/{}/lesen", venue.id));
+                broken.push(row);
+            }
+            _ => queued.push(row),
         }
     }
     let busy: HashMap<i64, _> = app.researching.running().into_iter().collect();
@@ -89,21 +105,21 @@ pub async fn show(State(app): State<App>, Curator(me): Curator) -> Result<Html<S
         page: Page::new("Jobs", "jobs", &person),
         counts: [
             ("Läuft", running.len()),
-            ("Wartet", waiting.len()),
+            ("Wartet", waiting.len() + queued.len()),
             ("Fertig", done.len()),
-            ("Fehler", failed.len()),
+            ("Fehler", failed.len() + broken.len()),
         ],
         percent: (done.len() + failed.len()) * 100 / all.max(1),
-        more: waiting.len().saturating_sub(ROWS),
-        waiting: waiting
-            .iter()
+        more: (waiting.len() + queued.len()).saturating_sub(ROWS),
+        waiting: queued
+            .into_iter()
+            .chain(waiting.iter().map(|j| row(j, j.note.clone(), false)))
             .take(ROWS)
-            .map(|j| row(j, j.note.clone(), false))
             .collect(),
-        failed: failed
-            .iter()
+        failed: broken
+            .into_iter()
+            .chain(failed.iter().map(|j| row(j, j.note.clone(), true)))
             .take(ROWS)
-            .map(|j| row(j, j.note.clone(), true))
             .collect(),
         done: done
             .iter()
@@ -128,6 +144,7 @@ pub async fn show(State(app): State<App>, Curator(me): Curator) -> Result<Html<S
 
 /// Everything that waits or failed, at once.
 pub async fn again(State(app): State<App>, _: Curator) -> Result<Redirect> {
+    app.store.hurry_failed().await?;
     app.store.research_again(None).await?;
     Ok(Redirect::to("/jobs"))
 }

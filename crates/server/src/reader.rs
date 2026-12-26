@@ -61,6 +61,13 @@ pub enum ReadError {
     Budget,
 }
 
+impl ReadError {
+    /// Is this kept message about the model, not the page? Then trying again soon may help.
+    pub fn is_outage(message: &str) -> bool {
+        message.starts_with("Das Sprachmodell hilft gerade nicht")
+    }
+}
+
 type Result<T, E = ReadError> = std::result::Result<T, E>;
 
 /// What an address gave us.

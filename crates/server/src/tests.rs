@@ -2220,3 +2220,77 @@ async fn what_the_index_knows_is_not_asked_again() {
         "{page}"
     );
 }
+
+/// A server that is busy: with the first `busy` questions, then it answers.
+async fn busy_model(busy: usize) -> (String, Arc<Mutex<usize>>) {
+    let asked = Arc::new(Mutex::new(0));
+    let (count, day) = (asked.clone(), Utc::now() + Duration::days(4));
+    let programme = format!("<p>Quizabend, {}, 20 Uhr. Der Eintritt ist frei, die Bar hat offen, kommt gern vorbei.</p>", day.format("%d.%m."));
+    let answer = serde_json::json!({"open": [], "events": [
+        {"title": "Quizabend", "start": format!("{}T20:00", day.format("%Y-%m-%d"))}
+    ]})
+    .to_string();
+    let site = Router::new()
+        .route("/", get(move || async move { Html(programme) }))
+        .route(
+            "/v1/chat/completions",
+            axum::routing::post(move || async move {
+                let mut n = count.lock().unwrap();
+                *n += 1;
+                if *n <= busy {
+                    return Err(StatusCode::SERVICE_UNAVAILABLE);
+                }
+                Ok(axum::Json(
+                    serde_json::json!({"choices":[{"message":{"content":answer}}]}),
+                ))
+            }),
+        );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, site).await.unwrap() });
+    (address, asked)
+}
+
+#[tokio::test]
+async fn a_busy_model_does_not_fail_the_venue() {
+    let (site, asked) = busy_model(2).await;
+    let model = format!("{site}/v1");
+    let app = app(|c| (c.llm_url, c.llm_model) = (Some(model), Some("m".into()))).await;
+    started(&app).await;
+    add(&app, &format!("url={site}/&name=Hof")).await;
+    assert_eq!(*asked.lock().unwrap(), 3);
+    assert_eq!(app.store.upcoming(Utc::now()).await.unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn a_venue_that_failed_is_a_failed_job() {
+    let (site, asked) = busy_model(4).await;
+    let model = format!("{site}/v1");
+    let app = app(|c| (c.llm_url, c.llm_model) = (Some(model), Some("m".into()))).await;
+    started(&app).await;
+    add(&app, &format!("url={site}/&name=Hof")).await;
+    assert_eq!(*asked.lock().unwrap(), 4, "it gives up");
+    let page = open(&app, "/jobs").await.body;
+    assert!(
+        page.contains("Status 503") && page.contains("/ort/hof/lesen"),
+        "{page}"
+    );
+    assert!(
+        crate::schedule::due(&app).await.unwrap().is_empty(),
+        "not at once"
+    );
+
+    post(&app, "/jobs/nochmal", "").await;
+    let page = open(&app, "/jobs").await.body;
+    assert!(
+        !page.contains("Status 503") && page.contains("Programm"),
+        "it waits"
+    );
+    let due = crate::schedule::due(&app).await.unwrap();
+    crate::schedule::run(&app, &due[0]).await.unwrap().unwrap();
+    assert_eq!(app.store.upcoming(Utc::now()).await.unwrap().len(), 1);
+    assert!(!open(&app, "/jobs")
+        .await
+        .body
+        .contains("Hat nicht geklappt"));
+}
