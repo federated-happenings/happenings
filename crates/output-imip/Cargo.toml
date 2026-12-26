@@ -9,3 +9,14 @@ rust-version.workspace = true
 
 [dependencies]
 happenings-core.workspace = true
+happenings-output-ical.workspace = true
+async-imap.workspace = true
+chrono.workspace = true
+futures.workspace = true
+lettre.workspace = true
+mail-parser.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-rustls.workspace = true
+url.workspace = true
+webpki-roots.workspace = true

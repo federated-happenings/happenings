@@ -1,0 +1,32 @@
+{% extends "layout.html" %}
+{% import "components/macros.html" as ui %}
+{% block main %}
+<div class="narrow"><h1 class="m">Mehr</h1>
+{% if saved %}<p class="strip" role="status">Gespeichert</p>{% endif %}
+<h2 id="ort">Wo du bist</h2>
+<form class="stack-form" method="post"><input type="hidden" name="section" value="ort">
+<label class="hp-field">Stadt oder Adresse<input name="place" value="{{ s.place }}" autocomplete="street-address" placeholder="Wuppertal, Luisenstraße"></label>
+{% if place_unknown %}<p class="strip"><span>Diesen Ort haben wir nicht gefunden. Ohne ihn fehlen Entfernungen.</span></p>{% endif %}
+<label class="hp-field"><span>Umkreis: <output id="rv">{{ s.radius_km }}</output> km</span><input type="range" name="radius_km" min="1" max="50" value="{{ s.radius_km }}" data-output="rv"></label>
+<div><button class="hp-btn" data-main>Speichern</button></div></form>
+<h2 id="ansicht">Darstellung</h2>
+<form class="stack-form" method="post"><input type="hidden" name="section" value="ansicht">
+<fieldset class="choice"><legend>Ansicht</legend>{% for (v, l) in [("auto", "Wie Gerät"), ("tag", "Tag"), ("nacht", "Nacht")] %}<label><input type="radio" name="theme" value="{{ v }}"{% if s.theme.as_str() == *v %} checked{% endif %}><span>{{ l }}</span></label>{% endfor %}</fieldset>
+<fieldset class="choice"><legend>Schriftgröße</legend>{% for (v, l) in [("s", "Klein"), ("m", "Mittel"), ("l", "Groß")] %}<label><input type="radio" name="text" value="{{ v }}"{% if s.text.as_str() == *v %} checked{% endif %} data-text-preview><span>{{ l }}</span></label>{% endfor %}</fieldset>
+<label class="check"><input type="checkbox" name="quiet"{% if s.quiet %} checked{% endif %}><span>Ruhige Wand<small>Alle Plakate in unseren Farben, ohne die Farben der Orte</small></span></label>
+<div><button class="hp-btn" data-main>Speichern</button></div></form>
+<h2 id="kalender">Kalender</h2>
+<form class="stack-form" method="post"><input type="hidden" name="section" value="kalender">
+{% if mail %}
+<label class="hp-field">Kalender-Adresse<input name="invite_to" type="email" value="{{ s.invite_to }}" autocomplete="email" placeholder="du@example.org"></label>
+<p class="hint">Dorthin gehen Einladungen mit Ja, Nein und Vielleicht. Leer lassen, wenn du keine möchtest.</p>
+<label class="check"><input type="checkbox" name="suggest"{% if s.suggest %} checked{% endif %}><span>Auch zu Vorschlägen einladen<small>Zu den besten Plakaten, auf die du noch nicht geantwortet hast</small></span></label>
+<label class="hp-field">Höchstens Vorschläge pro Woche<input type="number" name="weekly_cap" min="0" max="50" value="{{ s.weekly_cap }}"></label>
+{% else %}<p class="p">Abonniere diese Adresse in deinem Kalender. Dort steht dann alles, wo du dabei bist.</p>{% endif %}
+{% if mail %}<div><button class="hp-btn" data-main>Speichern</button></div>{% endif %}
+{% call ui::copy("Dein Kalender-Feed", feed) %}</form>
+{% if !artists.is_empty() %}<h2>Du folgst</h2><div class="tight">{% for (id, name) in artists %}<a class="row" href="/kuenstler/{{ id }}"><b>{{ name }}</b></a>{% endfor %}</div>{% endif %}
+{% if owner %}<h2>Instanz</h2><div class="tight"><a class="row" href="/betreiben"><div><b>Betreiben</b><small>Quellen, Doppelte, Testpersonen</small></div></a></div>{% endif %}
+<p class="sm" style="margin-top:32px">happenings {{ page.version() }}, <a href="https://github.com/strhwste/happenings" rel="noopener noreferrer">Quellcode</a> unter AGPL-3.0</p>
+</div>
+{% endblock %}

@@ -10,3 +10,7 @@ rust-version.workspace = true
 [dependencies]
 happenings-core.workspace = true
 happenings-plugin-api.workspace = true
+chrono.workspace = true
+chrono-tz.workspace = true
+scraper.workspace = true
+serde_json.workspace = true

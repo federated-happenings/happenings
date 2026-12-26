@@ -1,0 +1,25 @@
+{% extends "layout.html" %}
+{% block main %}
+{% if let Some(t) = ticket %}
+<div class="disc">
+<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+  <h1 class="hp-n" style="font-size:32px;margin:0">Noch {{ left }}</h1>
+  {% if flipped %}<a class="hp-btn" href="/entdecken" data-swap>Vorderseite</a>{% else %}<a class="hp-btn" href="/entdecken?rueckseite={{ t.p.id }}" data-swap>Rückseite</a>{% endif %}
+</div>
+<div id="one" data-next>
+{% if let Some(facts) = back %}
+<article class="hp-ticket" data-id="{{ t.p.id }}" data-size="a4" data-answer="open">
+  <div class="back"><h3>{{ t.p.title }}</h3><p>{{ description }}</p>
+  <div class="facts" style="--paper:var(--wall)">{% for (label, value) in facts.0 %}<div><small>{{ label }}</small><b style="font-size:23px">{{ value }}</b></div>{% endfor %}</div>
+  <p class="b">{{ t.p.venue }}{% if !t.p.distance.is_empty() %}, {{ t.p.distance }}{% endif %}</p>
+  <p style="margin-top:auto"><a class="crumb" href="/event/{{ t.p.id }}">Alle Angaben</a></p></div>
+  <form class="hp-stubs" method="post" action="/event/{{ t.p.id }}/antwort"><input type="hidden" name="size" value="a4">{% let p = t.p %}{% include "components/stubs.html" %}</form>
+</article>
+{% else %}{{ t }}{% endif %}
+</div></div>
+{% else %}
+<h1 class="m">Alles gesehen</h1>
+<p class="lead" style="margin-bottom:16px">Du hast auf jedes Plakat geantwortet. Neue kommen, sobald die Orte wieder gelesen werden.</p>
+<a class="hp-btn" data-main href="/dabei">Zu Dabei</a>
+{% endif %}
+{% endblock %}

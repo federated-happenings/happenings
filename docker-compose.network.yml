@@ -1,0 +1,71 @@
+# Try out the network on one machine: an index and two instances that only talk to it.
+#
+#   docker compose -f docker-compose.network.yml up -d --build
+#   http://localhost:4278  Tal     http://localhost:4279  Berg     http://localhost:4280  Index
+#
+# Sample data only. No tokens: everyone who reaches the ports is the owner, so they are open
+# on this machine only. HAPPENINGS_BIND=0.0.0.0 opens them to the network at home.
+# Remove everything: docker compose -f docker-compose.network.yml down -v
+
+name: happenings-network
+
+x-program: &program
+  build: .
+  image: happenings:local
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+x-instance: &instance
+  HAPPENINGS_SHARE: "true"
+  HAPPENINGS_INDEX: http://index:4277
+  HAPPENINGS_SYNC_MINUTES: "1"
+  # The index is inside Docker's own network.
+  HAPPENINGS_ALLOW_PRIVATE_ADDRESSES: "true"
+
+services:
+  index:
+    <<: *program
+    command: ["/usr/local/bin/happenings", "index"]
+    environment:
+      HAPPENINGS_NAME: Testindex
+      HAPPENINGS_INDEX_OPEN: "true"
+    networks: [tal, berg]
+    ports: ["${HAPPENINGS_BIND:-127.0.0.1}:4280:4277"]
+    volumes: ["index:/data"]
+
+  # Tal and Berg are in separate networks: they cannot reach each other, only the index.
+  tal:
+    <<: *program
+    depends_on: [index]
+    networks: [tal]
+    environment:
+      <<: *instance
+      HAPPENINGS_NAME: Tal
+      HAPPENINGS_PUBLIC_URL: http://localhost:4278
+      HAPPENINGS_DEMO_VENUES: hof-12,kellerclub,kino-im-hof,laden-an-der-ecke,buchladen-oelberg
+    ports: ["${HAPPENINGS_BIND:-127.0.0.1}:4278:4277"]
+    volumes: ["tal:/data"]
+
+  berg:
+    <<: *program
+    depends_on: [index]
+    networks: [berg]
+    environment:
+      <<: *instance
+      HAPPENINGS_NAME: Berg
+      HAPPENINGS_PUBLIC_URL: http://localhost:4279
+      # The Kellerclub is read by both: one venue, one event, two sources.
+      HAPPENINGS_DEMO_VENUES: kellerclub,werkstatt-arrenberg,druckwerkstatt-nord,galerie-talachse,kubus
+    ports: ["${HAPPENINGS_BIND:-127.0.0.1}:4279:4277"]
+    volumes: ["berg:/data"]
+
+networks:
+  tal:
+  berg:
+
+volumes:
+  index:
+  tal:
+  berg:

@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}{{ row.name }}{% endblock %}
+{% block main %}
+<h1 class="m">{{ row.name }}</h1>
+<p class="lead">Eine happenings-Instanz im Index {{ index }}.</p>
+<h2>Folgen</h2>
+<p class="p" style="margin-bottom:12px">Trag diese Adresse in deiner Instanz unter Mehr, Betreiben, Netzwerk ein.</p>
+<div class="copy" style="grid-template-columns:1fr"><input readonly value="{{ host }}/i/{{ row.key }}" aria-label="Adresse"></div>
+<p class="hint" style="margin-top:8px">Kennung {{ row.fingerprint }}</p>
+{% endblock %}

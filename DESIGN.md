@@ -1,0 +1,256 @@
+# DESIGN.md
+
+Visual design and UI principles for Happenings. Binding for the web UI and for UI plugins. Styles are in `crates/server/static/happenings.css`, reference markup and the tear interaction in `happenings.js`. Both work without a frontend framework.
+
+## Idea
+
+happenings is a wall of posters. Events are pasted up, news is pasted over, and you tear off what you want. Every visual rule follows from one of these three things happening to paper. The interface around the posters is quiet: words, black, white, grey.
+
+## Principles
+
+1. **What, then when, then the rest.** The title is the picture and fills the sheet. The date is second and always sits at the foot. Time follows the date at about half its size. Category, distance and price are small.
+2. **Size says how well it fits you.** Sheets are A-series paper. The best match is A4, good matches are A5, the rest is A6. Two A6 make one A5, two A5 make one A4, so the wall always closes without holes. Every A4 sheet says in one sentence why it is big. Only fit decides the size, never the quality of a venue's design.
+3. **Orange is yours.** `tear` appears with your decision: while you tear the Yes stub, on "Dabei", in the stack and in your evening. Before that every stub is plain paper, so the events stay the loudest thing on the wall.
+4. **Paste over, never erase.** A cancelled event or a new date gets a strip in `paste`. The old date stays readable below it. The interface does what the data model does: annotate, never overwrite.
+5. **The wall is ours, the posters are theirs.** Venues, organizers and artists bring their own colours, mark and motif. Format, type, the place of the date and the stubs never change. See Guests.
+6. **Every poster has an imprint.** Source and age are always one line at the foot of the detail view, in words.
+
+## Colour
+
+- Put everything on `wall`. White `paper` and the stock colours stand out against it without outlines or shadows.
+- A guest's colours replace the paper colour. Everything below is the house poster, for venues without a look of their own.
+- The paper colour answers one question: what kind of evening is this? `stock-loud` for listening and dancing (Konzert, Party), `stock-watch` for sitting and watching (Film, Lesung, Ausstellung), `stock-join` for taking part (Treff, Workshop, Markt). A new category joins one of the three. There is no fourth colour.
+- Colour never stands alone. Pictogram and word name the category.
+- Text on stock colours and on `tear` is always black, in both themes.
+- An event without a category is printed on `paper`.
+- There is no red for errors and no green for success. Say what happened in words, on `paste` if it is urgent.
+- At night (`data-theme="nacht"`) the wall goes dark and the posters stay as bright as under a street lamp. `paper` turns dark grey, stock colours do not change.
+
+## Type
+
+One typeface, Bricolage Grotesque, in two cuts. **Narrow shouts, wide speaks.** `Bricolage Narrow` (width 75, weight 800) sets titles, dates, times and stubs. `Bricolage Text` (width 100, weights 400 to 800) sets everything you read in sentences. Fonts are served by the instance itself, never from a font service.
+
+- Sizes follow the paper: each step is about 1.4 times the one before (12, 16, 23, 32, 45, 64, 90, 128).
+- Text size is a personal setting with three steps: `small` is 11, 13 or 15px, body text 15, 16 or 18px (`data-text="s"`, none, `"l"`). Never set these two sizes in pixels, use `--small` and `--body`.
+- Use tabular figures for dates and times.
+- Write dates as weekday and date: "Sa 26.12." Never only "morgen", because sheets from different weeks hang side by side.
+- Do not use italics, all caps or letterspaced labels. Do not join facts with dots or slashes: use commas or separate columns.
+
+### Fitting a title
+
+Titles come from other people's websites, so they can be anything. The server sends two numbers with each sheet: `--word`, the length of the longest word, and `--chars`, the length of the title. The stylesheet computes the size.
+
+- Insert soft hyphens into words longer than 14 letters, or the whole title shrinks to fit that word.
+- A title longer than 60 characters never goes on A6. Use A5 or the timetable.
+- For a run write "bis 14.2." in place of the date and leave out the time.
+
+## Shape and space
+
+- Paper is cut straight: `radius-cut` is 0. The only round things are punched holes and the venue seal.
+- No outlines, no shadows, no gradients, no dividers. Separate things by gaps: `cut` (2px) inside one object, `fold` (8px) between sheets.
+- **Perforation means: this can be torn.** Never use it as decoration. A plain 2px gap is a scissor cut.
+- Nothing is tilted, except a stub that still hangs on (answer: maybe).
+
+## Motion
+
+Paper does three things. Besides that only the column in the mark turns (see Mark).
+
+| Move | When | How |
+| --- | --- | --- |
+| Paste | a sheet or strip arrives | unrolls top to bottom, 240ms, `hp-in`; strips left to right, `hp-paste-in` |
+| Tear | you tap a stub | the stub resists, rotates 9 degrees, then drops, 420ms |
+| Pull | you drag a stub on A4 or A5 | resists for 40px, comes loose with a short vibration, follows the finger, counts when let go |
+| Hang | you answer maybe | the stub stops at 7 degrees |
+
+Paste in only what is new since the last visit. No hover effects on posters, no loading shimmer: an empty wall says what is being read right now. With reduced motion every state appears at once.
+
+## Words
+
+- Speak to one person, informally (du), in plain verbs: "Ort hinzufügen", "Testlauf starten".
+- Answers are "Ja", "Vielleicht", "Nein", and the same words go to the calendar.
+- Give the reason, not a score: "Weil du Hof 12 folgst." Never "87 % Match".
+- Say where a fact comes from: "Quelle: hof12.example, gelesen vor 2 Stunden." If a model shortened the text, say so in words. No sparkle icon.
+- Prices are "frei", "Hut" or an amount.
+- An empty wall gives the next step: "Heute hängt hier nichts. Vergrößere den Umkreis oder füge einen Ort hinzu."
+- An error names what broke and what to do: "Open Ground ließ sich nicht lesen. Wir versuchen es in 3 Tagen wieder. Jetzt neu versuchen."
+
+## Guests
+
+A wall of real posters looks coherent because format, glue and tear strip are the same, not because the posters are.
+
+| Theirs | Ours, on every sheet |
+| --- | --- |
+| Paper colour and ink colour, for the whole sheet; typeface of the title | A-series format and size |
+| Mark, top left, in place of the venue's name | Date, facts and stubs in our type |
+| Motif, on A4 only | Date and facts at the foot, in this order |
+| | Stubs, perforation, paste strip, motion |
+
+**On their own page the guest is the host.** The page of a venue or an artist wears their colours: the wall is their paper, text their ink, surfaces lie in between. Frame, type, order and stubs stay ours, so nobody has to find their way again. Posters on an artist's page show the venue's colours, because there the question is where.
+
+- **Precedence.** Colours and motif: event, then artist, then venue, then house poster. The mark is always the venue's, because it says where to go.
+- **Quieter when smaller.** A4 may carry a motif, A5 and A6 colours and mark, the timetable only the colours behind the date.
+- **Mark.** One colour, printed in the guest's ink, 36px high on A4 (24px below a motif), 24px on A5, 20px on A6, times `--ms` so that square marks are as present as long ones. It is a mask, never a picture: no boxes, no second colour.
+- **Motif.** Shown whole or cropped at the edges only. No text of ours on it, no tint, no animation.
+- **Type.** The title may speak in one of five faces, the one closest to the guest's own: narrow (ours, Bricolage), wide (Archivo), serif (DM Serif Display), mono (JetBrains Mono), round (Fredoka). Set `data-face`; `--cw` and `--ca` keep titles fitting. Dates, times and facts stay in ours, so the wall can be read at a glance.
+- **Where it comes from.** Colours, face and mark are read from the guest's website as a proposal. Whoever runs the instance can change them.
+- **Orange.** A guest may use orange paper. The stubs stay below the perforation and keep their words.
+- **Rights.** A mark names the venue whose event it is, and is printed only on the instance that chose to. A motif comes only from the venue, the organizer or the artist. Flyers and story images are still deleted after extraction.
+- **Quiet wall.** Offer a setting that shows every event as a house poster.
+
+```toml
+[venue.look]
+paper = "#0c0c0c"
+ink = "#b6ff9c"
+mark = "kellerclub.svg"
+```
+
+## Pictograms
+
+Eight solid pictograms on a 24px grid, single colour. The word is always on the same sheet or row. Do not use emoji or an icon font. Navigation has no icons.
+
+## Plugins
+
+A plugin gets a **band**: one strip of `paper` with the plugin's name first. It may use `paper`, `ink`, `ink-2` and both text styles. It may not use `tear`, `paste` or the stock colours, change a sheet's size or its guest look, or add a perforation. Tokens are CSS custom properties, so they reach into web components.
+
+## Finding your way
+
+- **One event, one place per view.** The wall shows the best matches, below it only what is not on the wall. Someone who wants everything by date switches to the list.
+- **When and what combine.** Days and kinds of evening are separate filters. The kind filters carry their paper colour, so they are also the key to the stack.
+- **Back means back:** to the page you came from, at the same scroll position, and the link names it. To take back an answer the words are "Ändern" on the ticket and "Rückgängig" in the message.
+
+## Accessibility
+
+- Every text pair holds at least 4.5:1 in both themes. The tightest is `ink-2` on `wall-bare` with 5.4:1 by day.
+- Touch targets are at least 44px. The one exception is "Ändern" in a timetable row, with 24px.
+- Stubs are real form buttons and work without JavaScript. Their accessible name contains the event ("Ja: Plattenabend").
+- After tearing, focus moves to "Ändern", so every answer can be undone at once.
+- Guest colours are checked before they are shown. Below 4.5:1 the ink becomes black or white.
+- Focus is a solid 3px ring in `ink`.
+
+## Mark
+
+The mark is the Litfaßsäule: the place where posters are pasted up, pasted over and torn off. It stands left of the name, which is set in lower case in Bricolage Narrow.
+
+- **It turns when you scroll**, 0.22 degrees per pixel, and one poster further when you change the page. Down turns it left, up turns it back.
+- **Perspective.** The column is seen slightly from above, like its two rings. Every poster edge is an arc of the same ellipse (123 wide, 21 high). A poster narrows towards the edge and never slides flat across the body.
+- The posters use the paper colours, `tear`, `paper` and one guest pink. Print on them appears from 90px height, below that they stay plain.
+- With reduced motion the column stands still.
+- For one-colour uses (favicon, stamp, print) use the plain mark without posters.
+
+## Values
+
+| Token | Day | Night | Use |
+| --- | --- | --- | --- |
+| `wall` | `#d3d7d5` | `#161818` | The ground everything is pasted on. Page background, gaps, punched holes. Never a text box. |
+| `wall-bare` | `#c5cac8` | `#222525` | Glue mark left by a poster you tore down (answer: no). Nowhere else. |
+| `paper` | `#ffffff` | `#303434` | Paper without a category: timetable, stubs, bands, fields, secondary buttons. |
+| `ink` | `#000000` | `#f5f6f3` | All text on wall and paper. Fill of the one main button and the pressed toggle. Focus ring. |
+| `ink-2` | `#454a48` | `#b9bebb` | Secondary text on wall, wall-bare and paper: venue in a row, source, placeholder. Not on stock colours. |
+| `on-ink` | `#ffffff` | `#000000` | Text on ink. |
+| `tear` | `#ff4f00` | `#ff4f00` | Signal orange. Appears with your decision: tearing the Yes stub, Dabei, your slips in the stack, your evening. A fill, never a text colour. |
+| `on-tear` | `#000000` | `#000000` | Text on tear. White on orange is not allowed (3.3:1). |
+| `stock-loud` | `#ffd43b` | `#ffd43b` | House poster paper for listening and dancing: Konzert, Party. |
+| `stock-watch` | `#9db8f2` | `#9db8f2` | House poster paper for sitting and watching: Film, Lesung, Ausstellung. |
+| `stock-join` | `#3fb87a` | `#3fb87a` | House poster paper for taking part: Treff, Workshop, Markt. |
+| `on-stock` | `#000000` | `#000000` | Text and pictograms on all three stock colours, day and night. |
+| `paste` | `#000000` | `#f5f6f3` | Paste strip: cancelled, new date, clash. Always carries a word. |
+| `on-paste` | `#ffffff` | `#000000` | Text on paste. |
+
+| Token | Value | Use |
+| --- | --- | --- |
+| `cut` | `2px` | Scissor cut: gap between stubs, timetable rows, toggles. |
+| `fold` | `8px` | Gap between sheets on the wall. |
+| `pad` | `10px` | Inside an A6 or A5 sheet. |
+| `pad-a4` | `14px` | Inside an A4 sheet, a band or a field. |
+| `edge` | `16px` | Page margin on a phone. |
+| `block` | `32px` | Between sections. |
+| `edge-wide` | `45px` | Page margin and column gap on a desktop. |
+| `hit` | `44px` | Smallest touch target. |
+| `radius-cut` | `0` | All paper is cut straight. No rounded corners. |
+| `radius-seal` | `50%` | Venue seal only. |
+| `format-ratio` | `1.414` | Long side divided by short side, for every sheet. |
+| `perf-hole` | `3px` | Radius of a perforation hole. |
+| `perf-pitch` | `10px` | Distance between holes. |
+
+## Components
+
+### Mark
+
+The turning Litfaßsäule. Put the plain mark inline with an empty `<g class="turn"></g>` after its first path, then call `Happenings.column(svg, angle)` with the angle in degrees. Set `--mark-gap` to the colour of the ground behind it.
+
+### Ticket
+
+One event as a sheet of A-series paper. Send title, date, time, category, venue, distance, price and a size of `a4`, `a5` or `a6`.
+
+- Head: venue as mark or name, and the pictogram. Middle: title. Foot: date and time, then category, distance and price.
+- Use A4 once per phone screen, for the best match, and always with a reason.
+- On a wall put sheets in `hp-wall`. It folds to 2, 4 or 6 columns by its own width.
+- Order on the wall is by fit. Offer the timetable below it for order by date.
+
+### GuestSheets
+
+The same event as house poster, with colours, with mark and with motif. Send `paper` and `ink` as hex values, `mark` as inline SVG with `currentColor`, `art` as image. All looks shown here are invented. Rules: see Guests in the brand book.
+
+### TicketStates
+
+The state of an event is the state of its paper.
+
+- **Yes:** all stubs are gone. Your stub is in Mein Abend.
+- **Maybe:** the stub hangs by one corner.
+- **No:** the poster is off the wall and only its mark stays. Remove it on the next visit.
+- **New date:** strip with the new date in full size, the old one below it. Your yes becomes open again, because the new date may not suit you.
+- **Cancelled:** strip with the word above the date. No stubs.
+
+### TimetableRow
+
+The same event as a strip, ordered by date.
+
+- Use it for everything that did not become a sheet, for search results and for venue pages.
+- The guest's colours sit behind the date.
+- It has one stub, Ja. Maybe and no are in the detail view.
+- Titles wrap and are never cut off.
+
+### Stack
+
+The next two weeks as piles of paper, one slip per event in its category colour.
+
+- Your own events are orange, taller, and lie at the bottom of the pile.
+- Each day links to that day in the timetable. Give the link a name with day and count.
+- On the page of a single day use one pile per hour.
+- Guest colours do not appear here: this is about kinds of events.
+
+### Evening
+
+The stubs you tore off, in order.
+
+- State the walk between two events in minutes.
+- A clash is a paste strip that says by how much. Do not block it: people leave early.
+- A maybe lies in between on plain paper.
+
+### Band
+
+A plugin's note about an event, and the imprint below it. Name first, then one sentence. Several bands stack with 2px between them.
+
+### Controls
+
+Buttons, toggles and fields for everything that is not an answer to an event.
+
+- One main button per view, filled with `ink`. Never orange.
+- Toggles filter at once, without a button to confirm.
+- Labels stay visible above the field.
+
+### VenueSeal
+
+A venue as a round seal with up to three letters.
+
+- Filled: the venue publishes its own record.
+- Plain: others entered it.
+- Say the difference in words next to it at least once per page.
+
+### Pictograms
+
+Categories, their pictogram and the paper they are printed on. Konzert to Markt come from the December drafts. Ausstellung is new, because exhibitions are planned for phase 3.
+
+### Navigation
+
+Four places, in words. The current one gets a bar in `ink` and `aria-current="page"`. At the bottom on a phone, next to the name on a desktop.

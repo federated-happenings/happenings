@@ -1,0 +1,141 @@
+//! Matching stage 1: is this candidate an event we already know? (PLAN.md, phase 1)
+//!
+//! Decides in code, without a model. Stage 2 (phase 2) will take over pairs that end up as
+//! [`Decision::Unclear`]; until then they count as two events, which is the harmless mistake.
+
+use crate::EventCandidate;
+use chrono::{DateTime, Utc};
+
+/// What matching needs to know about a stored event.
+#[derive(Debug, Clone)]
+pub struct Known {
+    pub id: i64,
+    pub title: String,
+    pub start_date: DateTime<Utc>,
+    pub all_day: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Decision {
+    New,
+    Same { id: i64, reason: String },
+    Unclear { id: i64, reason: String },
+}
+
+const SAME: f64 = 0.8;
+const UNCLEAR: f64 = 0.55;
+
+/// `known` holds events of the same venue around the same day.
+pub fn decide(candidate: &EventCandidate, known: &[Known]) -> Decision {
+    let best = known
+        .iter()
+        .filter(|k| (k.start_date - candidate.start_date).num_hours().abs() < 14)
+        .map(|k| (similarity(&k.title, &candidate.title), k))
+        .max_by(|a, b| a.0.total_cmp(&b.0));
+    match best {
+        Some((s, k)) if s >= SAME => Decision::Same {
+            id: k.id,
+            reason: format!("same venue and day, title similarity {s:.2}"),
+        },
+        Some((s, k)) if s >= UNCLEAR => Decision::Unclear {
+            id: k.id,
+            reason: format!("same venue and day, but title similarity only {s:.2}"),
+        },
+        _ => Decision::New,
+    }
+}
+
+/// Dice coefficient over letter pairs, with one shortcut: a title that contains all words
+/// of the other ("Lotte Fluss" / "LOTTE FLUSS (Folk)") is the same.
+pub fn similarity(a: &str, b: &str) -> f64 {
+    let (a, b) = (normalize(a), normalize(b));
+    if a.is_empty() || b.is_empty() {
+        return 0.0;
+    }
+    if a == b {
+        return 1.0;
+    }
+    let (wa, wb): (Vec<_>, Vec<_>) = (a.split(' ').collect(), b.split(' ').collect());
+    let (short, long) = if wa.len() <= wb.len() {
+        (&wa, &wb)
+    } else {
+        (&wb, &wa)
+    };
+    if short.len() >= 2 && short.iter().all(|w| long.contains(w)) {
+        return 0.9;
+    }
+    let (pa, mut pb) = (pairs(&a), pairs(&b));
+    let total = pa.len() + pb.len();
+    let hits = pa
+        .iter()
+        .filter(|p| {
+            pb.iter()
+                .position(|q| q == *p)
+                .map(|i| pb.swap_remove(i))
+                .is_some()
+        })
+        .count();
+    2.0 * hits as f64 / total.max(1) as f64
+}
+
+fn normalize(s: &str) -> String {
+    let s: String = s
+        .to_lowercase()
+        .chars()
+        .filter(|c| *c != '\u{ad}')
+        .map(|c| if c.is_alphanumeric() { c } else { ' ' })
+        .collect();
+    s.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn pairs(s: &str) -> Vec<(char, char)> {
+    s.split(' ')
+        .flat_map(|w| {
+            let c: Vec<char> = w.chars().collect();
+            c.windows(2).map(|p| (p[0], p[1])).collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::TimeZone;
+
+    fn at(h: u32) -> DateTime<Utc> {
+        Utc.with_ymd_and_hms(2027, 1, 2, h, 0, 0).unwrap()
+    }
+
+    fn known(title: &str, h: u32) -> Vec<Known> {
+        vec![Known {
+            id: 7,
+            title: title.into(),
+            start_date: at(h),
+            all_day: false,
+        }]
+    }
+
+    #[test]
+    fn merges_spelling_variants() {
+        let c = EventCandidate::new("LOTTE FLUSS – solo", at(19));
+        assert!(matches!(
+            decide(&c, &known("Lotte Fluss", 20)),
+            Decision::Same { id: 7, .. }
+        ));
+    }
+
+    #[test]
+    fn keeps_different_events_of_one_evening_apart() {
+        let c = EventCandidate::new("Kneipenquiz", at(18));
+        assert_eq!(decide(&c, &known("Plattenabend", 20)), Decision::New);
+    }
+
+    #[test]
+    fn short_overlap_is_unclear_not_same() {
+        let c = EventCandidate::new("Jam für Anfänger", at(18));
+        assert!(!matches!(
+            decide(&c, &known("Jam", 20)),
+            Decision::Same { .. }
+        ));
+    }
+}

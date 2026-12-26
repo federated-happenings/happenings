@@ -1,20 +1,22 @@
 # Example venue configuration. Copy to open-ground.toml and adjust.
+# Files are read at every start. Venues can also be added in the browser.
 
 [venue]
 name = "Open Ground"
 city = "Wuppertal"
-osm_id = ""
+address = ""
+# Without coordinates, events count as near.
+# lat = 51.25
+# lon = 7.15
+# url = "https://…"
+
+# Colours of the venue's posters (DESIGN.md, Guests)
+# [venue.look]
+# paper = "#0c0c0c"
+# ink = "#ffffff"
 
 [[channel]]
-kind = "website"
 url = "https://…"
-extractor = "recipe"
-recipe = "open-ground-website@1.0.0"
-interval = "3d"
-share = true
-
-[[channel]]
-kind = "instagram"
-profile = "…"
-extractor = "llm"
-enabled = false
+interval = "3d"      # or hours: "12h"
+enabled = false      # set to true once url is filled in
+# extractor = "ical" # found out automatically; "recipe" and "llm" follow in phase 2

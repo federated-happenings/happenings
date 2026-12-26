@@ -1,0 +1,10 @@
+{% extends "layout.html" %}
+{% import "components/macros.html" as ui %}
+{% block main %}
+<div class="narrow"><h1 class="m">Orte</h1>
+{% if owner %}<a class="hp-btn" data-main href="/orte/neu">Ort hinzufügen</a>{% endif %}
+{% if !followed.is_empty() %}<h2>Du folgst {{ followed.len() }}</h2><div class="tight">{% for r in followed %}{% call ui::row(r) %}{% endfor %}</div>{% endif %}
+{% if !others.is_empty() %}<h2>{% if followed.is_empty() %}Alle Orte{% else %}Weitere Orte{% endif %}</h2><div class="tight">{% for r in others %}{% call ui::row(r) %}{% endfor %}</div>{% endif %}
+{% if followed.is_empty() && others.is_empty() %}<p class="lead" style="margin-top:16px">Noch keine Orte. Gib die Website von einem Laden ein, in den du gern gehst.</p>{% endif %}
+</div>
+{% endblock %}

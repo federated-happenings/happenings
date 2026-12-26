@@ -1,0 +1,563 @@
+//! The wall, the list, discovering one by one, and search.
+
+use super::{html, Page};
+use crate::auth::Me;
+use crate::error::Result;
+use crate::labels::{self, count};
+use crate::present::{Line, Person, Pile, Presenter, Size, Stack, Ticket, World};
+use crate::App;
+use askama::Template;
+use axum::extract::{Query, State};
+use axum::response::{Html, IntoResponse, Redirect, Response};
+use chrono::{Datelike, Days, NaiveDate, Utc};
+use happenings_core::{Answer, Stock};
+use happenings_store::{EventRow, Venue};
+use serde::Deserialize;
+
+/// Everything that narrows the wall lives in the address: it can be shared, bookmarked and
+/// works without JavaScript.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct Filter {
+    /// `heute`, `wochenende`, `naechstes`
+    wann: String,
+    tag: Option<NaiveDate>,
+    /// `loud,watch,join`
+    was: String,
+    frei: Option<u8>,
+    ansicht: String,
+    /// How many rows of a list; more on request.
+    zeilen: Option<usize>,
+}
+
+/// Rows of a list at first, and with every "Mehr zeigen".
+const ROWS: usize = 60;
+
+impl Filter {
+    fn has(&self, s: Stock) -> bool {
+        self.was.split(',').any(|w| w == s.as_str())
+    }
+
+    fn any(&self) -> bool {
+        !self.wann.is_empty() || self.tag.is_some() || !self.was.is_empty() || self.frei.is_some()
+    }
+
+    fn list(&self) -> bool {
+        self.ansicht == "liste"
+    }
+
+    fn href(&self) -> String {
+        let tag = self.tag.map(|d| d.to_string()).unwrap_or_default();
+        let rows = self.zeilen.map(|z| z.to_string()).unwrap_or_default();
+        let frei = if self.frei.is_some() { "1" } else { "" };
+        let pairs = [
+            ("wann", self.wann.as_str()),
+            ("tag", &tag),
+            ("was", &self.was),
+            ("frei", frei),
+            ("ansicht", &self.ansicht),
+            ("zeilen", &rows),
+        ];
+        let query: Vec<String> = pairs
+            .iter()
+            .filter(|(_, v)| !v.is_empty())
+            .map(|(k, v)| format!("{k}={v}"))
+            .collect();
+        if query.is_empty() {
+            "/".into()
+        } else {
+            format!("/?{}", query.join("&"))
+        }
+    }
+
+    fn with(&self, change: impl FnOnce(&mut Filter)) -> String {
+        let mut f = self.clone();
+        f.zeilen = None;
+        change(&mut f);
+        f.href()
+    }
+
+    fn toggled(&self, s: Stock) -> String {
+        self.with(|f| {
+            f.was = Stock::ALL
+                .into_iter()
+                .filter(|x| f.has(*x) != (*x == s))
+                .map(Stock::as_str)
+                .collect::<Vec<_>>()
+                .join(",");
+        })
+    }
+
+    fn day_fits(&self, day: NaiveDate, today: NaiveDate) -> bool {
+        if let Some(tag) = self.tag {
+            return day == tag;
+        }
+        // On Sunday the weekend is still this one.
+        let to_saturday = (5 + 7 - i64::from(today.weekday().num_days_from_monday())) % 7;
+        let saturday = if today.weekday() == chrono::Weekday::Sun {
+            today - Days::new(1)
+        } else {
+            today + Days::new(to_saturday as u64)
+        };
+        let friday = saturday - Days::new(1);
+        match self.wann.as_str() {
+            "heute" => day == today,
+            "wochenende" => day >= friday && day <= saturday + Days::new(1),
+            "naechstes" => day >= friday + Days::new(7) && day <= saturday + Days::new(8),
+            _ => true,
+        }
+    }
+
+    fn kind_fits(&self, e: &EventRow) -> bool {
+        (self.was.is_empty() || e.kind().stock().is_some_and(|s| self.has(s)))
+            && (self.frei.is_none() || is_free(e))
+    }
+}
+
+fn is_free(e: &EventRow) -> bool {
+    e.price.as_deref().is_some_and(|p| {
+        let p = p.to_lowercase();
+        p.starts_with("frei") || p.starts_with("hut")
+    })
+}
+
+/// A filter chip: address, label, active, colour of its dot.
+struct Chip {
+    href: String,
+    label: &'static str,
+    long: &'static str,
+    on: bool,
+    dot: &'static str,
+}
+
+#[derive(Template)]
+#[template(path = "pages/wall.html")]
+struct WallPage {
+    page: Page,
+    heading: String,
+    summary: String,
+    list: bool,
+    wall_href: String,
+    list_href: String,
+    when: Vec<Chip>,
+    what: Vec<Chip>,
+    clear: Option<String>,
+    stack: Stack,
+    tickets: Vec<Ticket>,
+    lines: Vec<Line>,
+    rest: Vec<Line>,
+    running: Vec<Line>,
+    next: Vec<Line>,
+    trouble: Vec<(String, String)>,
+    /// Address and number of the rows not shown.
+    more: Option<(String, usize)>,
+    empty_house: bool,
+}
+
+pub async fn wall(
+    State(app): State<App>,
+    Me(me): Me,
+    Query(filter): Query<Filter>,
+) -> Result<Response> {
+    if !me.settings.started {
+        return Ok(Redirect::to("/start").into_response());
+    }
+    let tz = app.config.tz;
+    let world = World::load(&app).await?;
+    let person = Person::load(&app, me).await?;
+    let show = Presenter {
+        world: &world,
+        person: &person,
+        tz,
+    };
+    let today = Utc::now().with_timezone(&tz).date_naive();
+    let day = |e: &EventRow| e.start_date.with_timezone(&tz).date_naive();
+
+    let reach: Vec<&EventRow> = world
+        .events
+        .iter()
+        .filter(|e| person.in_reach(e, world.venue(&e.venue_id)))
+        .collect();
+    let (runs, dated): (Vec<&EventRow>, Vec<&EventRow>) =
+        reach.into_iter().partition(|e| e.is_run());
+
+    let weekend = Filter {
+        wann: "wochenende".into(),
+        ..Filter::default()
+    };
+    let soon: Vec<_> = dated
+        .iter()
+        .filter(|e| weekend.day_fits(day(e), today))
+        .collect();
+    let free = soon.iter().filter(|e| is_free(e)).count();
+    let summary = match (soon.len(), free) {
+        (n, 0) => format!("{} am Wochenende", count(n, "Event", "Events")),
+        (n, f) => format!(
+            "{} am Wochenende, {f} frei oder mit Hut",
+            count(n, "Event", "Events")
+        ),
+    };
+
+    let piles = (0..14)
+        .map(|i| {
+            let d = today + Days::new(i);
+            let mut on_day: Vec<_> = dated
+                .iter()
+                .filter(|e| day(e) == d && !e.cancelled())
+                .collect();
+            on_day.sort_by_key(|e| {
+                (
+                    person.answer(e.id) == Answer::Yes,
+                    e.kind().stock().map(|s| std::cmp::Reverse(s.as_str())),
+                )
+            });
+            let weekday = labels::WEEKDAYS[d.weekday().num_days_from_monday() as usize];
+            // Many events must not push the wall off the screen.
+            let height = if on_day.len() > 7 {
+                (98 / on_day.len() as u32).max(3)
+            } else {
+                14
+            };
+            Pile {
+                href: filter.with(|f| {
+                    f.tag = if f.tag == Some(d) { None } else { Some(d) };
+                    f.wann.clear();
+                }),
+                weekday,
+                day: d.day(),
+                label: format!(
+                    "{weekday} {}.{}., {}",
+                    d.day(),
+                    d.month(),
+                    count(on_day.len(), "Event", "Events")
+                ),
+                current: filter.tag == Some(d),
+                slips: on_day
+                    .iter()
+                    .map(|e| match person.answer(e.id) {
+                        Answer::Yes => ("mine", height * 3 / 2),
+                        _ => (e.kind().stock().map_or("", |s| s.as_str()), height),
+                    })
+                    .collect(),
+            }
+        })
+        .collect();
+
+    let fits: Vec<&EventRow> = dated
+        .into_iter()
+        .filter(|e| {
+            filter.day_fits(day(e), today)
+                && filter.kind_fits(e)
+                && person.answer(e.id) != Answer::No
+        })
+        .collect();
+    let (tickets, mut rest) = if filter.list() {
+        (Vec::new(), Vec::new())
+    } else {
+        let (off, on): (Vec<&EventRow>, Vec<&EventRow>) = fits.iter().partition(|e| e.cancelled());
+        let (tickets, mut rest) = show.wall(show.ranked(on));
+        rest.extend(off);
+        (tickets, rest)
+    };
+    rest.sort_by_key(|e| e.start_date);
+
+    let when = [
+        ("", "Alles", "Alles"),
+        ("heute", "Heute", "Heute"),
+        ("wochenende", "Wochenende", "Dieses Wochenende"),
+        ("naechstes", "Nächstes", "Nächstes Wochenende"),
+    ]
+    .into_iter()
+    .map(|(key, label, long)| Chip {
+        href: filter.with(|f| {
+            f.wann = key.into();
+            f.tag = None;
+        }),
+        label,
+        long,
+        on: filter.tag.is_none() && filter.wann == key,
+        dot: "",
+    })
+    .collect();
+    let mut what: Vec<Chip> = Stock::ALL
+        .into_iter()
+        .map(|s| Chip {
+            href: filter.toggled(s),
+            label: labels::stock(s),
+            long: labels::stock(s),
+            on: filter.has(s),
+            dot: s.as_str(),
+        })
+        .collect();
+    what.push(Chip {
+        href: filter.with(|f| f.frei = if f.frei.is_some() { None } else { Some(1) }),
+        label: "frei",
+        long: "frei oder mit Hut",
+        on: filter.frei.is_some(),
+        dot: "",
+    });
+
+    let trouble = if person.profile.is_owner {
+        app.store
+            .channels()
+            .await?
+            .into_iter()
+            .filter(|c| c.enabled && c.last_error.is_some())
+            .map(|c| {
+                (
+                    c.venue_id.clone(),
+                    world
+                        .venue(&c.venue_id)
+                        .map(|v| v.name.clone())
+                        .unwrap_or_default(),
+                )
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let mine = world
+        .events
+        .iter()
+        .filter(|e| person.answer(e.id) == Answer::Yes && !e.cancelled());
+    let running = runs.into_iter().filter(|e| {
+        filter.tag.is_none() && filter.kind_fits(e) && person.answer(e.id) != Answer::No
+    });
+    let place = person
+        .profile
+        .settings
+        .place
+        .split(',')
+        .next()
+        .unwrap_or_default()
+        .trim()
+        .to_owned();
+
+    let listed: Vec<&EventRow> = if filter.list() { fits } else { rest };
+    let rows = filter.zeilen.unwrap_or(ROWS).clamp(ROWS, 5000);
+    let more = (listed.len() > rows).then(|| {
+        let href = filter.with(|f| f.zeilen = Some(rows + 2 * ROWS));
+        (href, listed.len() - rows)
+    });
+    let shown = show.lines(listed.into_iter().take(rows));
+    let (lines, rest) = if filter.list() {
+        (shown, Vec::new())
+    } else {
+        (Vec::new(), shown)
+    };
+
+    let page = WallPage {
+        page: Page::new("Aktuell", "aktuell", &person),
+        heading: if place.is_empty() {
+            "Aktuell".into()
+        } else {
+            place
+        },
+        summary,
+        list: filter.list(),
+        wall_href: filter.with(|f| f.ansicht.clear()),
+        list_href: filter.with(|f| f.ansicht = "liste".into()),
+        when,
+        what,
+        clear: filter.any().then(|| {
+            Filter {
+                ansicht: filter.ansicht.clone(),
+                ..Filter::default()
+            }
+            .href()
+        }),
+        stack: Stack { piles },
+        tickets,
+        lines,
+        rest,
+        more,
+        running: show.lines(running.take(ROWS)),
+        next: show.lines(mine.take(4)),
+        trouble,
+        empty_house: world.events.is_empty(),
+    };
+    Ok(html(&page)?.into_response())
+}
+
+#[derive(Template)]
+#[template(path = "pages/discover.html")]
+struct DiscoverPage {
+    page: Page,
+    left: String,
+    ticket: Option<Ticket>,
+    back: Option<super::events::Facts>,
+    description: String,
+    flipped: bool,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct Flip {
+    rueckseite: Option<i64>,
+}
+
+pub async fn discover(
+    State(app): State<App>,
+    Me(me): Me,
+    Query(flip): Query<Flip>,
+) -> Result<Html<String>> {
+    let world = World::load(&app).await?;
+    let person = Person::load(&app, me).await?;
+    let show = Presenter {
+        world: &world,
+        person: &person,
+        tz: app.config.tz,
+    };
+    let open: Vec<&EventRow> = world
+        .events
+        .iter()
+        .filter(|e| {
+            !e.cancelled()
+                && person.answer(e.id) == Answer::Open
+                && person.in_reach(e, world.venue(&e.venue_id))
+        })
+        .collect();
+    let left = count(open.len(), "Plakat", "Plakate");
+    let ranked = show.ranked(open);
+    // Turning a poster over must not deal the next one.
+    let event = flip
+        .rueckseite
+        .and_then(|id| ranked.iter().find(|e| e.id == id))
+        .or(ranked.first())
+        .copied();
+    let flipped = flip.rueckseite.is_some() && event.map(|e| e.id) == flip.rueckseite;
+    html(&DiscoverPage {
+        page: Page::new("Entdecken", "entdecken", &person),
+        left,
+        ticket: event.map(|e| show.ticket(e, Size::A4)),
+        back: event
+            .filter(|_| flipped)
+            .map(|e| super::events::Facts::of(e, app.config.tz)),
+        description: event
+            .and_then(|e| e.description.clone())
+            .unwrap_or_default(),
+        flipped,
+    })
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct Search {
+    q: String,
+}
+
+#[derive(Template)]
+#[template(path = "pages/search.html")]
+struct SearchPage {
+    page: Page,
+    q: String,
+    artists: Vec<(i64, String)>,
+    venues: Vec<Venue>,
+    lines: Vec<Line>,
+    found: String,
+}
+
+pub async fn search(
+    State(app): State<App>,
+    Me(me): Me,
+    Query(s): Query<Search>,
+) -> Result<Html<String>> {
+    let world = World::load(&app).await?;
+    let person = Person::load(&app, me).await?;
+    let show = Presenter {
+        world: &world,
+        person: &person,
+        tz: app.config.tz,
+    };
+    let q = s.q.trim().to_lowercase();
+    let hit = |parts: &[&str]| {
+        !q.is_empty()
+            && q.split_whitespace()
+                .all(|w| parts.iter().any(|p| p.to_lowercase().contains(w)))
+    };
+    let mut artists: Vec<(i64, String)> = world
+        .events
+        .iter()
+        .flat_map(|e| &e.artists)
+        .filter(|a| hit(&[&a.name]))
+        .map(|a| (a.id, a.name.clone()))
+        .collect();
+    artists.sort_by(|a, b| a.1.cmp(&b.1));
+    artists.dedup();
+    let mut venues: Vec<Venue> = world
+        .venues
+        .values()
+        .filter(|v| hit(&[&v.name, &v.city, &v.address]))
+        .cloned()
+        .collect();
+    venues.sort_by(|a, b| a.name.cmp(&b.name));
+    let mut hits = world.events.iter().filter(|e| {
+        let v = world.venue(&e.venue_id);
+        let names: Vec<&str> = e.artists.iter().map(|a| a.name.as_str()).collect();
+        hit(&[
+            &e.title,
+            labels::kind(e.kind()),
+            v.map_or("", |v| &v.name),
+            v.map_or("", |v| &v.city),
+            e.price.as_deref().unwrap_or_default(),
+            e.description.as_deref().unwrap_or_default(),
+            &names.join(" "),
+        ])
+    });
+    let lines = show.lines(hits.by_ref().take(ROWS));
+    let found = lines.len() + hits.count();
+    artists.truncate(ROWS);
+    venues.truncate(ROWS);
+    html(&SearchPage {
+        page: Page::new("Suche", "aktuell", &person),
+        found: if found > lines.len() {
+            format!("Die nächsten {} von {found} Events", lines.len())
+        } else {
+            count(found, "Event", "Events")
+        },
+        q: s.q.trim().to_owned(),
+        artists,
+        venues,
+        lines,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn d(s: &str) -> NaiveDate {
+        s.parse().unwrap()
+    }
+
+    #[test]
+    fn weekends_from_every_weekday() {
+        let this = Filter {
+            wann: "wochenende".into(),
+            ..Filter::default()
+        };
+        let next = Filter {
+            wann: "naechstes".into(),
+            ..Filter::default()
+        };
+        for today in ["2026-12-21", "2026-12-25", "2026-12-26", "2026-12-27"] {
+            assert!(this.day_fits(d("2026-12-26"), d(today)), "{today}");
+            assert!(this.day_fits(d("2026-12-27"), d(today)), "{today}");
+            assert!(!this.day_fits(d("2026-12-28"), d(today)), "{today}");
+            assert!(next.day_fits(d("2027-01-02"), d(today)), "{today}");
+            assert!(!next.day_fits(d("2026-12-27"), d(today)), "{today}");
+        }
+        assert!(this.day_fits(d("2027-01-02"), d("2026-12-28")));
+    }
+
+    #[test]
+    fn filters_live_in_the_address() {
+        let f = Filter {
+            was: "loud".into(),
+            ..Filter::default()
+        };
+        assert_eq!(f.toggled(Stock::Join), "/?was=loud,join");
+        assert_eq!(f.toggled(Stock::Loud), "/");
+        assert_eq!(f.with(|f| f.frei = Some(1)), "/?was=loud&frei=1");
+    }
+}

@@ -1,0 +1,36 @@
+# An index node on a server of its own, with HTTPS. See docs/index-node.md.
+#
+#   cp .env.example .env   # domain and token
+#   docker compose up -d --build
+
+services:
+  index:
+    build: ../..
+    image: happenings:local
+    command: ["/usr/local/bin/happenings", "index"]
+    restart: unless-stopped
+    environment:
+      HAPPENINGS_NAME: ${INDEX_NAME:-Index}
+      HAPPENINGS_ADMIN_TOKEN: ${INDEX_TOKEN:?set INDEX_TOKEN in .env}
+      HAPPENINGS_INDEX_OPEN: ${INDEX_OPEN:-false}
+    volumes: ["index:/data"]
+    # Not published: only Caddy talks to it.
+    expose: ["4277"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      INDEX_DOMAIN: ${INDEX_DOMAIN:?set INDEX_DOMAIN in .env}
+    ports: ["80:80", "443:443", "443:443/udp"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+    depends_on: [index]
+
+volumes:
+  index:
+  certificates:

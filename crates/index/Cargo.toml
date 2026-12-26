@@ -1,0 +1,25 @@
+[package]
+name = "happenings-index"
+description = "Index node: keeps signed records of many instances and hands them on"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+happenings-core.workspace = true
+happenings-network.workspace = true
+anyhow.workspace = true
+askama.workspace = true
+axum.workspace = true
+chrono.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+sqlx.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tower.workspace = true

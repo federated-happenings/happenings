@@ -1,0 +1,75 @@
+# Running an instance
+
+Everything is in one container and one SQLite file. It needs about 10 MB of memory and a few of disk.
+
+## Start
+
+```sh
+cp .env.example .env
+openssl rand -hex 24          # paste as HAPPENINGS_ADMIN_TOKEN
+docker compose up -d --build  # the first build takes a few minutes
+docker compose logs -f
+```
+
+Open the address, sign in with the token, answer three questions. Then add venues under *Orte*. All settings are explained in [.env.example](../.env.example).
+
+## Which venues work
+
+Phase 1 reads, in this order: iCal feeds (also ones it finds on the page), schema.org event data on the page, and the same on up to twelve event pages behind it. Venues that only post on Instagram or publish plain text need the LLM extractor (phase 2).
+
+```sh
+docker compose exec happenings happenings venue test https://example.org/programm
+```
+
+Venues can also be described in files, see [config/venues](../config/venues/open-ground.toml.example). They are read at every start.
+
+## Give it to test people
+
+1. Set `HAPPENINGS_ADMIN_TOKEN` and `HAPPENINGS_PUBLIC_URL`, restart.
+2. *Mehr → Betreiben → Testpersonen*: add a name, copy the link, send it privately.
+3. The person opens it and has their own wall, answers and calendar feed.
+
+`HAPPENINGS_DEMO=true` fills the wall with invented events if you want to test the interface rather than the venues. Switching it off later keeps what is there; remove the sample venues under *Orte* or start with a fresh volume.
+
+## Try the network
+
+An index and two instances with different sample venues on one machine:
+
+```sh
+docker compose -f docker-compose.network.yml up -d --build
+```
+
+<http://localhost:4278> is Tal, <http://localhost:4279> is Berg, <http://localhost:4280> is the index. Tal and Berg cannot reach each other, only the index. Give them a minute, then:
+
+1. In Berg open *Mehr → Betreiben → Netzwerk*. *Auch in deiner Gegend* lists Tal. Press *Folgen*.
+2. *Orte* in Berg now lists Hof 12, which only Tal reads. Its page says *Aus dem Netzwerk*.
+3. An event of the Kellerclub shows two sources: both read it, it hangs once.
+4. Switch off sharing in Tal, save, and press *Abgleichen* in Berg: everything that only came from Tal is gone.
+
+With real people you need an index that everybody can reach: [index-node.md](index-node.md). Your own instance needs no open port for it. Without an index, instances can follow each other directly if one can reach the other's address.
+
+## Reachable from outside
+
+Put a reverse proxy with HTTPS in front and set `HAPPENINGS_PUBLIC_URL=https://…`; the cookie is then sent over HTTPS only. With Caddy that is:
+
+```text
+happenings.example.org {
+    reverse_proxy localhost:4277
+}
+```
+
+## Calendar
+
+- **Subscribe:** every person has a feed address under *Dabei*. Works with any calendar, needs no mail. Google refreshes such feeds only a few times a day.
+- **Invitations:** give the instance a mailbox of its own (`HAPPENINGS_SMTP_URL`, `HAPPENINGS_IMAP_URL`). A yes then arrives as an invitation, changes and cancellations follow, and answers given in the calendar come back.
+
+## Backup, update, remove
+
+```sh
+docker compose stop
+docker run --rm -v happenings_data:/data -v "$PWD":/backup alpine cp /data/happenings.db /backup/
+docker compose start
+
+git pull && docker compose up -d --build   # migrations run by themselves
+docker compose down -v                     # removes everything, including the database
+```

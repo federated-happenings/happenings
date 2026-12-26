@@ -1,0 +1,230 @@
+//! Routes and what all pages share. One file per area; each page is a struct plus a template.
+
+mod events;
+mod feeds;
+mod me;
+mod network;
+mod operate;
+mod venues;
+mod wall;
+
+use crate::error::Result;
+use crate::present::Person;
+use crate::{assets, auth, App};
+use askama::Template;
+use axum::extract::State;
+use axum::middleware;
+use axum::response::Html;
+use axum::routing::{get, post};
+use axum::Router;
+use happenings_core::look::{self, Theme};
+use happenings_core::Answer;
+
+pub fn router(app: App) -> Router {
+    Router::new()
+        .route("/", get(wall::wall))
+        .route("/entdecken", get(wall::discover))
+        .route("/suche", get(wall::search))
+        .route("/event/{id}", get(events::show))
+        .route("/event/{id}/antwort", post(events::answer))
+        .route("/event/{id}/gewicht", post(events::weight))
+        .route("/kuenstler/{id}", get(events::artist))
+        .route("/kuenstler/{id}/folgen", post(events::follow_artist))
+        .route("/kuenstler/{id}/aussehen", post(events::dress_artist))
+        .route("/dabei", get(me::going))
+        .route("/mehr", get(me::settings).post(me::save_settings))
+        .route("/start", get(me::start).post(me::save_start))
+        .route("/login", get(me::login).post(me::do_login))
+        .route("/p/{secret}", get(me::enter))
+        .route("/orte", get(venues::list))
+        .route("/orte/neu", get(venues::new).post(venues::try_address))
+        .route("/orte/anlegen", post(venues::create))
+        .route("/ort/{id}", get(venues::show))
+        .route("/ort/{id}/folgen", post(venues::follow))
+        .route("/ort/{id}/aussehen", post(venues::look))
+        .route("/ort/{id}/zeichen.png", get(venues::mark))
+        .route("/ort/{id}/lesen", post(venues::read_now))
+        .route("/ort/{id}/angaben", post(venues::save))
+        .route("/ort/{id}/entfernen", post(venues::delete))
+        .route("/betreiben", get(operate::show))
+        .route("/betreiben/person", post(operate::add_person))
+        .route(
+            "/betreiben/person/{id}/entfernen",
+            post(operate::remove_person),
+        )
+        .route("/netzwerk", get(network::show))
+        .route("/netzwerk/teilen", post(network::share))
+        .route("/netzwerk/folgen", post(network::follow))
+        .route("/netzwerk/{id}/abgleichen", post(network::sync_now))
+        .route("/netzwerk/{id}/entfernen", post(network::remove))
+        .route(crate::network::CARD, get(network::card))
+        .route(crate::network::RECORDS, get(network::records))
+        .route("/feeds/{key}/{file}", get(feeds::me))
+        .route("/feeds/{key}/ort/{file}", get(feeds::venue))
+        .route("/feeds/{key}/kuenstler/{file}", get(feeds::artist))
+        .route("/feeds/{key}/art/{file}", get(feeds::kind))
+        .route("/static/{*path}", get(assets::serve))
+        .route("/healthz", get(health))
+        .fallback(|| async { crate::error::AppError::NotFound })
+        .layer(middleware::from_fn_with_state(app.clone(), auth::guard))
+        .with_state(app)
+}
+
+async fn health(State(app): State<App>) -> Result<&'static str> {
+    app.store.ping().await?;
+    Ok("ok")
+}
+
+pub struct MenuItem {
+    pub href: &'static str,
+    pub label: &'static str,
+    pub current: bool,
+    /// Shows how many events the person goes to.
+    pub counts: bool,
+}
+
+/// The frame around every page.
+#[derive(Debug, Clone, Default)]
+pub struct Page {
+    pub title: String,
+    /// Which entry of the main menu is current.
+    pub nav: &'static str,
+    pub theme: String,
+    pub text: String,
+    pub going: usize,
+    /// Without menu: login, first start, errors.
+    pub bare: bool,
+    /// The page belongs to a guest and wears their colours (DESIGN.md, Guests).
+    pub guest: Option<Theme>,
+    pub face: &'static str,
+    /// Where "Zurück" leads if there is no history: (address, name).
+    pub back: Option<(String, String)>,
+}
+
+impl Page {
+    pub fn new(title: impl Into<String>, nav: &'static str, person: &Person) -> Page {
+        let s = &person.profile.settings;
+        Page {
+            title: title.into(),
+            nav,
+            theme: s.theme.clone(),
+            text: s.text.clone(),
+            going: person
+                .answers
+                .values()
+                .filter(|a| **a == Answer::Yes)
+                .count(),
+            ..Page::default()
+        }
+    }
+
+    pub fn bare(title: impl Into<String>) -> Page {
+        Page {
+            title: title.into(),
+            bare: true,
+            ..Page::default()
+        }
+    }
+
+    /// Dresses the page in the colours of whoever it is about, unless the person wants it quiet.
+    pub fn of(
+        mut self,
+        person: &Person,
+        paper: Option<&str>,
+        ink: Option<&str>,
+        face: Option<&str>,
+    ) -> Page {
+        self.guest = paper
+            .filter(|_| !person.profile.settings.quiet)
+            .and_then(|p| look::theme(p, ink));
+        self.face = face
+            .filter(|_| self.guest.is_some())
+            .and_then(|f| f.parse::<look::Face>().ok())
+            .unwrap_or_default()
+            .as_str();
+        self
+    }
+
+    /// Length of the longest word in the title, for headlines that have to fit.
+    pub fn word(&self) -> usize {
+        look::fit(&self.title).0
+    }
+
+    pub fn back(mut self, href: impl Into<String>, name: impl Into<String>) -> Page {
+        self.back = Some((href.into(), name.into()));
+        self
+    }
+
+    pub fn menu(&self) -> Vec<MenuItem> {
+        [
+            ("aktuell", "/", "Aktuell"),
+            ("entdecken", "/entdecken", "Entdecken"),
+            ("dabei", "/dabei", "Dabei"),
+            ("orte", "/orte", "Orte"),
+            ("mehr", "/mehr", "Mehr"),
+        ]
+        .into_iter()
+        .map(|(key, href, label)| MenuItem {
+            href,
+            label,
+            current: key == self.nav,
+            counts: key == "dabei",
+        })
+        .collect()
+    }
+
+    pub fn version(&self) -> &'static str {
+        env!("CARGO_PKG_VERSION")
+    }
+}
+
+pub fn html(t: &impl Template) -> Result<Html<String>> {
+    Ok(Html(t.render()?))
+}
+
+/// "Buchladen Ölberg" becomes `buchladen-oelberg`.
+pub fn slug(s: &str) -> String {
+    let mut out = String::new();
+    for c in s.to_lowercase().chars() {
+        match c {
+            'ä' => out.push_str("ae"),
+            'ö' => out.push_str("oe"),
+            'ü' => out.push_str("ue"),
+            'ß' => out.push_str("ss"),
+            c if c.is_ascii_alphanumeric() => out.push(c),
+            _ if !out.ends_with('-') && !out.is_empty() => out.push('-'),
+            _ => {}
+        }
+    }
+    out.truncate(60);
+    let out = out.trim_end_matches('-');
+    if out.is_empty() {
+        "ort".into()
+    } else {
+        out.to_owned()
+    }
+}
+
+/// Forms without JavaScript return to where they came from, but only within this instance.
+pub fn return_path(headers: &axum::http::HeaderMap, fallback: &str) -> String {
+    headers
+        .get(axum::http::header::REFERER)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| url::Url::parse(v).ok())
+        .map(|u| match u.query() {
+            Some(q) => format!("{}?{q}", u.path()),
+            None => u.path().to_owned(),
+        })
+        .filter(|p| p.starts_with('/') && !p.starts_with("//"))
+        .unwrap_or_else(|| fallback.to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn slugs() {
+        assert_eq!(super::slug("Buchladen Ölberg"), "buchladen-oelberg");
+        assert_eq!(super::slug("  Laden & Bar!  "), "laden-bar");
+        assert_eq!(super::slug("東京"), "ort");
+    }
+}

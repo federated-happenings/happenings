@@ -1,0 +1,234 @@
+//! Types follow schema.org names where a schema.org term exists.
+
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use std::str::FromStr;
+
+/// The three kinds of paper on the wall (DESIGN.md): listening, watching, taking part.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Stock {
+    Loud,
+    Watch,
+    Join,
+}
+
+impl Stock {
+    pub const ALL: [Stock; 3] = [Stock::Loud, Stock::Watch, Stock::Join];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Stock::Loud => "loud",
+            Stock::Watch => "watch",
+            Stock::Join => "join",
+        }
+    }
+}
+
+macro_rules! schema_types {
+    ($($variant:ident => $stock:expr),+ $(,)?) => {
+        /// The schema.org event type. Add a new one here and give it a paper; the compiler
+        /// then points to every place that needs a label or a pictogram.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+        pub enum SchemaType {
+            #[default]
+            $($variant),+
+        }
+
+        impl SchemaType {
+            pub const ALL: &'static [SchemaType] = &[$(SchemaType::$variant),+];
+
+            pub fn as_str(self) -> &'static str {
+                match self { $(SchemaType::$variant => stringify!($variant)),+ }
+            }
+
+            /// Paper colour, or `None` for an event nobody has categorised.
+            pub fn stock(self) -> Option<Stock> {
+                match self { $(SchemaType::$variant => $stock),+ }
+            }
+        }
+    };
+}
+
+schema_types! {
+    Event => None,
+    MusicEvent => Some(Stock::Loud),
+    DanceEvent => Some(Stock::Loud),
+    Festival => Some(Stock::Loud),
+    TheaterEvent => Some(Stock::Watch),
+    ComedyEvent => Some(Stock::Watch),
+    LiteraryEvent => Some(Stock::Watch),
+    ScreeningEvent => Some(Stock::Watch),
+    ExhibitionEvent => Some(Stock::Watch),
+    EducationEvent => Some(Stock::Join),
+    SocialEvent => Some(Stock::Join),
+    SaleEvent => Some(Stock::Join),
+}
+
+impl FromStr for SchemaType {
+    type Err = ();
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        let name = s.rsplit(['/', ':']).next().unwrap_or(s);
+        Ok(match name {
+            "VisualArtsEvent" => SchemaType::ExhibitionEvent,
+            "CourseInstance" | "ChildrensEvent" => SchemaType::EducationEvent,
+            "FoodEvent" => SchemaType::SocialEvent,
+            _ => *SchemaType::ALL
+                .iter()
+                .find(|t| t.as_str() == name)
+                .ok_or(())?,
+        })
+    }
+}
+
+/// schema.org `eventStatus`, reduced to what changes the poster.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum EventStatus {
+    #[default]
+    Scheduled,
+    Cancelled,
+}
+
+impl EventStatus {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            EventStatus::Scheduled => "scheduled",
+            EventStatus::Cancelled => "cancelled",
+        }
+    }
+}
+
+/// Who may see a record (see docs/architecture.md, network model).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Visibility {
+    #[default]
+    Public,
+    Unlisted,
+    Circle,
+    Private,
+}
+
+/// A person's answer to an event.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Answer {
+    #[default]
+    Open,
+    Yes,
+    Maybe,
+    No,
+}
+
+impl Answer {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Answer::Open => "open",
+            Answer::Yes => "yes",
+            Answer::Maybe => "maybe",
+            Answer::No => "no",
+        }
+    }
+}
+
+impl FromStr for Answer {
+    type Err = ();
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        [Answer::Open, Answer::Yes, Answer::Maybe, Answer::No]
+            .into_iter()
+            .find(|a| a.as_str() == s)
+            .ok_or(())
+    }
+}
+
+/// Where a candidate came from. Every stored fact links back to one of these.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct Provenance {
+    /// Address the data was read from.
+    pub source: String,
+    /// Extractor that produced the candidate, e.g. `ical`, `jsonld`, `recipe`, `llm`.
+    pub extractor: String,
+    /// Model name if an LLM was involved.
+    pub model: Option<String>,
+    /// Hash of the raw input, used to skip unchanged pages.
+    pub raw_hash: String,
+}
+
+/// An event as delivered by a source or agent, before matching.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct EventCandidate {
+    /// Identifier the source itself uses, if it has one. Stable across changes of date or title.
+    pub source_uid: Option<String>,
+    pub title: String,
+    pub schema_type: SchemaType,
+    pub start_date: DateTime<Utc>,
+    pub end_date: Option<DateTime<Utc>>,
+    /// The source gave dates without times.
+    pub all_day: bool,
+    pub door_time: Option<DateTime<Utc>>,
+    pub status: EventStatus,
+    pub venue_name: Option<String>,
+    pub description: Option<String>,
+    pub url: Option<String>,
+    pub ticket_url: Option<String>,
+    /// As printed on the poster: "12 €", "frei", "Hut".
+    pub price: Option<String>,
+    pub performers: Vec<String>,
+    pub visibility: Visibility,
+    pub provenance: Provenance,
+}
+
+impl EventCandidate {
+    /// A candidate with the two facts nothing works without. Set the rest with struct update syntax.
+    pub fn new(title: impl Into<String>, start_date: DateTime<Utc>) -> Self {
+        EventCandidate {
+            source_uid: None,
+            title: title.into(),
+            schema_type: SchemaType::default(),
+            start_date,
+            end_date: None,
+            all_day: false,
+            door_time: None,
+            status: EventStatus::default(),
+            venue_name: None,
+            description: None,
+            url: None,
+            ticket_url: None,
+            price: None,
+            performers: Vec::new(),
+            visibility: Visibility::default(),
+            provenance: Provenance::default(),
+        }
+    }
+}
+
+/// Only web addresses may reach a template as a link.
+pub fn web_url(s: &str) -> Option<String> {
+    let s = s.trim();
+    let lower = s.to_ascii_lowercase();
+    (lower.starts_with("https://") || lower.starts_with("http://")).then(|| s.to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_schema_org_names_and_urls() {
+        assert_eq!("MusicEvent".parse(), Ok(SchemaType::MusicEvent));
+        assert_eq!(
+            "https://schema.org/VisualArtsEvent".parse(),
+            Ok(SchemaType::ExhibitionEvent)
+        );
+        assert_eq!("Person".parse::<SchemaType>(), Err(()));
+    }
+
+    #[test]
+    fn rejects_links_that_are_not_web_addresses() {
+        assert!(web_url("https://example.org").is_some());
+        assert!(web_url("javascript:alert(1)").is_none());
+    }
+}

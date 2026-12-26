@@ -1,0 +1,8 @@
+{% extends "layout.html" %}
+{% block main %}
+<h1 class="m">Anmelden</h1>
+{% if wrong %}<p class="strip" role="alert">Das ist nicht der richtige Zugangsschlüssel.</p>{% endif %}
+<form class="stack-form" method="post"><label class="hp-field">Zugangsschlüssel<input name="token" type="password" autocomplete="current-password" required autofocus></label>
+<p class="hint">Der Wert von HAPPENINGS_ADMIN_TOKEN. Testpersonen brauchen ihn nicht, sie öffnen ihren persönlichen Link.</p>
+<div><button class="hp-btn" data-main>Anmelden</button></div></form>
+{% endblock %}

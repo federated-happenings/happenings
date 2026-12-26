@@ -16,6 +16,8 @@ All tasks are listed in [docs/roadmap/issues.tsv](docs/roadmap/issues.tsv). `scr
 
 ## Phase 1 · MVP
 
+> Built, waiting for its gate: four weeks with ten real venues. Known gaps: the extractor fixtures imitate real feeds and should be joined by saved ones from the ten venues; events of a feed all count for its venue, even if the feed names another place.
+
 - Data model and SQLite migrations, including genres
 - Plugin API: traits and manifest format
 - Extractors for iCal and JSON-LD (schema.org `Event`)
@@ -54,9 +56,11 @@ All tasks are listed in [docs/roadmap/issues.tsv](docs/roadmap/issues.tsv). `scr
 
 ## Phase 4 · Network
 
+> Built early to test with people (ADR 0016, 0017): signed venues, events, looks and "recently read", following with or without an index, index node with admission. Open: protocol decision, circles, friends, bridge, indexes that copy from each other.
+
 - Protocol prototype: AT Protocol versus ActivityPub, decision ADR
 - Record types: observation, annotation, recipe (proposed to Lexicon Community or as an FEP)
-- Index node with PostgreSQL and PostGIS
+- Index node (done with SQLite, ADR 0017)
 - Recipe registry: versions, health, orphaned sources
 - Trust: follow and mute instances, namespace subscriptions
 - Visibility levels and circles
@@ -69,7 +73,3 @@ All tasks are listed in [docs/roadmap/issues.tsv](docs/roadmap/issues.tsv). `scr
 - Separate repository `happenings-instagram`
 - Public posts, logged out, with vision extraction
 - Stories as explicit opt-in with a secondary account and clear warnings
-
-## Not yet planned
-
-- `DESIGN.md`: visual design and UI principles – to be worked out next.

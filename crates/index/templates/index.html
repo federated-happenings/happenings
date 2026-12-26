@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}{{ name }}{% endblock %}
+{% block main %}
+<h1 class="m">{{ name }}</h1>
+<p class="lead">Ein Index für happenings. Hier hinterlegen Instanzen ihre Events, und andere holen sie ab. Niemand muss dafür einen Port öffnen.</p>
+<div class="facts" style="margin-top:20px"><div><small>Instanzen</small><b>{{ totals.instances }}</b></div><div><small>Orte</small><b>{{ totals.venues }}</b></div><div><small>Events</small><b>{{ totals.events }}</b></div></div>
+<h2>Mitmachen</h2>
+<p class="p">Trag diese Adresse in deiner Instanz unter Mehr, Betreiben, Netzwerk als Index ein.{% if !admits %} Neue Instanzen schaltet frei, wer diesen Index betreibt.{% endif %}</p>
+<h2>Instanzen</h2>
+{% if open.is_empty() %}<p class="p">Noch keine.</p>{% endif %}
+<div class="tight">{% for a in open %}<a class="row" href="/i/{{ a.key }}"><div><b>{{ a.name }}</b><small>{{ a.fingerprint }}</small></div><small>{{ a.events }} Events</small></a>
+{% if operator %}<form method="post" action="/tuer/{{ a.key }}"><button class="hp-btn" name="state" value="blocked">{{ a.name }} sperren</button></form>{% endif %}{% endfor %}</div>
+<h2 id="betreiben">Betreiben</h2>
+{% if operator %}
+{% if waiting.is_empty() %}<p class="p">Niemand wartet.</p>{% endif %}
+<div class="tight">{% for a in waiting %}<div class="row"><div><b>{{ a.name }}</b><small>{{ a.fingerprint }}<br>Vergleich die Kennung, bevor du freischaltest.</small></div></div><form class="flex" method="post" action="/tuer/{{ a.key }}" style="margin-bottom:12px"><button class="hp-btn" data-main name="state" value="open">Freischalten</button><button class="hp-btn" name="state" value="blocked">Sperren</button></form>{% endfor %}</div>
+{% for a in blocked %}<div class="row"><div><b>{{ a.name }}</b><small>{{ a.fingerprint }}, gesperrt</small></div><form class="inline" method="post" action="/tuer/{{ a.key }}"><button class="hp-btn" name="state" value="open">Entsperren</button></form></div>{% endfor %}
+{% else if has_token %}
+<form class="stack-form" method="post" action="/login"><label class="hp-field">Token<input type="password" name="token" autocomplete="current-password" required></label><div><button class="hp-btn">Anmelden</button></div></form>
+{% else %}<p class="p">Ohne HAPPENINGS_ADMIN_TOKEN kann hier niemand freischalten.</p>{% endif %}
+{% endblock %}

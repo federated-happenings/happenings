@@ -1,0 +1,262 @@
+/* happenings.css: tokens and components. See DESIGN.md.
+   Fonts: Bricolage Grotesque, SIL OFL 1.1, served from /static/fonts/. */
+:root, [data-theme="tag"] {
+  --wall: #d3d7d5;
+  --wall-bare: #c5cac8;
+  --paper: #ffffff;
+  --ink: #000000;
+  --ink-2: #454a48;
+  --on-ink: #ffffff;
+  --tear: #ff4f00;
+  --on-tear: #000000;
+  --stock-loud: #ffd43b;
+  --stock-watch: #9db8f2;
+  --stock-join: #3fb87a;
+  --on-stock: #000000;
+  --paste: #000000;
+  --on-paste: #ffffff;
+}
+[data-theme="nacht"] {
+  --wall: #161818;
+  --wall-bare: #222525;
+  --paper: #303434;
+  --ink: #f5f6f3;
+  --ink-2: #b9bebb;
+  --on-ink: #000000;
+  --tear: #ff4f00;
+  --on-tear: #000000;
+  --stock-loud: #ffd43b;
+  --stock-watch: #9db8f2;
+  --stock-join: #3fb87a;
+  --on-stock: #000000;
+  --paste: #f5f6f3;
+  --on-paste: #000000;
+}
+:root {
+  --cut: 2px;
+  --fold: 8px;
+  --pad: 10px;
+  --pad-a4: 14px;
+  --edge: 16px;
+  --block: 32px;
+  --edge-wide: 45px;
+  --hit: 44px;
+  --radius-cut: 0;
+  --radius-seal: 50%;
+  --format-ratio: 1.414;
+  --perf-hole: 3px;
+  --perf-pitch: 10px;
+  --font-narrow: "Bricolage Narrow", "Narrow Fallback", "Arial Narrow", sans-serif;
+  --font-text: "Bricolage Text", system-ui, sans-serif;
+}
+.poster { font-family: var(--font-narrow); font-size: 128px; line-height: 0.86; font-weight: 800; letter-spacing: -0.01em; }
+.place { font-family: var(--font-narrow); font-size: 90px; line-height: 0.8; font-weight: 800; letter-spacing: -0.01em; }
+.date { font-family: var(--font-narrow); font-size: 64px; line-height: 0.8; font-weight: 800; letter-spacing: -0.01em; }
+.sheet { font-family: var(--font-narrow); font-size: 32px; line-height: 1; font-weight: 800; letter-spacing: -0.01em; }
+.stub { font-family: var(--font-narrow); font-size: 23px; line-height: 1; font-weight: 800; }
+.lead { font-family: var(--font-text); font-size: 23px; line-height: 30px; font-weight: 400; }
+.body { font-family: var(--font-text); font-size: 16px; line-height: 22px; font-weight: 400; }
+.strong { font-family: var(--font-text); font-size: 16px; line-height: 20px; font-weight: 700; }
+.small { font-family: var(--font-text); font-size: 13px; line-height: 17px; font-weight: 600; }
+@font-face { font-family: "Bricolage Narrow"; src: url("/static/fonts/Bricolage-Narrow-latin.woff2") format("woff2"); font-weight: 800; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Bricolage Text"; src: url("/static/fonts/Bricolage-Text-latin.woff2") format("woff2"); font-weight: 400 800; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Bricolage Narrow"; src: url("/static/fonts/Bricolage-Narrow-latin-ext.woff2") format("woff2"); font-weight: 800; font-display: swap; unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+1E00-1E9F, U+1EF2-1EFF, U+20A0-20AB, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Bricolage Text"; src: url("/static/fonts/Bricolage-Text-latin-ext.woff2") format("woff2"); font-weight: 400 800; font-display: swap; unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+1E00-1E9F, U+1EF2-1EFF, U+20A0-20AB, U+2C60-2C7F, U+A720-A7FF; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="tag"]) {
+  --wall: #161818;
+  --wall-bare: #222525;
+  --paper: #303434;
+  --ink: #f5f6f3;
+  --ink-2: #b9bebb;
+  --on-ink: #000000;
+  --tear: #ff4f00;
+  --on-tear: #000000;
+  --stock-loud: #ffd43b;
+  --stock-watch: #9db8f2;
+  --stock-join: #3fb87a;
+  --on-stock: #000000;
+  --paste: #f5f6f3;
+  --on-paste: #000000;
+} }
+/* happenings: component styles. Values come from tokens.css; nothing here defines a colour. */
+@font-face{font-family:"Narrow Fallback";src:local("Arial Bold"),local("Liberation Sans Bold"),local("Roboto Bold"),local("Helvetica Neue Bold");font-weight:800;size-adjust:66%} /* keeps times and titles inside the sheet until the font is there */
+:root{
+  --t-paste:240ms; --t-tear:420ms;
+  --e-paste:cubic-bezier(.2,.8,.2,1); --e-tear:cubic-bezier(.6,0,.9,.4);
+  --hole:3px; --pitch:10px;
+  --small:13px; --body:16px;
+}
+/* Text size is a personal setting: small for close reading, large for the way home at night. */
+[data-text=s]{--small:11px;--body:15px}
+[data-text=l]{--small:15px;--body:18px}
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;background:var(--wall);color:var(--ink);font:400 var(--body)/1.4 var(--font-text);-webkit-font-smoothing:antialiased}
+.hp-n{font-family:var(--font-narrow);font-weight:800;letter-spacing:-.01em;line-height:.9}
+a{color:inherit}
+h1,h2,h3,p,ul,ol{margin:0;padding:0}ul,ol{list-style:none}
+button{font:inherit;color:inherit;border:0;border-radius:0;background:none;padding:0;cursor:pointer}
+:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+.hp-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+
+@font-face{font-family:"Guest Wide";src:url("/static/fonts/Guest-Wide-latin.woff2") format("woff2");font-weight:800;font-display:swap}
+@font-face{font-family:"Guest Serif";src:url("/static/fonts/Guest-Serif-latin.woff2") format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:"Guest Mono";src:url("/static/fonts/Guest-Mono-latin.woff2") format("woff2");font-weight:800;font-display:swap}
+@font-face{font-family:"Guest Round";src:url("/static/fonts/Guest-Round-latin.woff2") format("woff2");font-weight:650;font-display:swap}
+/* The guest's voice: five faces for titles, everything else stays ours.
+   --cw is the width of a letter, --ca its share of the area; both let the title fit. */
+:root,[data-face=narrow]{--font-guest:var(--font-narrow);--fw:800;--lh:.86;--cw:.4;--ca:.4}
+[data-face=wide]{--font-guest:"Guest Wide","Arial Black",var(--font-text);--lh:.94;--cw:.66;--ca:.8}
+[data-face=serif]{--font-guest:"Guest Serif",Georgia,serif;--fw:400;--lh:.96;--cw:.56;--ca:.68}
+[data-face=mono]{--font-guest:"Guest Mono",ui-monospace,monospace;--lh:.98;--cw:.62;--ca:.8}
+[data-face=round]{--font-guest:"Guest Round",ui-rounded,var(--font-text);--fw:650;--lh:.92;--cw:.57;--ca:.66}
+
+/* Ticket: one event, one sheet of A-series paper.
+   --gp and --gi are the guest's paper and ink; without them the category paper is used. */
+.hp-ticket{container-type:inline-size;position:relative;display:flex;flex-direction:column;min-width:0;aspect-ratio:1/1.414}
+.hp-ticket[data-size=a5]{aspect-ratio:1.414/1}
+[data-stock]{--st:var(--paper);--si:var(--ink)}
+[data-stock=loud]{--st:var(--stock-loud);--si:var(--on-stock)}
+[data-stock=watch]{--st:var(--stock-watch);--si:var(--on-stock)}
+[data-stock=join]{--st:var(--stock-join);--si:var(--on-stock)}
+.hp-sheet{--pad:10px;--room:.36;--cap:32cqi;--date:18cqi;flex:1;min-height:0;padding:var(--pad);display:flex;flex-direction:column;background:var(--gp,var(--st));color:var(--gi,var(--si));overflow:hidden;
+  -webkit-mask:radial-gradient(circle at 50% 100%,#0000 var(--hole),#000 calc(var(--hole) + .5px)) 0 100%/var(--pitch) 100% round no-repeat;
+  mask:radial-gradient(circle at 50% 100%,#0000 var(--hole),#000 calc(var(--hole) + .5px)) 0 100%/var(--pitch) 100% round no-repeat}
+/* A venue name on two lines takes room from the title. */
+[data-size=a6][data-long] .hp-sheet{--room:.27}
+[data-size=a5] .hp-sheet{--room:.15;--cap:20cqi;--date:12.5cqi}
+[data-size=a4] .hp-sheet{--pad:14px;--room:.6}
+[data-size=a4]:has(.hp-why) .hp-sheet{--room:.5}
+/* Head: who invites, and what kind of event */
+.hp-head{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;min-height:16px;font-size:var(--small);line-height:1.3;font-weight:700}
+.hp-head svg,.hp-pic{width:16px;height:16px;fill:currentColor;flex:none}
+/* A guest's mark is printed in their ink. --ms makes square marks as present as wide ones. */
+.hp-mark{display:block;height:calc(20px*var(--ms,1));aspect-ratio:var(--mr,auto);width:auto;max-width:60cqi;flex:none}
+span.hp-mark{background:currentColor;-webkit-mask:var(--mark) 0 0/contain no-repeat;mask:var(--mark) 0 0/contain no-repeat}
+.hp-head:has(.hp-mark){align-items:flex-start}
+[data-size=a5] .hp-mark{height:calc(24px*var(--ms,1));max-width:40cqi}
+[data-size=a4] .hp-head{font-size:var(--body);line-height:1.3}[data-size=a4] .hp-head .hp-pic{width:22px;height:22px}[data-size=a4] .hp-head .hp-mark{height:calc(36px*var(--ms,1));max-width:55cqi}
+/* The title is the picture. --word = longest word, --chars = all characters. */
+.hp-title{flex:1;min-height:0;margin:.12em 0 0 -.02em;font-family:var(--font-guest);font-weight:var(--fw);letter-spacing:-.01em;line-height:var(--lh);hyphens:auto;hyphenate-limit-chars:12 5 4;overflow-wrap:break-word;
+  font-size:max(16px,min(var(--cap),calc((100cqi - 2*var(--pad))/(var(--word)*var(--cw))),calc(100cqi*sqrt(var(--room)/(var(--chars)*var(--ca))))))}
+.hp-why{font-size:var(--body);line-height:1.3;margin-bottom:14px;font-weight:400}
+/* Facts: date, then time, always at the foot and always in our type */
+.hp-when{position:relative;display:flex;align-items:baseline;gap:.22em;font-family:var(--font-narrow);font-weight:800;font-feature-settings:"tnum";letter-spacing:-.01em;line-height:.8;white-space:nowrap;font-size:var(--date);margin-bottom:.22em}
+.hp-when span:nth-child(2){font-size:.55em}
+.hp-facts{display:flex;justify-content:space-between;gap:8px;font-size:var(--small);line-height:1.3;font-weight:600}
+.hp-facts>span:last-child{white-space:nowrap}
+[data-size=a4] .hp-facts{font-size:var(--body);line-height:1.3}
+/* A motif from the organizer: untouched, our facts below it */
+.hp-art{flex:1;min-height:0;display:block;width:calc(100% + 2*var(--pad));margin:calc(-1*var(--pad)) calc(-1*var(--pad)) 12px;object-fit:cover}
+.hp-art~.hp-title{flex:none;margin:0 0 14px -.02em;font-size:min(16cqi,calc((100cqi - 2*var(--pad))/(var(--chars)*var(--ca))))}
+.hp-art~.hp-head{margin-bottom:10px}
+[data-size=a4] .hp-art~.hp-head .hp-mark{height:24px}
+
+/* Stubs: scissor cuts between them, perforation above them */
+.hp-stubs{display:flex;gap:2px;margin:0;height:48px;flex:none;align-items:stretch;position:relative}
+.hp-stub{flex:1 1 0;min-width:44px;padding:3px 4px 0;background:var(--paper);color:var(--ink);font-family:var(--font-narrow);font-weight:800;font-size:16px;line-height:1;transform-origin:0 0;
+  -webkit-mask:radial-gradient(circle at 50% 0,#0000 var(--hole),#000 calc(var(--hole) + .5px)) 0 0/var(--pitch) 100% round no-repeat;
+  mask:radial-gradient(circle at 50% 0,#0000 var(--hole),#000 calc(var(--hole) + .5px)) 0 0/var(--pitch) 100% round no-repeat}
+/* Paper until you tear it: orange means yours, so it appears with the decision. */
+.hp-stub[value=yes]:active,.hp-stub[value=yes].hp-pull,.hp-stub[value=yes].hp-torn{background:var(--tear);color:var(--on-tear)}
+@media (hover:hover){.hp-stub[value=yes]:hover{background:var(--tear);color:var(--on-tear)}}
+[data-size=a4] .hp-stub,[data-size=a5] .hp-stub{touch-action:none}
+[data-answer=yes] .hp-gap b{background:var(--tear);color:var(--on-tear);padding:.2em .35em}
+.hp-stub[value=maybe]{flex:1.35 1 0}
+.hp-stub:hover{transform:rotate(1.5deg)}
+.hp-stub:focus-visible{outline:3px solid currentColor;outline-offset:-7px}
+[data-size=a4] .hp-stubs{height:64px}[data-size=a4] .hp-stub{font-size:23px}
+[data-size=a5] .hp-stub{font-size:23px}
+.hp-gap{flex:1;display:flex;justify-content:space-between;align-items:center;padding:0 2px;font-weight:600;font-size:var(--body)}
+.hp-gap b{font-family:var(--font-narrow);font-weight:800;font-size:23px;line-height:1}
+.hp-back{min-height:44px;font-size:var(--small);font-weight:600;text-decoration:underline;text-underline-offset:3px}
+[data-answer=maybe] .hp-hang{flex:0 0 46%;transform:rotate(7deg);display:grid;place-items:center;height:44px;background:var(--paper)}
+/* No: the poster is off the wall, only its glue mark stays */
+[data-answer=no] .hp-sheet{background:var(--wall-bare);color:var(--ink-2);-webkit-mask:none;mask:none}
+[data-answer=no] :is(.hp-when,.hp-why,.hp-art){visibility:hidden}
+
+/* Paste strip: news goes on top in date size, the old date stays below it */
+.hp-sheet>.hp-paste{display:flex;align-items:center;justify-content:space-between;margin:0 calc(-1*var(--pad)) 8px;padding:.17em var(--pad);background:var(--paste);color:var(--on-paste);font-family:var(--font-narrow);font-weight:800;font-feature-settings:"tnum";font-size:var(--date);line-height:.9;letter-spacing:-.01em;white-space:nowrap}
+:has(>.hp-paste) .hp-title{--room:.2}
+[data-size=a5] :has(>.hp-paste) .hp-title{--room:.08}
+.hp-paste i{font:600 var(--small)/1.2 var(--font-text);letter-spacing:0}
+.hp-was{font-size:var(--small);line-height:1.3;font-weight:600;margin-bottom:2px}
+.hp-in{animation:hp-paste var(--t-paste) var(--e-paste) both}
+@keyframes hp-paste{from{clip-path:inset(0 0 100% 0)}to{clip-path:inset(0 0 0 0)}}
+.hp-paste-in{animation:hp-strip var(--t-paste) var(--e-paste) both}
+@keyframes hp-strip{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
+
+.hp-link{text-decoration:none}
+.hp-link::after{content:"";position:absolute;inset:0}
+.hp-sheet,.hp-line{position:relative}
+.hp-line form{position:relative}
+@media (hover:hover){.hp-link:hover{text-decoration:underline;text-decoration-thickness:.06em;text-underline-offset:.08em}}
+.hp-link:focus-visible{outline:0}
+.hp-link:focus-visible::after{outline:3px solid currentColor;outline-offset:-6px}
+
+/* Wall: sheets fold into each other, two A6 = one A5, two A5 = one A4 */
+.hp-wall-box{container-type:inline-size}
+.hp-wall{--cols:2;--g:8px;--w:calc((100cqi - (var(--cols) - 1)*var(--g))/var(--cols));display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));grid-auto-rows:calc(var(--w)*1.414);grid-auto-flow:dense;gap:var(--g)}
+.hp-wall>.hp-ticket{aspect-ratio:auto}
+.hp-wall>[data-size=a4]{grid-column:span 2;grid-row:span 2}
+.hp-wall>[data-size=a5]{grid-column:span 2}
+@container (min-width:640px){.hp-wall{--cols:4}}
+@container (min-width:1300px){.hp-wall{--cols:6}}
+
+/* Timetable: the same event as a strip */
+.hp-lines{display:grid;gap:2px}
+.hp-line{display:grid;grid-template-columns:72px minmax(0,1fr) 56px;min-height:56px}
+.hp-line>*{background:var(--paper)}
+.hp-line .hp-line-when{display:grid;align-content:center;justify-items:center;gap:3px;font-family:var(--font-narrow);font-weight:800;font-size:23px;line-height:.9;font-feature-settings:"tnum";background:var(--gp,var(--st));color:var(--gi,var(--si));position:relative}
+.hp-line-when small{font:600 var(--small)/1.2 var(--font-text)}
+.hp-line-main{padding:8px 12px;display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:12px;align-items:center;
+  -webkit-mask:radial-gradient(circle at 100% 50%,#0000 var(--hole),#000 calc(var(--hole) + .5px)) 100% 0/100% var(--pitch) no-repeat round;
+  mask:radial-gradient(circle at 100% 50%,#0000 var(--hole),#000 calc(var(--hole) + .5px)) 100% 0/100% var(--pitch) no-repeat round}
+.hp-line-main b{font-family:var(--font-narrow);font-weight:800;font-size:23px;line-height:23px;overflow-wrap:anywhere}
+.hp-line-main small{font-size:var(--small);line-height:1.3;color:var(--ink-2);grid-column:1}
+.hp-line-main .hp-far{grid-column:2;grid-row:1/3;text-align:right;color:var(--ink);line-height:1.3;font-size:var(--small);font-weight:600}
+.hp-line form{margin:0;display:flex;background:none}
+.hp-line .hp-stub{min-width:0;padding:0 0 0 3px;-webkit-mask:radial-gradient(circle at 0 50%,#0000 var(--hole),#000 calc(var(--hole) + .5px)) 0 0/100% var(--pitch) no-repeat round;
+  mask:radial-gradient(circle at 0 50%,#0000 var(--hole),#000 calc(var(--hole) + .5px)) 0 0/100% var(--pitch) no-repeat round}
+.hp-line .hp-gap{flex-direction:column;justify-content:center;font-size:var(--small)}.hp-line .hp-gap b{font-size:var(--body)}.hp-line .hp-back{min-height:24px}
+.hp-line .hp-tag{margin-top:2px;justify-self:stretch;height:16px;background:var(--paste);color:var(--on-paste);font:600 var(--small)/16px var(--font-text);text-align:center}
+
+/* Stack: days or hours as piles of paper */
+.hp-stack{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:2px;align-items:end}
+.hp-pile{display:grid;gap:2px;text-decoration:none;align-content:end;min-height:44px;font-size:var(--small);line-height:1.3;font-weight:600;font-feature-settings:"tnum"}
+.hp-pile span{padding-top:4px}
+.hp-pile i{display:block;height:6px;background:var(--paper)}
+.hp-pile i[data-stock=loud]{background:var(--stock-loud)}.hp-pile i[data-stock=watch]{background:var(--stock-watch)}.hp-pile i[data-stock=join]{background:var(--stock-join)}
+.hp-pile i[data-mine]{background:var(--tear);height:14px}
+
+/* Evening: the stubs you tore off */
+.hp-eve{display:grid;gap:0}
+.hp-eve li{display:grid;grid-template-columns:88px minmax(0,1fr);align-items:center}
+.hp-eve .hp-own{grid-column:1/-1;display:grid;grid-template-columns:88px minmax(0,1fr);align-items:center;background:var(--tear);color:var(--on-tear);min-height:64px;padding:8px 12px 8px 0;
+  -webkit-mask:radial-gradient(circle at 50% 0,#0000 var(--hole),#000 calc(var(--hole) + .5px)) 0 0/var(--pitch) 100% round no-repeat;mask:radial-gradient(circle at 50% 0,#0000 var(--hole),#000 calc(var(--hole) + .5px)) 0 0/var(--pitch) 100% round no-repeat}
+.hp-own>span:first-child{font-family:var(--font-narrow);font-weight:800;font-size:32px;line-height:1;padding-left:12px;font-feature-settings:"tnum"}
+.hp-own b{display:block;font-size:var(--body);line-height:1.3}.hp-own small{font-size:var(--small);line-height:1.3}
+.hp-own[data-maybe]{background:var(--paper);color:var(--ink)}
+.hp-eve .hp-walk{font-size:var(--small);line-height:28px;font-weight:600;grid-column:2}
+.hp-eve .hp-clash{background:var(--paste);color:var(--on-paste);font-size:var(--small);line-height:24px;font-weight:600;grid-column:1/-1;padding-left:88px}
+
+/* Band: a plugin's note, wrapped around the event */
+.hp-band{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 12px;align-items:baseline;background:var(--paper);color:var(--ink);padding:12px 14px;font-size:var(--body);line-height:1.3}
+.hp-band small{font-size:var(--small);color:var(--ink-2)}
+.hp-imprint{font-size:var(--small);line-height:1.3;color:var(--ink-2)}
+.hp-imprint a{text-underline-offset:3px}
+
+.hp-btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 20px;background:var(--paper);color:var(--ink);font-weight:700;font-size:var(--body);text-decoration:none}
+.hp-btn[data-main],.hp-tog[aria-pressed=true]{background:var(--ink);color:var(--on-ink)}
+.hp-btn:hover{text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:2px}
+.hp-togs{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none}
+.hp-tog{flex:none;display:inline-flex;gap:6px;align-items:center;min-height:44px;padding:0 14px;background:var(--paper);font-weight:600;font-size:var(--body)}
+.hp-field{display:grid;gap:4px;font-size:var(--small);font-weight:600}
+.hp-field input{font:400 16px/24px var(--font-text);color:var(--ink);background:var(--paper);border:0;border-radius:0;padding:12px 14px;min-height:48px;width:100%}
+.hp-field input::placeholder{color:var(--ink-2);opacity:1}
+.hp-seal{display:inline-grid;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--paper);color:var(--ink);font-family:var(--font-narrow);font-weight:800;font-size:19px;line-height:1;flex:none}
+.hp-seal[data-own]{background:var(--ink);color:var(--on-ink)}
+.hp-nav{display:grid;grid-auto-flow:column;grid-auto-columns:auto;justify-content:space-between;background:var(--wall)}
+.hp-nav a{min-height:48px;display:flex;align-items:center;padding:0 4px;text-decoration:none;font-family:var(--font-narrow);font-weight:800;font-size:23px;color:var(--ink-2)}
+.hp-nav a[aria-current]{color:var(--ink);box-shadow:inset 0 5px 0 var(--ink)}
+
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.hp-stub:hover{transform:none}}

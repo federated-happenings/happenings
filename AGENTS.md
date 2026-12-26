@@ -7,7 +7,8 @@ Instructions for AI coding agents (Claude Code, opencode, Hermes, Codex and othe
 1. [README.md](README.md) – what Happenings is and its principles
 2. [PLAN.md](PLAN.md) – phases and gates; work on the current phase only
 3. [docs/architecture.md](docs/architecture.md) – components, data model, plugin system
-4. [docs/adr/](docs/adr/) – decisions already taken; do not silently contradict them
+4. [docs/development.md](docs/development.md) – where things are and how to add one
+5. [docs/adr/](docs/adr/) – decisions already taken; do not silently contradict them
 
 ## Workflow
 
@@ -22,6 +23,7 @@ Instructions for AI coding agents (Claude Code, opencode, Hermes, Codex and othe
 cargo fmt --all              # format
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
+HAPPENINGS_DEMO=true cargo run -p happenings-server   # http://localhost:4277 with sample data
 ```
 
 All three must pass before a pull request. CI runs the same.
@@ -31,7 +33,7 @@ All three must pass before a pull request. CI runs the same.
 - Language: English for code, comments, docs, commits and issues.
 - Rust stable, edition 2021. No `unsafe` without an ADR.
 - Errors: `thiserror` in libraries, `anyhow` only in binaries.
-- Async runtime: tokio. Web: axum. Database: sqlx with SQLite (instance) and PostgreSQL (index node, phase 4).
+- Async runtime: tokio. Web: axum. Database: sqlx with SQLite (instance), also in the index node (ADR 0017).
 - Field and type names follow schema.org where a schema.org term exists (`startDate`, `doorTime`, `eventStatus` …), mapped to snake_case in Rust.
 - Every crate has a crate-level doc comment explaining its purpose in two or three sentences.
 - Tests next to the code; fixtures (saved HTML pages, iCal files) under `tests/fixtures/`.
@@ -52,7 +54,9 @@ All three must pass before a pull request. CI runs the same.
 | Crate | Purpose |
 | --- | --- |
 | `happenings-core` | Data model (schema.org), matching, scoring |
-| `happenings-store` | SQLite storage, migrations, embeddings |
+| `happenings-index` | Index node: keeps signed records of others and hands them on (ADR 0017) |
+| `happenings-network` | Signed records between instances (ADR 0016), no transport |
+| `happenings-store` | SQLite storage and migrations; the only crate with SQL, the only writer of events |
 | `happenings-plugin-api` | Traits and manifest types for all plugin kinds |
 | `happenings-extract-ical` | iCal/ICS extractor |
 | `happenings-extract-jsonld` | schema.org JSON-LD extractor |
@@ -60,7 +64,7 @@ All three must pass before a pull request. CI runs the same.
 | `happenings-extract-llm` | LLM extractor via `genai` |
 | `happenings-output-ical` | iCal feeds |
 | `happenings-output-imip` | Calendar invitations and reply handling |
-| `happenings-server` | Binary: API, MCP server, web UI, scheduler |
+| `happenings-server` | Binary: web UI, scheduler, calendar mail, later API and MCP server |
 
 ## Commit messages
 
@@ -68,4 +72,9 @@ Conventional style: `feat(extract-ical): parse RRULE`, `fix(store): …`, `docs:
 
 ## Design
 
-Visual design and UI principles will live in `DESIGN.md` (not written yet). Until then keep the web UI plain and accessible: semantic HTML, no heavy frontend framework.
+[DESIGN.md](DESIGN.md) is binding for the web UI and for UI plugins.
+
+- HTML comes from askama templates in `crates/server/templates`. A component is a struct in `present.rs` plus a file in `templates/components`; pages and partial answers use the same one.
+- Every page works without JavaScript: links for navigation and filters, forms for changes. `static/app.js` only makes it nicer.
+- `static/happenings.css` and `static/happenings.js` are the design system. Colours only as tokens, small and body text only as `--small` and `--body`.
+- The interface speaks German; its words live in templates and `labels.rs`, never in the core.

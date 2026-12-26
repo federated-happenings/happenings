@@ -1,0 +1,394 @@
+//! One event, answering it, and artists.
+
+use super::venues::Look;
+use super::{html, return_path, Page};
+use crate::auth::{Me, Owner};
+use crate::error::{AppError, Result};
+use crate::labels;
+use crate::present::{Line, Person, Presenter, Size, Ticket, World};
+use crate::App;
+use askama::Template;
+use axum::extract::{Path, State};
+use axum::http::HeaderMap;
+use axum::response::{Html, IntoResponse, Redirect, Response};
+use axum::{Form, Json};
+use chrono_tz::Tz;
+use happenings_core::{look, Answer};
+use happenings_store::{EventRow, Venue};
+use serde::{Deserialize, Serialize};
+
+/// Times and price as a row of tiles: (label, value).
+pub struct Facts(pub Vec<(&'static str, String)>);
+
+impl Facts {
+    pub fn of(e: &EventRow, tz: Tz) -> Facts {
+        let time = |t| labels::time(t, tz);
+        let mut f = Vec::new();
+        if e.is_run() {
+            f.push(("Von", labels::date(e.start_date, tz)));
+            f.push(("Bis", labels::date(e.ends(), tz)));
+        } else if !e.all_day {
+            f.extend(e.door_time.map(|t| ("Einlass", time(t))));
+            f.push(("Beginn", time(e.start_date)));
+            f.extend(e.end_date.map(|t| ("Ende", time(t))));
+        }
+        f.extend(e.price.clone().map(|p| ("Eintritt", p)));
+        Facts(f)
+    }
+}
+
+struct Why {
+    text: String,
+    key: String,
+    weight: &'static str,
+    less: bool,
+    more: bool,
+}
+
+struct Source {
+    name: String,
+    href: Option<String>,
+    how: String,
+    when: String,
+}
+
+#[derive(Template)]
+#[template(path = "pages/event.html")]
+struct EventPage {
+    page: Page,
+    ticket: Ticket,
+    event: EventRow,
+    facts: Facts,
+    venue: Venue,
+    distance: String,
+    follows_venue: bool,
+    map: Option<String>,
+    artists: Vec<(i64, String, bool)>,
+    reasons: Vec<Why>,
+    sources: Vec<Source>,
+    share: String,
+}
+
+pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Result<Html<String>> {
+    let event = app.store.event(id).await?.ok_or(AppError::NotFound)?;
+    let world = World::load(&app).await?;
+    let person = Person::load(&app, me).await?;
+    let show = Presenter {
+        world: &world,
+        person: &person,
+        tz: app.config.tz,
+    };
+    let venue = world.venue(&event.venue_id).cloned().unwrap_or_default();
+    let reasons = person
+        .reasons(&event, Some(&venue))
+        .into_iter()
+        .map(|r| {
+            let w = person.weights.get(&r.key).copied().unwrap_or(1.0);
+            Why {
+                text: labels::cause(&r.cause, event.kind()),
+                weight: if w == 0.0 {
+                    "Zählt nicht mehr"
+                } else if w > 1.0 {
+                    "Zählt doppelt"
+                } else {
+                    "Zählt normal"
+                },
+                less: w == 0.0,
+                more: w > 1.0,
+                key: if r.key == "far" { String::new() } else { r.key },
+            }
+        })
+        .collect();
+    let sources = app
+        .store
+        .observations(id)
+        .await?
+        .into_iter()
+        .map(|o| {
+            let link = happenings_core::web_url(&o.source);
+            let host = link
+                .as_deref()
+                .and_then(|u| url::Url::parse(u).ok())
+                .and_then(|u| u.host_str().map(str::to_owned));
+            Source {
+                name: host.unwrap_or(o.source),
+                href: link,
+                how: match o.via {
+                    Some(peer) => format!("{}, über {peer}", labels::extractor(&o.extractor)),
+                    None => labels::extractor(&o.extractor).to_owned(),
+                },
+                when: labels::ago(o.observed_at),
+            }
+        })
+        .collect();
+    let mut ticket = show.ticket(&event, Size::A4);
+    ticket.why = None; // The page below tells the whole story.
+    html(&EventPage {
+        page: Page::new(event.title.clone(), "aktuell", &person).back("/", "Aktuell"),
+        ticket,
+        facts: Facts::of(&event, app.config.tz),
+        distance: person
+            .km(Some(&venue))
+            .map(labels::distance)
+            .unwrap_or_default(),
+        follows_venue: person.follows.venues.contains(&venue.id),
+        map: venue.point().map(|p| {
+            format!(
+                "https://www.openstreetmap.org/directions?to={},{}",
+                p.lat, p.lon
+            )
+        }),
+        artists: event
+            .artists
+            .iter()
+            .map(|a| (a.id, a.name.clone(), person.follows.artists.contains(&a.id)))
+            .collect(),
+        reasons,
+        sources,
+        share: format!("{}/event/{id}", app.config.public_url),
+        venue,
+        event,
+    })
+}
+
+#[derive(Deserialize)]
+pub struct AnswerForm {
+    answer: String,
+    /// `a4`, `a5`, `a6` or `line`: which component to send back.
+    #[serde(default)]
+    size: String,
+}
+
+#[derive(Serialize)]
+struct Answered {
+    html: String,
+    toast: &'static str,
+    going: usize,
+}
+
+/// Buttons are plain form buttons. With JavaScript the answer is the new state of the same
+/// component, so there is one template and one truth about what a ticket looks like.
+pub async fn answer(
+    State(app): State<App>,
+    Me(me): Me,
+    Path(id): Path<i64>,
+    headers: HeaderMap,
+    Form(f): Form<AnswerForm>,
+) -> Result<Response> {
+    let answer: Answer = f
+        .answer
+        .parse()
+        .map_err(|()| AppError::Invalid("Diese Antwort kenne ich nicht.".into()))?;
+    let event = app.store.event(id).await?.ok_or(AppError::NotFound)?;
+    app.store.answer(me.id, id, answer, "web").await?;
+    if headers.get("x-requested-with").is_none() {
+        return Ok(Redirect::to(&return_path(&headers, "/")).into_response());
+    }
+    let mails = app.mailer.is_some() && !me.settings.invite_to.is_empty();
+    let world = World::load(&app).await?;
+    let person = Person::load(&app, me).await?;
+    let show = Presenter {
+        world: &world,
+        person: &person,
+        tz: app.config.tz,
+    };
+    let html = match f.size.as_str() {
+        "line" => show.line(&event).render()?,
+        size => show.ticket(&event, Size::parse(size)).render()?,
+    };
+    Ok(Json(Answered {
+        html,
+        toast: match (answer, mails) {
+            (Answer::Yes, true) => "Dabei. Die Einladung geht an deinen Kalender",
+            (Answer::Yes, false) => "Dabei",
+            (Answer::Maybe, _) => "Vielleicht, steht unter Dabei",
+            (Answer::No, _) => "Abgerissen. Ähnliches wird kleiner",
+            (Answer::Open, _) => "",
+        },
+        going: Page::new("", "", &person).going,
+    })
+    .into_response())
+}
+
+#[derive(Deserialize)]
+pub struct WeightForm {
+    key: String,
+    value: f64,
+}
+
+pub async fn weight(
+    State(app): State<App>,
+    Me(me): Me,
+    Path(id): Path<i64>,
+    Form(f): Form<WeightForm>,
+) -> Result<Redirect> {
+    if f.key.len() <= 80 && [0.0, 1.0, 2.0].contains(&f.value) {
+        app.store.set_weight(me.id, &f.key, f.value).await?;
+    }
+    Ok(Redirect::to(&format!("/event/{id}#warum")))
+}
+
+#[derive(Template)]
+#[template(path = "pages/artist.html")]
+struct ArtistPage {
+    page: Page,
+    id: i64,
+    name: String,
+    follows: bool,
+    tickets: Vec<Ticket>,
+    rest: Vec<Line>,
+    feed: String,
+    owner: bool,
+    url: Option<String>,
+    sample: Option<Ticket>,
+    look: Look,
+}
+
+pub async fn artist(
+    State(app): State<App>,
+    Me(me): Me,
+    Path(id): Path<i64>,
+) -> Result<Html<String>> {
+    let artist = app.store.artist(id).await?.ok_or(AppError::NotFound)?;
+    let world = World::load(&app).await?;
+    let feed = super::feeds::address(&app, &me, &format!("kuenstler/{id}"));
+    let person = Person::load(&app, me).await?;
+    let show = Presenter {
+        world: &world,
+        person: &person,
+        tz: app.config.tz,
+    };
+    // On their own wall the artist is the paper; the sheets show where they play.
+    let dates: Vec<EventRow> = world
+        .events
+        .iter()
+        .filter(|e| e.artists.iter().any(|a| a.id == id))
+        .cloned()
+        .map(|mut e| {
+            e.artists.retain(|a| a.id != id);
+            e
+        })
+        .collect();
+    let (tickets, rest) = show.wall(dates.iter().collect());
+    let sample = world
+        .events
+        .iter()
+        .find(|e| e.artists.iter().any(|a| a.id == id))
+        .map(|e| {
+            let mut t = show.ticket(e, Size::A6);
+            t.p.id = 0;
+            t
+        });
+    let look = Look::of(
+        artist.paper.as_deref(),
+        artist.ink.as_deref(),
+        artist.face.as_deref(),
+    );
+    html(&ArtistPage {
+        page: Page::new(artist.name.clone(), "aktuell", &person)
+            .of(
+                &person,
+                artist.paper.as_deref(),
+                artist.ink.as_deref(),
+                artist.face.as_deref(),
+            )
+            .back("/", "Aktuell"),
+        owner: person.profile.is_owner,
+        url: artist.url,
+        sample,
+        look,
+        id,
+        name: artist.name,
+        follows: person.follows.artists.contains(&id),
+        tickets,
+        rest: show.lines(rest),
+        feed,
+    })
+}
+
+#[derive(Deserialize)]
+pub struct DressForm {
+    #[serde(default)]
+    url: String,
+    paper: String,
+    ink: String,
+    #[serde(default)]
+    face: look::Face,
+    /// `website`: take the look from there. `reset`: no colours.
+    #[serde(default)]
+    from: String,
+}
+
+pub async fn dress_artist(
+    State(app): State<App>,
+    _: Owner,
+    Path(id): Path<i64>,
+    Form(f): Form<DressForm>,
+) -> Result<Redirect> {
+    app.store.artist(id).await?.ok_or(AppError::NotFound)?;
+    let url = match f.url.trim() {
+        "" => None,
+        u => Some(
+            crate::reader::parse_address(u)
+                .map_err(|e| AppError::Invalid(e.to_string()))?
+                .to_string(),
+        ),
+    };
+    let (paper, ink, face) =
+        match (f.from.as_str(), &url) {
+            ("reset", _) => {
+                app.store.dress_artist(id, url.as_deref(), None).await?;
+                return Ok(Redirect::to(&format!("/kuenstler/{id}")));
+            }
+            ("website", None) => {
+                return Err(AppError::Invalid(
+                    "Trag zuerst die Adresse der Website ein.".into(),
+                ))
+            }
+            ("website", Some(u)) => {
+                let style = crate::style::read(&app.reader, u)
+                    .await
+                    .map_err(|e| AppError::Invalid(e.to_string()))?;
+                match (style.paper, style.ink) {
+                    (Some(paper), Some(ink)) => (paper, ink, style.face),
+                    _ => return Err(AppError::Invalid(
+                        "Auf der Website ist keine eigene Farbe zu erkennen. Wähl sie von Hand."
+                            .into(),
+                    )),
+                }
+            }
+            _ => (f.paper, f.ink, f.face),
+        };
+    if !look::is_colour(&paper) || !look::is_colour(&ink) {
+        return Err(AppError::Invalid(
+            "Farben brauchen die Form #rrggbb.".into(),
+        ));
+    }
+    app.store
+        .dress_artist(id, url.as_deref(), Some((&paper, &ink, face.as_str())))
+        .await?;
+    Ok(Redirect::to(&format!("/kuenstler/{id}#aussehen")))
+}
+
+#[derive(Deserialize)]
+pub struct FollowForm {
+    #[serde(default)]
+    pub on: u8,
+}
+
+pub async fn follow_artist(
+    State(app): State<App>,
+    Me(me): Me,
+    Path(id): Path<i64>,
+    headers: HeaderMap,
+    Form(f): Form<FollowForm>,
+) -> Result<Redirect> {
+    app.store.artist(id).await?.ok_or(AppError::NotFound)?;
+    app.store
+        .set_follow(me.id, "artist", &id.to_string(), f.on == 1)
+        .await?;
+    Ok(Redirect::to(&return_path(
+        &headers,
+        &format!("/kuenstler/{id}"),
+    )))
+}
