@@ -753,6 +753,7 @@ async fn handmade(lines: Arc<Mutex<String>>) -> (String, String, Arc<Mutex<u32>>
                 async move { Html(format!("<h1>Termine im Laden an der Ecke, Eintritt frei, einfach kommen</h1><p>{t}</p>")) }
             }),
         )
+        .route("/menue", get(|| async { Html("<nav><a href=/tickets>Tickets</a> <a href=/haus>Das Haus</a> <a href=/kontakt>Kontakt</a></nav><div id=root></div><script>draw()</script><footer>Laden an der Ecke, Luisenstr. 12, 42103 Wuppertal, Impressum, Datenschutz</footer>") }))
         .route("/app", get(|| async { Html("<div id=root></div><script>draw()</script>") }))
         .route(
             "/v1/chat/completions",
@@ -818,6 +819,41 @@ async fn the_agent_finds_the_programme_and_asks_only_about_news() {
     assert!(e.contains("Tageslimit"), "{e}");
     assert_eq!(*asked.lock().unwrap(), 4);
     assert!(open(&app, "/agenten").await.body.contains("test-8b"));
+}
+
+/// The page has text, but its programme comes from a script.
+#[tokio::test]
+async fn a_page_without_visible_events_waits_for_an_agent() {
+    let (site, model, asked) = handmade(Arc::new(Mutex::new("Plattenabend".into()))).await;
+    let app = app(|c| (c.llm_url, c.llm_model) = (Some(model), Some("test-8b".into()))).await;
+    started(&app).await;
+    let form = format!("url={site}/menue&name=Laden");
+    post(&app, "/orte/neu", &form).await;
+    settled(&app).await;
+    let channel = || async { app.store.channels().await.unwrap().remove(0) };
+    let waits = || async {
+        let page = open(&app, "/agenten").await.body;
+        page.contains("Im Text der Seite stehen keine kommenden Termine")
+    };
+    assert!(waits().await);
+
+    // The same page again: it still waits, and the model is not asked again.
+    let before = *asked.lock().unwrap();
+    let again = schedule::run(&app, &channel().await).await.unwrap();
+    assert!(again.is_err() && waits().await);
+    assert_eq!(*asked.lock().unwrap(), before);
+    let due = |hours| app.store.due_channels(Utc::now() + Duration::hours(hours));
+    assert!(due(7).await.unwrap().is_empty(), "no hurry");
+    assert_eq!(due(73).await.unwrap().len(), 1);
+
+    // An agent brings the programme, and nobody waits any more.
+    let day = (Utc::now() + Duration::days(3)).format("%Y-%m-%d");
+    let parcel = serde_json::from_value(serde_json::json!({
+        "venue": "laden", "events": [{"title": "Lotte Fluss", "start": format!("{day}T20:00")}]
+    }));
+    let thanks = crate::desk::submit(&app, parcel.unwrap()).await;
+    assert_eq!(thanks.ok().map(|t| t.new), Some(1));
+    assert!(!waits().await);
 }
 
 /// A model that takes its time, and a site that leads to its programme in three ways.
@@ -909,6 +945,60 @@ async fn a_venue_is_there_at_once_and_read_once_behind_the_scenes() {
     let page = open(&app, "/ort/keller").await.body;
     assert!(!page.contains("data-reading") && page.contains("1 Event gelesen, 1 neu"));
     assert!(page.contains("Plattenabend"));
+}
+
+#[tokio::test]
+async fn an_admin_sets_the_model_in_the_app() {
+    let (_, address, asked) = handmade(Arc::new(Mutex::new("Plattenabend".into()))).await;
+    let app = app(|c| {
+        (c.llm_url, c.llm_model) = (Some("http://127.0.0.1:9/v1".into()), Some("alt-1b".into()));
+        c.llm_key = Some("geheim-alt".into());
+    })
+    .await;
+    started(&app).await;
+    let page = open(&app, "/agenten").await.body;
+    assert!(page.contains("alt-1b") && !page.contains("geheim-alt"));
+    let tested = post(&app, "/agenten/modell/testen", "").await.body;
+    assert!(tested.contains("keine Verbindung"), "{tested}");
+
+    // Another server: it counts at once, and does not get the old key.
+    let form = |more: &str| format!("url={address}&name=test-8b&limit=7{more}");
+    let r = post(&app, "/agenten/modell", &form("")).await;
+    assert_eq!(r.location, "/agenten?modell=ohne#modell");
+    let model = app.model().unwrap();
+    assert_eq!((model.limit, model.key.as_deref()), (7, None));
+    let tested = post(&app, "/agenten/modell/testen", "").await.body;
+    assert!(tested.contains("liest richtig"), "{tested}");
+    assert_eq!(*asked.lock().unwrap(), 1);
+
+    // A key stays when the field is empty, is never shown, and can be taken away.
+    let key = || app.model().unwrap().key.clone();
+    post(&app, "/agenten/modell", &form("&key=geheim-neu")).await;
+    post(&app, "/agenten/modell", &form("&key=")).await;
+    assert_eq!(key().as_deref(), Some("geheim-neu"));
+    assert!(!open(&app, "/agenten").await.body.contains("geheim-neu"));
+
+    // It survives a restart, also when it is off, until the .env counts again.
+    let restarted = || async {
+        let again = App::new(app.config.clone(), app.store.clone()).unwrap();
+        crate::agent::restore(&again).await.unwrap();
+        again.model().map(|m| (m.name.clone(), m.key.clone()))
+    };
+    assert_eq!(
+        restarted().await,
+        Some(("test-8b".into(), Some("geheim-neu".into())))
+    );
+    post(&app, "/agenten/modell", &form("&no_key=1")).await;
+    assert_eq!(key(), None);
+    post(&app, "/agenten/modell", "set=off").await;
+    assert!(app.model().is_none() && restarted().await.is_none());
+    post(&app, "/agenten/modell", "set=env").await;
+    assert_eq!(app.model().unwrap().name, "alt-1b");
+
+    // What cannot be right changes nothing and stays in the form.
+    let wrong = post(&app, "/agenten/modell", "url=nas:11434&name=neu-8b&limit=7").await;
+    assert!(wrong.body.contains("muss mit http://") && wrong.body.contains("neu-8b"));
+    assert_eq!(app.model().unwrap().name, "alt-1b");
 }
 
 #[tokio::test]

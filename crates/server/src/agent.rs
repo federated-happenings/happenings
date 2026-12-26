@@ -4,12 +4,14 @@
 //! gave, opens at most a few pages of the same site, and remembers where the events were.
 //! Next time it only looks there, and asks the model only if the text has changed.
 
+use crate::config::Config;
 use crate::progress::{Claim, Step};
 use crate::reader::{ReadError, Reading};
 use crate::App;
 use chrono::{Duration, Utc};
 use happenings_extract_llm::{self as llm, Page};
 use reqwest::StatusCode;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, VecDeque};
@@ -23,15 +25,84 @@ pub const MAX_PAGES: usize = 5;
 pub const MAX_QUESTIONS: usize = 8;
 /// Whoever asks for the same address again soon gets the same answer, without a visit.
 const REMEMBER: Wait = Wait::from_secs(600);
+/// How long a person waits for a test. A model at home may have to load first.
+const PATIENCE: Wait = Wait::from_secs(120);
 
 type Result<T, E = ReadError> = std::result::Result<T, E>;
+
+/// Where the model is. The `.env` gives the starting value, the app can replace it.
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Setup {
+    /// Address of the API, usually ending in `/v1`.
+    pub url: String,
+    pub name: String,
+    pub key: Option<String>,
+    /// Questions a day.
+    pub limit: u32,
+}
+
+impl Setup {
+    pub fn from_config(c: &Config) -> Option<Setup> {
+        Some(Setup {
+            url: c.llm_url.clone()?,
+            name: c.llm_model.clone()?,
+            key: c.llm_key.clone(),
+            limit: c.llm_daily,
+        })
+    }
+}
+
+/// Where the instance keeps what was set in the app: a [`Setup`], or `off`.
+const SETUP: &str = "model";
+const OFF: &str = "off";
+
+/// What the app has set. `None`: nothing, the `.env` counts. `Some(None)`: switched off.
+pub async fn chosen(app: &App) -> anyhow::Result<Option<Option<Setup>>> {
+    Ok(match app.store.instance(SETUP).await?.as_deref() {
+        None | Some("") => None,
+        Some(OFF) => Some(None),
+        Some(json) => Some(Some(serde_json::from_str(json)?)),
+    })
+}
+
+/// Takes over what the app has set, at the start and after a change.
+pub async fn restore(app: &App) -> anyhow::Result<()> {
+    let setup = match chosen(app).await? {
+        Some(s) => s,
+        None => Setup::from_config(&app.config),
+    };
+    let model = setup
+        .map(|s| Model::new(s, app.config.llm_window, app.config.llm_parallel))
+        .transpose()?;
+    app.set_model(model);
+    Ok(())
+}
+
+pub enum Choice {
+    Use(Setup),
+    Off,
+    /// What the `.env` says.
+    Env,
+}
+
+pub async fn choose(app: &App, choice: Choice) -> anyhow::Result<()> {
+    let value = match choice {
+        Choice::Use(s) => serde_json::to_string(&s)?,
+        Choice::Off => OFF.into(),
+        Choice::Env => String::new(),
+    };
+    app.store.set_instance(SETUP, &value).await?;
+    restore(app).await
+}
 
 /// Any server that speaks the OpenAI chat API: Ollama, vLLM, Melli, or a cloud.
 pub struct Model {
     http: reqwest::Client,
     url: String,
+    /// Address as it was entered.
+    pub address: String,
     pub name: String,
-    key: Option<String>,
+    pub key: Option<String>,
     /// Questions a day.
     pub limit: u32,
     /// Characters of page text per question.
@@ -43,24 +114,18 @@ pub struct Model {
 }
 
 impl Model {
-    pub fn new(
-        url: &str,
-        name: &str,
-        key: Option<String>,
-        limit: u32,
-        window: usize,
-        parallel: usize,
-    ) -> anyhow::Result<Model> {
+    pub fn new(setup: Setup, window: usize, parallel: usize) -> anyhow::Result<Model> {
         Ok(Model {
             // A model at home is in the local network, so this client may go there. Only the
-            // person who runs the instance can set its address.
+            // people who run the instance can set its address.
             http: reqwest::Client::builder()
                 .timeout(Wait::from_secs(300))
                 .build()?,
-            url: format!("{}/chat/completions", url.trim_end_matches('/')),
-            name: name.to_owned(),
-            key,
-            limit,
+            url: format!("{}/chat/completions", setup.url.trim_end_matches('/')),
+            address: setup.url,
+            name: setup.name,
+            key: setup.key,
+            limit: setup.limit,
             window: window.max(2000),
             turn: Semaphore::new(parallel.clamp(1, 16)),
             recent: Mutex::default(),
@@ -117,7 +182,15 @@ impl Model {
                 continue;
             }
             if !status.is_success() {
-                return Err(ReadError::Model(format!("Status {}", status.as_u16())));
+                let hint = match status.as_u16() {
+                    401 | 403 => ", der Schlüssel passt nicht",
+                    404 => ", Adresse oder Modell gibt es dort nicht",
+                    _ => "",
+                };
+                return Err(ReadError::Model(format!(
+                    "Status {}{hint}",
+                    status.as_u16()
+                )));
             }
             let answer: Value = answer
                 .json()
@@ -198,6 +271,33 @@ async fn spend(app: &App, model: &Model, lent: Option<u32>) -> Result<()> {
             .map_err(|e| internal(e.into()))?;
     }
     Ok(())
+}
+
+/// Asks the model to read a small made-up programme. `true`: it found the event on it.
+/// Costs one question.
+pub async fn check(app: &App, model: &Model) -> Result<bool> {
+    let today = Utc::now().with_timezone(&app.config.tz).date_naive();
+    let day = (today + Duration::days(6)).format("%d.%m.%Y");
+    let url = Url::parse("https://example.org/programm").map_err(|_| ReadError::Address)?;
+    let page = Page::of(
+        url,
+        &format!("<h1>Programm</h1><p>Plattenabend, {day}, 20 Uhr, Eintritt frei</p>"),
+    );
+    spend(app, model, None).await?;
+    let question = llm::question("Beispiel", today, page.url.as_str(), &page.text);
+    let busy = model.turn.available_permits() == 0;
+    let trial = async {
+        let _turn = model.my_turn(None).await?;
+        model.ask(llm::system(), llm::schema(), &question).await
+    };
+    let reply = tokio::time::timeout(PATIENCE, trial).await.map_err(|_| {
+        ReadError::Model(if busy {
+            "es liest noch eine Website, versuch es später noch einmal".into()
+        } else {
+            "Zeit abgelaufen".into()
+        })
+    })??;
+    Ok(llm::answer(&reply, &page, &page.text, app.config.tz).is_some_and(|a| !a.events.is_empty()))
 }
 
 /// What the agent knows from its last visit.
@@ -429,11 +529,11 @@ pub fn fingerprint<'a>(texts: impl Iterator<Item = &'a str>) -> String {
 
 /// Reads an address with everything we have: feed, event data, then the agent.
 pub async fn read(app: &App, address: &str, venue: &str) -> Result<Reading> {
-    match (app.reader.read(address).await, &app.model) {
+    match (app.reader.read(address).await, &app.model()) {
         (Err(ReadError::Nothing), Some(model)) => {
             let found = visit(app, model, address, venue, Memory::default()).await?;
             if found.candidates.is_empty() {
-                Err(ReadError::Nothing)
+                Err(ReadError::Unseen)
             } else {
                 Ok(found)
             }

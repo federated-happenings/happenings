@@ -160,7 +160,7 @@ pub async fn read(
         if reading.is_err() && channel.feed_url.is_some() {
             reading = app.reader.read(&channel.url).await;
         }
-        if let (Err(ReadError::Nothing), Some(model)) = (&reading, &app.model) {
+        if let (Err(ReadError::Nothing), Some(model)) = (&reading, &app.model()) {
             let memory = agent::Memory {
                 pages: channel.pages.as_deref(),
                 hash: channel.raw_hash.as_deref(),
@@ -174,10 +174,20 @@ pub async fn read(
                 .unwrap_or_default();
             reading = agent::visit(app, model, &channel.url, &venue.name, memory).await;
         }
-        if matches!(reading, Err(ReadError::Nothing)) && app.model.is_none() {
+        if matches!(reading, Err(ReadError::Nothing)) && app.model().is_none() {
             reading = lend::instead(app, channel).await?;
         }
         match reading {
+            // The model has never seen an event here. The page may draw its programme with
+            // scripts, so an agent with a browser should look.
+            Ok(r) if r.extractor == "llm" && r.pages.is_empty() && channel.pages.is_none() => {
+                let unseen = RunResult::Unseen {
+                    message: ReadError::Unseen.to_string(),
+                    raw_hash: r.raw_hash,
+                };
+                app.store.finish_run(channel.id, &unseen).await?;
+                return Ok(Err(ReadError::Unseen));
+            }
             Ok(r) => {
                 let unchanged = channel.raw_hash.as_deref() == Some(r.raw_hash.as_str());
                 let result = RunResult::Read {

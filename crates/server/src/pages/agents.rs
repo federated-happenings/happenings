@@ -1,6 +1,7 @@
 //! Agents: the page about them for the owner, the HTTP interface, and the MCP server.
 
 use super::{html, Page};
+use crate::agent::{Choice, Setup};
 use crate::auth::{same_token, Admin};
 use crate::desk::{self, DeskError};
 use crate::error::Result;
@@ -12,8 +13,10 @@ use axum::http::request::Parts;
 use axum::http::{header, StatusCode};
 use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::{Form, Json};
+use happenings_store::Profile;
 use serde::Deserialize;
 use serde_json::{json, Value};
+use url::Url;
 
 // The page
 
@@ -28,6 +31,15 @@ struct Waiting {
 struct AgentsPage {
     page: Page,
     model: Option<String>,
+    form: ModelForm,
+    /// What was entered cannot be used, so the form stays open.
+    bad: bool,
+    /// A key is set. It is never shown again.
+    has_key: bool,
+    /// The app has replaced what the .env says.
+    chosen: bool,
+    env: bool,
+    note: String,
     used: u32,
     limit: u32,
     key: Option<String>,
@@ -43,9 +55,37 @@ struct AgentsPage {
     wishes: usize,
 }
 
-pub async fn show(State(app): State<App>, Admin(me): Admin) -> Result<Html<String>> {
-    let person = Person::load(&app, me).await?;
-    let waiting = desk::venues(&app)
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct Note {
+    modell: String,
+}
+
+pub async fn show(
+    State(app): State<App>,
+    Admin(me): Admin,
+    Query(n): Query<Note>,
+) -> Result<Html<String>> {
+    let note = match n.modell.as_str() {
+        "neu" => "Gespeichert. Teste jetzt die Verbindung.",
+        "ohne" => "Gespeichert, aber ohne Schlüssel. Der alte gehört zur alten Adresse.",
+        "aus" => "Das Sprachmodell ist aus.",
+        "env" => "Jetzt gilt wieder die .env.",
+        _ => "",
+    };
+    page(&app, me, None, note.into()).await
+}
+
+/// `typed`: what somebody entered and we did not take.
+async fn page(
+    app: &App,
+    me: Profile,
+    typed: Option<ModelForm>,
+    note: String,
+) -> Result<Html<String>> {
+    let model = app.model();
+    let person = Person::load(app, me).await?;
+    let waiting = desk::venues(app)
         .await
         .map_err(|e| match e {
             DeskError::Internal(e) => e,
@@ -62,30 +102,136 @@ pub async fn show(State(app): State<App>, Admin(me): Admin) -> Result<Html<Strin
     let channels = app.store.channels().await?;
     html(&AgentsPage {
         page: Page::settings("Agenten", "betreiben", &person).back("/betreiben", "Betreiben"),
-        model: app.model.as_ref().map(|m| m.name.clone()),
-        used: agent::used_today(&app).await?,
-        limit: app.model.as_ref().map_or(0, |m| m.limit),
-        key: desk::key(&app).await?,
+        bad: typed.is_some(),
+        form: typed.unwrap_or_else(|| ModelForm {
+            url: model
+                .as_ref()
+                .map(|m| m.address.clone())
+                .unwrap_or_default(),
+            name: model.as_ref().map(|m| m.name.clone()).unwrap_or_default(),
+            limit: model.as_ref().map_or(app.config.llm_daily, |m| m.limit),
+            ..ModelForm::default()
+        }),
+        has_key: model.as_ref().is_some_and(|m| m.key.is_some()),
+        chosen: agent::chosen(app).await?.is_some(),
+        env: app.config.llm_url.is_some(),
+        note,
+        model: model.as_ref().map(|m| m.name.clone()),
+        used: agent::used_today(app).await?,
+        limit: model.as_ref().map_or(0, |m| m.limit),
+        key: desk::key(app).await?,
         mcp: format!("{}/mcp", app.config.public_url),
         task: labels::AGENT_TASK.into(),
         waiting,
         read_by_model: channels
             .iter()
-            .filter(|c| c.extractor.as_deref() == Some("llm"))
+            .filter(|c| c.extractor.as_deref() == Some("llm") && c.pages.is_some())
             .count(),
-        index: publish::index(&app).await?.is_some()
+        index: publish::index(app).await?.is_some()
             && matches!(
                 app.store.instance("index_state").await?.as_deref(),
                 None | Some("" | "open")
             ),
-        lending: lend::lending(&app).await?,
-        lent: agent::lent_today(&app).await?,
-        offers: match app.model {
-            None => lend::offers(&app).await?,
+        lending: lend::lending(app).await?,
+        lent: agent::lent_today(app).await?,
+        offers: match model {
+            None => lend::offers(app).await?,
             Some(_) => Vec::new(),
         },
         wishes: app.store.wishes().await?.len(),
     })
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+pub struct ModelForm {
+    url: String,
+    name: String,
+    /// Empty keeps the one we have, as long as the server stays the same.
+    key: String,
+    no_key: Option<String>,
+    limit: u32,
+    /// `off` or `env`; otherwise the fields count.
+    set: String,
+}
+
+/// People copy the address from different places, so we take a few forms of it.
+fn model_address(s: &str) -> Option<Url> {
+    let s = s.trim().trim_end_matches('/');
+    let s = s.strip_suffix("/chat/completions").unwrap_or(s);
+    let mut url = Url::parse(s)
+        .ok()
+        .filter(|u| matches!(u.scheme(), "http" | "https") && u.has_host())?;
+    if url.path() == "/" {
+        url.set_path("/v1");
+    }
+    Some(url)
+}
+
+pub async fn set_model(
+    State(app): State<App>,
+    Admin(me): Admin,
+    Form(f): Form<ModelForm>,
+) -> Result<Response> {
+    let (choice, note) = match f.set.as_str() {
+        "off" => (Choice::Off, "aus"),
+        "env" => (Choice::Env, "env"),
+        _ => {
+            let name = f.name.trim().to_owned();
+            let Some(url) = model_address(&f.url) else {
+                let note = "Die Adresse muss mit http:// oder https:// beginnen.";
+                return Ok(page(&app, me, Some(f), note.into()).await?.into_response());
+            };
+            if name.is_empty() {
+                let note = "Trag ein, wie das Modell heißt.";
+                return Ok(page(&app, me, Some(f), note.into()).await?.into_response());
+            }
+            let old = app.model();
+            // A key goes only to the server it was entered for.
+            let same = old
+                .as_ref()
+                .is_some_and(|m| Url::parse(&m.address).is_ok_and(|u| u.origin() == url.origin()));
+            let kept = old.as_ref().and_then(|m| m.key.clone());
+            let lost = kept.is_some() && !same;
+            let (key, note) = match f.key.trim() {
+                _ if f.no_key.is_some() => (None, "neu"),
+                "" if lost => (None, "ohne"),
+                "" => (kept, "neu"),
+                new => (Some(new.to_owned()), "neu"),
+            };
+            let setup = Setup {
+                url: url.to_string(),
+                name,
+                key,
+                limit: f.limit.clamp(1, 10_000),
+            };
+            (Choice::Use(setup), note)
+        }
+    };
+    agent::choose(&app, choice).await?;
+    lend::model_changed(&app).await?;
+    Ok(Redirect::to(&format!("/agenten?modell={note}#modell")).into_response())
+}
+
+pub async fn test_model(State(app): State<App>, Admin(me): Admin) -> Result<Html<String>> {
+    let note = match app.model() {
+        None => "Es ist kein Sprachmodell eingetragen.".into(),
+        Some(model) => {
+            let start = std::time::Instant::now();
+            let found = agent::check(&app, &model).await;
+            let took = labels::count(
+                start.elapsed().as_secs().max(1) as usize,
+                "Sekunde",
+                "Sekunden",
+            );
+            match found {
+                Ok(true) => format!("{} antwortet und liest richtig. Das hat {took} gedauert.", model.name),
+                Ok(false) => format!("{} antwortet, hat das Beispiel aber nicht richtig gelesen. Versuch ein größeres Modell.", model.name),
+                Err(e) => format!("{e}."),
+            }
+        }
+    };
+    page(&app, me, None, note).await
 }
 
 #[derive(Deserialize)]
@@ -329,4 +475,23 @@ fn tools() -> Value {
             "annotations": {"readOnlyHint": true}
         }
     ])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::model_address;
+
+    #[test]
+    fn addresses_of_a_model_as_people_paste_them() {
+        for (typed, meant) in [
+            ("http://nas:11434", "http://nas:11434/v1"),
+            (" https://melli.example/v1/ ", "https://melli.example/v1"),
+            ("http://nas/v1/chat/completions", "http://nas/v1"),
+        ] {
+            assert_eq!(model_address(typed).unwrap().as_str(), meant);
+        }
+        for wrong in ["nas:11434/v1", "file:///etc/passwd", "melli"] {
+            assert!(model_address(wrong).is_none(), "{wrong}");
+        }
+    }
 }

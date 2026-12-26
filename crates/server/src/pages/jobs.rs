@@ -45,6 +45,7 @@ struct JobsPage {
 pub async fn show(State(app): State<App>, Curator(me): Curator) -> Result<Html<String>> {
     let person = Person::load(&app, me).await?;
     let tz = app.config.tz;
+    let model = app.model();
     let row = |j: &Job, state: String, again: bool| Row {
         href: format!("/event/{}", j.event_id),
         name: j.title.clone(),
@@ -119,9 +120,9 @@ pub async fn show(State(app): State<App>, Curator(me): Curator) -> Result<Html<S
             })
             .collect(),
         running,
-        has_model: app.model.is_some(),
+        has_model: model.is_some(),
         used: agent::used_today(&app).await?,
-        limit: app.model.as_ref().map_or(0, |m| m.limit),
+        limit: model.as_ref().map_or(0, |m| m.limit),
     })
 }
 

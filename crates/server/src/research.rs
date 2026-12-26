@@ -127,7 +127,8 @@ async fn look_into(
     }
     let tomorrow = Utc::now() + Duration::days(1);
     let mut room = false;
-    if let Some(model) = &app.model {
+    let model = app.model();
+    if let Some(model) = &model {
         room = agent::used_today(app).await? < agent::for_details(model);
     }
     if offers.is_empty() {
@@ -137,7 +138,7 @@ async fn look_into(
             let why = "Vielleicht liest das gerade die Instanz, von der es kommt";
             return Ok(End::Later(tomorrow, why.into()));
         }
-        if app.model.is_none() {
+        if model.is_none() {
             let why = "Wartet auf ein Sprachmodell oder eine Instanz, die es schon weiß";
             return Ok(End::Later(tomorrow, why.into()));
         }
@@ -167,7 +168,7 @@ async fn look_into(
             return Ok(End::Done(known, Some(who), raw_hash));
         }
     }
-    let Some(model) = &app.model else {
+    let Some(model) = &model else {
         let why = "Was andere Instanzen wissen, steht nicht auf der Seite";
         return Ok(End::Later(tomorrow, why.into()));
     };
