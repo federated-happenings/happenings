@@ -162,7 +162,16 @@ impl Store {
         Ok(())
     }
 
-    /// Channels whose interval has passed. A failed channel is tried again after six hours.
+    pub async fn set_share(&self, id: i64, share: bool) -> Result<()> {
+        sqlx::query("UPDATE channel SET share = ? WHERE id = ?")
+            .bind(share)
+            .bind(id)
+            .execute(&self.db)
+            .await?;
+        Ok(())
+    }
+
+    /// Channels whose interval has passed. Peers bring their readings themselves. A failed channel is tried again after six hours.
     pub async fn due_channels(&self, now: DateTime<Utc>) -> Result<Vec<Channel>> {
         Ok(self
             .channels()
@@ -174,7 +183,9 @@ impl Store {
                 } else {
                     c.interval_hours
                 };
-                c.enabled && c.last_run.is_none_or(|t| now - t >= Duration::hours(wait))
+                c.enabled
+                    && c.kind != crate::PEER
+                    && c.last_run.is_none_or(|t| now - t >= Duration::hours(wait))
             })
             .collect())
     }

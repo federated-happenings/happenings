@@ -60,10 +60,13 @@ impl EventRow {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, FromRow)]
+#[derive(Debug, Clone, Default, PartialEq, FromRow)]
 pub struct Artist {
     pub id: i64,
     pub name: String,
+    pub url: Option<String>,
+    pub paper: Option<String>,
+    pub ink: Option<String>,
 }
 
 #[derive(Debug, Clone, FromRow)]
@@ -71,6 +74,8 @@ pub struct Observation {
     pub source: String,
     pub extractor: String,
     pub model: Option<String>,
+    /// The instance that read it, if it was not this one.
+    pub via: Option<String>,
     pub observed_at: DateTime<Utc>,
 }
 
@@ -93,6 +98,16 @@ pub enum Outcome {
     /// Date or status changed: people who answered need to know.
     Changed,
     Seen,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Voice {
+    /// May change everything.
+    Lead,
+    /// Another source of ours: fills gaps and may cancel.
+    Second,
+    /// Another instance, while we have a reading of our own: only fills gaps.
+    Peer,
 }
 
 const EVENT: &str =
@@ -120,15 +135,21 @@ impl Store {
     }
 
     async fn with_artists(&self, mut rows: Vec<EventRow>) -> Result<Vec<EventRow>> {
-        let list: Vec<(i64, i64, String)> = sqlx::query_as(
-            "SELECT ea.event_id, a.id, a.name FROM event_artist ea JOIN artist a ON a.id = ea.artist_id
+        #[derive(FromRow)]
+        struct On {
+            event_id: i64,
+            #[sqlx(flatten)]
+            artist: Artist,
+        }
+        let list: Vec<On> = sqlx::query_as(
+            "SELECT ea.event_id, a.id, a.name, a.url, a.paper, a.ink FROM event_artist ea JOIN artist a ON a.id = ea.artist_id
              ORDER BY ea.event_id, ea.position",
         )
         .fetch_all(&self.db)
         .await?;
         let mut by_event: HashMap<i64, Vec<Artist>> = HashMap::new();
-        for (event, id, name) in list {
-            by_event.entry(event).or_default().push(Artist { id, name });
+        for on in list {
+            by_event.entry(on.event_id).or_default().push(on.artist);
         }
         for r in &mut rows {
             r.artists = by_event.remove(&r.id).unwrap_or_default();
@@ -137,15 +158,36 @@ impl Store {
     }
 
     pub async fn artist(&self, id: i64) -> Result<Option<Artist>> {
-        Ok(sqlx::query_as("SELECT id, name FROM artist WHERE id = ?")
+        Ok(
+            sqlx::query_as("SELECT id, name, url, paper, ink FROM artist WHERE id = ?")
+                .bind(id)
+                .fetch_optional(&self.db)
+                .await?,
+        )
+    }
+
+    pub async fn dress_artist(
+        &self,
+        id: i64,
+        url: Option<&str>,
+        look: Option<(&str, &str)>,
+    ) -> Result<()> {
+        sqlx::query("UPDATE artist SET url = ?, paper = ?, ink = ? WHERE id = ?")
+            .bind(url)
+            .bind(look.map(|l| l.0))
+            .bind(look.map(|l| l.1))
             .bind(id)
-            .fetch_optional(&self.db)
-            .await?)
+            .execute(&self.db)
+            .await?;
+        Ok(())
     }
 
     pub async fn observations(&self, event: i64) -> Result<Vec<Observation>> {
         Ok(sqlx::query_as(
-            "SELECT source, extractor, model, observed_at FROM observation WHERE event_id = ? ORDER BY id",
+            "SELECT o.source, o.extractor, o.model, p.name AS via, o.observed_at FROM observation o
+             JOIN channel c ON c.id = o.channel_id
+             LEFT JOIN peer p ON c.kind = 'peer' AND p.url = c.url
+             WHERE o.event_id = ? ORDER BY c.kind = 'peer', o.id",
         )
         .bind(event)
         .fetch_all(&self.db)
@@ -173,7 +215,8 @@ impl Store {
             .fetch_optional(&self.db)
             .await?;
             if let Some(id) = known {
-                let changed = self.update(id, c, true).await?;
+                let voice = self.voice(channel, id).await?;
+                let changed = self.update(id, c, voice).await?;
                 self.record(channel, id, c).await?;
                 return Ok(if changed {
                     Outcome::Changed
@@ -206,8 +249,9 @@ impl Store {
             .collect();
         match matching::decide(c, &known) {
             Decision::Same { id, reason } => {
-                self.update(id, c, false).await?;
                 self.record(channel, id, c).await?;
+                let voice = self.voice(channel, id).await?;
+                self.update(id, c, voice).await?;
                 self.log_decision(id, c, "same", &reason).await?;
                 Ok(Outcome::Merged)
             }
@@ -251,13 +295,36 @@ impl Store {
         self.record(channel, id, c).await
     }
 
-    /// The source that brought an event may change it; a second source only fills gaps.
-    async fn update(&self, id: i64, c: &EventCandidate, owner: bool) -> Result<bool> {
+    /// Who speaks here? What we read ourselves comes before what peers read, then the first source.
+    async fn voice(&self, channel: i64, event: i64) -> Result<Voice> {
+        let first: Option<i64> = sqlx::query_scalar(
+            "SELECT o.channel_id FROM observation o JOIN channel c ON c.id = o.channel_id
+             WHERE o.event_id = ? ORDER BY c.kind = 'peer', o.id LIMIT 1",
+        )
+        .bind(event)
+        .fetch_optional(&self.db)
+        .await?;
+        if first == Some(channel) {
+            return Ok(Voice::Lead);
+        }
+        let kind: Option<String> = sqlx::query_scalar("SELECT kind FROM channel WHERE id = ?")
+            .bind(channel)
+            .fetch_optional(&self.db)
+            .await?;
+        Ok(match kind.as_deref() {
+            Some(crate::PEER) => Voice::Peer,
+            _ => Voice::Second,
+        })
+    }
+
+    async fn update(&self, id: i64, c: &EventCandidate, voice: Voice) -> Result<bool> {
+        let owner = voice == Voice::Lead;
         let Some(old) = self.event(id).await? else {
             return Ok(false);
         };
         let moved = owner && old.start_date != c.start_date;
-        let cancelled = c.status == EventStatus::Cancelled && !old.cancelled();
+        let cancelled =
+            voice != Voice::Peer && c.status == EventStatus::Cancelled && !old.cancelled();
         let revived = owner && c.status == EventStatus::Scheduled && old.cancelled();
         let changed = moved || cancelled || revived;
         let kind = if owner && c.schema_type != SchemaType::Event || old.kind() == SchemaType::Event

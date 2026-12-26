@@ -36,6 +36,63 @@ pub fn readable_ink(paper: &str, wanted: Option<&str>) -> String {
     }
 }
 
+/// A whole page in a guest's colours: their wall, their ink, and a surface in between.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Theme {
+    pub wall: String,
+    pub surface: String,
+    pub ink: String,
+    /// For secondary text.
+    pub ink_2: String,
+}
+
+/// `None` if the paper is not a colour. All text reaches 4.5:1, on the wall and on the surface.
+pub fn theme(paper: &str, wanted: Option<&str>) -> Option<Theme> {
+    if !is_colour(paper) {
+        return None;
+    }
+    let ink = readable_ink(paper, wanted);
+    let readable = |a: &str, b: &str| contrast(a, b).is_some_and(|c| c >= 4.5);
+    // Away from the ink if there is room, so text gains contrast; else a little towards it.
+    let away = if contrast(&ink, "#ffffff") > contrast(&ink, "#000000") {
+        "#ffffff"
+    } else {
+        "#000000"
+    };
+    let lift = mix(paper, away, 0.35)?;
+    let surface = if contrast(paper, &lift)? >= 1.12 {
+        lift
+    } else {
+        [0.16, 0.12, 0.08, 0.05]
+            .into_iter()
+            .filter_map(|t| mix(paper, &ink, t))
+            .find(|s| readable(s, &ink))
+            .unwrap_or_else(|| paper.to_owned())
+    };
+    let ink_2 = [0.3, 0.2, 0.1]
+        .into_iter()
+        .filter_map(|t| mix(&ink, paper, t))
+        .find(|i| readable(i, paper) && readable(i, &surface))
+        .unwrap_or_else(|| ink.clone());
+    Some(Theme {
+        wall: paper.to_owned(),
+        surface,
+        ink,
+        ink_2,
+    })
+}
+
+/// `t` of the way from `a` to `b`.
+fn mix(a: &str, b: &str, t: f64) -> Option<String> {
+    let part = |hex: &str, i: usize| u8::from_str_radix(hex.get(1 + i * 2..3 + i * 2)?, 16).ok();
+    let mut out = String::from("#");
+    for i in 0..3 {
+        let (x, y) = (f64::from(part(a, i)?), f64::from(part(b, i)?));
+        out.push_str(&format!("{:02x}", (x + (y - x) * t).round() as u8));
+    }
+    Some(out)
+}
+
 /// The two numbers a sheet needs to fit its title: longest word and all characters.
 /// Browsers hyphenate words above 14 letters, so those count as the 12 letters that stay on a line.
 pub fn fit(title: &str) -> (usize, usize) {
@@ -57,6 +114,28 @@ mod tests {
         assert_eq!(readable_ink("#ff9fc6", Some("#7a0019")), "#7a0019");
         assert_eq!(readable_ink("#ff6a2b", Some("#ffd43b")), "#000000");
         assert_eq!(readable_ink("#180a33", None), "#ffffff");
+    }
+
+    #[test]
+    fn every_theme_can_be_read() {
+        for paper in [
+            "#ff9fc6", "#0c0c0c", "#ffffff", "#000000", "#7d1128", "#e6ff3f", "#808080", "#ff4f00",
+            "#1d4ed8", "#777777",
+        ] {
+            for ink in [None, Some("#b6ff9c"), Some("#7a0019"), Some("#ffd9e4")] {
+                let t = theme(paper, ink).unwrap();
+                for (text, on) in [
+                    (&t.ink, &t.wall),
+                    (&t.ink, &t.surface),
+                    (&t.ink_2, &t.wall),
+                    (&t.ink_2, &t.surface),
+                ] {
+                    let c = contrast(text, on).unwrap();
+                    assert!(c >= 4.5, "{paper} {ink:?}: {text} on {on} is {c:.1}");
+                }
+            }
+        }
+        assert_eq!(theme("red", None), None);
     }
 
     #[test]
