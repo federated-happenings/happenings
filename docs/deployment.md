@@ -83,3 +83,15 @@ docker compose start
 git pull && docker compose up -d --build   # migrations run by themselves
 docker compose down -v                     # removes everything, including the database
 ```
+
+### Without building: the release image
+
+Every release (a tag like `v0.8.0`) publishes an image for amd64 and arm64 to `ghcr.io/federated-happenings/happenings`. [docker-compose.release.yml](../docker-compose.release.yml) runs it, so the machine never compiles anything:
+
+```sh
+docker compose -f docker-compose.release.yml up -d                       # newest release
+HAPPENINGS_VERSION=0.7.0 docker compose -f docker-compose.release.yml up -d   # a fixed one
+docker compose -f docker-compose.release.yml pull && docker compose -f docker-compose.release.yml up -d   # update
+```
+
+It uses the same `data` volume as the build variant, so switching keeps the database. Maintainers: raise `version` in `Cargo.toml`, merge, then `git tag v0.8.0 && git push origin v0.8.0`; the workflow refuses a tag that does not match the crate version.
