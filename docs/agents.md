@@ -35,6 +35,8 @@ Every upcoming event with a page of its own is a job: its page is opened once, t
 
 That is one question per event. Three quarters of the daily limit may go into it, the rest is kept for programmes. `HAPPENINGS_LLM_PARALLEL` (1) says how many questions the model gets at the same time; raise it only if your server really answers several at once.
 
+If the server is busy (status 429, 502, 503 or 504), the same question is asked again after 5, 20 and 45 seconds. If the model stays away, a venue has its next turn after an hour, an event after five minutes. *Jobs* shows both.
+
 Try it on one address without saving anything:
 
 ```sh
