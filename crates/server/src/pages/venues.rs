@@ -8,7 +8,7 @@ use crate::present::{mark_style, Line, Person, Poster, Presenter, Size, Ticket, 
 use crate::progress::Claim;
 use crate::reader::parse_address;
 use crate::style::{self, Style};
-use crate::{geocode, labels, network, schedule, App};
+use crate::{labels, network, schedule, whereabouts, App};
 use askama::Template;
 use axum::extract::{Path, Query, State};
 use axum::http::{header, HeaderMap};
@@ -185,6 +185,8 @@ struct VenuePage {
     seal: String,
     seal_style: String,
     distance: String,
+    /// Region, state and country.
+    wider: String,
     follows: bool,
     lines: Vec<Line>,
     curator: bool,
@@ -307,6 +309,7 @@ pub async fn show(
             .km(Some(&venue))
             .map(labels::distance)
             .unwrap_or_default(),
+        wider: whereabouts::wider(&venue),
         follows: person.follows.venues.contains(&id),
         sample: events.first().map(|e| {
             let mut t = show.ticket(e, Size::A6);
@@ -514,19 +517,20 @@ pub async fn save(
     if f.name.trim().is_empty() {
         return Err(AppError::Invalid("Der Ort braucht einen Namen.".into()));
     }
-    let mut v = Venue {
+    let v = Venue {
         name: f.name.trim().into(),
         address: f.address.trim().into(),
         city: f.city.trim().into(),
         ..old.clone()
     };
-    if (v.address != old.address || v.city != old.city || v.lat.is_none()) && !v.address.is_empty()
-    {
-        if let Some(p) = locate(&app, &v).await {
-            (v.lat, v.lon) = (Some(p.lat), Some(p.lon));
-        }
-    }
     app.store.save_venue(&v).await?;
+    let moved = v.address != old.address || v.city != old.city;
+    if moved {
+        app.store.forget_whereabouts(&id).await?;
+    }
+    if moved || v.lat.is_none() {
+        whereabouts::find(&app, &id).await?;
+    }
     let hours = f.hours.filter(|h| (6..=24 * 30).contains(h));
     for c in app.store.channels().await? {
         if c.venue_id == id && c.is_own() {
@@ -536,15 +540,6 @@ pub async fn save(
         }
     }
     Ok(Redirect::to(&format!("/ort/{id}")))
-}
-
-async fn locate(app: &App, v: &Venue) -> Option<happenings_core::geo::Point> {
-    let full = [v.address.as_str(), v.city.as_str()]
-        .into_iter()
-        .filter(|s| !s.is_empty())
-        .collect::<Vec<_>>()
-        .join(", ");
-    geocode::find(app, &full).await
 }
 
 /// `neu`: the address was the wrong one, go on with another.
@@ -587,12 +582,12 @@ struct NewPage {
 
 impl NewPage {
     fn new(person: &Person, url: String) -> NewPage {
-        let place = &person.profile.settings.place;
         NewPage {
             page: Page::new("Ort hinzufügen", "orte", person).back("/orte", "Orte"),
             url,
             name: String::new(),
-            city: place.split(',').next().unwrap_or_default().to_owned(),
+            // Not where the person lives: a wrong city is worse than none, and we look it up.
+            city: String::new(),
             mark: true,
             problem: String::new(),
             wish: None,
@@ -808,22 +803,7 @@ async fn settle_in(app: &App, c: &Channel, place: &str) -> Result<()> {
     if named || addressed {
         app.store.save_venue(&v).await?;
     }
-    if v.point().is_some() {
-        return Ok(());
-    }
-    let what = if v.address.is_empty() {
-        &v.name
-    } else {
-        &v.address
-    };
-    if let Some(p) = geocode::find(app, &format!("{what}, {}", v.city)).await {
-        if let Some(mut v) = app.store.venue(&c.venue_id).await? {
-            if v.point().is_none() {
-                (v.lat, v.lon) = (Some(p.lat), Some(p.lon));
-                app.store.save_venue(&v).await?;
-            }
-        }
-    }
+    whereabouts::find(app, &c.venue_id).await?;
     Ok(())
 }
 

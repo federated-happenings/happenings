@@ -10,12 +10,9 @@ use chrono::{Duration, Utc};
 use happenings_core::geo::{distance_km, Point};
 use happenings_core::{matching, EventCandidate};
 use happenings_store::{Artist, Outcome, Tour, Venue};
-use std::time::Duration as Wait;
 
 /// Venues of the same name so close to each other are one.
 const SAME_PLACE_KM: f64 = 30.0;
-/// Nominatim asks for at most one question a second.
-const GEOCODER_PAUSE: Wait = Wait::from_millis(1100);
 
 /// Where a follower is, and how far they go for an artist.
 struct Reach {
@@ -175,7 +172,6 @@ async fn locate(app: &App, place: &str) -> anyhow::Result<Option<Point>> {
     }
     let found = geocode::find(app, place).await;
     app.store.set_locality(place, found).await?;
-    tokio::time::sleep(GEOCODER_PAUSE).await;
     Ok(found)
 }
 

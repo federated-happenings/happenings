@@ -32,6 +32,7 @@ mod style;
 #[cfg(test)]
 mod tests;
 mod tour;
+mod whereabouts;
 
 use crate::config::Config;
 use crate::reader::Reader;
@@ -68,6 +69,8 @@ pub struct Inner {
     pub annotating: tokio::sync::Mutex<()>,
     /// Only one delivery to the index at a time.
     pub publishing: tokio::sync::Mutex<()>,
+    /// When the map was asked last.
+    pub geocoding: tokio::sync::Mutex<Option<std::time::Instant>>,
 }
 
 impl std::ops::Deref for App {
@@ -110,6 +113,7 @@ impl App {
             misses: Default::default(),
             annotating: tokio::sync::Mutex::new(()),
             publishing: tokio::sync::Mutex::new(()),
+            geocoding: Default::default(),
         })))
     }
 

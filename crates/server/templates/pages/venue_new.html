@@ -6,7 +6,7 @@
 <form class="stack-form" method="post">{% if let Some(w) = wish %}<input type="hidden" name="vorschlag" value="{{ w }}">{% endif %}<label class="hp-field">Website oder Kalender-Link<input name="url" type="text" inputmode="url" autocapitalize="off" autocorrect="off" value="{{ url }}" placeholder="hof12.de/programm" required autofocus></label>
 <p class="hint">Am besten die Seite mit dem Programm. Wir suchen zuerst einen Kalender-Feed, dann Event-Daten auf der Website, zuletzt liest ein Sprachmodell mit, wenn eins eingerichtet ist.</p>
 <label class="hp-field">Name<input name="name" value="{{ name }}" placeholder="Leer lassen, dann gilt der von der Website"></label>
-<label class="hp-field">Stadt<input name="city" value="{{ city }}"></label>
+<label class="hp-field">Stadt<input name="city" value="{{ city }}" placeholder="Leer lassen, dann suchen wir im Impressum"></label>
 <label class="check"><input type="checkbox" name="mark" value="1"{% if mark %} checked{% endif %}><span>Logo auf die Plakate drucken<small>Von der Website, einfarbig in der Schriftfarbe. Es bleibt auf dieser Instanz.</small></span></label>
 <div><button class="hp-btn" data-main data-wait="Wird angelegt">Hinzufügen und folgen</button></div></form>
 </div>

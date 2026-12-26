@@ -14,6 +14,8 @@ use happenings_store::Store;
 use std::sync::{Arc, Mutex};
 use tower::ServiceExt;
 
+mod whereabouts;
+
 async fn app(change: impl FnOnce(&mut Config)) -> App {
     let mut config = Config::for_tests();
     change(&mut config);

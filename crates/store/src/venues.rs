@@ -21,6 +21,25 @@ pub struct Venue {
     /// Version of the mark, if there is one.
     pub mark: Option<String>,
     pub mark_ratio: Option<f64>,
+    /// District around the city, state and country, as the map names them.
+    pub region: String,
+    pub state: String,
+    pub country: String,
+    /// Where we found the address, if nobody entered it.
+    pub address_source: Option<String>,
+}
+
+/// What a look at a website and the map told about a venue. Empty: unknown.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Whereabouts {
+    pub address: String,
+    pub address_source: String,
+    pub city: String,
+    pub region: String,
+    pub state: String,
+    pub country: String,
+    pub at: Option<Point>,
+    pub url: Option<String>,
 }
 
 impl Venue {
@@ -78,7 +97,7 @@ pub enum RunResult {
 }
 
 const VENUE: &str = "SELECT id, name, address, city, lat, lon, url, paper, ink, face,
-    m.hash AS mark, m.ratio AS mark_ratio FROM venue LEFT JOIN mark m ON m.venue_id = venue.id";
+    region, state, country, address_source, m.hash AS mark, m.ratio AS mark_ratio FROM venue LEFT JOIN mark m ON m.venue_id = venue.id";
 
 impl Store {
     pub async fn venues(&self) -> Result<Vec<Venue>> {
@@ -114,6 +133,63 @@ impl Store {
         .bind(&v.ink)
         .bind(&v.face)
         .bind(Utc::now())
+        .execute(&self.db)
+        .await?;
+        Ok(())
+    }
+
+    /// A venue whose address or country is missing and was not looked for lately. Those being
+    /// added have their turn after their first reading.
+    pub async fn placeless(&self, now: DateTime<Utc>) -> Result<Option<Venue>> {
+        let sql = format!(
+            "{VENUE} WHERE (address = '' OR country = '')
+                AND (located_at IS NULL OR located_at < ?)
+                AND NOT EXISTS (SELECT 1 FROM channel c WHERE c.venue_id = venue.id
+                    AND (c.kind = 'demo' OR (c.kind = 'web' AND c.enabled AND c.last_run IS NULL)))
+             ORDER BY located_at IS NOT NULL, located_at LIMIT 1"
+        );
+        Ok(sqlx::query_as(&sql)
+            .bind(now - Duration::days(30))
+            .fetch_optional(&self.db)
+            .await?)
+    }
+
+    /// Fills in what nobody has said yet. What people entered stays.
+    pub async fn set_whereabouts(&self, id: &str, w: &Whereabouts) -> Result<()> {
+        sqlx::query(
+            "UPDATE venue SET
+                address_source = CASE WHEN address = '' AND ?1 != '' THEN ?2 ELSE address_source END,
+                address = CASE WHEN address = '' THEN ?1 ELSE address END,
+                city = CASE WHEN city = '' THEN ?3 ELSE city END,
+                region = CASE WHEN ?4 = '' THEN region ELSE ?4 END,
+                state = CASE WHEN ?5 = '' THEN state ELSE ?5 END,
+                country = CASE WHEN ?6 = '' THEN country ELSE ?6 END,
+                lat = coalesce(lat, ?7), lon = coalesce(lon, ?8), url = coalesce(url, ?9),
+                located_at = ?10 WHERE id = ?11",
+        )
+        .bind(&w.address)
+        .bind(&w.address_source)
+        .bind(&w.city)
+        .bind(&w.region)
+        .bind(&w.state)
+        .bind(&w.country)
+        .bind(w.at.map(|p| p.lat))
+        .bind(w.at.map(|p| p.lon))
+        .bind(&w.url)
+        .bind(Utc::now())
+        .bind(id)
+        .execute(&self.db)
+        .await?;
+        Ok(())
+    }
+
+    /// Somebody corrected the address: what the map said about the old one is wrong.
+    pub async fn forget_whereabouts(&self, id: &str) -> Result<()> {
+        sqlx::query(
+            "UPDATE venue SET region = '', state = '', country = '', address_source = NULL,
+                lat = NULL, lon = NULL, located_at = NULL WHERE id = ?",
+        )
+        .bind(id)
         .execute(&self.db)
         .await?;
         Ok(())

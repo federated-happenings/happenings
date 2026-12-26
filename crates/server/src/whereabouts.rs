@@ -1,0 +1,220 @@
+//! Finds out where a venue is: address, city, region, state and country.
+//!
+//! People give a website, tours and organisers give a name and a city. The rest stands in the
+//! imprint, and the map knows the district and the country. What people entered always wins.
+
+use crate::{geocode, reader, App};
+use chrono::Utc;
+use happenings_core::address::{self, Address};
+use happenings_core::geo::distance_km;
+use happenings_core::matching;
+use happenings_store::{Venue, Whereabouts};
+use scraper::{Html, Selector};
+use serde_json::Value;
+use std::time::Duration;
+use url::Url;
+
+/// Pages of a site we open for its address.
+const MAX_PAGES: usize = 3;
+/// A hit of the map further away from what we know is another place of the same name.
+const SAME_PLACE_KM: f64 = 30.0;
+
+/// Where addresses stand, the likeliest first: an imprint may name an office elsewhere.
+const PAGES: [(&[&str], &str); 2] = [
+    (&["kontakt", "contact", "anfahrt"], "Kontaktseite"),
+    (&["impressum", "imprint", "legal-notice"], "Impressum"),
+];
+
+/// One venue after the other, also those that tours and other instances brought.
+pub async fn next(app: &App) -> anyhow::Result<Duration> {
+    let Some(venue) = app.store.placeless(Utc::now()).await? else {
+        return Ok(Duration::from_secs(300));
+    };
+    find(app, &venue.id).await?;
+    Ok(Duration::from_secs(2))
+}
+
+/// Looks up whatever is missing about one venue.
+pub async fn find(app: &App, id: &str) -> anyhow::Result<()> {
+    let Some(v) = app.store.venue(id).await? else {
+        return Ok(());
+    };
+    let mut w = Whereabouts::default();
+    if v.address.is_empty() {
+        if let Some(url) = &v.url {
+            if let Some((found, source)) = on_website(app, url, &v.city).await {
+                w.address = found.street;
+                w.address_source = source.into();
+                w.city = found.city;
+            }
+        }
+    }
+    let either = |known: &str, found: &str| match known {
+        "" => found.to_owned(),
+        k => k.to_owned(),
+    };
+    let (address, city) = (either(&v.address, &w.address), either(&v.city, &w.city));
+    // A name alone could be anywhere.
+    let what = match address.as_str() {
+        "" if city.is_empty() => String::new(),
+        "" => format!("{}, {city}", v.name),
+        a => [a, &city]
+            .into_iter()
+            .filter(|s| !s.is_empty())
+            .collect::<Vec<_>>()
+            .join(", "),
+    };
+    let near = |p: &geocode::Place| {
+        v.point()
+            .is_none_or(|known| distance_km(known, p.at) <= SAME_PLACE_KM)
+    };
+    if let Some(p) = geocode::look(app, &what).await.filter(near) {
+        let itself = matching::similarity(&p.name, &v.name) >= 0.85;
+        if address.is_empty() && itself {
+            w.address = p.street;
+            w.address_source = "OpenStreetMap".into();
+            w.url = p.website;
+        }
+        if w.city.is_empty() {
+            w.city = p.city;
+        }
+        (w.region, w.state, w.country) = (p.region, p.state, p.country);
+        w.at = Some(p.at);
+    } else if let Some(at) = v.point() {
+        if let Some(p) = geocode::around(app, at).await {
+            if w.city.is_empty() {
+                w.city = p.city;
+            }
+            (w.region, w.state, w.country) = (p.region, p.state, p.country);
+        }
+    }
+    app.store.set_whereabouts(id, &w).await?;
+    Ok(())
+}
+
+/// The address on the page itself, or behind "Kontakt" or "Impressum".
+async fn on_website(app: &App, url: &str, city: &str) -> Option<(Address, &'static str)> {
+    let start = reader::parse_address(url).ok()?;
+    let mut home = start.clone();
+    home.set_path("/");
+    home.set_query(None);
+    // A calendar has no imprint, and an old programme page may be gone.
+    let mut page = app.reader.allowed_page(start.clone()).await.ok();
+    if page
+        .as_ref()
+        .is_none_or(|(_, body)| links(body, &home).is_empty())
+        && start != home
+    {
+        tokio::time::sleep(reader::PAUSE).await;
+        page = app.reader.allowed_page(home).await.ok().or(page);
+    }
+    let (at, body) = page?;
+    let fits = |a: &Address| same_city(city, &a.city);
+    if let Some(a) = declared(&body).into_iter().find(fits) {
+        return Some((a, "Website"));
+    }
+    for (url, source) in links(&body, &at).into_iter().take(MAX_PAGES) {
+        tokio::time::sleep(reader::PAUSE).await;
+        let Ok((url, body)) = app.reader.allowed_page(url).await else {
+            continue;
+        };
+        let text = happenings_extract_llm::Page::of(url, &body).text;
+        let found = declared(&body).into_iter().chain(address::printed(&text));
+        if let Some(a) = found.into_iter().find(fits) {
+            return Some((a, source));
+        }
+    }
+    None
+}
+
+/// The operator of a hall may sit in another city; then the address is not the venue's.
+fn same_city(known: &str, found: &str) -> bool {
+    let (known, found) = (known.trim().to_lowercase(), found.to_lowercase());
+    known.is_empty() || found.contains(&known) || known.contains(&found)
+}
+
+/// Links of this site to pages with an address, in the order of [`PAGES`].
+fn links(body: &str, at: &Url) -> Vec<(Url, &'static str)> {
+    let html = Html::parse_document(body);
+    let Ok(anchors) = Selector::parse("a[href]") else {
+        return Vec::new();
+    };
+    let all: Vec<(String, Url)> = html
+        .select(&anchors)
+        .filter_map(|a| {
+            let mut url = at.join(a.value().attr("href")?).ok()?;
+            url.set_fragment(None);
+            let words = a.text().collect::<String>();
+            let words = format!("{} {}", url.path(), words).to_lowercase();
+            (matches!(url.scheme(), "http" | "https") && url.host() == at.host())
+                .then_some((words, url))
+        })
+        .collect();
+    let mut out: Vec<(Url, &'static str)> = Vec::new();
+    for (words, source) in PAGES {
+        let hit = all
+            .iter()
+            .find(|(t, u)| words.iter().any(|w| t.contains(w)) && out.iter().all(|o| o.0 != *u));
+        out.extend(hit.map(|(_, u)| (u.clone(), source)));
+    }
+    out
+}
+
+/// Addresses a page declares for machines (schema.org `PostalAddress`). Not those of its
+/// events: they may be anywhere.
+fn declared(body: &str) -> Vec<Address> {
+    let html = Html::parse_document(body);
+    let Ok(scripts) = Selector::parse(r#"script[type="application/ld+json"]"#) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for s in html.select(&scripts) {
+        if let Ok(v) = serde_json::from_str(&s.text().collect::<String>()) {
+            walk(&v, &mut out);
+        }
+    }
+    out
+}
+
+fn walk(v: &Value, out: &mut Vec<Address>) {
+    match v {
+        Value::Array(all) => all.iter().for_each(|v| walk(v, out)),
+        Value::Object(o) => {
+            let text = |k: &str| {
+                let text = o.get(k).and_then(Value::as_str).unwrap_or_default();
+                text.split_whitespace().collect::<Vec<_>>().join(" ")
+            };
+            let is_event = |t: &str| t.ends_with("Event") || t == "Festival";
+            let event = match o.get("@type") {
+                Some(Value::String(t)) => is_event(t),
+                Some(Value::Array(ts)) => ts.iter().filter_map(Value::as_str).any(is_event),
+                _ => false,
+            };
+            if event {
+                return;
+            }
+            let (street, city) = (text("streetAddress"), text("addressLocality"));
+            let short = |s: &str| !s.is_empty() && s.chars().count() <= 120;
+            if short(&street) && short(&city) {
+                out.push(Address {
+                    street,
+                    postcode: text("postalCode"),
+                    city,
+                });
+            }
+            o.values().for_each(|v| walk(v, out));
+        }
+        _ => {}
+    }
+}
+
+/// "Kreis Mettmann, Nordrhein-Westfalen, Deutschland", without what the city says already.
+pub fn wider(v: &Venue) -> String {
+    let mut parts: Vec<&str> = Vec::new();
+    for part in [&v.region, &v.state, &v.country] {
+        if !part.is_empty() && *part != v.city && !parts.contains(&part.as_str()) {
+            parts.push(part);
+        }
+    }
+    parts.join(", ")
+}
