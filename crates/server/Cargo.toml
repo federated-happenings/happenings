@@ -13,6 +13,7 @@ path = "src/main.rs"
 
 [dependencies]
 happenings-core.workspace = true
+happenings-index.workspace = true
 happenings-network.workspace = true
 happenings-plugin-api.workspace = true
 happenings-store.workspace = true
@@ -26,7 +27,9 @@ axum.workspace = true
 chrono.workspace = true
 chrono-tz.workspace = true
 dotenvy.workspace = true
+image.workspace = true
 reqwest.workspace = true
+resvg.workspace = true
 rust-embed.workspace = true
 scraper.workspace = true
 serde.workspace = true

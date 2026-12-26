@@ -11,12 +11,16 @@
 {% if let Some(e) = p.problem %}<p class="strip" style="margin:0"><span>{{ e }}</span></p>{% endif %}
 <details class="under"><summary>Nicht mehr folgen</summary><p class="p" style="margin-bottom:12px">Events, die nur von dort kommen, verschwinden mit den Antworten darauf.</p><form method="post" action="/netzwerk/{{ p.id }}/entfernen"><button class="hp-btn">{{ p.name }} entfernen</button></form></details>{% endfor %}</div>
 <form class="stack-form" method="post" action="/netzwerk/folgen"><label class="hp-field">Adresse der Instanz<input name="url" inputmode="url" placeholder="happenings.beispiel.de" required></label><div><button class="hp-btn" data-main data-wait="Wird gefragt">Folgen</button></div></form>
+{% if !near.is_empty() %}<h3 class="b" style="margin:24px 0 8px">Auch in deiner Gegend</h3><div class="tight">{% for n in near %}<div class="row"><div><b>{{ n.name }}</b><small>{{ n.venues }}, Kennung {{ n.fingerprint }}</small></div><form class="inline" method="post" action="/netzwerk/folgen"><input type="hidden" name="url" value="{{ n.address }}"><button class="hp-btn" data-main data-wait="Moment">Folgen</button></form></div>{% endfor %}</div>{% endif %}
 <h2>Teilen</h2>
 <form class="stack-form" method="post" action="/netzwerk/teilen">
-<label class="check"><input type="checkbox" name="share" value="1"{% if sharing %} checked{% endif %}><span>Meine Events teilen<small>Alle, die deine Adresse kennen, können sie lesen. Nur was diese Instanz selbst gelesen hat, gerade {{ shared }}.</small></span></label>
+<label class="check"><input type="checkbox" name="share" value="1"{% if sharing %} checked{% endif %}><span>Meine Events teilen<small>Nur was diese Instanz selbst gelesen hat, gerade {{ shared }}.</small></span></label>
+<label class="hp-field">Index<input name="index" inputmode="url" value="{{ index }}" placeholder="index.beispiel.de"></label>
+<p class="hint">Deine Instanz ruft den Index an und legt dort ihre Events ab. Du brauchst keinen offenen Port. Der Index erfährt deine Gegend auf zehn Kilometer genau. Ohne Index können dir nur andere folgen, die deine Adresse erreichen.</p>
+{% if !index_state.is_empty() %}<p class="strip" role="status" style="margin:0"><span>{{ index_state }}</span></p>{% endif %}
 <label class="hp-field">Name dieser Instanz<input name="name" value="{{ name }}" maxlength="60"></label>
-<div><button class="hp-btn" data-main>Speichern</button></div></form>
-{% if sharing %}<h2>Damit andere dir folgen</h2>
+<div><button class="hp-btn" data-main data-wait="Moment">Speichern</button></div></form>
+{% if sharing && !index_problem %}<h2>Damit andere dir folgen</h2>
 {% call ui::copy("Adresse dieser Instanz", address) %}
 <p class="hint" style="margin-top:8px">Kennung {{ fingerprint }}. Steht bei den anderen dieselbe, reden sie wirklich mit dir.</p>{% endif %}
 </div>

@@ -1,7 +1,8 @@
 //! The Happenings binary: web UI, scheduler and calendar mail in one process.
 //!
 //! `happenings` starts the server. `happenings venue test <address>` reads an address once and
-//! prints what it finds without saving. `happenings health` is the container's health check.
+//! prints what it finds without saving. `happenings index` is an index
+//! node. `happenings health` is the container's health check.
 
 mod assets;
 mod auth;
@@ -14,8 +15,10 @@ mod labels;
 mod network;
 mod pages;
 mod present;
+mod publish;
 mod reader;
 mod schedule;
+mod style;
 #[cfg(test)]
 mod tests;
 
@@ -38,6 +41,8 @@ pub struct Inner {
     pub mailer: Option<Mailer>,
     /// Only one channel is read at a time: polite to the web and simple to reason about.
     pub reading: tokio::sync::Mutex<()>,
+    /// Only one delivery to the index at a time.
+    pub publishing: tokio::sync::Mutex<()>,
 }
 
 impl std::ops::Deref for App {
@@ -65,6 +70,7 @@ impl App {
             reader,
             mailer,
             reading: tokio::sync::Mutex::new(()),
+            publishing: tokio::sync::Mutex::new(()),
         })))
     }
 }
@@ -84,9 +90,10 @@ async fn main() -> anyhow::Result<()> {
     let config = Config::from_env()?;
     match args.as_slice() {
         [] | ["serve"] => serve(config).await,
+        ["index"] => serve_index(config).await,
         ["venue", "test", url] => test_venue(config, url).await,
         ["health"] => health(&config).await,
-        _ => bail!("usage: happenings [serve | venue test <address> | health]"),
+        _ => bail!("usage: happenings [serve | index | venue test <address> | health]"),
     }
 }
 
@@ -118,6 +125,31 @@ async fn serve(config: Config) -> anyhow::Result<()> {
         env!("CARGO_PKG_VERSION")
     );
     axum::serve(listener, pages::router(app))
+        .with_graceful_shutdown(shutdown())
+        .await?;
+    Ok(())
+}
+
+/// The index node (ADR 0017): same program, different job.
+async fn serve_index(config: Config) -> anyhow::Result<()> {
+    std::fs::create_dir_all(&config.data_dir)
+        .with_context(|| format!("cannot create {}", config.data_dir.display()))?;
+    let store = happenings_index::Store::open(&config.data_dir.join("index.db")).await?;
+    if config.admin_token.is_none() && !config.index_open {
+        tracing::warn!("Without HAPPENINGS_ADMIN_TOKEN nobody can let new instances in");
+    }
+    happenings_index::start_tidying(store.clone());
+    let settings = happenings_index::Settings {
+        name: config.name.unwrap_or_else(|| "Index".into()),
+        open: config.index_open,
+        token: config.admin_token,
+        quota: 50_000,
+    };
+    let router = happenings_index::router(store, settings)
+        .route("/static/{*path}", axum::routing::get(assets::serve));
+    let listener = tokio::net::TcpListener::bind(config.listen).await?;
+    tracing::info!("happenings index on http://{}", config.listen);
+    axum::serve(listener, router)
         .with_graceful_shutdown(shutdown())
         .await?;
     Ok(())

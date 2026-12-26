@@ -59,8 +59,6 @@ pub struct Reading {
     pub feed_url: Option<String>,
     pub raw_hash: String,
     pub site_name: Option<String>,
-    /// `<meta name="theme-color">`: a first guess for the venue's paper.
-    pub colour: Option<String>,
 }
 
 pub struct Reader {
@@ -222,7 +220,6 @@ impl Reader {
             feed_url,
             raw_hash: hash(&format!("{week:?}{raw}")),
             site_name: about.name,
-            colour: about.colour,
         })
     }
 
@@ -253,14 +250,42 @@ impl Reader {
         Ok(Some((String::from_utf8_lossy(&bytes).into_owned(), tag)))
     }
 
-    /// The colour a website gives itself, without looking for events.
-    pub async fn look(&self, address: &str) -> Result<Option<String>> {
+    /// Sends JSON and returns the answer, also with an error status: it says why.
+    pub async fn post(&self, address: &str, json: String) -> Result<String> {
         let url = parse_address(address)?;
         if !self.allow_private && is_private_url(&url) {
             return Err(ReadError::Private);
         }
-        let page = self.fetch(url).await?;
-        Ok(About::of(&page).colour)
+        let request = self
+            .http
+            .post(url)
+            .header("content-type", "application/json")
+            .body(json);
+        let response = request
+            .send()
+            .await
+            .map_err(|_| ReadError::Unreachable("keine Verbindung".into()))?;
+        Ok(String::from_utf8_lossy(&body(response).await?).into_owned())
+    }
+
+    /// A page as it is, for its looks (style.rs).
+    pub async fn page(&self, address: &str) -> Result<(Url, String)> {
+        let url = parse_address(address)?;
+        if !self.allow_private && is_private_url(&url) {
+            return Err(ReadError::Private);
+        }
+        let doc = self.fetch(url).await?;
+        Ok((doc.url, doc.body))
+    }
+
+    pub async fn bytes(&self, url: &Url) -> Result<Vec<u8>> {
+        if !matches!(url.scheme(), "http" | "https") {
+            return Err(ReadError::Address);
+        }
+        if !self.allow_private && is_private_url(url) {
+            return Err(ReadError::Private);
+        }
+        body(checked(self.http.get(url.clone()).send().await)?).await
     }
 
     async fn fetch(&self, url: Url) -> Result<Document> {
@@ -325,7 +350,6 @@ fn broken() -> ReadError {
 #[derive(Debug, Default)]
 struct About {
     name: Option<String>,
-    colour: Option<String>,
     feeds: Vec<Url>,
     event_pages: Vec<Url>,
 }
@@ -401,10 +425,6 @@ impl About {
                 .into_iter()
                 .map(|s| s.trim().to_owned())
                 .find(|s| !s.is_empty()),
-            colour: attr(r#"meta[name="theme-color"]"#, "content")
-                .into_iter()
-                .map(|c| c.trim().to_ascii_lowercase())
-                .find(|c| happenings_core::look::is_colour(c)),
             feeds,
             event_pages,
         }
@@ -532,7 +552,6 @@ mod tests {
         };
         let a = About::of(&doc);
         assert_eq!(a.name.as_deref(), Some("Hof 12"));
-        assert_eq!(a.colour.as_deref(), Some("#ff9fc6"));
         assert_eq!(a.feeds.len(), 1);
         assert_eq!(a.event_pages.len(), 1);
     }

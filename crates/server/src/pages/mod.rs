@@ -42,6 +42,7 @@ pub fn router(app: App) -> Router {
         .route("/ort/{id}", get(venues::show))
         .route("/ort/{id}/folgen", post(venues::follow))
         .route("/ort/{id}/aussehen", post(venues::look))
+        .route("/ort/{id}/zeichen.png", get(venues::mark))
         .route("/ort/{id}/lesen", post(venues::read_now))
         .route("/ort/{id}/angaben", post(venues::save))
         .route("/ort/{id}/entfernen", post(venues::delete))
@@ -95,6 +96,7 @@ pub struct Page {
     pub bare: bool,
     /// The page belongs to a guest and wears their colours (DESIGN.md, Guests).
     pub guest: Option<Theme>,
+    pub face: &'static str,
     /// Where "Zurück" leads if there is no history: (address, name).
     pub back: Option<(String, String)>,
 }
@@ -125,11 +127,27 @@ impl Page {
     }
 
     /// Dresses the page in the colours of whoever it is about, unless the person wants it quiet.
-    pub fn of(mut self, person: &Person, paper: Option<&str>, ink: Option<&str>) -> Page {
+    pub fn of(
+        mut self,
+        person: &Person,
+        paper: Option<&str>,
+        ink: Option<&str>,
+        face: Option<&str>,
+    ) -> Page {
         self.guest = paper
             .filter(|_| !person.profile.settings.quiet)
             .and_then(|p| look::theme(p, ink));
+        self.face = face
+            .filter(|_| self.guest.is_some())
+            .and_then(|f| f.parse::<look::Face>().ok())
+            .unwrap_or_default()
+            .as_str();
         self
+    }
+
+    /// Length of the longest word in the title, for headlines that have to fit.
+    pub fn word(&self) -> usize {
+        look::fit(&self.title).0
     }
 
     pub fn back(mut self, href: impl Into<String>, name: impl Into<String>) -> Page {

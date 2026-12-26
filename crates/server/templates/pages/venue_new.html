@@ -5,11 +5,12 @@
 <p class="lead" style="margin-bottom:16px">{{ f.count }} gefunden, gelesen über: {{ f.how }}.</p>
 {% if !f.tickets.is_empty() %}<div class="pair">{% for t in f.tickets %}{{ t }}{% endfor %}</div>{% if f.more > 0 %}<p class="p">Und {{ f.more }} weitere.</p>{% endif %}{% endif %}
 <h2>Stimmt das so?</h2>
-<form class="stack-form" method="post" action="/orte/anlegen"><input type="hidden" name="url" value="{{ url }}"><input type="hidden" name="paper" value="{{ f.paper }}"><input type="hidden" name="ink" value="{{ f.ink }}">
+<form class="stack-form" method="post" action="/orte/anlegen"><input type="hidden" name="url" value="{{ url }}"><input type="hidden" name="paper" value="{{ f.paper }}"><input type="hidden" name="ink" value="{{ f.ink }}"><input type="hidden" name="face" value="{{ f.face }}">
 <label class="hp-field">Name<input name="name" value="{{ f.name }}" required></label>
 <label class="hp-field">Straße und Hausnummer<input name="address" value="{{ f.address }}"></label>
 <label class="hp-field">Stadt<input name="city" value="{{ f.city }}"></label>
 <p class="hint">Mit Adresse können wir dir sagen, wie weit es ist.</p>
+{% if f.mark %}<label class="check"><input type="checkbox" name="mark" value="1" checked><span>Logo auf die Plakate drucken<small>Von der Website, einfarbig in der Schriftfarbe. Es bleibt auf dieser Instanz.</small></span></label>{% endif %}
 <div class="flex"><button class="hp-btn" data-main data-wait="Wird angelegt">Anlegen und folgen</button><a class="hp-btn" href="/orte/neu">Andere Adresse</a></div></form>
 {% else %}
 {% if !problem.is_empty() %}<p class="strip" role="alert"><span>{{ problem }}</span></p>

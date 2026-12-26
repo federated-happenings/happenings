@@ -25,6 +25,7 @@ struct DemoVenue {
     lon: f64,
     paper: Option<String>,
     ink: Option<String>,
+    face: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -69,6 +70,7 @@ pub async fn seed(app: &App) -> anyhow::Result<()> {
             lon: Some(v.lon),
             paper: v.paper,
             ink: v.ink,
+            face: v.face,
             ..Venue::default()
         };
         app.store.save_venue(&venue).await?;

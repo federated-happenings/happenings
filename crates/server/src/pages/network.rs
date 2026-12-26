@@ -4,14 +4,14 @@ use super::{html, Page};
 use crate::auth::Owner;
 use crate::error::{AppError, Result};
 use crate::present::Person;
-use crate::{labels, network, App};
+use crate::{labels, network, publish, App};
 use askama::Template;
 use axum::extract::{Path, Query, State};
 use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::{Form, Json};
 use chrono::Utc;
-use happenings_network::{fingerprint, line};
+use happenings_network::{fingerprint, line, Neighbour};
 use serde::Deserialize;
 
 struct PeerRow {
@@ -24,6 +24,14 @@ struct PeerRow {
     problem: Option<String>,
 }
 
+/// An instance of the index we do not follow yet.
+struct Near {
+    name: String,
+    address: String,
+    fingerprint: String,
+    venues: String,
+}
+
 #[derive(Template)]
 #[template(path = "pages/network.html")]
 struct NetworkPage {
@@ -31,6 +39,10 @@ struct NetworkPage {
     sharing: bool,
     name: String,
     address: String,
+    index: String,
+    index_state: String,
+    index_problem: bool,
+    near: Vec<Near>,
     fingerprint: String,
     shared: String,
     peers: Vec<PeerRow>,
@@ -51,10 +63,31 @@ pub async fn show(
     let person = Person::load(&app, me).await?;
     let now = Utc::now();
     let counts = app.store.peer_counts(now).await?;
-    let peers = app
+    // Fresh if the index answers quickly, otherwise as of last time.
+    let quickly = std::time::Duration::from_secs(3);
+    let _ = tokio::time::timeout(quickly, publish::look_around(&app)).await;
+    let known = app.store.peers().await?;
+    let index = publish::index(&app).await?.unwrap_or_default();
+    let my_key = network::identity(&app).await?.key();
+    let near: Vec<Neighbour> = app
         .store
-        .peers()
+        .instance("index_near")
         .await?
+        .and_then(|l| serde_json::from_str(&l).ok())
+        .unwrap_or_default();
+    let near = near
+        .into_iter()
+        .filter(|n| n.key != my_key && !known.iter().any(|p| p.key.as_ref() == Some(&n.key)))
+        .take(30)
+        .map(|n| Near {
+            name: line(&n.name, 60).unwrap_or_else(|| "Ohne Namen".into()),
+            address: format!("{index}/i/{}", n.key),
+            fingerprint: fingerprint(&n.key),
+            venues: labels::count(n.venues as usize, "Ort", "Orte"),
+        })
+        .collect();
+    let state = app.store.instance("index_state").await?.unwrap_or_default();
+    let peers = known
         .into_iter()
         .map(|p| {
             let n = counts.iter().find(|c| c.0 == p.url).map_or(0, |c| c.1);
@@ -80,8 +113,12 @@ pub async fn show(
         page: Page::new("Netzwerk", "mehr", &person).back("/betreiben", "Betreiben"),
         sharing: network::sharing(&app).await?,
         name: network::name(&app).await?,
-        address: app.config.public_url.clone(),
-        fingerprint: fingerprint(&network::identity(&app).await?.key()),
+        address: publish::own_address(&app).await?,
+        index_problem: !matches!(state.as_str(), "" | "open"),
+        index_state: labels::index_state(&state, &fingerprint(&my_key)),
+        index,
+        near,
+        fingerprint: fingerprint(&my_key),
         shared: labels::count(shared, "Event", "Events"),
         peers,
         note: note
@@ -99,14 +136,27 @@ pub struct ShareForm {
     #[serde(default)]
     share: Option<String>,
     name: String,
+    #[serde(default)]
+    index: String,
 }
 
 pub async fn share(State(app): State<App>, _: Owner, Form(f): Form<ShareForm>) -> Result<Redirect> {
+    let index = match f.index.trim() {
+        "" => String::new(),
+        i => publish::origin(i)
+            .ok_or_else(|| AppError::Invalid("Der Index braucht eine Web-Adresse.".into()))?,
+    };
+    if publish::index(&app).await?.unwrap_or_default() != index {
+        publish::leave(&app).await?;
+    }
+    app.store.set_instance("index", &index).await?;
     let on = if f.share.is_some() { "1" } else { "0" };
     app.store.set_instance("share", on).await?;
     if let Some(name) = line(&f.name, 60) {
         app.store.set_instance("name", &name).await?;
     }
+    // Right away, so the page can say how it went.
+    publish::publish(&app).await?;
     Ok(Redirect::to("/netzwerk"))
 }
 
@@ -166,7 +216,7 @@ pub async fn records(State(app): State<App>, headers: HeaderMap) -> Result<Respo
     if !network::sharing(&app).await? {
         return Ok(StatusCode::NOT_FOUND.into_response());
     }
-    let body = serde_json::to_string(&network::snapshot(&app).await?)?;
+    let body = serde_json::to_string(&publish::snapshot(&app).await?)?;
     let tag = network::etag(&body);
     let known = headers
         .get(header::IF_NONE_MATCH)

@@ -1,7 +1,7 @@
 {% extends "layout.html" %}
 {% import "components/macros.html" as ui %}
 {% block main %}
-<h1 class="m">{{ venue.name }}</h1>
+<h1 class="m" style="--word:{{ page.word() }}">{{ venue.name }}</h1>
 <div class="narrow">
 <p class="b" style="display:flex;gap:12px;align-items:center;margin-bottom:16px"><span class="hp-seal" style="{{ seal_style }}">{{ seal }}</span><span>{{ venue.city }}{% if !venue.city.is_empty() && !distance.is_empty() %}, {% endif %}{{ distance }}{% if !venue.address.is_empty() %}<br>{{ venue.address }}{% endif %}</span></p>
 <div class="flex">{% call ui::follow("ort", venue.id, follows) %}{% if let Some(url) = venue.url %}<a class="hp-btn" href="{{ url }}" rel="noopener noreferrer">Website</a>{% endif %}</div>
@@ -12,8 +12,8 @@
 <h2 id="aussehen">Aussehen</h2>
 <form method="post" action="/ort/{{ venue.id }}/aussehen" class="look">
 <div id="look" data-theme="tag">{% if let Some(t) = sample %}{{ t }}{% endif %}</div>
-<div class="gap" style="align-content:start"><label class="hp-field">Papier<input type="color" name="paper" value="{{ look.paper }}"></label><label class="hp-field">Schrift<input type="color" name="ink" value="{{ look.ink }}"></label><p class="hint" id="contrast">{{ look.contrast }}</p>
-<div class="flex"><button class="hp-btn" data-main>Speichern</button><button class="hp-btn" name="reset" value="1">Hausplakat</button></div></div></form>
+<div class="gap" style="align-content:start">{% call ui::looks(look) %}
+<div class="flex"><button class="hp-btn" data-main>Speichern</button>{% if venue.url.is_some() %}<button class="hp-btn" name="from" value="website" data-wait="Wird gelesen">Von der Website</button>{% endif %}{% if venue.mark.is_some() %}<button class="hp-btn" name="from" value="nameless">Name statt Logo</button>{% endif %}<button class="hp-btn" name="from" value="reset">Hausplakat</button></div></div></form>
 <h2 id="quelle">Quelle</h2>
 {% if !note.is_empty() %}<p class="strip" role="status">{{ note }}</p>{% endif %}
 <div class="tight">{% for v in channels %}<div class="row"><div><b>{{ v.host }}</b><small>{{ v.how }}{% if !v.by.is_empty() %}, zuletzt gelesen von {{ v.by }}{% else if !v.read.is_empty() %}, gelesen {{ v.read }}{% endif %}</small></div></div>{% if let Some(e) = v.c.last_error %}<p class="strip"><span>{{ e }}</span></p>{% endif %}{% endfor %}{% if !told_by.is_empty() %}<div class="row"><div><b>{{ told_by }}</b><small>Aus dem Netzwerk</small></div></div>{% endif %}</div>

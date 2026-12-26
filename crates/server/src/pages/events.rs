@@ -279,10 +279,19 @@ pub async fn artist(
             t.p.id = 0;
             t
         });
-    let look = Look::of(artist.paper.as_deref(), artist.ink.as_deref());
+    let look = Look::of(
+        artist.paper.as_deref(),
+        artist.ink.as_deref(),
+        artist.face.as_deref(),
+    );
     html(&ArtistPage {
         page: Page::new(artist.name.clone(), "aktuell", &person)
-            .of(&person, artist.paper.as_deref(), artist.ink.as_deref())
+            .of(
+                &person,
+                artist.paper.as_deref(),
+                artist.ink.as_deref(),
+                artist.face.as_deref(),
+            )
             .back("/", "Aktuell"),
         owner: person.profile.is_owner,
         url: artist.url,
@@ -303,7 +312,9 @@ pub struct DressForm {
     url: String,
     paper: String,
     ink: String,
-    /// `website`: take the colour from there. `reset`: no colours.
+    #[serde(default)]
+    face: look::Face,
+    /// `website`: take the look from there. `reset`: no colours.
     #[serde(default)]
     from: String,
 }
@@ -323,39 +334,38 @@ pub async fn dress_artist(
                 .to_string(),
         ),
     };
-    let (paper, ink) = match (f.from.as_str(), &url) {
-        ("reset", _) => {
-            app.store.dress_artist(id, url.as_deref(), None).await?;
-            return Ok(Redirect::to(&format!("/kuenstler/{id}")));
-        }
-        ("website", None) => {
-            return Err(AppError::Invalid(
-                "Trag zuerst die Adresse der Website ein.".into(),
-            ))
-        }
-        ("website", Some(u)) => {
-            let colour = app
-                .reader
-                .look(u)
-                .await
-                .map_err(|e| AppError::Invalid(e.to_string()))?
-                .ok_or_else(|| {
-                    AppError::Invalid(
-                        "Die Website nennt keine eigene Farbe. Wähl sie von Hand.".into(),
-                    )
-                })?;
-            let ink = look::readable_ink(&colour, None);
-            (colour, ink)
-        }
-        _ => (f.paper, f.ink),
-    };
+    let (paper, ink, face) =
+        match (f.from.as_str(), &url) {
+            ("reset", _) => {
+                app.store.dress_artist(id, url.as_deref(), None).await?;
+                return Ok(Redirect::to(&format!("/kuenstler/{id}")));
+            }
+            ("website", None) => {
+                return Err(AppError::Invalid(
+                    "Trag zuerst die Adresse der Website ein.".into(),
+                ))
+            }
+            ("website", Some(u)) => {
+                let style = crate::style::read(&app.reader, u)
+                    .await
+                    .map_err(|e| AppError::Invalid(e.to_string()))?;
+                match (style.paper, style.ink) {
+                    (Some(paper), Some(ink)) => (paper, ink, style.face),
+                    _ => return Err(AppError::Invalid(
+                        "Auf der Website ist keine eigene Farbe zu erkennen. Wähl sie von Hand."
+                            .into(),
+                    )),
+                }
+            }
+            _ => (f.paper, f.ink, f.face),
+        };
     if !look::is_colour(&paper) || !look::is_colour(&ink) {
         return Err(AppError::Invalid(
             "Farben brauchen die Form #rrggbb.".into(),
         ));
     }
     app.store
-        .dress_artist(id, url.as_deref(), Some((&paper, &ink)))
+        .dress_artist(id, url.as_deref(), Some((&paper, &ink, face.as_str())))
         .await?;
     Ok(Redirect::to(&format!("/kuenstler/{id}#aussehen")))
 }

@@ -5,14 +5,15 @@ use super::{feeds, html, return_path, slug, Page};
 use crate::auth::{Me, Owner};
 use crate::error::{AppError, Result};
 use crate::present::{Line, Person, Poster, Presenter, Ticket, World};
+use crate::style::{self, Style};
 use crate::{geocode, labels, network, schedule, App};
 use askama::Template;
 use axum::extract::{Path, Query, State};
-use axum::http::HeaderMap;
-use axum::response::{Html, Redirect};
+use axum::http::{header, HeaderMap};
+use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::Form;
 use chrono::Utc;
-use happenings_core::look;
+use happenings_core::look::{self, Face};
 use happenings_store::{Channel, EventRow, Venue, PEER};
 use serde::Deserialize;
 
@@ -120,10 +121,13 @@ pub struct Look {
     pub ink: String,
     /// Can it be read, in words.
     pub contrast: String,
+    /// (value, name, chosen)
+    pub faces: Vec<(&'static str, &'static str, bool)>,
 }
 
 impl Look {
-    pub fn of(paper: Option<&str>, ink: Option<&str>) -> Look {
+    pub fn of(paper: Option<&str>, ink: Option<&str>, face: Option<&str>) -> Look {
+        let chosen: Face = face.and_then(|f| f.parse().ok()).unwrap_or_default();
         let contrast = match paper {
             None => "Noch ohne eigene Farben. Es gilt das Hausplakat.".into(),
             Some(p) => {
@@ -145,6 +149,10 @@ impl Look {
             paper: paper.unwrap_or("#ffffff").into(),
             ink: ink.unwrap_or("#000000").into(),
             contrast,
+            faces: Face::ALL
+                .into_iter()
+                .map(|f| (f.as_str(), labels::face(f), f == chosen))
+                .collect(),
         }
     }
 }
@@ -228,10 +236,19 @@ pub async fn show(
             c,
         });
     }
-    let look = Look::of(venue.paper.as_deref(), venue.ink.as_deref());
+    let look = Look::of(
+        venue.paper.as_deref(),
+        venue.ink.as_deref(),
+        venue.face.as_deref(),
+    );
     html(&VenuePage {
         page: Page::new(venue.name.clone(), "orte", &person)
-            .of(&person, venue.paper.as_deref(), venue.ink.as_deref())
+            .of(
+                &person,
+                venue.paper.as_deref(),
+                venue.ink.as_deref(),
+                venue.face.as_deref(),
+            )
             .back("/orte", "Orte"),
         seal: seal(&venue.name),
         seal_style: seal_style(&venue, person.profile.settings.quiet),
@@ -286,7 +303,10 @@ pub struct LookForm {
     paper: String,
     ink: String,
     #[serde(default)]
-    reset: Option<String>,
+    face: Face,
+    /// `website`: take everything from there. `reset`: no look. `nameless`: only no mark.
+    #[serde(default)]
+    from: String,
 }
 
 pub async fn look(
@@ -295,17 +315,60 @@ pub async fn look(
     Path(id): Path<String>,
     Form(f): Form<LookForm>,
 ) -> Result<Redirect> {
-    app.store.venue(&id).await?.ok_or(AppError::NotFound)?;
-    if f.reset.is_some() {
-        app.store.set_look(&id, None).await?;
-    } else if look::is_colour(&f.paper) && look::is_colour(&f.ink) {
-        app.store.set_look(&id, Some((&f.paper, &f.ink))).await?;
-    } else {
-        return Err(AppError::Invalid(
-            "Farben brauchen die Form #rrggbb.".into(),
-        ));
+    let venue = app.store.venue(&id).await?.ok_or(AppError::NotFound)?;
+    match f.from.as_str() {
+        "reset" => {
+            app.store.set_look(&id, None).await?;
+            app.store.set_mark(&id, None).await?;
+        }
+        "nameless" => app.store.set_mark(&id, None).await?,
+        "website" => {
+            let url = venue
+                .url
+                .ok_or_else(|| AppError::Invalid("Für diesen Ort fehlt die Website.".into()))?;
+            let style = style::read(&app.reader, &url)
+                .await
+                .map_err(|e| AppError::Invalid(e.to_string()))?;
+            dress(&app, &id, &style).await?;
+        }
+        _ if look::is_colour(&f.paper) && look::is_colour(&f.ink) => {
+            let look = (f.paper.as_str(), f.ink.as_str(), f.face.as_str());
+            app.store.set_look(&id, Some(look)).await?;
+        }
+        _ => {
+            return Err(AppError::Invalid(
+                "Farben brauchen die Form #rrggbb.".into(),
+            ))
+        }
     }
     Ok(Redirect::to(&format!("/ort/{id}#aussehen")))
+}
+
+async fn dress(app: &App, id: &str, style: &Style) -> Result<()> {
+    if let (Some(paper), Some(ink)) = (&style.paper, &style.ink) {
+        let look = (paper.as_str(), ink.as_str(), style.face.as_str());
+        app.store.set_look(id, Some(look)).await?;
+    }
+    if let Some(m) = &style.mark {
+        let hash = m.version();
+        app.store
+            .set_mark(id, Some((&m.png, m.ratio, &hash)))
+            .await?;
+    }
+    Ok(())
+}
+
+/// The venue's mark as a mask. Its address changes with it, so browsers may keep it.
+pub async fn mark(State(app): State<App>, Path(id): Path<String>) -> Result<Response> {
+    let png = app.store.mark(&id).await?.ok_or(AppError::NotFound)?;
+    Ok((
+        [
+            (header::CONTENT_TYPE, "image/png"),
+            (header::CACHE_CONTROL, "private, max-age=2592000"),
+        ],
+        png,
+    )
+        .into_response())
 }
 
 pub async fn read_now(
@@ -419,6 +482,8 @@ struct Found {
     more: usize,
     paper: String,
     ink: String,
+    face: &'static str,
+    mark: bool,
 }
 
 pub async fn new(State(app): State<App>, Owner(me): Owner) -> Result<Html<String>> {
@@ -479,16 +544,14 @@ pub async fn try_address(
                 first.to_owned()
             }
         });
-    let paper = reading.colour.clone().unwrap_or_default();
-    let ink = if paper.is_empty() {
-        String::new()
-    } else {
-        look::readable_ink(&paper, None)
-    };
+    let style = style::read(&app.reader, &f.url).await.unwrap_or_default();
+    let paper = style.paper.unwrap_or_default();
+    let ink = style.ink.unwrap_or_default();
     let venue = Venue {
         name: name.clone(),
         paper: Some(paper.clone()).filter(|p| !p.is_empty()),
         ink: Some(ink.clone()).filter(|p| !p.is_empty()),
+        face: Some(style.face.as_str().into()),
         ..Venue::default()
     };
     let tickets = reading
@@ -523,6 +586,8 @@ pub async fn try_address(
             tickets,
             paper,
             ink,
+            face: style.face.as_str(),
+            mark: style.mark.is_some(),
         }),
     })
 }
@@ -561,6 +626,10 @@ pub struct CreateForm {
     paper: String,
     #[serde(default)]
     ink: String,
+    #[serde(default)]
+    face: Face,
+    #[serde(default)]
+    mark: Option<String>,
 }
 
 pub async fn create(
@@ -591,6 +660,7 @@ pub async fn create(
     };
     if look::is_colour(&f.paper) && look::is_colour(&f.ink) {
         (v.paper, v.ink) = (Some(f.paper), Some(f.ink));
+        v.face = Some(f.face.as_str().into());
     }
     let full = if v.address.is_empty() {
         format!("{name}, {}", v.city)
@@ -601,6 +671,16 @@ pub async fn create(
         (v.lat, v.lon) = (Some(p.lat), Some(p.lon));
     }
     app.store.save_venue(&v).await?;
+    if f.mark.is_some() {
+        // Colours may have been changed in the form, the mark comes from the website again.
+        if let Ok(style) = style::read(&app.reader, address.as_str()).await {
+            let mark = Style {
+                paper: None,
+                ..style
+            };
+            dress(&app, &id, &mark).await?;
+        }
+    }
     let channel = app
         .store
         .add_channel(&id, address.as_str(), "web", 72)

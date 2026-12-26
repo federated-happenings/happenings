@@ -2,6 +2,7 @@
 
 use chrono::{DateTime, Datelike, Utc};
 use chrono_tz::Tz;
+use happenings_core::look::Face;
 use happenings_core::scoring::Cause;
 use happenings_core::{SchemaType, Stock};
 
@@ -37,6 +38,31 @@ pub fn icon(t: SchemaType) -> &'static str {
         SchemaType::EducationEvent => "M4 7l5-4 3 3-1.5 1.5L21 18l-3 3L7.5 10.5 6 12Z",
         SchemaType::SocialEvent => "M2 3h14v9H8l-4 4v-4H2ZM18 8h4v9h-2v3l-3-3h-6v-3h7Z",
         SchemaType::SaleEvent => "M2 10l2-6h16l2 6c0 1.5-1.2 2.5-2.5 2.5S17 11.5 17 10c0 1.5-1.2 2.5-2.5 2.5S12 11.5 12 10c0 1.5-1.2 2.5-2.5 2.5S7 11.5 7 10c0 1.5-1.2 2.5-2.5 2.5S2 11.5 2 10ZM4 14h16v7H4Z",
+    }
+}
+
+pub fn face(f: Face) -> &'static str {
+    match f {
+        Face::Narrow => "Eng",
+        Face::Wide => "Breit",
+        Face::Serif => "Serifen",
+        Face::Mono => "Mono",
+        Face::Round => "Rund",
+    }
+}
+
+/// What an index said last time (publish.rs).
+pub fn index_state(state: &str, fingerprint: &str) -> String {
+    match state {
+        "open" => "Verbunden. Neues geht von allein dorthin.".into(),
+        "waiting" => format!(
+            "Wartet auf Freischaltung. Nenn der Person, die den Index betreibt, deine Kennung: {fingerprint}"
+        ),
+        "blocked" => "Dieser Index nimmt deine Events nicht an.".into(),
+        "full" => "Beim Index warten gerade zu viele. Versuch es später noch einmal.".into(),
+        "quota" => "Der Index hat nicht alles angenommen.".into(),
+        "invalid" => "Der Index versteht diese Version nicht. Einer von beiden braucht ein Update.".into(),
+        other => other.to_owned(),
     }
 }
 

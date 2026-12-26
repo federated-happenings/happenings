@@ -9,6 +9,9 @@ use serde::Deserialize;
 use std::net::SocketAddr;
 use std::path::PathBuf;
 
+/// H-A-P-P on a phone's keypad. 8080 is taken on half of all home servers.
+pub const PORT: u16 = 4277;
+
 #[derive(Debug, Clone)]
 pub struct Config {
     pub listen: SocketAddr,
@@ -24,6 +27,10 @@ pub struct Config {
     /// Starting values for the network page.
     pub share: bool,
     pub name: Option<String>,
+    /// Index node that hands our events on.
+    pub index: Option<String>,
+    /// Only for `happenings index`: let new instances in without asking.
+    pub index_open: bool,
     /// Instances to follow from the start.
     pub follow: Vec<String>,
     pub sync_every: std::time::Duration,
@@ -73,7 +80,7 @@ fn flag(name: &str) -> bool {
 
 impl Config {
     pub fn from_env() -> anyhow::Result<Self> {
-        let listen: SocketAddr = parsed("LISTEN")?.unwrap_or(([0, 0, 0, 0], 8080).into());
+        let listen: SocketAddr = parsed("LISTEN")?.unwrap_or(([0, 0, 0, 0], PORT).into());
         Ok(Config {
             public_url: var("PUBLIC_URL")
                 .unwrap_or_else(|| format!("http://localhost:{}", listen.port()))
@@ -90,6 +97,8 @@ impl Config {
             demo_venues: list("DEMO_VENUES"),
             share: flag("SHARE"),
             name: var("NAME"),
+            index: var("INDEX"),
+            index_open: flag("INDEX_OPEN"),
             follow: list("FOLLOW"),
             sync_every: std::time::Duration::from_secs(
                 60 * parsed::<u64>("SYNC_MINUTES")?.unwrap_or(30).max(1),
@@ -119,6 +128,8 @@ impl Config {
             demo_venues: Vec::new(),
             share: false,
             name: None,
+            index: None,
+            index_open: false,
             follow: Vec::new(),
             sync_every: std::time::Duration::from_secs(1800),
             allow_private: true,
@@ -158,6 +169,8 @@ struct VenueInfo {
 struct Look {
     paper: String,
     ink: String,
+    #[serde(default)]
+    face: happenings_core::look::Face,
 }
 
 #[derive(Debug, Deserialize)]
@@ -212,14 +225,15 @@ pub async fn load_venues(app: &App) -> anyhow::Result<()> {
                 lat: v.lat,
                 lon: v.lon,
                 url: v.url,
-                paper: None,
-                ink: None,
+                ..Venue::default()
             })
             .await?;
         if let Some(l) = v.look.filter(|l| {
             happenings_core::look::is_colour(&l.paper) && happenings_core::look::is_colour(&l.ink)
         }) {
-            app.store.set_look(&id, Some((&l.paper, &l.ink))).await?;
+            app.store
+                .set_look(&id, Some((&l.paper, &l.ink, l.face.as_str())))
+                .await?;
         }
         for c in file.channels {
             let (Some(url), true) = (c.url, c.enabled) else {

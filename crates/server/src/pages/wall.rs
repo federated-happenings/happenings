@@ -26,7 +26,12 @@ pub struct Filter {
     was: String,
     frei: Option<u8>,
     ansicht: String,
+    /// How many rows of a list; more on request.
+    zeilen: Option<usize>,
 }
+
+/// Rows of a list at first, and with every "Mehr zeigen".
+const ROWS: usize = 60;
 
 impl Filter {
     fn has(&self, s: Stock) -> bool {
@@ -43,6 +48,7 @@ impl Filter {
 
     fn href(&self) -> String {
         let tag = self.tag.map(|d| d.to_string()).unwrap_or_default();
+        let rows = self.zeilen.map(|z| z.to_string()).unwrap_or_default();
         let frei = if self.frei.is_some() { "1" } else { "" };
         let pairs = [
             ("wann", self.wann.as_str()),
@@ -50,6 +56,7 @@ impl Filter {
             ("was", &self.was),
             ("frei", frei),
             ("ansicht", &self.ansicht),
+            ("zeilen", &rows),
         ];
         let query: Vec<String> = pairs
             .iter()
@@ -65,6 +72,7 @@ impl Filter {
 
     fn with(&self, change: impl FnOnce(&mut Filter)) -> String {
         let mut f = self.clone();
+        f.zeilen = None;
         change(&mut f);
         f.href()
     }
@@ -141,6 +149,8 @@ struct WallPage {
     running: Vec<Line>,
     next: Vec<Line>,
     trouble: Vec<(String, String)>,
+    /// Address and number of the rows not shown.
+    more: Option<(String, usize)>,
     empty_house: bool,
 }
 
@@ -323,6 +333,19 @@ pub async fn wall(
         .trim()
         .to_owned();
 
+    let listed: Vec<&EventRow> = if filter.list() { fits } else { rest };
+    let rows = filter.zeilen.unwrap_or(ROWS).clamp(ROWS, 5000);
+    let more = (listed.len() > rows).then(|| {
+        let href = filter.with(|f| f.zeilen = Some(rows + 2 * ROWS));
+        (href, listed.len() - rows)
+    });
+    let shown = show.lines(listed.into_iter().take(rows));
+    let (lines, rest) = if filter.list() {
+        (shown, Vec::new())
+    } else {
+        (Vec::new(), shown)
+    };
+
     let page = WallPage {
         page: Page::new("Aktuell", "aktuell", &person),
         heading: if place.is_empty() {
@@ -345,13 +368,10 @@ pub async fn wall(
         }),
         stack: Stack { piles },
         tickets,
-        lines: if filter.list() {
-            show.lines(fits)
-        } else {
-            Vec::new()
-        },
-        rest: show.lines(rest),
-        running: show.lines(running),
+        lines,
+        rest,
+        more,
+        running: show.lines(running.take(ROWS)),
         next: show.lines(mine.take(4)),
         trouble,
         empty_house: world.events.is_empty(),
@@ -471,7 +491,7 @@ pub async fn search(
         .cloned()
         .collect();
     venues.sort_by(|a, b| a.name.cmp(&b.name));
-    let lines = show.lines(world.events.iter().filter(|e| {
+    let mut hits = world.events.iter().filter(|e| {
         let v = world.venue(&e.venue_id);
         let names: Vec<&str> = e.artists.iter().map(|a| a.name.as_str()).collect();
         hit(&[
@@ -483,10 +503,18 @@ pub async fn search(
             e.description.as_deref().unwrap_or_default(),
             &names.join(" "),
         ])
-    }));
+    });
+    let lines = show.lines(hits.by_ref().take(ROWS));
+    let found = lines.len() + hits.count();
+    artists.truncate(ROWS);
+    venues.truncate(ROWS);
     html(&SearchPage {
         page: Page::new("Suche", "aktuell", &person),
-        found: count(lines.len(), "Event", "Events"),
+        found: if found > lines.len() {
+            format!("Die nächsten {} von {found} Events", lines.len())
+        } else {
+            count(found, "Event", "Events")
+        },
         q: s.q.trim().to_owned(),
         artists,
         venues,

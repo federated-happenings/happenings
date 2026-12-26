@@ -9,8 +9,9 @@ use askama::Template;
 use chrono::{DateTime, Utc};
 use chrono_tz::Tz;
 use happenings_core::geo::{self, Point};
+use happenings_core::look::{self, Face};
 use happenings_core::scoring::{self, Reason, Signals, Weights};
-use happenings_core::{look, Answer};
+use happenings_core::Answer;
 use happenings_store::{EventRow, Follows, Profile, Result, Venue};
 use std::collections::{HashMap, HashSet};
 
@@ -151,8 +152,22 @@ pub struct Poster {
     pub time: String,
     /// Old date and time, if the event moved.
     pub was: Option<String>,
+    /// Typeface of the title (look::Face).
+    pub face: &'static str,
+    /// Prints the venue's mark instead of its name: a style with its address and shape.
+    pub mark: Option<String>,
     /// Inline style: fitting numbers and guest colours.
     pub style: String,
+}
+
+/// Square marks are drawn higher than long ones, so both are equally present.
+pub fn mark(v: &Venue) -> Option<String> {
+    let (hash, ratio) = (v.mark.as_ref()?, v.mark_ratio?);
+    let scale = (3.2 / ratio).sqrt().clamp(0.85, 1.7);
+    Some(format!(
+        "--mark:url(/ort/{}/zeichen.png?v={hash});--mr:{ratio:.3};--ms:{scale:.2}",
+        v.id
+    ))
 }
 
 impl Poster {
@@ -163,12 +178,15 @@ impl Poster {
         let guest = e
             .artists
             .iter()
-            .find_map(|a| a.paper.as_deref().map(|p| (p, a.ink.as_deref())))
-            .or_else(|| venue.and_then(|v| v.paper.as_deref().map(|p| (p, v.ink.as_deref()))));
+            .find_map(|a| Some((a.paper.as_deref()?, a.ink.as_deref(), a.face.as_deref())))
+            .or_else(|| {
+                venue.and_then(|v| Some((v.paper.as_deref()?, v.ink.as_deref(), v.face.as_deref())))
+            });
+        let mut face = Face::default();
+        let quiet = person.profile.settings.quiet;
         // Checked again here, because this goes into a style attribute.
-        if let Some((paper, ink)) =
-            guest.filter(|(p, _)| !person.profile.settings.quiet && look::is_colour(p))
-        {
+        if let Some((paper, ink, voice)) = guest.filter(|g| !quiet && look::is_colour(g.0)) {
+            face = voice.and_then(|f| f.parse().ok()).unwrap_or_default();
             style.push_str(&format!(
                 ";--gp:{paper};--gi:{}",
                 look::readable_ink(paper, ink)
@@ -184,6 +202,8 @@ impl Poster {
             }
         };
         Poster {
+            face: face.as_str(),
+            mark: venue.filter(|_| !quiet).and_then(mark),
             id: e.id,
             title: e.title.clone(),
             venue: venue.map(|v| v.name.clone()).unwrap_or_default(),
@@ -215,6 +235,11 @@ impl Poster {
     /// First and second half of the date: ("Sa", "26.12.")
     pub fn date_parts(&self) -> (&str, &str) {
         self.date.split_once(' ').unwrap_or(("", &self.date))
+    }
+
+    /// Does the venue's name need two lines on the smallest sheet?
+    pub fn long_venue(&self) -> bool {
+        self.mark.is_none() && self.venue.chars().count() > 16
     }
 
     pub fn is_open(&self) -> bool {

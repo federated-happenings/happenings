@@ -62,8 +62,8 @@ async fn post(app: &App, path: &str, form: &str) -> Answered {
 
 /// A small venue website on this machine. `feed` can be changed while it runs.
 async fn website(feed: Arc<Mutex<String>>) -> String {
-    let page = r##"<html><head><meta property="og:site_name" content="Hof 12"><meta name="theme-color" content="#ff9fc6"></head>
-        <body><a href="/kalender.ics">Kalender abonnieren</a></body></html>"##;
+    let page = r##"<html><head><meta property="og:site_name" content="Hof 12"><meta name="theme-color" content="#ff9fc6"><link rel="stylesheet" href="/stil.css"></head>
+        <body><a href="/"><img class="site-logo" src="/logo.svg"></a><a href="/kalender.ics">Kalender abonnieren</a></body></html>"##;
     let detail = include_str!("../../extract-jsonld/tests/fixtures/graph.html").replace(
         "2027-01-15",
         &(Utc::now() + Duration::days(9))
@@ -72,6 +72,14 @@ async fn website(feed: Arc<Mutex<String>>) -> String {
     );
     let site = Router::new()
         .route("/", get(move || async move { Html(page) }))
+        .route(
+            "/stil.css",
+            get(|| async { "body{background:#fff;color:#7a0019}h1{font-family:'Playfair Display',serif}" }),
+        )
+        .route(
+            "/logo.svg",
+            get(|| async { r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 60"><path d="M20 10h60v40H20z"/><circle cx="140" cy="30" r="20"/></svg>"## }),
+        )
         .route(
             "/kalender.ics",
             get(move || {
@@ -133,18 +141,23 @@ async fn from_a_website_to_the_calendar() {
         found.contains("value=\"Hof 12\"")
             && found.contains("Luisenstr. 12")
             && found.contains("#ff9fc6")
+            && found.contains(r#"name="face" value="serif""#)
+            && found.contains("Logo auf die Plakate")
     );
     assert!(app.store.venues().await.unwrap().is_empty());
 
     let made = post(
         &app,
         "/orte/anlegen",
-        &format!("url={site}/&name=Hof+12&paper=%23ff9fc6&ink=%237a0019"),
+        &format!("url={site}/&name=Hof+12&paper=%23ff9fc6&ink=%237a0019&face=serif&mark=1"),
     )
     .await;
     assert_eq!(made.location, "/ort/hof-12");
     let wall = open(&app, "/").await.body;
-    assert!(wall.contains("--gp:#ff9fc6;--gi:#7a0019"));
+    assert!(wall.contains("--gp:#ff9fc6;--gi:#7a0019") && wall.contains(r#"data-face="serif""#));
+    assert!(wall.contains(r#"class="hp-mark" role="img" aria-label="Hof 12""#));
+    let mark = open(&app, "/ort/hof-12/zeichen.png").await;
+    assert!(mark.status == StatusCode::OK && mark.body.contains("PNG"));
     assert!(
         wall.contains("Hinterhof-Session &#60;b&#62;live")
             || wall.contains("Hinterhof-Session &lt;b&gt;live"),
@@ -426,6 +439,77 @@ async fn two_instances_tell_each_other_what_they_read() {
     assert!(berg.store.upcoming(Utc::now()).await.unwrap().is_empty());
 }
 
+/// Two instances nobody can reach, and an index both of them call.
+#[tokio::test]
+async fn through_an_index_without_an_open_port() {
+    let content = Arc::new(Mutex::new(feed(3)));
+    let site = website(content.clone()).await;
+    let shelf = happenings_index::Store::in_memory().await.unwrap();
+    let settings = happenings_index::Settings {
+        name: "Bergisch".into(),
+        open: false,
+        token: None,
+        quota: 1000,
+    };
+    let router = happenings_index::router(shelf.clone(), settings);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let index = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+
+    let (tal, berg) = (app(|_| {}).await, app(|_| {}).await);
+    started(&tal).await;
+    started(&berg).await;
+    let form = format!("url={site}/&name=Hof+12&paper=%23ff9fc6&ink=%237a0019&face=round");
+    post(&tal, "/orte/anlegen", &form).await;
+    let share = |name: &str| format!("share=1&name={name}&index={index}/");
+
+    post(&tal, "/netzwerk/teilen", &share("Tal")).await;
+    let page = open(&tal, "/netzwerk").await.body;
+    assert!(page.contains("Wartet auf Freischaltung"), "{page}");
+    let key = network::identity(&tal).await.unwrap().key();
+    shelf.set_state(&key, "open").await.unwrap();
+    crate::publish::publish(&tal).await.unwrap();
+    let page = open(&tal, "/netzwerk").await.body;
+    let address = format!("{index}/i/{key}");
+    assert!(page.contains("Verbunden") && page.contains(&address));
+
+    // Berg finds tal in the index and follows; tal never hears of it.
+    post(
+        &berg,
+        "/netzwerk/teilen",
+        &format!("name=Berg&index={index}"),
+    )
+    .await;
+    let page = open(&berg, "/netzwerk").await.body;
+    assert!(page.contains("Auch in deiner Gegend") && page.contains(&address));
+    let met = post(&berg, "/netzwerk/folgen", &format!("url={address}")).await;
+    assert_eq!(met.location, "/netzwerk?neu=2", "{}", met.body);
+    let hof = open(&berg, "/ort/hof-12").await.body;
+    assert!(hof.contains(r#"data-face="round""#) && hof.contains("--wall:#ff9fc6"));
+
+    // Only what changed goes there and back.
+    let again = |fresh| {
+        let berg = berg.clone();
+        async move {
+            let peer = berg.store.peers().await.unwrap().remove(0);
+            let t = network::sync(&berg, &peer, fresh).await.unwrap();
+            (t.found, t.changed)
+        }
+    };
+    crate::publish::publish(&tal).await.unwrap();
+    assert_eq!(again(false).await, (0, 0));
+    *content.lock().unwrap() = feed(4);
+    let channel = tal.store.channels().await.unwrap().remove(0);
+    schedule::run(&tal, &channel).await.unwrap().unwrap();
+    crate::publish::publish(&tal).await.unwrap();
+    assert_eq!(again(false).await, (1, 1), "one of two events moved");
+
+    // Tal stops sharing: everything is taken back, there and at berg.
+    post(&tal, "/netzwerk/teilen", &format!("name=Tal&index={index}")).await;
+    again(false).await;
+    assert!(berg.store.upcoming(Utc::now()).await.unwrap().is_empty());
+}
+
 #[tokio::test]
 async fn invented_events_stay_among_test_instances() {
     let tal = app(|c| (c.demo, c.share) = (true, true)).await;
@@ -520,4 +604,45 @@ async fn every_page_renders_with_sample_data() {
         open(&app, "/event/99999").await.status,
         StatusCode::NOT_FOUND
     );
+}
+
+/// Not a test but a measurement: `cargo test --release -p happenings-server -- --ignored many --nocapture`
+#[tokio::test]
+#[ignore = "takes a minute"]
+async fn many_events_and_artists() {
+    let app = app(|_| {}).await;
+    started(&app).await;
+    for v in 0..500 {
+        let id = format!("ort-{v}");
+        let venue = happenings_store::Venue {
+            id: id.clone(),
+            name: format!("Ort {v}"),
+            ..Default::default()
+        };
+        app.store.save_venue(&venue).await.unwrap();
+        let c = app
+            .store
+            .add_channel(&id, &format!("https://{id}.example"), "web", 72)
+            .await
+            .unwrap();
+        for e in 0..20 {
+            let n = v * 20 + e;
+            let start = Utc::now() + Duration::hours(30 * e + 5);
+            let event = happenings_core::EventCandidate {
+                source_uid: Some(n.to_string()),
+                performers: (0..4).map(|p| format!("Name {}", n * 4 + p)).collect(),
+                ..happenings_core::EventCandidate::new(format!("Abend {n}"), start)
+            };
+            app.store.observe(c, &id, &event).await.unwrap();
+        }
+    }
+    for path in ["/", "/?ansicht=liste", "/suche?q=abend", "/ort/ort-7"] {
+        let start = std::time::Instant::now();
+        let page = open(&app, path).await;
+        println!(
+            "{path}: {:?}, {} kB",
+            start.elapsed(),
+            page.body.len() / 1000
+        );
+    }
 }

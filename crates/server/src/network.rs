@@ -6,18 +6,20 @@
 
 use crate::reader::{self, ReadError};
 use crate::schedule::Tally;
-use crate::App;
+use crate::{publish, App};
 use anyhow::Context;
 use chrono::{DateTime, Duration, Utc};
 use happenings_core::web_url;
-use happenings_network::{self as net, Body, Card, Identity, Snapshot, FORMAT};
-use happenings_store::{Channel, Outcome, Peer, Venue, PEER};
+use happenings_network::{self as net, Body, Card, Identity, Signed, Snapshot, FORMAT};
+use happenings_store::{Channel, Outcome, Peer, Venue};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 
 /// Where every instance introduces itself.
 pub const CARD: &str = "/.well-known/happenings";
 pub const RECORDS: &str = "/net/v1/records";
+/// Pages of one peer in one go; the rest follows next time.
+const MAX_PAGES: usize = 40;
 /// More than a region, less than an attack.
 const MAX_RECORDS: usize = 5000;
 
@@ -38,6 +40,8 @@ pub enum SyncError {
     KeyChanged,
     #[error("Dieser Instanz folgst du schon unter einer anderen Adresse")]
     Twice,
+    #[error("Dort antwortet kein happenings-Index")]
+    NoIndex,
     #[error("Interner Fehler, siehe Protokoll")]
     Internal(#[from] anyhow::Error),
 }
@@ -79,61 +83,7 @@ pub async fn card(app: &App) -> anyhow::Result<Card> {
         name: name(app).await?,
         key: identity(app).await?.key(),
         records: RECORDS.into(),
-    })
-}
-
-/// Public events we read ourselves, their venues, and which addresses need not be read again.
-/// Nothing in here comes from a person: no answers, no follows, no names.
-pub async fn snapshot(app: &App) -> anyhow::Result<Snapshot> {
-    let me = identity(app).await?;
-    let events = app.store.shared_events(Utc::now()).await?;
-    let channels: Vec<Channel> = app
-        .store
-        .channels()
-        .await?
-        .into_iter()
-        .filter(|c| c.kind != PEER && c.share)
-        .collect();
-    let mut records = Vec::new();
-    for v in app.store.venues().await? {
-        let own: Vec<&Channel> = channels.iter().filter(|c| c.venue_id == v.id).collect();
-        // Without a source of ours we have nothing to say about a venue.
-        let Some(at) = own.iter().filter_map(|c| c.last_success).max() else {
-            continue;
-        };
-        let id = format!("venue/{}", v.id);
-        for c in own {
-            if let Some(read_at) = c.last_success {
-                let body = Body::Source {
-                    venue: id.clone(),
-                    url: c.url.clone(),
-                    read_at,
-                };
-                records.push(me.sign(format!("source/{}", c.id), read_at, body));
-            }
-        }
-        let body = Body::Venue(net::Venue {
-            name: v.name,
-            address: v.address,
-            city: v.city,
-            lat: v.lat,
-            lon: v.lon,
-            url: v.url,
-            paper: v.paper,
-            ink: v.ink,
-        });
-        records.push(me.sign(id, at, body));
-    }
-    for e in events {
-        let body = Body::Event {
-            venue: format!("venue/{}", e.venue_id),
-            event: Box::new(e.candidate),
-        };
-        records.push(me.sign(format!("event/{}", e.event_id), e.observed_at, body));
-    }
-    Ok(Snapshot {
-        format: FORMAT,
-        records,
+        paged: false,
     })
 }
 
@@ -190,7 +140,9 @@ async fn meet(app: &App, peer: &Peer) -> Result<Card> {
     if card.key == identity(app).await?.key() {
         return Err(SyncError::Myself);
     }
-    if peer.key.as_ref().is_some_and(|k| *k != card.key) {
+    // Behind an index the address names the key, so the index cannot swap it either.
+    let named = peer.url.split_once("/i/").map(|(_, k)| k);
+    if peer.key.as_deref().or(named).is_some_and(|k| k != card.key) {
         return Err(SyncError::KeyChanged);
     }
     let twice = |p: &Peer| p.id != peer.id && p.key.as_ref() == Some(&card.key);
@@ -208,21 +160,91 @@ async fn take(app: &App, peer: &Peer, fresh: bool) -> Result<(Tally, Option<Stri
     if !card.records.starts_with('/') || card.records.starts_with("//") {
         return Err(SyncError::NoCard);
     }
+    let host = publish::origin(&peer.url).ok_or(SyncError::NoCard)?;
+    let address = format!("{host}{}", card.records);
+    if card.paged {
+        return Ok((
+            page_through(app, peer, &card.key, &address, fresh).await?,
+            None,
+        ));
+    }
     let known = peer.etag.as_deref().filter(|_| !fresh);
-    let address = format!("{}{}", peer.url, card.records);
     let Some((text, etag)) = app.reader.text(&address, known).await? else {
         return Ok((Tally::default(), peer.etag.clone()));
     };
-    let snapshot: Snapshot = serde_json::from_str(&text).map_err(|_| SyncError::NoCard)?;
-    if snapshot.format > FORMAT {
+    let records = snapshot(&text)?.records;
+    Ok((absorb(app, peer, &card.key, records, true).await?, etag))
+}
+
+fn snapshot(text: &str) -> Result<Snapshot> {
+    let s: Snapshot = serde_json::from_str(text).map_err(|_| SyncError::NoCard)?;
+    if s.format > FORMAT {
         return Err(SyncError::Format);
     }
+    Ok(s)
+}
 
+/// Behind an index: only what changed since last time, and only from our area.
+async fn page_through(
+    app: &App,
+    peer: &Peer,
+    key: &str,
+    address: &str,
+    fresh: bool,
+) -> Result<Tally> {
+    let area = publish::area(app)
+        .await?
+        .map(|a| a.to_string())
+        .unwrap_or_default();
+    // Somebody moved: what was left out before may be near now.
+    let mut cursor = if fresh || peer.area != area {
+        0
+    } else {
+        peer.cursor
+    };
+    let near = if area.is_empty() {
+        String::new()
+    } else {
+        format!("&near={area}")
+    };
+    let mut total = Tally::default();
+    for _ in 0..MAX_PAGES {
+        let ask = format!("{address}?since={cursor}{near}");
+        let Some((text, _)) = app.reader.text(&ask, None).await? else {
+            break;
+        };
+        let page = snapshot(&text)?;
+        let t = absorb(app, peer, key, page.records, false).await?;
+        total.found += t.found;
+        total.new += t.new;
+        total.changed += t.changed;
+        let Some(next) = page.cursor.filter(|n| *n > cursor) else {
+            break;
+        };
+        cursor = next;
+        // After every page, so that a broken connection costs only one.
+        app.store.set_cursor(peer.id, cursor, &area).await?;
+        if !page.more {
+            break;
+        }
+    }
+    Ok(total)
+}
+
+/// Hands signed records to matching. `whole`: this is everything the peer shares.
+async fn absorb(
+    app: &App,
+    peer: &Peer,
+    key: &str,
+    records: Vec<Signed>,
+    whole: bool,
+) -> Result<Tally> {
     let now = Utc::now();
     let (mut venues, mut events, mut sources) = (HashMap::new(), Vec::new(), Vec::new());
+    let (mut artists, mut gone) = (Vec::new(), Vec::new());
     let mut bad = 0;
-    for signed in snapshot.records.iter().take(MAX_RECORDS) {
-        let record = match signed.open(&card.key) {
+    for signed in records.iter().take(MAX_RECORDS) {
+        let record = match signed.open(key) {
             Ok(r) => r,
             // Something a newer version knows.
             Err(net::RecordError::Format) => continue,
@@ -251,7 +273,9 @@ async fn take(app: &App, peer: &Peer, fresh: bool) -> Result<(Tally, Option<Stri
                 url,
                 read_at,
             } if read_at <= now + Duration::minutes(5) => sources.push((venue, url, read_at)),
-            Body::Source { .. } => {}
+            Body::Artist(a) => artists.extend(a.accept()),
+            Body::Gone => gone.push(record.id),
+            Body::Source { .. } | Body::Instance { .. } => {}
         }
     }
     if bad > 0 {
@@ -267,22 +291,25 @@ async fn take(app: &App, peer: &Peer, fresh: bool) -> Result<(Tally, Option<Stri
     let mut places: HashMap<String, Option<(String, i64)>> = HashMap::new();
     for (id, venue, mut event) in events {
         if !places.contains_key(&venue) {
-            let place = match venues.get(&venue) {
-                None => None,
-                Some(v) => {
+            let placed = app.store.placed(peer.id, &venue).await?;
+            let ours = match (placed, venues.get(&venue)) {
+                (Some(known), _) => known,
+                (None, None) => None,
+                (None, Some(v)) => {
                     let urls: Vec<&str> = sources
                         .iter()
                         .filter(|s| s.0 == venue)
                         .map(|s| s.1.as_str())
                         .collect();
-                    match app.store.place(peer.id, &venue, &as_ours(v), &urls).await? {
-                        Some(ours) => {
-                            let channel = app.store.peer_channel(&ours, peer).await?;
-                            Some((ours, channel))
-                        }
-                        None => None,
-                    }
+                    app.store.place(peer.id, &venue, &as_ours(v), &urls).await?
                 }
+            };
+            let place = match ours {
+                Some(ours) => {
+                    let channel = app.store.peer_channel(&ours, peer).await?;
+                    Some((ours, channel))
+                }
+                None => None,
             };
             places.insert(venue.clone(), place);
         }
@@ -296,13 +323,22 @@ async fn take(app: &App, peer: &Peer, fresh: bool) -> Result<(Tally, Option<Stri
             Outcome::Merged | Outcome::Seen => {}
         }
     }
+    for a in artists {
+        let face = a.face.as_deref().unwrap_or("narrow");
+        app.store
+            .suggest_look(&a.name, a.url.as_deref(), (&a.paper, &a.ink, face))
+            .await?;
+    }
+    for id in gone {
+        app.store.withdraw(peer, &id).await?;
+    }
     let read: Vec<(String, DateTime<Utc>)> = sources
         .into_iter()
         .filter(|(_, url, _)| web_url(url).is_some())
         .map(|(_, url, at)| (url, at.min(now)))
         .collect();
-    app.store.set_peer_sources(peer.id, &read).await?;
-    Ok((tally, etag))
+    app.store.set_peer_sources(peer.id, &read, whole).await?;
+    Ok(tally)
 }
 
 fn as_ours(v: &net::Venue) -> Venue {
@@ -316,16 +352,23 @@ fn as_ours(v: &net::Venue) -> Venue {
         url: v.url.clone(),
         paper: v.paper.clone(),
         ink: v.ink.clone(),
+        face: v.face.clone(),
+        ..Venue::default()
     }
 }
 
-/// Follows an address people typed: "tal.example.org" or "https://tal.example.org/".
+/// Follows an address people typed: "tal.example.org", or "index.example.org/i/<key>" for an
+/// instance behind an index.
 pub async fn follow(app: &App, address: &str) -> Result<Peer> {
     let url = reader::parse_address(address)?;
-    Ok(app
-        .store
-        .add_peer(url.origin().ascii_serialization().as_str())
-        .await?)
+    let mut own = url.origin().ascii_serialization();
+    if let Some(key) = url.path().strip_prefix("/i/") {
+        let key = key.trim_end_matches('/');
+        if net::is_key(key) {
+            own = format!("{own}/i/{key}");
+        }
+    }
+    Ok(app.store.add_peer(&own).await?)
 }
 
 /// Someone we follow has read this address within the channel's interval: leave the site alone.
@@ -346,11 +389,12 @@ pub async fn follow_configured(app: &App) {
     }
 }
 
-/// Asks every peer. Returns whether some of them have never answered.
+/// Asks every peer, then tells the index what is new. Returns whether some of them have never answered.
 pub async fn round(app: &App) -> anyhow::Result<bool> {
     for peer in app.store.peers().await? {
         // The result is stored with the peer and in the log.
         let _ = sync(app, &peer, false).await;
     }
+    publish::publish(app).await?;
     Ok(app.store.peers().await?.iter().any(|p| p.key.is_none()))
 }

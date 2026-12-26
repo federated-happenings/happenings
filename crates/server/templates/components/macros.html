@@ -9,3 +9,6 @@
 {% macro chips(list, name) %}<div class="hp-togs" role="group" aria-label="{{ name }}">{% for c in list %}<a class="hp-tog" href="{{ c.href }}" data-swap aria-label="{{ c.long }}"{% if c.on %} aria-current="true"{% endif %}>{% if !c.dot.is_empty() %}<i class="dot" style="background:var(--stock-{{ c.dot }})"></i>{% endif %}{{ c.label }}</a>{% endfor %}</div>{% endmacro %}
 
 {% macro row(r) %}<a class="row seal" href="/ort/{{ r.venue.id }}"><span class="hp-seal" style="{{ r.style }}">{{ r.seal }}</span><div><b>{{ r.venue.name }}</b><small>{{ r.venue.city }}{% if !r.venue.city.is_empty() && !r.distance.is_empty() %}, {% endif %}{{ r.distance }}{% if r.trouble %}, lässt sich gerade nicht lesen{% endif %}</small></div><small>{{ r.events }}</small></a>{% endmacro %}
+
+{% macro looks(look) %}<label class="hp-field">Papier<input type="color" name="paper" value="{{ look.paper }}"></label><label class="hp-field">Schriftfarbe<input type="color" name="ink" value="{{ look.ink }}"></label><p class="hint" id="contrast">{{ look.contrast }}</p>
+<fieldset class="choice"><legend>Schrift der Titel</legend>{% for (value, name, on) in look.faces %}<label><input type="radio" name="face" value="{{ value }}"{% if *on %} checked{% endif %}><span data-face="{{ value }}" class="voice">{{ name }}</span></label>{% endfor %}</fieldset>{% endmacro %}

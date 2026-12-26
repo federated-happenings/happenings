@@ -113,3 +113,7 @@ details>summary::-webkit-details-marker{display:none}
 .guest .bar~main p>.hp-seal{outline:2px solid var(--ink);outline-offset:-2px}
 .guest input[type=color]{outline:2px solid var(--ink);outline-offset:-2px}
 .under{padding:0 14px 6px}.under[open]{padding-bottom:16px}
+.voice{font-family:var(--font-guest);font-weight:var(--fw)!important;font-size:19px}
+/* Long names shrink until their longest word fits. */
+.guest h1.m{font-family:var(--font-guest);font-weight:var(--fw);line-height:var(--lh);font-size:min(64px,calc((100vw - 32px)/(var(--word,8)*var(--cw))))}
+@media(min-width:760px){.guest h1.m{font-size:min(90px,calc((100vw - 260px)/(var(--word,8)*var(--cw))))}}
