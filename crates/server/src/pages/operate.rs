@@ -42,7 +42,7 @@ pub async fn show(State(app): State<App>, Admin(me): Admin) -> Result<Html<Strin
         .channels()
         .await?
         .into_iter()
-        .filter(|c| c.kind != happenings_store::PEER)
+        .filter(|c| c.is_own())
         .map(|c| SourceRow {
             name: venues
                 .iter()

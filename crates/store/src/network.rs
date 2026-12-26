@@ -212,7 +212,7 @@ impl Store {
         let ours = self.venues().await?;
         let found = own
             .iter()
-            .find(|c| c.kind != PEER && sources.contains(&c.url.as_str()))
+            .find(|c| c.is_own() && sources.contains(&c.url.as_str()))
             .map(|c| c.venue_id.clone())
             .or_else(|| {
                 ours.iter()

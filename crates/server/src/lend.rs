@@ -456,6 +456,7 @@ async fn help(app: &App, index: &str, l: &Lending) -> anyhow::Result<()> {
             pages: Some(&known).filter(|k| !k.is_empty()).map(String::as_str),
             hash: None,
             lent: Some(l.per_day),
+            ..Memory::default()
         };
         let venue = line(&venue, 80).unwrap_or_default();
         let mut answer = Answer {

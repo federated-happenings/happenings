@@ -1,0 +1,167 @@
+//! Artists' websites and the dates found there (ADR 0024).
+
+use crate::{Artist, Result, Store};
+use chrono::{DateTime, Duration, Utc};
+use happenings_core::geo::Point;
+use happenings_core::EventCandidate;
+use sqlx::FromRow;
+
+/// Kind of the channel through which a venue hears of a tour.
+pub const TOUR: &str = "tour";
+
+const INTERVAL_HOURS: i64 = 72;
+const RETRY_HOURS: i64 = 6;
+
+#[derive(Debug, Clone, Default, PartialEq, FromRow)]
+pub struct Tour {
+    pub artist_id: i64,
+    pub url: String,
+    pub feed_url: Option<String>,
+    pub extractor: Option<String>,
+    pub raw_hash: Option<String>,
+    pub pages: Option<String>,
+    /// See [`Tour::dates`].
+    pub found: String,
+    /// For whom the dates were placed last time.
+    pub reach: String,
+    pub last_run: Option<DateTime<Utc>>,
+    pub last_success: Option<DateTime<Utc>>,
+    pub last_error: Option<String>,
+}
+
+impl Tour {
+    /// Everything found on the website, near or not.
+    pub fn dates(&self) -> Vec<EventCandidate> {
+        serde_json::from_str(&self.found).unwrap_or_default()
+    }
+
+    pub fn set_dates(&mut self, dates: &[EventCandidate]) -> Result<()> {
+        self.found = serde_json::to_string(dates)?;
+        Ok(())
+    }
+
+    pub fn is_due(&self, now: DateTime<Utc>) -> bool {
+        let wait = match self.last_error {
+            Some(_) => RETRY_HOURS,
+            None => INTERVAL_HOURS,
+        };
+        self.last_run
+            .is_none_or(|t| now - t >= Duration::hours(wait))
+    }
+}
+
+impl Store {
+    /// The tour of an artist, blank if their website was not read yet or is a new one.
+    pub async fn tour(&self, artist: i64) -> Result<Option<Tour>> {
+        let Some(url) = self.artist(artist).await?.and_then(|a| a.url) else {
+            return Ok(None);
+        };
+        let known: Option<Tour> =
+            sqlx::query_as("SELECT * FROM tour WHERE artist_id = ? AND url = ?")
+                .bind(artist)
+                .bind(&url)
+                .fetch_optional(&self.db)
+                .await?;
+        Ok(Some(known.unwrap_or_else(|| Tour {
+            artist_id: artist,
+            url,
+            found: "[]".into(),
+            ..Tour::default()
+        })))
+    }
+
+    /// Artists with a website whom somebody follows.
+    pub async fn touring(&self) -> Result<Vec<Artist>> {
+        Ok(sqlx::query_as(
+            "SELECT id, name, url, paper, ink, face, links FROM artist WHERE url IS NOT NULL
+                AND EXISTS (SELECT 1 FROM follow f WHERE f.target_type = 'artist'
+                    AND f.target_id = CAST(artist.id AS TEXT)) ORDER BY id",
+        )
+        .fetch_all(&self.db)
+        .await?)
+    }
+
+    pub async fn save_tour(&self, t: &Tour) -> Result<()> {
+        sqlx::query(
+            "INSERT OR REPLACE INTO tour (artist_id, url, feed_url, extractor, raw_hash, pages,
+                found, reach, last_run, last_success, last_error)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        )
+        .bind(t.artist_id)
+        .bind(&t.url)
+        .bind(&t.feed_url)
+        .bind(&t.extractor)
+        .bind(&t.raw_hash)
+        .bind(&t.pages)
+        .bind(&t.found)
+        .bind(&t.reach)
+        .bind(t.last_run)
+        .bind(t.last_success)
+        .bind(&t.last_error)
+        .execute(&self.db)
+        .await?;
+        Ok(())
+    }
+
+    /// Reads the website again soon, also if nothing seems to have changed.
+    pub async fn hurry_tour(&self, artist: i64) -> Result<()> {
+        sqlx::query("UPDATE tour SET last_run = NULL, raw_hash = NULL WHERE artist_id = ?")
+            .bind(artist)
+            .execute(&self.db)
+            .await?;
+        Ok(())
+    }
+
+    /// The channel through which a venue hears of a tour. Never shared: the artist speaks
+    /// there, not the venue.
+    pub async fn tour_channel(&self, venue: &str, url: &str) -> Result<i64> {
+        // The venue may be read from the same address. Then that channel stays what it is.
+        let id = self.add_channel(venue, url, TOUR, INTERVAL_HOURS).await?;
+        sqlx::query("UPDATE channel SET share = 0 WHERE id = ? AND kind = 'tour'")
+            .bind(id)
+            .execute(&self.db)
+            .await?;
+        Ok(id)
+    }
+
+    /// `None`: never asked, or not found some days ago. `Some(None)`: not found.
+    pub async fn locality(&self, name: &str) -> Result<Option<Option<Point>>> {
+        let row: Option<(Option<f64>, Option<f64>, DateTime<Utc>)> =
+            sqlx::query_as("SELECT lat, lon, asked_at FROM locality WHERE name = ?")
+                .bind(name.to_lowercase())
+                .fetch_optional(&self.db)
+                .await?;
+        Ok(match row {
+            Some((Some(lat), Some(lon), _)) => Some(Some(Point { lat, lon })),
+            Some((_, _, asked)) if Utc::now() - asked < Duration::hours(20) => Some(None),
+            _ => None,
+        })
+    }
+
+    pub async fn set_locality(&self, name: &str, at: Option<Point>) -> Result<()> {
+        sqlx::query(
+            "INSERT OR REPLACE INTO locality (name, lat, lon, asked_at) VALUES (?, ?, ?, ?)",
+        )
+        .bind(name.to_lowercase())
+        .bind(at.map(|p| p.lat))
+        .bind(at.map(|p| p.lon))
+        .bind(Utc::now())
+        .execute(&self.db)
+        .await?;
+        Ok(())
+    }
+
+    /// Forgets venues only a tour brought here, once it is over and nobody follows them.
+    pub(crate) async fn tidy_tours(&self) -> Result<()> {
+        sqlx::query(
+            "DELETE FROM venue WHERE EXISTS (SELECT 1 FROM channel c WHERE c.venue_id = venue.id)
+                AND NOT EXISTS (SELECT 1 FROM channel c WHERE c.venue_id = venue.id AND c.kind != 'tour')
+                AND NOT EXISTS (SELECT 1 FROM event e WHERE e.venue_id = venue.id)
+                AND NOT EXISTS (SELECT 1 FROM follow f WHERE f.target_type = 'venue'
+                    AND f.target_id = venue.id)",
+        )
+        .execute(&self.db)
+        .await?;
+        Ok(())
+    }
+}

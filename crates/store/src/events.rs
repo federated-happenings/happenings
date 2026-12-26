@@ -209,7 +209,7 @@ impl Store {
             "SELECT o.source, o.extractor, o.model, p.name AS via, o.observed_at FROM observation o
              JOIN channel c ON c.id = o.channel_id
              LEFT JOIN peer p ON c.kind = 'peer' AND p.url = c.url
-             WHERE o.event_id = ? ORDER BY c.kind = 'peer', o.id",
+             WHERE o.event_id = ? ORDER BY CASE c.kind WHEN 'peer' THEN 2 WHEN 'tour' THEN 1 ELSE 0 END, o.id",
         )
         .bind(event)
         .fetch_all(&self.db)
@@ -317,11 +317,11 @@ impl Store {
         self.record(channel, id, c).await
     }
 
-    /// Who speaks here? What we read ourselves comes before what peers read, then the first source.
+    /// Who speaks here? The venue itself comes before a tour, a tour before peers, then the first source.
     async fn voice(&self, channel: i64, event: i64) -> Result<Voice> {
         let first: Option<i64> = sqlx::query_scalar(
             "SELECT o.channel_id FROM observation o JOIN channel c ON c.id = o.channel_id
-             WHERE o.event_id = ? ORDER BY c.kind = 'peer', o.id LIMIT 1",
+             WHERE o.event_id = ? ORDER BY CASE c.kind WHEN 'peer' THEN 2 WHEN 'tour' THEN 1 ELSE 0 END, o.id LIMIT 1",
         )
         .bind(event)
         .fetch_optional(&self.db)
@@ -344,7 +344,11 @@ impl Store {
         let Some(old) = self.event(id).await? else {
             return Ok(false);
         };
-        let moved = owner && old.start_date != c.start_date;
+        // Learning the time of a day we knew is not a new date.
+        let refined = old.all_day
+            && !c.all_day
+            && matching::same_day((old.start_date, true), (c.start_date, false));
+        let moved = owner && old.start_date != c.start_date && !refined;
         let cancelled =
             voice != Voice::Peer && c.status == EventStatus::Cancelled && !old.cancelled();
         let revived = owner && c.status == EventStatus::Scheduled && old.cancelled();

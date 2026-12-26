@@ -129,6 +129,10 @@ fn candidate(v: &Value, schema_type: SchemaType, tz: Tz) -> Option<EventCandidat
             .get("location")
             .map(first)
             .and_then(|l| text(l.get("name")?)),
+        city: v
+            .get("location")
+            .map(first)
+            .and_then(|l| text(first(l.get("address")?).get("addressLocality")?)),
         description,
         url,
         ticket_url: offer.and_then(|o| link(o.get("url"))),

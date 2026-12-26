@@ -373,6 +373,7 @@ pub fn accept_event(mut e: EventCandidate, now: DateTime<Utc>) -> Option<EventCa
     e.title = line(&e.title, 200)?;
     e.description = e.description.and_then(|d| text(&d, 2000));
     e.price = e.price.and_then(|p| line(&p, 40));
+    e.city = e.city.and_then(|c| line(&c, 100));
     e.url = e.url.as_deref().and_then(web_url);
     e.ticket_url = e.ticket_url.as_deref().and_then(web_url);
     e.performers = e

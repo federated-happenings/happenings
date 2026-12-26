@@ -5,6 +5,7 @@
 //! Next time it only looks there, and asks the model only if the text has changed.
 
 use crate::config::Config;
+use crate::progress::{Claim, Step};
 use crate::reader::{ReadError, Reading};
 use crate::App;
 use chrono::{Duration, Utc};
@@ -22,7 +23,7 @@ use url::Url;
 pub const MAX_PAGES: usize = 5;
 /// Questions to the model in one visit; long pages take several.
 pub const MAX_QUESTIONS: usize = 8;
-/// Trying a venue and then adding it should cost one visit.
+/// Whoever asks for the same address again soon gets the same answer, without a visit.
 const REMEMBER: Wait = Wait::from_secs(600);
 /// How long a person waits for a test. A model at home may have to load first.
 const PATIENCE: Wait = Wait::from_secs(120);
@@ -106,6 +107,9 @@ pub struct Model {
     pub limit: u32,
     /// Characters of page text per question.
     window: usize,
+    /// One visit after the other: a model at home answers one question at a time, and the
+    /// venue that came first is done first.
+    turn: Mutex<()>,
     recent: Mutex<HashMap<String, (Instant, Reading)>>,
 }
 
@@ -123,14 +127,19 @@ impl Model {
             key: setup.key,
             limit: setup.limit,
             window: window.max(2000),
+            turn: Mutex::default(),
             recent: Mutex::default(),
         })
     }
 
-    async fn ask(&self, question: &str) -> Result<String> {
+    async fn ask(&self, question: &str, tour: bool) -> Result<String> {
         // Strict answers where the server can, plain JSON where it cannot.
+        let (system, schema) = match tour {
+            true => (llm::tour_system(), llm::tour_schema()),
+            false => (llm::system(), llm::schema()),
+        };
         let strict = json!({"type": "json_schema", "json_schema": {
-            "name": "events", "strict": true, "schema": llm::schema()
+            "name": "events", "strict": true, "schema": schema
         }});
         for format in [Some(strict), Some(json!({"type": "json_object"})), None] {
             let last = format.is_none();
@@ -138,7 +147,7 @@ impl Model {
                 "model": self.name,
                 "temperature": 0,
                 "messages": [
-                    {"role": "system", "content": llm::system()},
+                    {"role": "system", "content": system},
                     {"role": "user", "content": question}
                 ]
             });
@@ -242,9 +251,16 @@ pub async fn check(app: &App, model: &Model) -> Result<bool> {
     );
     spend(app, model, None).await?;
     let question = llm::question("Beispiel", today, page.url.as_str(), &page.text);
-    let reply = tokio::time::timeout(PATIENCE, model.ask(&question))
+    let busy = model.turn.try_lock().is_err();
+    let reply = tokio::time::timeout(PATIENCE, model.ask(&question, false))
         .await
-        .map_err(|_| ReadError::Model("Zeit abgelaufen".into()))??;
+        .map_err(|_| {
+            ReadError::Model(if busy {
+                "es liest noch eine Website, versuch es später noch einmal".into()
+            } else {
+                "Zeit abgelaufen".into()
+            })
+        })??;
     Ok(llm::answer(&reply, &page, &page.text, app.config.tz).is_some_and(|a| !a.events.is_empty()))
 }
 
@@ -256,6 +272,10 @@ pub struct Memory<'a> {
     pub hash: Option<&'a str>,
     /// We read for somebody else, with this many questions a day.
     pub lent: Option<u32>,
+    /// Where to say how far we are.
+    pub claim: Option<&'a Claim>,
+    /// It is the website of an artist: every date has its own place (ADR 0024).
+    pub tour: bool,
 }
 
 /// Looks for events at an address. If nothing has changed since last time, the reading is
@@ -267,38 +287,42 @@ pub async fn visit(
     venue: &str,
     memory: Memory<'_>,
 ) -> Result<Reading> {
+    let start = crate::reader::parse_address(address)?;
+    // "hof12.de" and "https://hof12.de/" are the same place.
+    // Read for a venue and for an artist, it gives two answers.
+    let key = format!("{start} {}", if memory.tour { venue } else { "" });
     if memory.hash.is_none() && memory.pages.is_none() {
         let recent = model.recent.lock().await;
-        if let Some((when, reading)) = recent.get(address) {
+        if let Some((when, reading)) = recent.get(&key) {
             if when.elapsed() < REMEMBER {
                 return Ok(reading.clone());
             }
         }
     }
-    let start = crate::reader::parse_address(address)?;
     let known: Vec<Url> = memory
         .pages
         .unwrap_or_default()
         .lines()
         .filter_map(|l| Url::parse(l).ok())
         .collect();
+    let hash = memory.hash;
     let reading = if known.is_empty() {
-        browse(app, model, venue, vec![start], memory.hash, memory.lent).await?
+        browse(app, model, venue, vec![start], hash, &memory).await?
     } else {
-        match browse(app, model, venue, known, memory.hash, memory.lent).await {
+        match browse(app, model, venue, known, hash, &memory).await {
             // The programme has moved: look for it again.
             Ok(r) if r.candidates.is_empty() && Some(r.raw_hash.as_str()) != memory.hash => {
-                browse(app, model, venue, vec![start], None, memory.lent).await?
+                browse(app, model, venue, vec![start], None, &memory).await?
             }
             Err(ReadError::Status(_)) => {
-                browse(app, model, venue, vec![start], None, memory.lent).await?
+                browse(app, model, venue, vec![start], None, &memory).await?
             }
             other => other?,
         }
     };
     let mut recent = model.recent.lock().await;
     recent.retain(|_, (when, _)| when.elapsed() < REMEMBER);
-    recent.insert(address.to_owned(), (Instant::now(), reading.clone()));
+    recent.insert(key, (Instant::now(), reading.clone()));
     Ok(reading)
 }
 
@@ -308,15 +332,19 @@ async fn browse(
     venue: &str,
     from: Vec<Url>,
     hash: Option<&str>,
-    lent: Option<u32>,
+    memory: &Memory<'_>,
 ) -> Result<Reading> {
+    let (lent, claim, tour) = (memory.lent, memory.claim, memory.tour);
     let fetched = |url: Url| async move {
         let (url, html) = app.reader.allowed_page(url).await?;
         Ok::<_, ReadError>(Page::of(url, &html))
     };
-    let mut first = Vec::new();
+    let mut first: Vec<Page> = Vec::new();
     for url in from {
-        first.push(fetched(url).await?);
+        let page = fetched(url).await?;
+        if !first.iter().any(|p| same(p, &page)) {
+            first.push(page);
+        }
     }
     let raw_hash = fingerprint(first.iter().map(|p| p.text.as_str()));
     let mut reading = Reading {
@@ -335,25 +363,54 @@ async fn browse(
         return Err(ReadError::Empty);
     }
 
+    let _my_turn = match model.turn.try_lock() {
+        Ok(turn) => turn,
+        Err(_) => {
+            if let Some(claim) = claim {
+                claim.step(Step::Queued);
+            }
+            model.turn.lock().await
+        }
+    };
     let now = Utc::now();
     let today = now.with_timezone(&app.config.tz).date_naive();
     let mut seen: Vec<Url> = first.iter().map(|p| p.url.clone()).collect();
+    let mut known = first.clone();
     let mut queue: VecDeque<Page> = first.into();
     let mut questions = 0;
     let mut doubtful = 0;
     let mut programme = Vec::new();
+    let mut number = 0;
     while let Some(page) = queue.pop_front() {
+        number += 1;
         let mut hits = 0;
         let mut open = Vec::new();
-        for piece in page.pieces(model.window) {
+        let pieces = page.pieces(model.window);
+        for (i, piece) in pieces.iter().enumerate() {
             if questions >= MAX_QUESTIONS {
                 break;
             }
+            if let Some(claim) = claim {
+                claim.step(Step::Model {
+                    page: number,
+                    part: i + 1,
+                    parts: pieces.len(),
+                    found: reading.candidates.len(),
+                });
+            }
             spend(app, model, lent).await?;
             questions += 1;
-            let question = llm::question(venue, today, page.url.as_str(), &piece);
-            let reply = model.ask(&question).await?;
-            let Some(a) = llm::answer(&reply, &page, &piece, app.config.tz) else {
+            let (address, tz) = (page.url.as_str(), app.config.tz);
+            let question = match tour {
+                true => llm::tour_question(venue, today, address, piece),
+                false => llm::question(venue, today, address, piece),
+            };
+            let reply = model.ask(&question, tour).await?;
+            let answer = match tour {
+                true => llm::tour_answer(&reply, venue, &page, piece, tz),
+                false => llm::answer(&reply, &page, piece, tz),
+            };
+            let Some(a) = answer else {
                 return Err(ReadError::Model("Antwort ohne Daten".into()));
             };
             hits += a.events.len();
@@ -373,7 +430,11 @@ async fn browse(
             tokio::time::sleep(crate::reader::PAUSE).await;
             // A dead link is no reason to give up on the rest.
             if let Ok(p) = fetched(url).await {
-                queue.push_back(p);
+                // Two links may lead to one page. Reading it once is enough.
+                if !known.iter().any(|k| same(k, &p)) {
+                    known.push(p.clone());
+                    queue.push_back(p);
+                }
             }
         }
     }
@@ -396,8 +457,30 @@ async fn browse(
     let mut once = std::collections::HashSet::new();
     reading
         .candidates
-        .retain(|c| once.insert((c.title.to_lowercase(), c.start_date)));
+        .retain(|c| once.insert((c.title.to_lowercase(), c.start_date, c.city.clone())));
     Ok(reading)
+}
+
+/// The same page: one address after all redirects, or the same words.
+fn same(a: &Page, b: &Page) -> bool {
+    let plain = |u: &Url| {
+        let host = u.host_str().unwrap_or_default();
+        let path = u.path().trim_end_matches('/');
+        let host = host.trim_start_matches("www.").to_owned();
+        (
+            host,
+            u.port(),
+            path.to_owned(),
+            u.query().map(str::to_owned),
+        )
+    };
+    // Link numbers and the spaces around them differ, because a page does not number links
+    // to itself.
+    let words = |p: &Page| -> String {
+        let number = |w: &&str| !(w.starts_with('[') && w.ends_with(']'));
+        p.text.split_whitespace().filter(number).collect()
+    };
+    plain(&a.url) == plain(&b.url) || words(a) == words(b)
 }
 
 pub fn fingerprint<'a>(texts: impl Iterator<Item = &'a str>) -> String {

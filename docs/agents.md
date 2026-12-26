@@ -18,6 +18,8 @@ What is set in the app wins over `.env`, until you press *Aus der .env nehmen*. 
 
 Ollama listens only on its own machine by default; for the container it has to listen on `0.0.0.0` (`OLLAMA_HOST=0.0.0.0`). It also needs a context large enough for a page (`OLLAMA_CONTEXT_LENGTH=16384`). If the model has less room, lower `HAPPENINGS_LLM_WINDOW`.
 
+Adding a venue does not wait for this. The venue is there at once, its page shows how far reading is, and more venues can be added meanwhile. The model reads them one after the other.
+
 What it does on a visit:
 
 1. Opens the address you entered, turns the page into plain text with numbered links, and asks the model for events and for links to the programme.
@@ -34,6 +36,10 @@ docker compose exec happenings happenings venue test https://example.org/program
 ```
 
 It cannot read pages that are empty without JavaScript, pictures of flyers, or Instagram.
+
+## Artists' websites
+
+If somebody follows an artist whose website is entered, it is read too, every three days. Dates near a follower go on the wall, the others stand on the artist's page. For that, every date needs its city on the page, and the followers have to say where they are. Enter the address of the tour page if there is one. Details: [ADR 0024](adr/0024-tours-bring-their-places.md).
 
 ## Lend your model, or borrow one
 
