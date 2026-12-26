@@ -46,8 +46,9 @@ pub struct Inner {
     pub store: Store,
     pub reader: Reader,
     pub mailer: Option<Mailer>,
-    /// Reads pages that have neither feed nor event data.
-    pub model: Option<agent::Model>,
+    /// Reads pages that have neither feed nor event data. Admins can change it while we run,
+    /// so ask [`App::model`].
+    model: std::sync::RwLock<Option<Arc<agent::Model>>>,
     /// Passkey questions that wait for an answer.
     pub questions: passkey::Questions,
     pub limits: community::Limits,
@@ -78,29 +79,34 @@ impl App {
             None => None,
         };
         let reader = Reader::new(config.tz, config.allow_private)?;
-        let model = match (&config.llm_url, &config.llm_model) {
-            (Some(url), Some(name)) => Some(agent::Model::new(
-                url,
-                name,
-                config.llm_key.clone(),
-                config.llm_daily,
-                config.llm_window,
-            )?),
-            (None, None) => None,
-            _ => bail!("HAPPENINGS_LLM_URL and HAPPENINGS_LLM_MODEL belong together"),
-        };
+        if config.llm_url.is_some() != config.llm_model.is_some() {
+            bail!("HAPPENINGS_LLM_URL and HAPPENINGS_LLM_MODEL belong together");
+        }
+        let model = agent::Setup::from_config(&config)
+            .map(|s| agent::Model::new(s, config.llm_window))
+            .transpose()?
+            .map(Arc::new);
         Ok(App(Arc::new(Inner {
             config,
             store,
             reader,
             mailer,
-            model,
+            model: std::sync::RwLock::new(model),
             questions: Default::default(),
             limits: Default::default(),
             reading: tokio::sync::Mutex::new(()),
             annotating: tokio::sync::Mutex::new(()),
             publishing: tokio::sync::Mutex::new(()),
         })))
+    }
+
+    /// The language model of this moment. Who holds it finishes with it, even if it changes.
+    pub fn model(&self) -> Option<Arc<agent::Model>> {
+        self.model.read().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    pub fn set_model(&self, model: Option<agent::Model>) {
+        *self.model.write().unwrap_or_else(|e| e.into_inner()) = model.map(Arc::new);
     }
 }
 
@@ -134,6 +140,7 @@ async fn serve(config: Config) -> anyhow::Result<()> {
         .await
         .with_context(|| format!("cannot open {} (is the folder writable?)", path.display()))?;
     let app = App::new(config, store)?;
+    agent::restore(&app).await?;
     config::load_venues(&app).await?;
     if app.config.demo {
         demo::seed(&app).await?;

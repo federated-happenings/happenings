@@ -44,7 +44,7 @@ There are no passwords. A passkey (fingerprint, face or screen lock) or a link b
 
 ## What it costs the server
 
-Reading feeds and event data is cheap, and every venue is read once for all members. Only a language model is expensive. Do not run one on a small server: leave `HAPPENINGS_LLM_URL` empty and let instances at home [lend you theirs](agents.md#lend-your-model-or-borrow-one). For that, both need the same index.
+Reading feeds and event data is cheap, and every venue is read once for all members. Only a language model is expensive. Do not run one on a small server: leave the language model off and let instances at home [lend you theirs](agents.md#lend-your-model-or-borrow-one). For that, both need the same index.
 
 ## Moving
 

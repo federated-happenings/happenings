@@ -108,6 +108,8 @@ pub fn router(app: App) -> Router {
         .route("/plugins/{name}/installieren", post(plugins::install))
         .route("/plugins/{name}/zustand", post(plugins::change))
         .route("/agenten", get(agents::show))
+        .route("/agenten/modell", post(agents::set_model))
+        .route("/agenten/modell/testen", post(agents::test_model))
         .route("/agenten/schluessel", post(agents::set_key))
         .route("/agenten/verleihen", post(agents::lend))
         .route("/agenten/helfer", post(agents::helper))

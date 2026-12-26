@@ -764,6 +764,60 @@ async fn the_agent_finds_the_programme_and_asks_only_about_news() {
 }
 
 #[tokio::test]
+async fn an_admin_sets_the_model_in_the_app() {
+    let (_, address, asked) = handmade(Arc::new(Mutex::new("Plattenabend".into()))).await;
+    let app = app(|c| {
+        (c.llm_url, c.llm_model) = (Some("http://127.0.0.1:9/v1".into()), Some("alt-1b".into()));
+        c.llm_key = Some("geheim-alt".into());
+    })
+    .await;
+    started(&app).await;
+    let page = open(&app, "/agenten").await.body;
+    assert!(page.contains("alt-1b") && !page.contains("geheim-alt"));
+    let tested = post(&app, "/agenten/modell/testen", "").await.body;
+    assert!(tested.contains("keine Verbindung"), "{tested}");
+
+    // Another server: it counts at once, and does not get the old key.
+    let form = |more: &str| format!("url={address}&name=test-8b&limit=7{more}");
+    let r = post(&app, "/agenten/modell", &form("")).await;
+    assert_eq!(r.location, "/agenten?modell=ohne#modell");
+    let model = app.model().unwrap();
+    assert_eq!((model.limit, model.key.as_deref()), (7, None));
+    let tested = post(&app, "/agenten/modell/testen", "").await.body;
+    assert!(tested.contains("liest richtig"), "{tested}");
+    assert_eq!(*asked.lock().unwrap(), 1);
+
+    // A key stays when the field is empty, is never shown, and can be taken away.
+    let key = || app.model().unwrap().key.clone();
+    post(&app, "/agenten/modell", &form("&key=geheim-neu")).await;
+    post(&app, "/agenten/modell", &form("&key=")).await;
+    assert_eq!(key().as_deref(), Some("geheim-neu"));
+    assert!(!open(&app, "/agenten").await.body.contains("geheim-neu"));
+
+    // It survives a restart, also when it is off, until the .env counts again.
+    let restarted = || async {
+        let again = App::new(app.config.clone(), app.store.clone()).unwrap();
+        crate::agent::restore(&again).await.unwrap();
+        again.model().map(|m| (m.name.clone(), m.key.clone()))
+    };
+    assert_eq!(
+        restarted().await,
+        Some(("test-8b".into(), Some("geheim-neu".into())))
+    );
+    post(&app, "/agenten/modell", &form("&no_key=1")).await;
+    assert_eq!(key(), None);
+    post(&app, "/agenten/modell", "set=off").await;
+    assert!(app.model().is_none() && restarted().await.is_none());
+    post(&app, "/agenten/modell", "set=env").await;
+    assert_eq!(app.model().unwrap().name, "alt-1b");
+
+    // What cannot be right changes nothing and stays in the form.
+    let wrong = post(&app, "/agenten/modell", "url=nas:11434&name=neu-8b&limit=7").await;
+    assert!(wrong.body.contains("muss mit http://") && wrong.body.contains("neu-8b"));
+    assert_eq!(app.model().unwrap().name, "alt-1b");
+}
+
+#[tokio::test]
 async fn an_agent_from_outside_brings_events() {
     let (site, _, _) = handmade(Arc::default()).await;
     let app = app(|_| {}).await;
