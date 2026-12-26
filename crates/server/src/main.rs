@@ -21,6 +21,7 @@ mod pages;
 mod passkey;
 mod plugins;
 mod present;
+mod progress;
 mod publish;
 mod reader;
 mod schedule;
@@ -53,6 +54,8 @@ pub struct Inner {
     pub limits: community::Limits,
     /// Matching compares and writes in several steps, so only one source at a time.
     pub reading: tokio::sync::Mutex<()>,
+    /// Which channels are being read, so that nobody reads one twice.
+    pub progress: progress::Progress,
     /// Only one round of plugins at a time.
     pub annotating: tokio::sync::Mutex<()>,
     /// Only one delivery to the index at a time.
@@ -98,6 +101,7 @@ impl App {
             questions: Default::default(),
             limits: Default::default(),
             reading: tokio::sync::Mutex::new(()),
+            progress: Default::default(),
             annotating: tokio::sync::Mutex::new(()),
             publishing: tokio::sync::Mutex::new(()),
         })))

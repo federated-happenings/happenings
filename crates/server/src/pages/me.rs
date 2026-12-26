@@ -270,7 +270,8 @@ struct StartPage {
     step: u8,
     s: Settings,
     place_unknown: bool,
-    venues: Vec<(Venue, bool, String)>,
+    /// Venue, followed, distance, how reading goes.
+    venues: Vec<(Venue, bool, String, &'static str)>,
     following: usize,
     mail: bool,
     curator: bool,
@@ -290,6 +291,7 @@ pub async fn start(
 ) -> Result<Html<String>> {
     let feed = feeds::address(&app, &me, "me");
     let person = Person::load(&app, me).await?;
+    let channels = app.store.channels().await?;
     let mut venues: Vec<_> = app
         .store
         .venues()
@@ -318,7 +320,8 @@ pub async fn start(
             .take(30)
             .map(|(_, v, d)| {
                 let on = person.follows.venues.contains(&v.id);
-                (v, on, d)
+                let state = super::venues::state(&app, &channels, &v.id);
+                (v, on, d, state)
             })
             .collect(),
         following: person.follows.venues.len(),

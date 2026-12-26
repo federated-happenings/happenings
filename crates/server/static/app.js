@@ -101,6 +101,25 @@ document.addEventListener("submit",function(e){
 });
 var kept=memory("scroll");if(kept){memory("scroll","");kept=kept.split("|");if(kept[0]===location.pathname+location.search)scrollTo(0,+kept[1])}
 
+/* A venue is being read: look now and then, and show everything once it is done. */
+function busy(){var s=$("stand");return s&&s.querySelector("[data-reading]")}
+function editing(){return Array.prototype.some.call(document.querySelectorAll("#main input:not([readonly])"),function(i){return i===document.activeElement||i.value!==i.defaultValue||i.checked!==i.defaultChecked})}
+function watch(){
+  if(!busy())return;
+  setTimeout(function(){
+    if(document.hidden)return watch();
+    fetch(location.pathname,{headers:{"X-Requested-With":"happenings"}}).then(function(r){if(r.redirected||r.status===404)return null;if(!r.ok)throw r;return r.text()}).then(function(html){
+      if(!html||!busy())return;
+      var next=new DOMParser().parseFromString(html,"text/html"),done=!next.querySelector("[data-reading]");
+      /* Name and colours may be new, so the whole page. Not while somebody types. */
+      if(done&&!editing())return location.reload();
+      ["stand","termine"].forEach(function(id){var a=$(id),b=next.getElementById(id);if(b&&a.innerHTML!==b.innerHTML)a.innerHTML=b.innerHTML});
+      watch();
+    }).catch(watch);
+  },2500);
+}
+watch();
+
 var typing;
 document.addEventListener("input",function(e){
   var t=e.target;
