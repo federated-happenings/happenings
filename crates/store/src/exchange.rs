@@ -61,7 +61,7 @@ impl Store {
 
     pub async fn dressed_artists(&self) -> Result<Vec<Artist>> {
         Ok(sqlx::query_as(
-            "SELECT id, name, url, paper, ink, face FROM artist WHERE paper IS NOT NULL",
+            "SELECT id, name, url, paper, ink, face, links FROM artist WHERE paper IS NOT NULL",
         )
         .fetch_all(&self.db)
         .await?)
