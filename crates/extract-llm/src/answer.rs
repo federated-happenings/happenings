@@ -36,10 +36,22 @@ struct Found {
     artists: Option<Vec<String>>,
     link: Option<usize>,
     cancelled: Option<bool>,
+    venue: Option<String>,
+    city: Option<String>,
 }
 
 /// `None` if there is no JSON in the answer.
 pub fn answer(reply: &str, page: &Page, piece: &str, tz: Tz) -> Option<Answer> {
+    collect(reply, page, piece, tz, None)
+}
+
+/// The same for the dates of an artist on tour. A date without a printed city does not count:
+/// nobody could say whether it is near.
+pub fn tour_answer(reply: &str, artist: &str, page: &Page, piece: &str, tz: Tz) -> Option<Answer> {
+    collect(reply, page, piece, tz, Some(artist))
+}
+
+fn collect(reply: &str, page: &Page, piece: &str, tz: Tz, artist: Option<&str>) -> Option<Answer> {
     // Some models think aloud first, others wrap the answer in a code block.
     let reply = reply.rsplit("</think>").next().unwrap_or(reply);
     let json = reply.get(reply.find('{')?..=reply.rfind('}')?)?;
@@ -51,7 +63,10 @@ pub fn answer(reply: &str, page: &Page, piece: &str, tz: Tz) -> Option<Answer> {
         // One broken entry does not spoil the others.
         let candidate = serde_json::from_value::<Found>(value)
             .ok()
-            .and_then(|f| candidate(f, page, &words, tz));
+            .and_then(|f| match artist {
+                Some(artist) => stop(f, artist, page, &words, tz),
+                None => candidate(f, page, &words, tz),
+            });
         match candidate {
             Some(c) => out.events.push(c),
             None => out.doubtful += 1,
@@ -133,6 +148,53 @@ fn candidate(f: Found, page: &Page, words: &HashSet<String>, tz: Tz) -> Option<E
     Some(c)
 }
 
+/// One stop of a tour. Such pages print place and day, and seldom a title.
+fn stop(
+    mut f: Found,
+    artist: &str,
+    page: &Page,
+    words: &HashSet<String>,
+    tz: Tz,
+) -> Option<EventCandidate> {
+    let place = |s: Option<String>| {
+        s.map(|s| s.split_whitespace().collect::<Vec<_>>().join(" "))
+            .filter(|s| printed(s, words))
+    };
+    let city = place(f.city.take())?;
+    let venue_name = place(f.venue.take());
+    if tokens(&f.title).is_empty() || !printed(&f.title, words) {
+        f.title = artist.to_owned();
+    }
+    let names_artist = f.title == artist;
+    let mut c = if names_artist {
+        // The name may be a picture on their own site. It is not taken from the answer.
+        let mut words = words.clone();
+        words.extend(tokens(artist));
+        candidate(f, page, &words, tz)?
+    } else {
+        candidate(f, page, words, tz)?
+    };
+    let year = c.start_date.with_timezone(&tz).format("%Y").to_string();
+    if year_headings(&page.text) && !words.contains(&year) {
+        return None;
+    }
+    if !c.performers.iter().any(|p| tokens(p) == tokens(artist)) {
+        c.performers.insert(0, artist.to_owned());
+    }
+    c.venue_name = venue_name;
+    c.city = Some(city);
+    Some(c)
+}
+
+/// Are dates grouped under lines like "2026"? Then a year that is not there is a guess, most
+/// likely about a concert that is long over.
+fn year_headings(text: &str) -> bool {
+    text.lines().any(|l| {
+        let l = l.trim();
+        l.len() == 4 && l.starts_with("20") && l.bytes().all(|b| b.is_ascii_digit())
+    })
+}
+
 /// Events somebody else's model found, checked against the pages we fetched ourselves. The
 /// same rules as for our own model: what is not printed there does not count.
 pub fn confirm(events: Vec<EventCandidate>, pages: &[Page], tz: Tz) -> Vec<EventCandidate> {
@@ -173,6 +235,8 @@ fn recheck(
         artists: Some(e.performers.clone()),
         link: link(&e.url),
         cancelled: Some(e.status == EventStatus::Cancelled),
+        venue: None,
+        city: None,
     };
     let mut c = candidate(found, page, words, tz)?;
     c.source_uid = c.url.clone().filter(|_| e.source_uid == e.url);
@@ -269,6 +333,42 @@ mod tests {
             got[1].url.is_none() && got[1].all_day,
             "no hour on the page"
         );
+    }
+
+    #[test]
+    fn a_tour_brings_its_places() {
+        let html = r#"<h2>Tour</h2><p>01.06.2027 Berlin, Germany<br>Columbiahalle <a href="https://t.example/b">Tickets</a></p>
+            <p>07.06.2027 Cologne, Germany<br>Palladium</p>"#;
+        let p = Page::of(Url::parse("https://band.example/").unwrap(), html);
+        let reply = r#"{"events":[
+            {"title":"","start":"2027-06-01","venue":"Columbiahalle","city":"Berlin","artists":[]},
+            {"title":"Die Probe","start":"2027-06-07","venue":"Erfundene Halle","city":"Cologne"},
+            {"title":"Die Probe","start":"2027-06-07","venue":"Palladium","city":"Paris"},
+            {"title":"Die Probe","start":"2027-06-07","venue":"Palladium"}],"open":[]}"#;
+        let a = tour_answer(reply, "Die Probe", &p, &p.text, Berlin).unwrap();
+        assert_eq!((a.events.len(), a.doubtful), (2, 2));
+        let first = &a.events[0];
+        assert_eq!(first.title, "Die Probe");
+        assert_eq!(first.performers, ["Die Probe"]);
+        assert_eq!(first.city.as_deref(), Some("Berlin"));
+        assert_eq!(first.venue_name.as_deref(), Some("Columbiahalle"));
+        assert_eq!(a.events[1].venue_name, None);
+    }
+
+    #[test]
+    fn a_year_in_a_heading_is_not_moved_into_the_future() {
+        let html = "<h3>Past</h3><h3>2026</h3><p>12.03 Eglise Saint-Eustache, Paris, FR</p><h3>2025</h3><p>05.09 Aarhus, DK</p>";
+        let p = Page::of(Url::parse("https://orgel.example/live").unwrap(), html);
+        let stop = |year: i32| {
+            let reply = format!(
+                r#"{{"events":[{{"title":"","start":"{year}-03-12","venue":"Eglise Saint-Eustache","city":"Paris"}}]}}"#
+            );
+            tour_answer(&reply, "Orgel", &p, &p.text, Berlin)
+                .unwrap()
+                .events
+                .len()
+        };
+        assert_eq!((stop(2026), stop(2027)), (1, 0));
     }
 
     #[test]
