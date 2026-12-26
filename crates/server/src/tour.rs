@@ -1,5 +1,8 @@
 //! Reads the websites of followed artists and takes in what is near (ADR 0024).
 //!
+//! Organisers without a house are much the same: their events are at changing places, too
+//! (ADR 0029).
+//!
 //! A tour finds events, it does not research them: it ends where they are observed.
 
 use crate::agent::{self, Memory};
@@ -8,14 +11,11 @@ use crate::reader::ReadError;
 use crate::{geocode, pages, App};
 use chrono::{Duration, Utc};
 use happenings_core::geo::{distance_km, Point};
-use happenings_core::{matching, EventCandidate};
-use happenings_store::{Artist, Outcome, Tour, Venue};
-use std::time::Duration as Wait;
+use happenings_core::{choice, matching, EventCandidate};
+use happenings_store::{Artist, Channel, Outcome, Tour, Venue};
 
 /// Venues of the same name so close to each other are one.
 const SAME_PLACE_KM: f64 = 30.0;
-/// Nominatim asks for at most one question a second.
-const GEOCODER_PAUSE: Wait = Wait::from_millis(1100);
 
 /// Where a follower is, and how far they go for an artist.
 struct Reach {
@@ -109,7 +109,7 @@ fn locality(c: &EventCandidate) -> Option<String> {
 
 /// Hands dates near a follower to matching, unless that was done for the same people.
 async fn place(app: &App, artist: &Artist, mut tour: Tour) -> anyhow::Result<bool> {
-    let reach = reach(app, artist.id).await?;
+    let reach = reach(app, Some(artist.id)).await?;
     let mut state: Vec<String> = reach
         .iter()
         .map(|r| format!("{:.2},{:.2},{:.0}", r.home.lat, r.home.lon, r.km))
@@ -153,17 +153,75 @@ async fn place(app: &App, artist: &Artist, mut tour: Tour) -> anyhow::Result<boo
     Ok(new > 0)
 }
 
-async fn reach(app: &App, artist: i64) -> anyhow::Result<Vec<Reach>> {
+/// For an organiser without a chosen city: for whom their events were placed. It belongs to
+/// what has to stay the same, so somebody new here gets to see what is near them.
+pub async fn reach_state(app: &App, c: &Channel) -> anyhow::Result<String> {
+    if !c.rules.roams || !c.rules.cities.is_empty() {
+        return Ok(String::new());
+    }
+    let mut state: Vec<String> = reach(app, None)
+        .await?
+        .iter()
+        .map(|r| format!("{:.2},{:.2},{:.0}", r.home.lat, r.home.lon, r.km))
+        .collect();
+    state.sort();
+    state.dedup();
+    // Where people live stays out of it.
+    let digest = agent::fingerprint(state.iter().map(String::as_str));
+    Ok(format!(" for {digest}"))
+}
+
+/// Where an organiser's event belongs: its channel and venue. `None`: too far away for
+/// everybody here. Without a place it stays with the organiser.
+pub async fn settle(
+    app: &App,
+    channel: &Channel,
+    mut c: EventCandidate,
+) -> anyhow::Result<Option<(i64, String, EventCandidate)>> {
+    let cities = &channel.rules.cities;
+    if c.city.is_none() {
+        c.city = choice::city(&c, cities).map(str::to_owned);
+    }
+    let point = match locality(&c) {
+        Some(place) => locate(app, &place).await?,
+        None => None,
+    };
+    if let (Some(at), true) = (point, cities.is_empty()) {
+        let reach = reach(app, None).await?;
+        if !reach.iter().any(|r| distance_km(r.home, at) <= r.km) {
+            return Ok(None);
+        }
+    }
+    let (Some(at), Some(name)) = (point, c.venue_name.clone()) else {
+        return Ok(Some((channel.id, channel.venue_id.clone(), c)));
+    };
+    let venue = venue(app, &name, c.city.as_deref().unwrap_or_default(), at).await?;
+    let id = app.store.tour_channel(&venue, &channel.url).await?;
+    Ok(Some((id, venue, c)))
+}
+
+/// `None`: everybody here, whoever they follow.
+async fn reach(app: &App, artist: Option<i64>) -> anyhow::Result<Vec<Reach>> {
     let mut out = Vec::new();
+    let today = Utc::now().with_timezone(&app.config.tz).date_naive();
     for p in app.store.profiles().await? {
         let (Some(lat), Some(lon)) = (p.settings.lat, p.settings.lon) else {
             continue;
         };
-        if app.store.follows(p.id).await?.artists.contains(&artist) {
+        let follows = app.store.follows(p.id).await?.artists;
+        if artist.is_none_or(|a| follows.contains(&a)) {
             out.push(Reach {
                 home: Point { lat, lon },
                 km: p.settings.radius_km.max(ARTIST_RADIUS_KM),
             });
+            let cities = p.settings.elsewhere.iter().filter(|c| !c.over(today));
+            out.extend(cities.map(|c| Reach {
+                home: Point {
+                    lat: c.lat,
+                    lon: c.lon,
+                },
+                km: c.radius_km,
+            }));
         }
     }
     Ok(out)
@@ -175,7 +233,6 @@ async fn locate(app: &App, place: &str) -> anyhow::Result<Option<Point>> {
     }
     let found = geocode::find(app, place).await;
     app.store.set_locality(place, found).await?;
-    tokio::time::sleep(GEOCODER_PAUSE).await;
     Ok(found)
 }
 

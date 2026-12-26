@@ -1,6 +1,7 @@
 //! The person: what they said yes to, their settings and first start.
 
-use super::{feeds, html, Page};
+use super::mutes::{self, Hidden};
+use super::{feeds, html, return_path, slug, Page};
 use crate::auth::Me;
 use crate::community::{self, Community};
 use crate::error::{AppError, Result};
@@ -8,10 +9,12 @@ use crate::present::{Person, Presenter, World};
 use crate::{geocode, labels, App};
 use askama::Template;
 use axum::extract::{Path, Query, State};
+use axum::http::HeaderMap;
 use axum::response::{Html, Redirect};
 use axum::Form;
+use chrono::{NaiveDate, Utc};
 use happenings_core::{geo, Answer};
-use happenings_store::{EventRow, Profile, Role, Settings, Venue};
+use happenings_store::{City, EventRow, Profile, Role, Settings, Venue};
 use serde::Deserialize;
 
 struct Slip {
@@ -21,9 +24,20 @@ struct Slip {
     venue: String,
     maybe: bool,
     cancelled: bool,
+    ticket: Option<bool>,
+    /// When tickets go on sale.
+    sale: Option<String>,
     /// Between this and the one before: walk and overlap.
     walk: Option<String>,
     clash: Option<String>,
+}
+
+struct Been {
+    event: i64,
+    title: String,
+    when: String,
+    /// Several played, and we do not know yet whom they saw.
+    ask: bool,
 }
 
 #[derive(Template)]
@@ -31,6 +45,7 @@ struct Slip {
 struct GoingPage {
     page: Page,
     days: Vec<(String, Vec<Slip>)>,
+    been: Vec<Been>,
     feed: String,
     invite_to: String,
     mail: bool,
@@ -39,7 +54,7 @@ struct GoingPage {
 pub async fn going(State(app): State<App>, Me(me): Me) -> Result<Html<String>> {
     let tz = app.config.tz;
     let feed = feeds::address(&app, &me, "me");
-    let world = World::load(&app).await?;
+    let world = World::load(&app, Some(me.id)).await?;
     let person = Person::load(&app, me).await?;
     let show = Presenter {
         world: &world,
@@ -49,6 +64,21 @@ pub async fn going(State(app): State<App>, Me(me): Me) -> Result<Html<String>> {
     };
     let mut days: Vec<(String, Vec<Slip>)> = Vec::new();
     let mut before: Option<&EventRow> = None;
+    let now = Utc::now();
+    let been = app.store.been(person.profile.id, now).await?;
+    let been = been
+        .iter()
+        .take(12)
+        .map(|e| {
+            let known = person.saw.iter().any(|s| s.0 == e.id);
+            Been {
+                event: e.id,
+                title: e.title.clone(),
+                when: labels::date(e.start_date, tz),
+                ask: e.artists.len() > 1 && !known,
+            }
+        })
+        .collect();
     let mine = world
         .events
         .iter()
@@ -67,6 +97,8 @@ pub async fn going(State(app): State<App>, Me(me): Me) -> Result<Html<String>> {
             title: p.head(),
             venue: p.place(),
             time: p.time,
+            ticket: person.ticket(e).filter(|bought| *bought || !p.cancelled),
+            sale: person.sale(e, now).map(|s| labels::sale(s, now, tz)),
             maybe: p.answer == "maybe",
             cancelled: p.cancelled,
         };
@@ -78,6 +110,7 @@ pub async fn going(State(app): State<App>, Me(me): Me) -> Result<Html<String>> {
     html(&GoingPage {
         page: Page::new("Dabei", "dabei", &person),
         days,
+        been,
         feed,
         invite_to: person.profile.settings.invite_to.clone(),
         mail: app.mailer.is_some(),
@@ -120,6 +153,9 @@ struct SettingsPage {
     mail: bool,
     feed: String,
     artists: Vec<(i64, String)>,
+    hidden: Vec<Hidden>,
+    /// Name, name in addresses, radius and days.
+    cities: Vec<(String, String, String)>,
     following: String,
     name: String,
     about: bool,
@@ -144,6 +180,18 @@ pub async fn section(
     show(&app, me, &key, q.gespeichert.is_some()).await
 }
 
+fn city_line(c: &City, today: NaiveDate) -> (String, String, String) {
+    let day = |d: NaiveDate| d.format("%-d.%-m.%Y").to_string();
+    let mut about = format!("Umkreis {} km", c.radius_km);
+    if let (Some(from), Some(until)) = (c.from, c.until) {
+        about.push_str(&match c.over(today) {
+            true => format!(", war bis {}", day(until)),
+            false => format!(", {} bis {}", day(from), day(until)),
+        });
+    }
+    (c.name.clone(), slug(&c.name), about)
+}
+
 async fn show(app: &App, me: Profile, key: &str, saved: bool) -> Result<Html<String>> {
     let feed = feeds::address(app, &me, "me");
     let person = Person::load(app, me).await?;
@@ -165,10 +213,14 @@ async fn show(app: &App, me: Profile, key: &str, saved: bool) -> Result<Html<Str
         artists.extend(app.store.artist(*id).await?.map(|a| (a.id, a.name)));
     }
     artists.sort_by(|a, b| a.1.cmp(&b.1));
+    let world = World::load(app, Some(person.profile.id)).await?;
     let s = person.profile.settings.clone();
+    let today = Utc::now().with_timezone(&app.config.tz).date_naive();
     html(&SettingsPage {
         page,
         section: key.to_owned(),
+        hidden: mutes::hidden(&world, &person),
+        cities: s.elsewhere.iter().map(|c| city_line(c, today)).collect(),
         saved,
         place_unknown: !s.place.is_empty() && s.lat.is_none(),
         mail: app.mailer.is_some(),
@@ -262,6 +314,76 @@ pub async fn save_settings(
     Ok(Redirect::to(&format!(
         "/einstellungen/{section}?gespeichert=1"
     )))
+}
+
+/// Another city to look at.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct CityForm {
+    name: String,
+    radius_km: Option<f64>,
+    /// Empty fields arrive as empty text.
+    from: String,
+    until: String,
+}
+
+/// The same name again changes it.
+pub async fn add_city(
+    State(app): State<App>,
+    Me(mut me): Me,
+    headers: HeaderMap,
+    Form(f): Form<CityForm>,
+) -> Result<Redirect> {
+    let wrong = |s: &str| AppError::Invalid(s.into());
+    let key = slug(&f.name);
+    if key.is_empty() {
+        return Err(wrong("Welche Stadt?"));
+    }
+    let cities = &mut me.settings.elsewhere;
+    let old = cities.iter().position(|c| slug(&c.name) == key);
+    if old.is_none() && cities.len() >= City::MOST {
+        return Err(wrong(
+            "Mehr als zwölf Städte passen nicht. Entferne zuerst eine.",
+        ));
+    }
+    let at = match old {
+        Some(i) => (cities[i].lat, cities[i].lon),
+        None => geocode::find(&app, f.name.trim())
+            .await
+            .map(|p| (p.lat, p.lon))
+            .ok_or_else(|| wrong("Diese Stadt haben wir nicht gefunden."))?,
+    };
+    let city = City {
+        name: f.name,
+        lat: at.0,
+        lon: at.1,
+        radius_km: f.radius_km.unwrap_or(15.0),
+        from: f.from.parse().ok(),
+        until: f.until.parse().ok(),
+    };
+    let city = city.checked().ok_or_else(|| wrong("Welche Stadt?"))?;
+    match old {
+        Some(i) => cities[i] = city,
+        None => cities.push(city),
+    }
+    app.store.save_settings(me.id, &me.settings).await?;
+    // From the page of a club there, people want to see what else there is.
+    let from_venue = return_path(&headers, "").starts_with("/ort/");
+    Ok(Redirect::to(&if from_venue {
+        format!("/?stadt={key}")
+    } else {
+        "/einstellungen/ort#staedte".into()
+    }))
+}
+
+pub async fn remove_city(
+    State(app): State<App>,
+    Me(mut me): Me,
+    Form(f): Form<CityForm>,
+) -> Result<Redirect> {
+    me.settings.elsewhere.retain(|c| c.name != f.name);
+    app.store.save_settings(me.id, &me.settings).await?;
+    Ok(Redirect::to("/einstellungen/ort#staedte"))
 }
 
 #[derive(Template)]

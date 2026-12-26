@@ -28,6 +28,9 @@ crates/server/src
   progress.rs          what is being read right now, so nobody reads it twice
   present.rs           events → tickets, rows, wall
   pages/               one file per area: handler + page struct
+  picture.rs           photos and pictures of programmes, made small and turned into text (ADR 0028)
+  whereabouts.rs       address, region and country of venues
+  tests/               one file per topic, for what goes the whole way
   labels.rs            German words, pictograms, dates
 crates/server/templates
   components/          ticket, row, stack, macros
@@ -61,4 +64,4 @@ In debug builds static files are read from disk: reload to see a change in CSS o
 
 ## Tests
 
-`crates/server/src/tests.rs` runs the whole way against a small website on this machine. Extractors are tested with saved feeds and pages in `tests/fixtures`. If a real venue is read wrongly, save its page there first, then fix it.
+`crates/server/src/tests.rs` and `tests/` run the whole way against a small website on this machine. Extractors are tested with saved feeds and pages in `tests/fixtures`. If a real venue is read wrongly, save its page there first, then fix it.

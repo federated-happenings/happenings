@@ -149,7 +149,7 @@ details>summary::-webkit-details-marker{display:none}
 .foot{display:contents}#fold{display:none}
 .tabs sup{font:700 12px/1 var(--font-text);align-self:center}
 @media(max-width:759px){
-.tabs{position:fixed;inset:auto 0 0;z-index:5;padding:0 8px env(safe-area-inset-bottom);grid-auto-columns:minmax(0,1fr)}
+.tabs{position:fixed;inset:auto 0 0;z-index:5;padding:0 8px env(safe-area-inset-bottom);grid-auto-columns:auto}
 .tabs a{min-height:var(--tabs);flex-direction:column;justify-content:center;gap:4px;font-size:min(15px,4.4vw);line-height:1}
 .tabs .on{inset:0 12% auto;height:4px}
 .tabs sup{position:absolute;top:7px;left:calc(50% + 13px)}
@@ -170,6 +170,18 @@ details>summary::-webkit-details-marker{display:none}
 [data-side=slim] .tabs a:is(:hover,:focus-visible) span{opacity:1}
 [data-side=slim] .tabs sup{position:absolute;top:4px;left:32px}
 }
+/* Museums: a card per house, its exhibitions one below the other. */
+.museums{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));align-items:start}
+.museum{background:var(--paper);display:grid;gap:0}
+.museum .row{border-bottom:2px solid var(--wall)}
+.show{padding:10px 12px 12px;scroll-margin-top:calc(var(--bar) + 60px)}.show+.show{border-top:2px solid var(--wall)}
+.show h3{font-family:var(--font-narrow);font-weight:800;font-size:27px;line-height:1;text-wrap:balance;hyphens:auto;overflow-wrap:break-word}
+.show h3 a{text-decoration:none}.show h3 a:hover{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px}
+.show .when{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;margin:6px 0 10px;font-weight:600}
+.show .when i{font-style:normal;background:var(--paste);color:var(--on-paste);padding:0 8px;line-height:22px;font-size:var(--small)}
+.show .hp-btn{background:var(--wall)}.show .hp-btn[data-main]{background:var(--tear);color:var(--on-tear,#000)}
+.saw{display:flex;flex-wrap:wrap;gap:4px 12px}
+.show.done h3{font-size:20px;color:var(--ink-2)}
 /* The list of settings stays beside the open area as soon as both fit. */
 .sections{display:none}
 @media(min-width:900px){
@@ -206,3 +218,10 @@ main.beside>*{grid-column:2}.beside>.crumb{display:none}
 .bar a{-webkit-app-region:no-drag;app-region:no-drag}
 }
 @media(min-width:760px){.stackbox .hp-pile span{font-size:11px;letter-spacing:-.02em}}
+/* Entering events by hand. */
+.entry{border:0;padding:0;margin:0;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:12px}.entry+.entry{border-top:4px solid var(--ink);padding-top:16px;margin-top:8px}
+.entry .under{padding-inline:0}
+.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.fields.three{grid-template-columns:repeat(2,minmax(0,1fr)) minmax(0,1.6fr);gap:8px}.fields .hp-field,.fields input{min-width:0}.plain{border:0;padding:0;margin:0}.plain legend{font-weight:600;padding:0;margin-bottom:8px}@media(max-width:480px){.fields.three{grid-template-columns:repeat(2,minmax(0,1fr))}.fields.three>:last-child{grid-column:1/-1;margin-bottom:8px}}
+input[type=file]{min-width:0;max-width:100%}
+/* Festivals and other days without a time need no empty column for it */
+.hp-own>span:empty{display:none}.hp-own>span:empty+div{grid-column:1/-1;padding-left:12px}.hp-own small b{font:inherit;font-weight:700}

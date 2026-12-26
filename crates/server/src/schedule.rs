@@ -3,7 +3,8 @@
 use crate::progress::{Claim, Step};
 use crate::reader::ReadError;
 use crate::{
-    agent, demo, invites, lend, musicbrainz, network, plugins, publish, research, tour, App,
+    agent, demo, invites, lend, musicbrainz, network, plugins, publish, research, tour,
+    whereabouts, App,
 };
 use chrono::Utc;
 use happenings_core::EventCandidate;
@@ -79,6 +80,19 @@ pub fn start(app: App) {
                 Ok(rest) => rest,
                 Err(e) => {
                     tracing::error!("artists: {e:#}");
+                    Duration::from_secs(60)
+                }
+            };
+            tokio::time::sleep(rest).await;
+        }
+    });
+    let locating = app.clone();
+    tokio::spawn(async move {
+        loop {
+            let rest = match whereabouts::next(&locating).await {
+                Ok(rest) => rest,
+                Err(e) => {
+                    tracing::error!("addresses: {e:#}");
                     Duration::from_secs(60)
                 }
             };
@@ -187,6 +201,7 @@ pub async fn read(
         };
         (found, result)
     } else {
+        let reach = tour::reach_state(app, channel).await?;
         // A feed found last time saves the way over the web page.
         let known = channel.feed_url.as_deref().unwrap_or(&channel.url);
         let mut reading = app.reader.read(known).await;
@@ -196,7 +211,11 @@ pub async fn read(
         if let (Err(ReadError::Nothing), Some(model)) = (&reading, &app.model()) {
             let memory = agent::Memory {
                 pages: channel.pages.as_deref(),
-                hash: channel.raw_hash.as_deref(),
+                hash: channel
+                    .raw_hash
+                    .as_deref()
+                    .and_then(|h| h.strip_suffix(reach.as_str())),
+                rules: Some(&channel.rules),
                 claim: Some(claim),
                 ..agent::Memory::default()
             };
@@ -221,8 +240,10 @@ pub async fn read(
                 app.store.finish_run(channel.id, &unseen).await?;
                 return Ok(Err(ReadError::Unseen));
             }
-            Ok(r) => {
+            Ok(mut r) => {
+                r.raw_hash.push_str(&reach);
                 let unchanged = channel.raw_hash.as_deref() == Some(r.raw_hash.as_str());
+                r.candidates.retain(|c| channel.rules.fit(c));
                 let result = RunResult::Read {
                     extractor: r.extractor.into(),
                     raw_hash: r.raw_hash,
@@ -264,9 +285,16 @@ pub async fn settle(
         ..Tally::default()
     };
     // Reading may take minutes with a model at home; only matching has to be alone.
+    let mut placed = Vec::new();
+    for c in candidates {
+        placed.push(match channel.rules.roams {
+            true => tour::settle(app, channel, c).await?,
+            false => Some((channel.id, channel.venue_id.clone(), c)),
+        });
+    }
     let _one_at_a_time = app.reading.lock().await;
-    for c in &candidates {
-        match app.store.observe(channel.id, &channel.venue_id, c).await? {
+    for (id, venue, c) in placed.iter().flatten() {
+        match app.store.observe(*id, venue, c).await? {
             Outcome::New => tally.new += 1,
             Outcome::Changed => tally.changed += 1,
             Outcome::Merged | Outcome::Seen => {}

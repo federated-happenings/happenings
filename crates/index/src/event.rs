@@ -54,6 +54,7 @@ async fn find(app: &App, key: &str, id: &str) -> Result<Option<Found>> {
         event.start_date,
         event.end_date,
         event.all_day,
+        chrono::Utc::now(),
         app.settings.tz,
     );
     let mut poster = Poster {

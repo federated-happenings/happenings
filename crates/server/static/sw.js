@@ -13,7 +13,7 @@ self.addEventListener("install",function(e){
 });
 self.addEventListener("activate",function(e){
   e.waitUntil(caches.keys().then(function(all){
-    return Promise.all(all.filter(function(k){return k!==FILES&&k!==PAGES}).map(function(k){return caches.delete(k)}));
+    return Promise.all(all.filter(function(k){return k!==FILES&&k!==PAGES&&k!=="shared"}).map(function(k){return caches.delete(k)}));
   }).then(function(){return self.clients.claim()}));
 });
 
@@ -39,8 +39,23 @@ function page(request,path,event){
     return caches.open(PAGES).then(function(c){return c.match(path)}).then(function(r){if(r)event.waitUntil(tell(event.resultingClientId));return r||caches.match("/offline")});
   });
 }
+/* Something shared with the app. A picture waits here until the form takes it: the server
+   would not accept a form that comes from another app. */
+function shared(request){
+  return request.formData().then(function(f){
+    var word=function(k){var v=f.get(k);return typeof v==="string"?v.trim():""},file=f.get("bild");
+    var words=[word("title"),word("text"),word("url")].filter(Boolean),all=words.join(" ");
+    var q=new URLSearchParams({title:word("title"),text:word("text"),url:word("url")});
+    if(file&&file.size)return caches.open("shared").then(function(c){
+      return c.put("/geteilt",new Response(file,{headers:{"content-type":file.type,"x-name":encodeURIComponent(file.name||"bild")}}));
+    }).then(function(){return Response.redirect("/neu?"+q+"#geteilt",303)});
+    /* A website may be a venue, an event or both. The form for venues asks. */
+    return Response.redirect((/https?:/.test(all)?"/orte/neu?":"/neu?")+q,303);
+  });
+}
 self.addEventListener("fetch",function(e){
   var u=new URL(e.request.url);
+  if(e.request.method==="POST"&&u.origin===location.origin&&u.pathname==="/neu/geteilt"){e.respondWith(shared(e.request));return}
   if(e.request.method!=="GET"||u.origin!==location.origin)return;
   if(e.request.mode==="navigate"){
     if(changesPerson(u.pathname)){e.respondWith(caches.delete(PAGES).then(function(){return fetch(e.request)}));return}

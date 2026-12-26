@@ -12,24 +12,28 @@ use happenings_core::billing::billing;
 use happenings_core::geo::{self, Point};
 use happenings_core::look::{self, Face};
 use happenings_core::scoring::{self, Reason, Signals, Weights};
-use happenings_core::Answer;
-use happenings_store::{EventRow, Follows, Profile, Result, Venue};
+use happenings_core::{Answer, Sale, SchemaType};
+use happenings_store::{City, EventRow, Follows, Mute, Profile, Result, Venue};
 use std::collections::{HashMap, HashSet};
 
 /// Followed artists may play further away than the everyday radius.
 pub const ARTIST_RADIUS_KM: f64 = 40.0;
 
-/// All upcoming events and all venues. Small enough to load for every request.
+/// Somebody they follow, or a followed venue with a kind they nearly always say yes to.
+const WORTH_IT: f64 = 36.0;
+
+/// All upcoming events and all venues one person may see. Small enough to load for every request.
 pub struct World {
     pub events: Vec<EventRow>,
     pub venues: HashMap<String, Venue>,
 }
 
 impl World {
-    pub async fn load(app: &App) -> Result<World> {
-        let venues = app.store.venues().await?;
+    /// For one person. `None`: only what everybody here may see.
+    pub async fn load(app: &App, profile: Option<i64>) -> Result<World> {
+        let venues = app.store.venues_for(profile).await?;
         Ok(World {
-            events: app.store.upcoming(Utc::now()).await?,
+            events: app.store.upcoming_for(Utc::now(), profile).await?,
             venues: venues.into_iter().map(|v| (v.id.clone(), v)).collect(),
         })
     }
@@ -39,12 +43,29 @@ impl World {
     }
 }
 
+pub fn is_free(e: &EventRow) -> bool {
+    e.price.as_deref().is_some_and(|p| {
+        let p = p.to_lowercase();
+        p.starts_with("frei") || p.starts_with("hut")
+    })
+}
+
 /// A profile with everything that influences what it sees.
 pub struct Person {
     pub profile: Profile,
     pub follows: Follows,
     pub answers: HashMap<i64, Answer>,
     pub weights: Weights,
+    pub mutes: Vec<Mute>,
+    /// Events they have a ticket for.
+    tickets: HashSet<i64>,
+    /// Exhibitions they have seen, and whether they liked them.
+    pub seen: HashMap<i64, Option<bool>>,
+    liked_places: HashMap<String, i64>,
+    /// Whom they saw at which event: (event, artist).
+    pub saw: HashSet<(i64, i64)>,
+    /// The city they are looking at, instead of home.
+    visiting: Option<City>,
     balance: HashMap<String, i64>,
 }
 
@@ -55,6 +76,12 @@ impl Person {
             follows: app.store.follows(id).await?,
             answers: app.store.answers(id).await?,
             weights: app.store.weights(id).await?,
+            mutes: app.store.mutes(id).await?,
+            tickets: app.store.purchases(id).await?,
+            seen: app.store.seen(id).await?,
+            saw: app.store.saw(id).await?,
+            liked_places: app.store.liked_places(id).await?,
+            visiting: None,
             balance: app.store.kind_balance(id).await?,
             profile,
         })
@@ -62,6 +89,56 @@ impl Person {
 
     pub fn answer(&self, event: i64) -> Answer {
         self.answers.get(&event).copied().unwrap_or_default()
+    }
+
+    /// The same person in one of their other cities, by its name in an address.
+    pub fn visit(&mut self, slug: &str) -> Option<City> {
+        let s = &self.profile.settings;
+        let city = s
+            .elsewhere
+            .iter()
+            .find(|c| crate::pages::slug(&c.name) == slug)?;
+        self.visiting = Some(city.clone());
+        self.visiting.clone()
+    }
+
+    /// Do they have a ticket? `None` if it does not take one.
+    pub fn ticket(&self, e: &EventRow) -> Option<bool> {
+        let bought = self.tickets.contains(&e.id);
+        let sold =
+            e.ticket_url.is_some() || !e.sales.is_empty() || (e.price.is_some() && !is_free(e));
+        (bought || (sold && !e.cancelled())).then_some(bought)
+    }
+
+    /// The sale this person should not miss: they want to go, or follow whoever invites to a
+    /// festival, and have no ticket yet.
+    pub fn sale<'e>(&self, e: &'e EventRow, now: DateTime<Utc>) -> Option<&'e Sale> {
+        let follows = |id: &String| self.follows.venues.contains(id);
+        let wants = match self.answer(e.id) {
+            Answer::Yes | Answer::Maybe => true,
+            Answer::No => false,
+            Answer::Open => {
+                e.kind() == SchemaType::Festival
+                    && (follows(&e.venue_id) || e.organisers.iter().any(|(id, _)| follows(id)))
+            }
+        };
+        if !wants || e.cancelled() || self.tickets.contains(&e.id) {
+            return None;
+        }
+        e.sales.iter().find(|s| !s.over(now))
+    }
+
+    /// What hides this event. Whoever said yes to it still sees it.
+    pub fn muted(&self, e: &EventRow) -> Option<&Mute> {
+        if matches!(self.answer(e.id), Answer::Yes | Answer::Maybe) {
+            return None;
+        }
+        self.mutes.iter().find(|m| m.hides(e))
+    }
+
+    /// Has no place on their wall: hidden, or an exhibition they have seen.
+    pub fn hides(&self, e: &EventRow) -> bool {
+        self.muted(e).is_some() || self.seen.contains_key(&e.id)
     }
 
     /// Who plays: id, name and whether this person follows them. Those come first.
@@ -78,17 +155,29 @@ impl Person {
     /// `None` if either side has no coordinates.
     pub fn km(&self, venue: Option<&Venue>) -> Option<f64> {
         let s = &self.profile.settings;
-        let home = Point {
-            lat: s.lat?,
-            lon: s.lon?,
+        let from = match &self.visiting {
+            Some(c) => Point {
+                lat: c.lat,
+                lon: c.lon,
+            },
+            None => Point {
+                lat: s.lat?,
+                lon: s.lon?,
+            },
         };
-        Some(geo::distance_km(home, venue?.point()?))
+        Some(geo::distance_km(from, venue?.point()?))
     }
 
     pub fn reasons(&self, e: &EventRow, venue: Option<&Venue>) -> Vec<Reason> {
         let kind = e.kind().as_str();
         let signals = Signals {
             venue: venue.map(|v| (v.id.clone(), v.name.clone())),
+            liked_here: match e.kind() {
+                SchemaType::ExhibitionEvent => {
+                    self.liked_places.get(&e.venue_id).copied().unwrap_or(0)
+                }
+                _ => 0,
+            },
             follows_venue: self.follows.venues.contains(&e.venue_id),
             artists_followed: e
                 .artists
@@ -96,9 +185,23 @@ impl Person {
                 .filter(|a| self.follows.artists.contains(&a.id))
                 .map(|a| (a.id, a.name.clone()))
                 .collect(),
+            artists_seen: e
+                .artists
+                .iter()
+                .filter(|a| !self.follows.artists.contains(&a.id))
+                .filter(|a| self.saw.iter().any(|s| s.1 == a.id))
+                .map(|a| (a.id, a.name.clone()))
+                .collect(),
+            organisers_followed: e
+                .organisers
+                .iter()
+                .filter(|(id, _)| self.follows.venues.contains(id))
+                .cloned()
+                .collect(),
             kind: kind.to_owned(),
             kind_balance: self.balance.get(kind).copied().unwrap_or_default(),
-            km: self.km(venue),
+            // Nobody walks from the middle of a city they visit.
+            km: self.km(venue).filter(|_| self.visiting.is_none()),
             radius_km: self.profile.settings.radius_km,
         };
         scoring::reasons(&signals, &self.weights)
@@ -108,9 +211,19 @@ impl Person {
         scoring::score(&self.reasons(e, venue))
     }
 
-    /// Within the radius, or a followed artist not too far away. Unknown distance counts as near.
+    /// Within the radius, or a followed artist not too far away. Unknown distance counts as
+    /// near, unless the venue says that it is in another of their cities.
     pub fn in_reach(&self, e: &EventRow, venue: Option<&Venue>) -> bool {
-        self.km(venue).is_none_or(|km| {
+        let km = self.km(venue);
+        let in_city =
+            |c: &City| venue.is_some_and(|v| v.city.to_lowercase() == c.name.to_lowercase());
+        if let Some(c) = &self.visiting {
+            return km.map_or_else(|| in_city(c), |km| km <= c.radius_km);
+        }
+        if km.is_none() && self.profile.settings.elsewhere.iter().any(in_city) {
+            return false;
+        }
+        km.is_none_or(|km| {
             km <= self.profile.settings.radius_km
                 || (km <= ARTIST_RADIUS_KM
                     && e.artists
@@ -179,7 +292,7 @@ pub struct Poster {
     pub cancelled: bool,
     pub distance: String,
     pub price: String,
-    /// "Sa 26.12.", or "bis 14.2." for a run.
+    /// "Sa 26.12.", or "ab 3.1." and later "bis 14.2." for a run.
     pub date: String,
     pub time: String,
     /// Old date and time, if the event moved.
@@ -235,7 +348,8 @@ impl Poster {
             ));
         }
         let run = e.is_run();
-        let date = labels::date(if run { e.ends() } else { e.start_date }, tz);
+        let open = e.under_way(Utc::now());
+        let date = labels::date(if open { e.ends() } else { e.start_date }, tz);
         let time = |t: DateTime<Utc>| {
             if e.all_day {
                 String::new()
@@ -259,7 +373,8 @@ impl Poster {
             distance: person.km(venue).map(labels::distance).unwrap_or_default(),
             price: e.price.clone().unwrap_or_default(),
             date: match (run, date.split_once(' ')) {
-                (true, Some((_, day))) => format!("bis {day}"),
+                (true, Some((_, day))) if open => format!("bis {day}"),
+                (true, Some((_, day))) => format!("ab {day}"),
                 _ => date,
             },
             time: if run {
@@ -589,6 +704,39 @@ impl Presenter<'_> {
                 .then(a.1.start_date.cmp(&b.1.start_date))
         });
         scored.into_iter().map(|(_, e)| e).collect()
+    }
+
+    /// Events out of reach that are worth the way: so good that near ones hardly ever get
+    /// there, and nobody in them plays near home as well.
+    pub fn worth_it(&self) -> Vec<(&EventRow, String)> {
+        let person = self.person;
+        let near = |e: &EventRow| person.in_reach(e, self.world.venue(&e.venue_id));
+        let coming: HashSet<i64> = self
+            .world
+            .events
+            .iter()
+            .filter(|e| near(e) && !e.cancelled())
+            .flat_map(|e| e.artists.iter().map(|a| a.id))
+            .collect();
+        let mut seen = HashSet::new();
+        let far = self.world.events.iter().filter(|e| {
+            !e.cancelled()
+                && person.answer(e.id) == Answer::Open
+                && !person.hides(e)
+                && !near(e)
+                && !e.artists.iter().any(|a| coming.contains(&a.id))
+        });
+        self.ranked(far.collect())
+            .into_iter()
+            .filter(|e| seen.insert((&e.title, &e.venue_id)))
+            .filter_map(|e| {
+                let reasons = person.reasons(e, self.world.venue(&e.venue_id));
+                let why = reasons.first()?;
+                (scoring::score(&reasons) >= WORTH_IT)
+                    .then(|| (e, labels::cause(&why.cause, e.kind())))
+            })
+            .take(3)
+            .collect()
     }
 
     /// Hangs the best events. Returns the sheets and what did not get one.

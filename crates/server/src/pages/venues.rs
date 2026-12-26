@@ -1,6 +1,7 @@
 //! Venues: list, detail, adding one by address, colours, reading now.
 
 use super::events::FollowForm;
+use super::mutes::{self, Hidden};
 use super::{feeds, html, return_path, slug, Page};
 use crate::auth::{Curator, Me};
 use crate::error::{AppError, Result};
@@ -8,18 +9,23 @@ use crate::present::{mark_style, Line, Person, Poster, Presenter, Size, Ticket, 
 use crate::progress::Claim;
 use crate::reader::parse_address;
 use crate::style::{self, Style};
-use crate::{geocode, labels, network, schedule, App};
+use crate::{labels, network, schedule, whereabouts, App};
 use askama::Template;
 use axum::extract::{Path, Query, State};
 use axum::http::{header, HeaderMap};
 use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::Form;
 use chrono::Utc;
+use happenings_core::geo::{distance_km, Point};
 use happenings_core::look::{self, Face};
-use happenings_store::{Channel, EventRow, Role, Venue, PEER, TOUR};
+use happenings_core::repeats;
+use happenings_store::{Channel, City, EventRow, Role, Rules, Venue, HAND, PEER, TOUR};
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::time::Duration;
+
+/// Nobody plans a journey for less.
+const FAR_KM: f64 = 60.0;
 
 /// A venue in a list.
 pub struct Row {
@@ -84,7 +90,7 @@ struct VenuesPage {
 }
 
 pub async fn list(State(app): State<App>, Me(me): Me) -> Result<Html<String>> {
-    let world = World::load(&app).await?;
+    let world = World::load(&app, Some(me.id)).await?;
     let person = Person::load(&app, me).await?;
     let channels = app.store.channels().await?;
     let mut rows: Vec<(f64, Row)> = world
@@ -185,6 +191,8 @@ struct VenuePage {
     seal: String,
     seal_style: String,
     distance: String,
+    /// Region, state and country.
+    wider: String,
     follows: bool,
     lines: Vec<Line>,
     curator: bool,
@@ -194,6 +202,15 @@ struct VenuePage {
     /// Artists whose websites name this venue.
     touring: String,
     own: bool,
+    /// An organiser rather than a place.
+    roams: bool,
+    /// Only some of its events are wanted.
+    filtered: bool,
+    /// What comes again and again: words, how often.
+    often: Vec<(String, usize)>,
+    hidden: Vec<Hidden>,
+    /// Too far for the wall at home, and in none of their other cities.
+    far: bool,
     shares: bool,
     sharing: bool,
     sample: Option<Ticket>,
@@ -214,7 +231,7 @@ pub async fn show(
     Me(me): Me,
     Path(id): Path<String>,
 ) -> Result<Html<String>> {
-    let world = World::load(&app).await?;
+    let world = World::load(&app, Some(me.id)).await?;
     let venue = world.venue(&id).cloned().ok_or(AppError::NotFound)?;
     let feed = feeds::address(&app, &me, &format!("ort/{id}"));
     let person = Person::load(&app, me).await?;
@@ -224,7 +241,11 @@ pub async fn show(
         tz: app.config.tz,
         host: None,
     };
-    let events: Vec<&EventRow> = world.events.iter().filter(|e| e.venue_id == id).collect();
+    let events: Vec<&EventRow> = world
+        .events
+        .iter()
+        .filter(|e| e.venue_id == id || e.organisers.iter().any(|(o, _)| *o == id))
+        .collect();
     let events_empty = events.is_empty();
     let peers = app.store.peers().await?;
     let mut channels: Vec<ChannelView> = Vec::new();
@@ -236,6 +257,14 @@ pub async fn show(
         .await?
         .into_iter()
         .filter_map(|a| Some((a.url?, a.name)))
+        .collect();
+    let organisers: HashMap<String, String> = app
+        .store
+        .channels()
+        .await?
+        .into_iter()
+        .filter(|c| c.rules.roams)
+        .filter_map(|c| Some((c.url, world.venue(&c.venue_id)?.name.clone())))
         .collect();
     let mut own = false;
     let mut failed = false;
@@ -254,8 +283,11 @@ pub async fn show(
             );
             continue;
         }
+        if c.kind == HAND {
+            continue;
+        }
         if c.kind == TOUR {
-            touring.extend(artist_of.get(&c.url).cloned());
+            touring.extend(artist_of.get(&c.url).or(organisers.get(&c.url)).cloned());
             continue;
         }
         own = true;
@@ -307,6 +339,7 @@ pub async fn show(
             .km(Some(&venue))
             .map(labels::distance)
             .unwrap_or_default(),
+        wider: whereabouts::wider(&venue),
         follows: person.follows.venues.contains(&id),
         sample: events.first().map(|e| {
             let mut t = show.ticket(e, Size::A6);
@@ -318,8 +351,8 @@ pub async fn show(
             };
             t
         }),
-        lines: show.lines(events),
-        curator: person.profile.role >= Role::Curator,
+        lines: show.lines(events.iter().copied()),
+        curator: person.profile.role >= Role::Curator && venue.profile_id.is_none(),
         look,
         marks,
         reading: steps.first().map(|s| labels::step(*s)),
@@ -340,6 +373,34 @@ pub async fn show(
         told_by: told_by.join(", "),
         touring: touring.join(", "),
         own,
+        far: !venue.city.is_empty()
+            && person.km(Some(&venue)).is_some_and(|km| {
+                let s = &person.profile.settings;
+                let there = |c: &City| {
+                    let at = Point {
+                        lat: c.lat,
+                        lon: c.lon,
+                    };
+                    venue
+                        .point()
+                        .is_some_and(|v| distance_km(at, v) <= c.radius_km)
+                };
+                km > s.radius_km.max(FAR_KM) && !s.elsewhere.iter().any(there)
+            }),
+        often: mutes::often(&events, &person),
+        hidden: mutes::hidden(&world, &person)
+            .into_iter()
+            .filter(|h| {
+                h.venue_id == id
+                    || (h.venue_id.is_empty()
+                        && events.iter().any(|e| repeats::names(&e.title, &h.words)))
+            })
+            .collect(),
+        roams: channels.iter().any(|c| c.c.rules.roams),
+        filtered: channels.iter().any(|c| {
+            let r = &c.c.rules;
+            !r.cities.is_empty() || !r.only_with.is_empty()
+        }),
         shares: channels.iter().any(|c| c.c.share),
         sharing: network::sharing(&app).await?,
         channels,
@@ -514,19 +575,20 @@ pub async fn save(
     if f.name.trim().is_empty() {
         return Err(AppError::Invalid("Der Ort braucht einen Namen.".into()));
     }
-    let mut v = Venue {
+    let v = Venue {
         name: f.name.trim().into(),
         address: f.address.trim().into(),
         city: f.city.trim().into(),
         ..old.clone()
     };
-    if (v.address != old.address || v.city != old.city || v.lat.is_none()) && !v.address.is_empty()
-    {
-        if let Some(p) = locate(&app, &v).await {
-            (v.lat, v.lon) = (Some(p.lat), Some(p.lon));
-        }
-    }
     app.store.save_venue(&v).await?;
+    let moved = v.address != old.address || v.city != old.city;
+    if moved {
+        app.store.forget_whereabouts(&id).await?;
+    }
+    if moved || v.lat.is_none() {
+        whereabouts::find(&app, &id).await?;
+    }
     let hours = f.hours.filter(|h| (6..=24 * 30).contains(h));
     for c in app.store.channels().await? {
         if c.venue_id == id && c.is_own() {
@@ -538,13 +600,60 @@ pub async fn save(
     Ok(Redirect::to(&format!("/ort/{id}")))
 }
 
-async fn locate(app: &App, v: &Venue) -> Option<happenings_core::geo::Point> {
-    let full = [v.address.as_str(), v.city.as_str()]
-        .into_iter()
-        .filter(|s| !s.is_empty())
-        .collect::<Vec<_>>()
-        .join(", ");
-    geocode::find(app, &full).await
+/// How to read a source, in people's words.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct RulesForm {
+    only_with: String,
+    cities: String,
+    hint: String,
+    roams: Option<String>,
+    pictures: Option<String>,
+}
+
+impl RulesForm {
+    fn rules(&self) -> Rules {
+        let list = |s: &str, by: &[char], with: &str| {
+            let parts = s.split(by).map(str::trim).filter(|p| !p.is_empty());
+            let short: Vec<String> = parts
+                .take(50)
+                .map(|p| p.chars().take(100).collect())
+                .collect();
+            short.join(with)
+        };
+        Rules {
+            only_with: list(&self.only_with, &['\n'], "\n"),
+            cities: list(&self.cities, &[',', '\n'], ", "),
+            hint: self.hint.trim().chars().take(500).collect(),
+            roams: self.roams.is_some(),
+            pictures: self.pictures.is_some(),
+        }
+    }
+}
+
+pub async fn rules(
+    State(app): State<App>,
+    curator: Curator,
+    Path((id, channel)): Path<(String, i64)>,
+    Form(f): Form<RulesForm>,
+) -> Result<Redirect> {
+    let old = app.store.channel(channel).await?;
+    let old = old
+        .filter(|c| c.venue_id == id && c.is_own())
+        .ok_or(AppError::NotFound)?;
+    let new = Channel {
+        rules: f.rules(),
+        ..old.clone()
+    };
+    if new.rules != old.rules {
+        app.store.set_rules(channel, &new.rules).await?;
+        let _one_at_a_time = app.reading.lock().await;
+        // Between a house and none, every event finds its place anew.
+        let all = old.rules.roams != new.rules.roams;
+        app.store.sort_out(&old, all).await?;
+        app.store.sort_out(&new, all).await?;
+    }
+    read_now(State(app), curator, Path(id)).await
 }
 
 /// `neu`: the address was the wrong one, go on with another.
@@ -583,19 +692,21 @@ struct NewPage {
     problem: String,
     /// The suggestion this comes from.
     wish: Option<i64>,
+    rules: Rules,
 }
 
 impl NewPage {
     fn new(person: &Person, url: String) -> NewPage {
-        let place = &person.profile.settings.place;
         NewPage {
             page: Page::new("Ort hinzufügen", "orte", person).back("/orte", "Orte"),
             url,
             name: String::new(),
-            city: place.split(',').next().unwrap_or_default().to_owned(),
+            // Not where the person lives: a wrong city is worse than none, and we look it up.
+            city: String::new(),
             mark: true,
             problem: String::new(),
             wish: None,
+            rules: Rules::default(),
         }
     }
 }
@@ -655,6 +766,16 @@ pub struct CreateForm {
     mark: Option<String>,
     #[serde(default)]
     vorschlag: Option<i64>,
+    #[serde(default)]
+    only_with: String,
+    #[serde(default)]
+    cities: String,
+    #[serde(default)]
+    hint: String,
+    #[serde(default)]
+    roams: Option<String>,
+    #[serde(default)]
+    pictures: Option<String>,
 }
 
 pub async fn create(
@@ -662,6 +783,14 @@ pub async fn create(
     Curator(me): Curator,
     Form(f): Form<CreateForm>,
 ) -> Result<Response> {
+    let rules = RulesForm {
+        only_with: f.only_with,
+        cities: f.cities,
+        hint: f.hint,
+        roams: f.roams,
+        pictures: f.pictures,
+    }
+    .rules();
     let done = if me.settings.started {
         None
     } else {
@@ -702,6 +831,7 @@ pub async fn create(
                 mark: f.mark.is_some(),
                 problem: e.to_string(),
                 wish: f.vorschlag,
+                rules,
                 ..NewPage::new(&person, f.url)
             })?
             .into_response());
@@ -742,6 +872,9 @@ pub async fn create(
         .store
         .add_channel(&id, address.as_str(), "web", 72)
         .await?;
+    if rules.any() {
+        app.store.set_rules(channel, &rules).await?;
+    }
     let claim = app.progress.claim(channel);
     app.store.set_follow(person_id, "venue", &id, true).await?;
     if let Some(w) = f.vorschlag {
@@ -808,22 +941,7 @@ async fn settle_in(app: &App, c: &Channel, place: &str) -> Result<()> {
     if named || addressed {
         app.store.save_venue(&v).await?;
     }
-    if v.point().is_some() {
-        return Ok(());
-    }
-    let what = if v.address.is_empty() {
-        &v.name
-    } else {
-        &v.address
-    };
-    if let Some(p) = geocode::find(app, &format!("{what}, {}", v.city)).await {
-        if let Some(mut v) = app.store.venue(&c.venue_id).await? {
-            if v.point().is_none() {
-                (v.lat, v.lon) = (Some(p.lat), Some(p.lon));
-                app.store.save_venue(&v).await?;
-            }
-        }
-    }
+    whereabouts::find(app, &c.venue_id).await?;
     Ok(())
 }
 

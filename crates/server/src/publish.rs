@@ -31,7 +31,9 @@ async fn statements(app: &App) -> anyhow::Result<Vec<Statement>> {
     for v in app.store.venues().await? {
         let own: Vec<&Channel> = channels.iter().filter(|c| c.venue_id == v.id).collect();
         // Without a source of ours we have nothing to say about a venue.
-        let Some(at) = own.iter().filter_map(|c| c.last_success).max() else {
+        let told = events.iter().filter(|e| e.venue_id == v.id);
+        let read = own.iter().filter_map(|c| c.last_success);
+        let Some(at) = read.chain(told.map(|e| e.observed_at)).max() else {
             continue;
         };
         let id = format!("venue/{}", v.id);

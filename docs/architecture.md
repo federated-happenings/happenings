@@ -45,19 +45,19 @@ Invitations are ordinary iMIP emails (`METHOD:REQUEST`) to your calendar address
 
 | Table | Key fields |
 | --- | --- |
-| `venue` | id, name, address, geo, osm_id, wikidata_id |
+| `venue` | id, name, address, city, region, state, country, address_source, geo, osm_id, wikidata_id, profile_id: a private place (ADR 0027) |
 | `artist` | id, name, mbid, wikidata_id, aliases, links |
-| `event` | id, title, schema_type, start, end, venue_id, status, short_description, url, ticket_url, offers, door_time, onsale_start, presale_start, network_id, visibility |
+| `event` | id, title, schema_type, start, end, venue_id, status, short_description, url, ticket_url, offers, door_time, sales (ADR 0030), network_id, visibility, profile_id: who entered it (ADR 0027), created_at |
 | `event_artist` | event_id, artist_id, role |
 | `tag`, `event_tag` | free tags (outdoor, family, free) |
 | `genre` | id, name, parent_id, schema_type, musicbrainz_genre |
 | `artist_genre` | artist_id, genre_id, weight, source |
 | `venue_genre` | venue_id, genre_id, weight |
 | `event_genre` | event_id, genre_id, origin (source, artist, venue, llm) |
-| `source` / `channel` | id, venue_id, kind, url, extractor, recipe, interval, last_run, tdm_reservation, share |
+| `source` / `channel` | id, venue_id, kind, url, extractor, recipe, interval, last_run, tdm_reservation, share; rules of the people who look after it: only_with, cities, hint, roams, pictures (ADR 0029) |
 | `observation` | id, channel_id, event_id, raw_hash, extract_json, extractor, model, confidence, observed_at |
 | `annotation` | id, event_id, namespace, body_json, plugin, plugin_version, model, created_at |
-| `research` | event_id, url, state, description, genres, source, model, raw_hash, via, links (ADR 0025) |
+| `research` | event_id, url, state, description, genres, sales, lineup, source, model, raw_hash, via, links (ADR 0025, 0030) |
 | `event_look` | event_id, channel_id (the peer who said so), paper, ink, face |
 | `artist_match` | artist_id, state, mbid, how, genres, url, links, options, via (ADR 0026) |
 | `dedupe_decision` | candidate_a, candidate_b, decision, decided_by, reason |
@@ -65,6 +65,10 @@ Invitations are ordinary iMIP emails (`METHOD:REQUEST`) to your calendar address
 | `follow` | target_type (venue, artist, tag, area), target_id, priority |
 | `taste` | artist_id, score, plugin, period |
 | `feedback` | event_id, answer, channel, answered_at |
+| `mute` | words in titles one person does not want to see, at a venue_id or everywhere |
+| `purchase` | event_id, bought_at: has a ticket |
+| `seen` | event_id, liked, seen_at: exhibitions |
+| `saw` | event_id, artist_id: whom somebody saw on stage |
 | `peer` | actor_id, kind (friend, instance), trust, muted |
 
 **Genre inheritance:** genres named by the source apply; otherwise the headliners' genres; otherwise the venue profile. `origin` makes suggestions explainable.

@@ -112,6 +112,17 @@ pub enum Visibility {
     Private,
 }
 
+impl Visibility {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Visibility::Public => "public",
+            Visibility::Unlisted => "unlisted",
+            Visibility::Circle => "circle",
+            Visibility::Private => "private",
+        }
+    }
+}
+
 /// A person's answer to an event.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -158,6 +169,34 @@ pub struct Provenance {
     pub raw_hash: String,
 }
 
+/// One time at which tickets can be bought: "2. Vorverkauf", a lottery, a round of a congress.
+/// How it works is data, so that no event needs a program of its own (ADR 0030).
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct Sale {
+    /// As printed. May be empty if there is only one.
+    #[serde(default)]
+    pub label: String,
+    pub start: DateTime<Utc>,
+    /// Only the day is known.
+    #[serde(default)]
+    pub all_day: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end: Option<DateTime<Utc>>,
+    /// What to know before: a lottery, a registration, tickets with names.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+
+impl Sale {
+    /// More rounds than this are no plan any more.
+    pub const MOST: usize = 12;
+
+    /// Without an end it counts for a day: people look later, too.
+    pub fn over(&self, now: DateTime<Utc>) -> bool {
+        self.end.unwrap_or(self.start + chrono::Duration::hours(24)) < now
+    }
+}
+
 /// What an event's own page says beyond the programme (ADR 0025).
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct Details {
@@ -165,6 +204,11 @@ pub struct Details {
     /// As printed on the page: "Indie-Rock", "Folk".
     #[serde(default)]
     pub genres: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sales: Vec<Sale>,
+    /// Who plays, for festivals: their programme often comes last.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lineup: Vec<String>,
     /// Address of the page.
     pub source: String,
     pub model: Option<String>,
@@ -193,6 +237,9 @@ pub struct EventCandidate {
     /// As printed on the poster: "12 €", "frei", "Hut".
     pub price: Option<String>,
     pub performers: Vec<String>,
+    /// When tickets go on sale, if that is something to know.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sales: Vec<Sale>,
     pub visibility: Visibility,
     pub provenance: Provenance,
     /// Only from other instances: what they have found out already.
@@ -222,6 +269,7 @@ impl EventCandidate {
             ticket_url: None,
             price: None,
             performers: Vec::new(),
+            sales: Vec::new(),
             visibility: Visibility::default(),
             provenance: Provenance::default(),
             details: None,

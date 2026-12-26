@@ -35,6 +35,10 @@ pub struct Research {
     pub via: Option<String>,
     /// Where the page leads, away from its own website. One address per line.
     pub links: String,
+    /// JSON; empty: nothing known.
+    pub sales: String,
+    /// One name per line.
+    pub lineup: String,
 }
 
 impl Research {
@@ -42,6 +46,8 @@ impl Research {
         Details {
             description: self.description.clone(),
             genres: self.genres.lines().map(str::to_owned).collect(),
+            sales: serde_json::from_str(&self.sales).unwrap_or_default(),
+            lineup: self.lineup.lines().map(str::to_owned).collect(),
             source: self.source.clone(),
             model: self.model.clone(),
         }
@@ -52,6 +58,7 @@ impl Research {
 const JOBS: &str = "FROM event e JOIN venue v ON v.id = e.venue_id
     LEFT JOIN research r ON r.event_id = e.id AND r.url = e.url
     WHERE (e.start_date >= ?1 OR e.end_date >= ?1) AND e.status != 'cancelled' AND e.url IS NOT NULL
+        AND e.visibility != 'private'
         AND EXISTS (SELECT 1 FROM observation o WHERE o.event_id = e.id AND o.extractor != 'demo')";
 
 impl Store {
@@ -61,7 +68,8 @@ impl Store {
         let sql = format!(
             "SELECT e.id {JOBS} AND (r.event_id IS NULL OR (r.state = 'waiting' AND (r.next_at <= ?1
                 OR EXISTS (SELECT 1 FROM observation o WHERE o.event_id = e.id AND o.observed_at > r.changed_at
-                    AND json_extract(o.extract_json, '$.details') IS NOT NULL))))
+                    AND json_extract(o.extract_json, '$.details') IS NOT NULL)))
+                OR (r.state = 'done' AND e.schema_type = 'Festival' AND r.next_at <= ?1))
              ORDER BY e.start_date, e.id LIMIT 50"
         );
         Ok(sqlx::query_scalar(&sql)
@@ -121,8 +129,9 @@ impl Store {
     pub async fn save_research(&self, r: &Research) -> Result<()> {
         sqlx::query(
             "INSERT OR REPLACE INTO research (event_id, url, state, note, tries, next_at, changed_at,
-                description, genres, source, model, raw_hash, via, links)
-             SELECT id, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14 FROM event WHERE id = ?1",
+                description, genres, source, model, raw_hash, via, links,
+                sales, lineup)
+             SELECT id, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16 FROM event WHERE id = ?1",
         )
         .bind(r.event_id)
         .bind(&r.url)
@@ -138,8 +147,25 @@ impl Store {
         .bind(&r.raw_hash)
         .bind(&r.via)
         .bind(&r.links)
+        .bind(&r.sales)
+        .bind(&r.lineup)
         .execute(&self.db)
         .await?;
+        Ok(())
+    }
+
+    /// Whoever plays at a festival often becomes known last. Only adds names, like a second
+    /// source would.
+    pub async fn learn_lineup(&self, event: i64, names: &[String]) -> Result<()> {
+        let festival: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM event WHERE id = ? AND schema_type = 'Festival')",
+        )
+        .bind(event)
+        .fetch_one(&self.db)
+        .await?;
+        if festival {
+            self.add_artists(event, names).await?;
+        }
         Ok(())
     }
 
@@ -156,7 +182,7 @@ impl Store {
     pub async fn own_research(&self) -> Result<Vec<Research>> {
         Ok(sqlx::query_as(
             "SELECT * FROM research WHERE state = 'done' AND via IS NULL AND model IS NOT NULL
-                AND (description IS NOT NULL OR genres != '')",
+                AND (description IS NOT NULL OR genres != '' OR sales != '' OR lineup != '')",
         )
         .fetch_all(&self.db)
         .await?)

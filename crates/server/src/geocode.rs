@@ -1,36 +1,128 @@
-//! Finds coordinates for a place, once per place, with Nominatim (OpenStreetMap).
+//! Asks the map about places: Nominatim (OpenStreetMap), or a server that speaks like it.
 
 use crate::App;
 use happenings_core::geo::Point;
+use serde::de::DeserializeOwned;
 use serde::Deserialize;
+use std::collections::HashMap;
+use std::time::{Duration, Instant};
+
+/// Nominatim asks for at most one question a second.
+const PAUSE: Duration = if cfg!(test) {
+    Duration::ZERO
+} else {
+    Duration::from_millis(1100)
+};
 
 #[derive(Deserialize)]
 struct Hit {
     lat: String,
     lon: String,
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
+    address: HashMap<String, String>,
+    #[serde(default)]
+    extratags: Option<HashMap<String, String>>,
+}
+
+/// What the map knows about a place. Empty: it does not say.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Place {
+    pub at: Point,
+    /// Of the house or venue itself.
+    pub name: String,
+    /// Street and number.
+    pub street: String,
+    pub city: String,
+    pub region: String,
+    pub state: String,
+    pub country: String,
+    pub website: Option<String>,
+}
+
+impl Hit {
+    fn place(mut self) -> Option<Place> {
+        let mut first = |keys: &[&str]| {
+            keys.iter()
+                .find_map(|k| self.address.remove(*k))
+                .unwrap_or_default()
+        };
+        let number = first(&["house_number"]);
+        let road = first(&["road", "pedestrian", "square", "footway"]);
+        let tags = self.extratags.unwrap_or_default();
+        Some(Place {
+            at: Point {
+                lat: self.lat.parse().ok()?,
+                lon: self.lon.parse().ok()?,
+            },
+            name: self.name.unwrap_or_default(),
+            street: if road.is_empty() || number.is_empty() {
+                String::new()
+            } else {
+                format!("{road} {number}")
+            },
+            city: first(&["city", "town", "village", "municipality", "hamlet"]),
+            region: first(&["county", "state_district", "region"]),
+            state: first(&["state"]),
+            country: first(&["country"]),
+            website: ["website", "contact:website"]
+                .iter()
+                .find_map(|k| tags.get(*k))
+                .filter(|u| u.starts_with("http"))
+                .cloned(),
+        })
+    }
 }
 
 /// `None` if the place is unknown or the service does not answer; nothing depends on it.
 pub async fn find(app: &App, place: &str) -> Option<Point> {
+    look(app, place).await.map(|p| p.at)
+}
+
+/// Like [`find`], with everything the map says about the place.
+pub async fn look(app: &App, place: &str) -> Option<Place> {
     if place.trim().is_empty() {
         return None;
+    }
+    let query = [("q", place), ("limit", "1"), ("extratags", "1")];
+    let hits: Vec<Hit> = ask(app, app.config.geocoder_url.clone(), &query).await?;
+    hits.into_iter().next()?.place()
+}
+
+/// What is there. The street is the nearest one, not an address.
+pub async fn around(app: &App, at: Point) -> Option<Place> {
+    let url = app.config.geocoder_url.strip_suffix("/search")?;
+    let (lat, lon) = (at.lat.to_string(), at.lon.to_string());
+    let query = [("lat", &*lat), ("lon", &*lon), ("zoom", "12")];
+    let hit: Hit = ask(app, format!("{url}/reverse"), &query).await?;
+    hit.place()
+}
+
+async fn ask<T: DeserializeOwned>(app: &App, url: String, query: &[(&str, &str)]) -> Option<T> {
+    let mut last = app.geocoding.lock().await;
+    if let Some(at) = *last {
+        tokio::time::sleep(PAUSE.saturating_sub(at.elapsed())).await;
     }
     let request = app
         .reader
         .http()
-        .get(&app.config.geocoder_url)
-        .query(&[("q", place), ("format", "jsonv2"), ("limit", "1")])
-        .timeout(std::time::Duration::from_secs(8));
-    let hits: Vec<Hit> = match request.send().await.and_then(|r| r.error_for_status()) {
-        Ok(r) => r.json().await.ok()?,
+        .get(url)
+        .query(query)
+        .query(&[
+            ("format", "jsonv2"),
+            ("addressdetails", "1"),
+            ("accept-language", "de"),
+        ])
+        .timeout(Duration::from_secs(8));
+    let answer = request.send().await.and_then(|r| r.error_for_status());
+    *last = Some(Instant::now());
+    match answer {
+        Ok(r) => r.json().await.ok(),
         Err(e) => {
-            tracing::warn!("geocoding {place:?}: {e}");
-            return None;
+            // Without the address: it may be somebody's home.
+            tracing::warn!("the map does not answer: {}", e.without_url());
+            None
         }
-    };
-    let hit = hits.first()?;
-    Some(Point {
-        lat: hit.lat.parse().ok()?,
-        lon: hit.lon.parse().ok()?,
-    })
+    }
 }

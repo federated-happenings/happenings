@@ -41,6 +41,7 @@ pub struct Config {
     pub llm_url: Option<String>,
     pub llm_model: Option<String>,
     pub llm_key: Option<String>,
+    pub llm_vision: Option<String>,
     pub llm_daily: u32,
     pub llm_window: usize,
     /// Questions to the model at the same time.
@@ -123,6 +124,7 @@ impl Config {
             llm_url: var("LLM_URL"),
             llm_model: var("LLM_MODEL"),
             llm_key: var("LLM_KEY"),
+            llm_vision: var("LLM_VISION_MODEL"),
             llm_daily: parsed("LLM_DAILY_LIMIT")?.unwrap_or(300),
             llm_window: parsed("LLM_WINDOW")?.unwrap_or(16_000),
             llm_parallel: parsed("LLM_PARALLEL")?.unwrap_or(1),
@@ -167,6 +169,7 @@ impl Config {
             llm_url: None,
             llm_model: None,
             llm_key: None,
+            llm_vision: None,
             llm_daily: 100,
             llm_window: 16_000,
             llm_parallel: 1,

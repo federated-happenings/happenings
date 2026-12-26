@@ -24,6 +24,12 @@ pub async fn link(app: &App, e: &EventRow, venue: &Venue) -> anyhow::Result<Shar
         hint,
         file: file.clone(),
     };
+    if e.private() || e.visibility == "circle" {
+        return Ok(share(
+            None,
+            "Dieses Event steht nur hier. Teilen geht als Bild.",
+        ));
+    }
     if let Some(url) = on_index(app, e.id).await? {
         return Ok(share(
             Some(url),
@@ -66,7 +72,7 @@ async fn on_index(app: &App, event: i64) -> anyhow::Result<Option<String>> {
 }
 
 pub fn poster(e: &EventRow, venue: &Venue, tz: Tz) -> Poster {
-    let (date, time) = words::when(e.start_date, e.end_date, e.all_day, tz);
+    let (date, time) = words::when(e.start_date, e.end_date, e.all_day, chrono::Utc::now(), tz);
     let people: Vec<&str> = e.artists.iter().map(|a| a.name.as_str()).collect();
     let mut names = billing(e.kind(), &e.title, &people).first;
     names.truncate(8);

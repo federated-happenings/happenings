@@ -1,7 +1,8 @@
 //! Profiles and everything personal: settings, follows, answers, weights, invitations.
 
-use crate::{Result, Store};
-use chrono::{DateTime, Utc};
+use crate::{EventRow, Result, Store};
+use chrono::{DateTime, NaiveDate, Utc};
+use happenings_core::repeats::names;
 use happenings_core::scoring::Weights;
 use happenings_core::Answer;
 use serde::{Deserialize, Serialize};
@@ -29,6 +30,51 @@ pub struct Settings {
     /// Also invite to the best events nobody answered yet.
     pub suggest: bool,
     pub weekly_cap: i64,
+    /// Cities they look at now and then, for a holiday or because friends live there.
+    pub elsewhere: Vec<City>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct City {
+    pub name: String,
+    pub lat: f64,
+    pub lon: f64,
+    pub radius_km: f64,
+    /// First and last day there. Without them it is always of interest.
+    pub from: Option<NaiveDate>,
+    pub until: Option<NaiveDate>,
+}
+
+impl City {
+    pub const MOST: usize = 12;
+
+    pub fn over(&self, today: NaiveDate) -> bool {
+        self.until.is_some_and(|d| d < today)
+    }
+
+    /// The days they are there, as far as these are still to come.
+    pub fn trip(&self, today: NaiveDate) -> Option<(NaiveDate, NaiveDate)> {
+        let (from, until) = (self.from?, self.until?);
+        (!self.over(today)).then_some((from.max(today), until))
+    }
+
+    /// As careful as if somebody had typed it.
+    pub fn checked(self) -> Option<City> {
+        let name: String = self.name.trim().chars().take(80).collect();
+        if name.is_empty() || self.lat.abs() > 90.0 || self.lon.abs() > 180.0 {
+            return None;
+        }
+        let days = self.from.or(self.until).zip(self.until.or(self.from));
+        let days = days.map(|(a, b)| (a.min(b), a.max(b)));
+        Some(City {
+            name,
+            radius_km: self.radius_km.clamp(1.0, 100.0),
+            from: days.map(|d| d.0),
+            until: days.map(|d| d.1),
+            ..self
+        })
+    }
 }
 
 impl Default for Settings {
@@ -45,6 +91,7 @@ impl Default for Settings {
             invite_to: String::new(),
             suggest: false,
             weekly_cap: 5,
+            elsewhere: Vec::new(),
         }
     }
 }
@@ -137,6 +184,21 @@ pub struct Invitation {
     pub sent_at: DateTime<Utc>,
 }
 
+/// Titles with these words are hidden from one person.
+#[derive(Debug, Clone, FromRow)]
+pub struct Mute {
+    pub id: i64,
+    /// `None`: everywhere.
+    pub venue_id: Option<String>,
+    pub words: String,
+}
+
+impl Mute {
+    pub fn hides(&self, e: &EventRow) -> bool {
+        self.venue_id.as_ref().is_none_or(|v| *v == e.venue_id) && names(&e.title, &self.words)
+    }
+}
+
 const PROFILE: &str =
     "SELECT id, name, secret, is_owner, role, email, settings, seen_at FROM profile";
 
@@ -186,6 +248,14 @@ impl Store {
     }
 
     pub async fn delete_profile(&self, id: i64) -> Result<()> {
+        // Private events go with their person. What they entered for all stays.
+        sqlx::query(
+            "DELETE FROM event WHERE visibility = 'private'
+                AND profile_id IN (SELECT id FROM profile WHERE id = ? AND is_owner = 0)",
+        )
+        .bind(id)
+        .execute(&self.db)
+        .await?;
         sqlx::query("DELETE FROM profile WHERE id = ? AND is_owner = 0")
             .bind(id)
             .execute(&self.db)
@@ -243,6 +313,49 @@ impl Store {
         Ok(())
     }
 
+    pub async fn mutes(&self, profile: i64) -> Result<Vec<Mute>> {
+        Ok(sqlx::query_as(
+            "SELECT id, venue_id, words FROM mute WHERE profile_id = ? ORDER BY lower(words)",
+        )
+        .bind(profile)
+        .fetch_all(&self.db)
+        .await?)
+    }
+
+    /// The same words twice are one entry.
+    pub async fn mute(&self, profile: i64, venue: Option<&str>, words: &str) -> Result<()> {
+        sqlx::query(
+            "INSERT INTO mute (profile_id, venue_id, words, created_at) SELECT ?1, ?2, ?3, ?4
+             WHERE NOT EXISTS (SELECT 1 FROM mute WHERE profile_id = ?1
+                AND (venue_id IS NULL OR venue_id = ?2) AND lower(words) = lower(?3))",
+        )
+        .bind(profile)
+        .bind(venue)
+        .bind(words)
+        .bind(Utc::now())
+        .execute(&self.db)
+        .await?;
+        Ok(())
+    }
+
+    pub async fn mute_everywhere(&self, profile: i64, id: i64) -> Result<()> {
+        sqlx::query("UPDATE mute SET venue_id = NULL WHERE profile_id = ? AND id = ?")
+            .bind(profile)
+            .bind(id)
+            .execute(&self.db)
+            .await?;
+        Ok(())
+    }
+
+    pub async fn unmute(&self, profile: i64, id: i64) -> Result<()> {
+        sqlx::query("DELETE FROM mute WHERE profile_id = ? AND id = ?")
+            .bind(profile)
+            .bind(id)
+            .execute(&self.db)
+            .await?;
+        Ok(())
+    }
+
     /// Answers to events that have not ended yet.
     pub async fn answers(&self, profile: i64) -> Result<HashMap<i64, Answer>> {
         let rows: Vec<(i64, String)> = sqlx::query_as(
@@ -284,6 +397,121 @@ impl Store {
         .bind(event)
         .bind(answer.as_str())
         .bind(channel)
+        .bind(Utc::now())
+        .execute(&self.db)
+        .await?;
+        Ok(())
+    }
+
+    /// Events this person has a ticket for.
+    pub async fn purchases(&self, profile: i64) -> Result<HashSet<i64>> {
+        let ids: Vec<i64> =
+            sqlx::query_scalar("SELECT event_id FROM purchase WHERE profile_id = ?")
+                .bind(profile)
+                .fetch_all(&self.db)
+                .await?;
+        Ok(ids.into_iter().collect())
+    }
+
+    pub async fn set_purchase(&self, profile: i64, event: i64, on: bool) -> Result<()> {
+        if !on {
+            sqlx::query("DELETE FROM purchase WHERE profile_id = ? AND event_id = ?")
+                .bind(profile)
+                .bind(event)
+                .execute(&self.db)
+                .await?;
+            return Ok(());
+        }
+        sqlx::query(
+            "INSERT INTO purchase (profile_id, event_id, bought_at) VALUES (?, ?, ?)
+             ON CONFLICT DO NOTHING",
+        )
+        .bind(profile)
+        .bind(event)
+        .bind(Utc::now())
+        .execute(&self.db)
+        .await?;
+        Ok(())
+    }
+
+    /// Exhibitions this person has seen, and whether they liked them.
+    pub async fn seen(&self, profile: i64) -> Result<HashMap<i64, Option<bool>>> {
+        let rows: Vec<(i64, Option<bool>)> =
+            sqlx::query_as("SELECT event_id, liked FROM seen WHERE profile_id = ?")
+                .bind(profile)
+                .fetch_all(&self.db)
+                .await?;
+        Ok(rows.into_iter().collect())
+    }
+
+    /// Whom this person has seen on stage: (event, artist).
+    pub async fn saw(&self, profile: i64) -> Result<HashSet<(i64, i64)>> {
+        let rows: Vec<(i64, i64)> =
+            sqlx::query_as("SELECT event_id, artist_id FROM saw WHERE profile_id = ?")
+                .bind(profile)
+                .fetch_all(&self.db)
+                .await?;
+        Ok(rows.into_iter().collect())
+    }
+
+    /// Replaces the list for this event. Only who played there counts.
+    pub async fn set_saw(&self, profile: i64, event: i64, artists: &[i64]) -> Result<()> {
+        let mut tx = self.db.begin().await?;
+        sqlx::query("DELETE FROM saw WHERE profile_id = ? AND event_id = ?")
+            .bind(profile)
+            .bind(event)
+            .execute(&mut *tx)
+            .await?;
+        for artist in artists {
+            sqlx::query(
+                "INSERT OR IGNORE INTO saw (profile_id, event_id, artist_id)
+                 SELECT ?1, event_id, artist_id FROM event_artist WHERE event_id = ?2 AND artist_id = ?3",
+            )
+            .bind(profile)
+            .bind(event)
+            .bind(artist)
+            .execute(&mut *tx)
+            .await?;
+        }
+        tx.commit().await?;
+        Ok(())
+    }
+
+    /// Per venue: exhibitions they liked minus those they did not.
+    pub async fn liked_places(&self, profile: i64) -> Result<HashMap<String, i64>> {
+        let rows: Vec<(String, i64)> = sqlx::query_as(
+            "SELECT e.venue_id, sum(CASE s.liked WHEN 1 THEN 1 ELSE -1 END)
+             FROM seen s JOIN event e ON e.id = s.event_id
+             WHERE s.profile_id = ? AND s.liked IS NOT NULL GROUP BY 1",
+        )
+        .bind(profile)
+        .fetch_all(&self.db)
+        .await?;
+        Ok(rows.into_iter().collect())
+    }
+
+    /// `None`: not seen after all.
+    pub async fn set_seen(
+        &self,
+        profile: i64,
+        event: i64,
+        liked: Option<Option<bool>>,
+    ) -> Result<()> {
+        let Some(liked) = liked else {
+            sqlx::query("DELETE FROM seen WHERE profile_id = ? AND event_id = ?")
+                .bind(profile)
+                .bind(event)
+                .execute(&self.db)
+                .await?;
+            return Ok(());
+        };
+        sqlx::query(
+            "INSERT INTO seen (profile_id, event_id, liked, seen_at) VALUES (?, ?, ?, ?)
+             ON CONFLICT (profile_id, event_id) DO UPDATE SET liked = excluded.liked",
+        )
+        .bind(profile)
+        .bind(event)
+        .bind(liked)
         .bind(Utc::now())
         .execute(&self.db)
         .await?;

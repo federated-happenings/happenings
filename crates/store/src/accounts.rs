@@ -407,7 +407,9 @@ impl Store {
     /// Answers with the facts that make them recognisable elsewhere, to take along.
     pub async fn answers_to_take(&self, profile: i64) -> Result<Vec<Taken>> {
         Ok(sqlx::query_as(
-            "SELECT e.title, e.start_date, v.name AS venue, f.answer FROM feedback f
+            "SELECT e.title, e.start_date, v.name AS venue, f.answer,
+                EXISTS (SELECT 1 FROM purchase p
+                    WHERE p.event_id = e.id AND p.profile_id = f.profile_id) AS bought FROM feedback f
              JOIN event e ON e.id = f.event_id JOIN venue v ON v.id = e.venue_id
              WHERE f.profile_id = ? ORDER BY e.start_date",
         )
@@ -457,6 +459,8 @@ pub struct Taken {
     pub start_date: DateTime<Utc>,
     pub venue: String,
     pub answer: String,
+    #[serde(default)]
+    pub bought: bool,
 }
 
 #[cfg(test)]

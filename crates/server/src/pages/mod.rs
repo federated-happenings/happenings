@@ -4,12 +4,15 @@ mod account;
 mod agents;
 mod app;
 mod artists;
+mod entry;
 mod events;
-mod feeds;
+pub mod feeds;
 mod jobs;
 mod join;
 mod me;
 mod members;
+mod museums;
+pub mod mutes;
 mod network;
 mod operate;
 mod plugins;
@@ -21,7 +24,7 @@ use crate::error::Result;
 use crate::present::Person;
 use crate::{assets, auth, labels, App};
 use askama::Template;
-use axum::extract::State;
+use axum::extract::{DefaultBodyLimit, State};
 use axum::middleware;
 use axum::response::{Html, Redirect};
 use axum::routing::{get, post};
@@ -36,8 +39,27 @@ pub fn router(app: App) -> Router {
         .route("/", get(wall::wall))
         .route("/entdecken", get(wall::discover))
         .route("/suche", get(wall::search))
+        .route("/neu", get(entry::new).post(entry::create))
+        .route(
+            "/neu/lesen",
+            post(entry::read).layer(DefaultBodyLimit::max(entry::MAX_PICTURE)),
+        )
+        .route(
+            "/event/{id}/bearbeiten",
+            get(entry::edit).post(entry::change),
+        )
+        .route("/event/{id}/loeschen", post(entry::delete))
         .route("/event/{id}", get(events::show))
         .route("/event/{id}/antwort", post(events::answer))
+        .route("/museen", get(museums::list))
+        .route("/event/{id}/gesehen", post(museums::seen))
+        .route("/event/{id}/erlebt", post(events::saw))
+        .route("/event/{id}/ticket", post(events::ticket))
+        .route("/event/{id}/ausblenden", post(mutes::hide))
+        .route("/staedte", post(me::add_city))
+        .route("/staedte/entfernen", post(me::remove_city))
+        .route("/ausblenden", post(mutes::add))
+        .route("/ausblenden/{id}", post(mutes::change))
         .route("/event/{id}/gewicht", post(events::weight))
         .route("/event/{id}/aussehen", post(events::dress))
         .route("/kuenstler/neu", get(artists::new).post(artists::create))
@@ -105,6 +127,7 @@ pub fn router(app: App) -> Router {
         .route("/ort/{id}/aussehen", post(venues::look))
         .route("/ort/{id}/zeichen.png", get(venues::mark))
         .route("/ort/{id}/lesen", post(venues::read_now))
+        .route("/ort/{id}/quelle/{channel}", post(venues::rules))
         .route("/ort/{id}/angaben", post(venues::save))
         .route("/ort/{id}/entfernen", post(venues::delete))
         .route("/jobs", get(jobs::show))
@@ -177,12 +200,17 @@ pub struct MenuItem {
 /// The areas of the settings: key, address, name. A new one is a line here, an icon in
 /// `labels::sign` and, if it lives
 /// in `settings.html`, a branch there. The order is the order of the list.
-const SECTIONS: [(&str, &str, &str); 7] = [
+const SECTIONS: [(&str, &str, &str); 8] = [
     ("konto", "/konto", "Konto"),
     ("ort", "/einstellungen/ort", "Ort und Umkreis"),
     ("ansicht", "/einstellungen/ansicht", "Darstellung"),
     ("kalender", "/einstellungen/kalender", "Kalender"),
     ("folgst", "/einstellungen/folgst", "Wem du folgst"),
+    (
+        "ausgeblendet",
+        "/einstellungen/ausgeblendet",
+        "Ausgeblendet",
+    ),
     ("app", "/einstellungen/app", "Als App"),
     ("betreiben", "/betreiben", "Betreiben"),
 ];
@@ -308,6 +336,7 @@ impl Page {
         [
             ("aktuell", "/", "Aktuell"),
             ("entdecken", "/entdecken", "Entdecken"),
+            ("museen", "/museen", "Museen"),
             ("dabei", "/dabei", "Dabei"),
             ("orte", "/orte", "Orte"),
             ("jobs", "/jobs", "Jobs"),

@@ -3,7 +3,7 @@
 use crate::Page;
 use chrono::{DateTime, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc};
 use chrono_tz::Tz;
-use happenings_core::{classify, EventCandidate, EventStatus, SchemaType};
+use happenings_core::{classify, matching, EventCandidate, EventStatus, SchemaType};
 use serde::Deserialize;
 use std::collections::HashSet;
 use url::Url;
@@ -40,18 +40,31 @@ struct Found {
     city: Option<String>,
 }
 
+/// Whose page it is decides what an entry must say.
+#[derive(Clone, Copy)]
+enum Host<'a> {
+    Venue,
+    Artist(&'a str),
+    Organiser,
+}
+
 /// `None` if there is no JSON in the answer.
 pub fn answer(reply: &str, page: &Page, piece: &str, tz: Tz) -> Option<Answer> {
-    collect(reply, page, piece, tz, None)
+    collect(reply, page, piece, tz, Host::Venue)
+}
+
+/// The same for events at changing places, with the place as far as it is printed.
+pub fn roaming_answer(reply: &str, page: &Page, piece: &str, tz: Tz) -> Option<Answer> {
+    collect(reply, page, piece, tz, Host::Organiser)
 }
 
 /// The same for the dates of an artist on tour. A date without a printed city does not count:
 /// nobody could say whether it is near.
 pub fn tour_answer(reply: &str, artist: &str, page: &Page, piece: &str, tz: Tz) -> Option<Answer> {
-    collect(reply, page, piece, tz, Some(artist))
+    collect(reply, page, piece, tz, Host::Artist(artist))
 }
 
-fn collect(reply: &str, page: &Page, piece: &str, tz: Tz, artist: Option<&str>) -> Option<Answer> {
+fn collect(reply: &str, page: &Page, piece: &str, tz: Tz, host: Host) -> Option<Answer> {
     // Some models think aloud first, others wrap the answer in a code block.
     let reply = reply.rsplit("</think>").next().unwrap_or(reply);
     let json = reply.get(reply.find('{')?..=reply.rfind('}')?)?;
@@ -63,9 +76,10 @@ fn collect(reply: &str, page: &Page, piece: &str, tz: Tz, artist: Option<&str>) 
         // One broken entry does not spoil the others.
         let candidate = serde_json::from_value::<Found>(value)
             .ok()
-            .and_then(|f| match artist {
-                Some(artist) => stop(f, artist, page, &words, tz),
-                None => candidate(f, page, &words, tz),
+            .and_then(|f| match host {
+                Host::Artist(artist) => stop(f, artist, page, &words, tz),
+                Host::Venue => candidate(f, page, &words, tz),
+                Host::Organiser => somewhere(f, page, &words, tz),
             });
         match candidate {
             Some(c) => out.events.push(c),
@@ -101,12 +115,22 @@ fn candidate(f: Found, page: &Page, words: &HashSet<String>, tz: Tz) -> Option<E
     if title.is_empty() || !printed(&title, words) {
         return None;
     }
-    let (mut start, mut all_day) = when(&f.start, tz)?;
-    let local = start.with_timezone(&tz);
     let has = |n: String| words.contains(&n) || words.contains(n.trim_start_matches('0'));
-    if !has(local.format("%d").to_string()) {
-        return None;
-    }
+    let day = |t: DateTime<Utc>| has(t.with_timezone(&tz).format("%d").to_string());
+    let end = f.end.and_then(|e| when(&e, tz)).map(|e| e.0);
+    let first = when(&f.start, tz).filter(|s| day(s.0));
+    // "Until 14 February": open now, since whenever.
+    let open = || {
+        let today = at(
+            Utc::now().with_timezone(&tz).date_naive(),
+            NaiveTime::MIN,
+            tz,
+        )?;
+        let begun = when(&f.start, tz).is_none_or(|s| s.0 <= Utc::now());
+        (begun && matching::is_run(today, end) && end.is_some_and(day)).then_some((today, true))
+    };
+    let (mut start, mut all_day) = first.or_else(open)?;
+    let local = start.with_timezone(&tz);
     let hour = local.format("%H").to_string();
     let twelve = local.format("%I").to_string();
     if !all_day && !has(hour) && !has(twelve) {
@@ -122,11 +146,7 @@ fn candidate(f: Found, page: &Page, words: &HashSet<String>, tz: Tz) -> Option<E
             SchemaType::Event => classify::guess(&title, description.as_deref().unwrap_or("")),
             k => k,
         },
-        end_date: f
-            .end
-            .and_then(|e| when(&e, tz))
-            .map(|e| e.0)
-            .filter(|e| *e > start),
+        end_date: end.filter(|e| *e > start),
         all_day,
         price: text(f.price),
         performers: f
@@ -148,6 +168,20 @@ fn candidate(f: Found, page: &Page, words: &HashSet<String>, tz: Tz) -> Option<E
     Some(c)
 }
 
+fn place(s: Option<String>, words: &HashSet<String>) -> Option<String> {
+    s.map(|s| s.split_whitespace().collect::<Vec<_>>().join(" "))
+        .filter(|s| printed(s, words))
+}
+
+fn somewhere(mut f: Found, page: &Page, words: &HashSet<String>, tz: Tz) -> Option<EventCandidate> {
+    let (venue_name, city) = (place(f.venue.take(), words), place(f.city.take(), words));
+    Some(EventCandidate {
+        venue_name,
+        city,
+        ..candidate(f, page, words, tz)?
+    })
+}
+
 /// One stop of a tour. Such pages print place and day, and seldom a title.
 fn stop(
     mut f: Found,
@@ -156,12 +190,8 @@ fn stop(
     words: &HashSet<String>,
     tz: Tz,
 ) -> Option<EventCandidate> {
-    let place = |s: Option<String>| {
-        s.map(|s| s.split_whitespace().collect::<Vec<_>>().join(" "))
-            .filter(|s| printed(s, words))
-    };
-    let city = place(f.city.take())?;
-    let venue_name = place(f.venue.take());
+    let city = place(f.city.take(), words)?;
+    let venue_name = place(f.venue.take(), words);
     if tokens(&f.title).is_empty() || !printed(&f.title, words) {
         f.title = artist.to_owned();
     }
@@ -301,6 +331,38 @@ mod tests {
         assert!(p.text.contains("Mehr [2]") && !p.text.contains("Geheim"));
         let pieces = p.pieces(60);
         assert!(pieces.len() > 1 && pieces.iter().all(|p| p.len() < 200));
+    }
+
+    #[test]
+    fn an_open_exhibition_needs_its_last_day_only() {
+        let end = (Utc::now() + chrono::Duration::days(40)).with_timezone(&Berlin);
+        let html = format!("<h2>Monet</h2><p>bis {}</p>", end.format("%d.%m.%Y"));
+        let page = Page::of(Url::parse("https://haus.example/").unwrap(), &html);
+        let read = |start: &str| {
+            let reply = format!(
+                r#"{{"events":[{{"title":"Monet","start":"{start}","end":"{}","kind":"ExhibitionEvent"}}],"open":[]}}"#,
+                end.format("%Y-%m-%d")
+            );
+            answer(&reply, &page, &page.text, Berlin).unwrap().events
+        };
+        let open = read("");
+        assert!(open[0].all_day && open[0].start_date <= Utc::now());
+        // What a helper found is checked the same way.
+        assert_eq!(confirm(open, std::slice::from_ref(&page), Berlin).len(), 1);
+        assert!(read("2999-01-07").is_empty(), "an invented opening");
+    }
+
+    #[test]
+    fn programmes_hide_in_pictures() {
+        let html = r#"<h1>Kalender</h1><img src="/logo.png"><img src="data:x" data-src="/u/Uebersicht-Januar.jpg">
+            <img src="/a-300.jpg" srcset="/a-300.jpg 300w, /Programm-2027.jpg 900w"><img src="/Programm-Juli.jpg">"#;
+        let page = Page::of(Url::parse("https://hof.example/kalender/").unwrap(), html);
+        assert!(!page.dated());
+        let day = NaiveDate::from_ymd_opt(2026, 12, 26).unwrap();
+        let found: Vec<_> = page.programme(day, false);
+        let found: Vec<_> = found.iter().map(Url::path).collect();
+        assert_eq!(found, ["/u/Uebersicht-Januar.jpg", "/Programm-2027.jpg"]);
+        assert!(self::page().dated());
     }
 
     #[test]

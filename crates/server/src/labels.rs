@@ -2,9 +2,10 @@
 
 use crate::progress::Step;
 use chrono::{DateTime, Utc};
+use chrono_tz::Tz;
 use happenings_core::look::Face;
 use happenings_core::scoring::Cause;
-use happenings_core::{SchemaType, Stock};
+use happenings_core::{Sale, SchemaType, Stock};
 
 pub use happenings_poster::words::{date, kind, time, MONTHS, WEEKDAYS};
 
@@ -68,10 +69,34 @@ pub fn distance(km: f64) -> String {
     }
 }
 
+/// "Di 3.11., 20:00", or only the day.
+pub fn moment(t: DateTime<Utc>, all_day: bool, tz: Tz) -> String {
+    match all_day {
+        true => date(t, tz),
+        false => format!("{}, {}", date(t, tz), time(t, tz)),
+    }
+}
+
+/// "Vorverkauf ab Di 3.11., 20:00", with the name of the round if it has one.
+pub fn sale(s: &Sale, now: DateTime<Utc>, tz: Tz) -> String {
+    let name = if s.label.is_empty() {
+        "Vorverkauf"
+    } else {
+        &s.label
+    };
+    match (s.start <= now, s.end) {
+        (true, Some(end)) => format!("{name} bis {}", moment(end, s.all_day, tz)),
+        (true, None) => format!("{name} seit {}", moment(s.start, s.all_day, tz)),
+        _ => format!("{name} ab {}", moment(s.start, s.all_day, tz)),
+    }
+}
+
 pub fn cause(c: &Cause, kind: SchemaType) -> String {
     match c {
         Cause::FollowsArtist(name) => format!("Du folgst {name}."),
         Cause::FollowsVenue(name) => format!("Du folgst {name}."),
+        Cause::SawArtist(name) => format!("Du hast {name} schon gesehen."),
+        Cause::LikedHere(name) => format!("Bei {name} hat dir schon eine Ausstellung gefallen."),
         Cause::LikesKind(n) if *n > 0 => format!("Du sagst oft Ja zu: {}.", self::kind(kind)),
         Cause::LikesKind(_) => format!("Du sagst oft Nein zu: {}.", self::kind(kind)),
         Cause::Near(1) => "Zu Fuß ist es eine Minute.".into(),
@@ -86,6 +111,7 @@ pub fn extractor(e: &str) -> &'static str {
         "jsonld" => "Daten auf der Website",
         "llm" => "Sprachmodell auf der Website",
         "agent" => "Agent",
+        "hand" => "Von Hand eingetragen",
         "demo" => "Beispieldaten",
         _ => "Quelle",
     }
@@ -183,16 +209,19 @@ pub fn sign(key: &str) -> &'static str {
     match key {
         "aktuell" => "M3 3h8v11H3ZM13 3h8v6h-8ZM13 11h8v10h-8ZM3 16h8v5H3Z",
         "entdecken" => "M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20ZM16.5 7.5l-2.6 6.4l-6.4 2.6l2.6-6.4Z",
+        "museen" => "M12 2l10 5v3H2V7ZM4 11h3v7H4ZM10.5 11h3v7h-3ZM17 11h3v7h-3ZM2 19h20v3H2Z",
         "dabei" => "M2 5h20v4.5a2.5 2.5 0 0 0 0 5V19H2v-4.5a2.5 2.5 0 0 0 0-5ZM14 7.5v2h2v-2ZM14 11v2h2v-2ZM14 14.5v2h2v-2Z",
         "orte" | "ort" => "M12 2a7.5 7.5 0 0 0-7.5 7.5C4.5 15 12 22 12 22s7.5-7 7.5-12.5A7.5 7.5 0 0 0 12 2ZM12 6.5a3 3 0 1 0 0 6a3 3 0 1 0 0-6Z",
         "jobs" => "M2 4h4v4H2ZM8 4h14v4H8ZM2 10h4v4H2ZM8 10h10v4H8ZM2 16h4v4H2ZM8 16h6v4H8Z",
         "einstellungen" => "M3 5h9V3h5v2h4v3h-4v2h-5V8H3ZM3 16h4v-2h5v2h9v3h-9v2H7v-2H3Z",
         "suche" => "M10 2a8 8 0 1 0 4.9 14.3l5 5l2.1-2.1l-5-5A8 8 0 0 0 10 2ZM10 5a5 5 0 1 1 0 10a5 5 0 1 1 0-10Z",
+        "neu" => "M9.5 3h5v6.5H21v5h-6.5V21h-5v-6.5H3v-5h6.5Z",
         "leiste" => "M3 4h18v16H3ZM10 7v10h8V7Z",
         "konto" => "M12 2a5 5 0 1 0 0 10a5 5 0 1 0 0-10ZM3 22c0-5 3.5-8 9-8s9 3 9 8Z",
         "ansicht" => "M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20ZM12 5v14a7 7 0 0 0 0-14Z",
         "kalender" => "M3 4h4V2h3v2h4V2h3v2h4v17H3ZM6 10v8h12v-8Z",
         "folgst" => "M12 21.5L2.9 12.2A5.6 5.6 0 0 1 12 5.7A5.6 5.6 0 0 1 21.1 12.2Z",
+        "ausgeblendet" => "M4.1 2L22 19.9L19.9 22L2 4.1ZM12 5c5 0 8.5 3.5 10 7c-.6 1.4-1.5 2.7-2.7 3.9L8.7 5.5C9.7 5.2 10.8 5 12 5ZM4.7 8.1L15.3 18.5C14.3 18.8 13.2 19 12 19c-5 0-8.5-3.5-10-7c.6-1.4 1.5-2.7 2.7-3.9Z",
         "app" => "M6 2h12v20H6ZM8.5 5v11h7V5ZM10.5 18v2h3v-2Z",
         "betreiben" => "M3 3h18v8H3ZM3 13h18v8H3ZM6 6v2h2V6ZM6 16v2h2v-2ZM11 6v2h7V6ZM11 16v2h7v-2Z",
         _ => "",

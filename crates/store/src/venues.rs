@@ -3,6 +3,7 @@
 use crate::{Result, Store};
 use chrono::{DateTime, Duration, Utc};
 use happenings_core::geo::Point;
+use happenings_core::{choice, EventCandidate};
 use sqlx::FromRow;
 
 #[derive(Debug, Clone, Default, PartialEq, FromRow)]
@@ -21,6 +22,27 @@ pub struct Venue {
     /// Version of the mark, if there is one.
     pub mark: Option<String>,
     pub mark_ratio: Option<f64>,
+    /// District around the city, state and country, as the map names them.
+    pub region: String,
+    pub state: String,
+    pub country: String,
+    /// Where we found the address, if nobody entered it.
+    pub address_source: Option<String>,
+    /// A private place: only this profile sees it.
+    pub profile_id: Option<i64>,
+}
+
+/// What a look at a website and the map told about a venue. Empty: unknown.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Whereabouts {
+    pub address: String,
+    pub address_source: String,
+    pub city: String,
+    pub region: String,
+    pub state: String,
+    pub country: String,
+    pub at: Option<Point>,
+    pub url: Option<String>,
 }
 
 impl Venue {
@@ -49,12 +71,40 @@ pub struct Channel {
     pub last_error: Option<String>,
     /// Pages a language model found events on, one per line.
     pub pages: Option<String>,
+    #[sqlx(flatten)]
+    pub rules: Rules,
+}
+
+/// What people tell us about a source, so that we read it well (ADR 0029).
+#[derive(Debug, Clone, Default, PartialEq, FromRow)]
+pub struct Rules {
+    /// See `happenings_core::choice::wanted`.
+    pub only_with: String,
+    /// Separated by commas. Empty: any city.
+    pub cities: String,
+    /// A remark for the language model.
+    pub hint: String,
+    /// An organiser whose events are at changing places.
+    pub roams: bool,
+    /// The programme is in pictures.
+    pub pictures: bool,
+}
+
+impl Rules {
+    pub fn any(&self) -> bool {
+        *self != Rules::default()
+    }
+
+    pub fn fit(&self, e: &EventCandidate) -> bool {
+        choice::wanted(e, &self.only_with)
+            && (self.cities.is_empty() || choice::city(e, &self.cities).is_some())
+    }
 }
 
 impl Channel {
-    /// We read the venue here, rather than being told by a peer or a tour.
+    /// We read the venue here, rather than being told by a peer, a tour or a person.
     pub fn is_own(&self) -> bool {
-        self.kind != crate::PEER && self.kind != crate::TOUR
+        ![crate::PEER, crate::TOUR, crate::HAND].contains(&self.kind.as_str())
     }
 }
 
@@ -78,16 +128,47 @@ pub enum RunResult {
 }
 
 const VENUE: &str = "SELECT id, name, address, city, lat, lon, url, paper, ink, face,
-    m.hash AS mark, m.ratio AS mark_ratio FROM venue LEFT JOIN mark m ON m.venue_id = venue.id";
+    region, state, country, address_source, profile_id, m.hash AS mark, m.ratio AS mark_ratio FROM venue LEFT JOIN mark m ON m.venue_id = venue.id";
 
 impl Store {
+    /// All venues, without private places.
     pub async fn venues(&self) -> Result<Vec<Venue>> {
-        let sql = format!("{VENUE} ORDER BY name COLLATE NOCASE");
-        Ok(sqlx::query_as(&sql).fetch_all(&self.db).await?)
+        self.venues_for(None).await
+    }
+
+    /// The same with the private places of this profile.
+    pub async fn venues_for(&self, profile: Option<i64>) -> Result<Vec<Venue>> {
+        let sql = format!(
+            "{VENUE} WHERE profile_id IS NULL OR profile_id = ? ORDER BY name COLLATE NOCASE"
+        );
+        Ok(sqlx::query_as(&sql)
+            .bind(profile)
+            .fetch_all(&self.db)
+            .await?)
+    }
+
+    pub async fn venue_for(&self, id: &str, profile: i64) -> Result<Option<Venue>> {
+        let sql = format!("{VENUE} WHERE id = ? AND (profile_id IS NULL OR profile_id = ?)");
+        Ok(sqlx::query_as(&sql)
+            .bind(id)
+            .bind(profile)
+            .fetch_optional(&self.db)
+            .await?)
+    }
+
+    /// A place only this profile sees. Its id must be one nobody can guess or type.
+    pub async fn save_place(&self, profile: i64, v: &Venue) -> Result<()> {
+        self.save_venue(v).await?;
+        sqlx::query("UPDATE venue SET profile_id = ? WHERE id = ?")
+            .bind(profile)
+            .bind(&v.id)
+            .execute(&self.db)
+            .await?;
+        Ok(())
     }
 
     pub async fn venue(&self, id: &str) -> Result<Option<Venue>> {
-        let sql = format!("{VENUE} WHERE id = ?");
+        let sql = format!("{VENUE} WHERE id = ? AND profile_id IS NULL");
         Ok(sqlx::query_as(&sql)
             .bind(id)
             .fetch_optional(&self.db)
@@ -114,6 +195,66 @@ impl Store {
         .bind(&v.ink)
         .bind(&v.face)
         .bind(Utc::now())
+        .execute(&self.db)
+        .await?;
+        Ok(())
+    }
+
+    /// A venue whose address or country is missing and was not looked for lately. Places with
+    /// events only for people here are not looked up: it may be somebody's home. Those being
+    /// added have their turn after their first reading.
+    pub async fn placeless(&self, now: DateTime<Utc>) -> Result<Option<Venue>> {
+        let sql = format!(
+            "{VENUE} WHERE (address = '' OR country = '') AND profile_id IS NULL
+                AND (EXISTS (SELECT 1 FROM event e WHERE e.venue_id = venue.id AND e.visibility = 'public')
+                    OR NOT EXISTS (SELECT 1 FROM channel c WHERE c.venue_id = venue.id AND c.kind = 'hand'))
+                AND (located_at IS NULL OR located_at < ?)
+                AND NOT EXISTS (SELECT 1 FROM channel c WHERE c.venue_id = venue.id
+                    AND (c.kind = 'demo' OR (c.kind = 'web' AND c.enabled AND c.last_run IS NULL)))
+             ORDER BY located_at IS NOT NULL, located_at LIMIT 1"
+        );
+        Ok(sqlx::query_as(&sql)
+            .bind(now - Duration::days(30))
+            .fetch_optional(&self.db)
+            .await?)
+    }
+
+    /// Fills in what nobody has said yet. What people entered stays.
+    pub async fn set_whereabouts(&self, id: &str, w: &Whereabouts) -> Result<()> {
+        sqlx::query(
+            "UPDATE venue SET
+                address_source = CASE WHEN address = '' AND ?1 != '' THEN ?2 ELSE address_source END,
+                address = CASE WHEN address = '' THEN ?1 ELSE address END,
+                city = CASE WHEN city = '' THEN ?3 ELSE city END,
+                region = CASE WHEN ?4 = '' THEN region ELSE ?4 END,
+                state = CASE WHEN ?5 = '' THEN state ELSE ?5 END,
+                country = CASE WHEN ?6 = '' THEN country ELSE ?6 END,
+                lat = coalesce(lat, ?7), lon = coalesce(lon, ?8), url = coalesce(url, ?9),
+                located_at = ?10 WHERE id = ?11",
+        )
+        .bind(&w.address)
+        .bind(&w.address_source)
+        .bind(&w.city)
+        .bind(&w.region)
+        .bind(&w.state)
+        .bind(&w.country)
+        .bind(w.at.map(|p| p.lat))
+        .bind(w.at.map(|p| p.lon))
+        .bind(&w.url)
+        .bind(Utc::now())
+        .bind(id)
+        .execute(&self.db)
+        .await?;
+        Ok(())
+    }
+
+    /// Somebody corrected the address: what the map said about the old one is wrong.
+    pub async fn forget_whereabouts(&self, id: &str) -> Result<()> {
+        sqlx::query(
+            "UPDATE venue SET region = '', state = '', country = '', address_source = NULL,
+                lat = NULL, lon = NULL, located_at = NULL WHERE id = ?",
+        )
+        .bind(id)
         .execute(&self.db)
         .await?;
         Ok(())
@@ -255,6 +396,50 @@ impl Store {
             .bind(id)
             .execute(&self.db)
             .await?;
+        Ok(())
+    }
+
+    /// The next reading looks at everything again.
+    pub async fn set_rules(&self, id: i64, r: &Rules) -> Result<()> {
+        sqlx::query(
+            "UPDATE channel SET only_with = ?, cities = ?, hint = ?, roams = ?, pictures = ?,
+                raw_hash = NULL WHERE id = ?",
+        )
+        .bind(&r.only_with)
+        .bind(&r.cities)
+        .bind(&r.hint)
+        .bind(r.roams)
+        .bind(r.pictures)
+        .bind(id)
+        .execute(&self.db)
+        .await?;
+        Ok(())
+    }
+
+    /// Upcoming events only this source told of and nobody answered go, if they do not fit
+    /// its rules any more. `all`: whether they fit or not.
+    pub async fn sort_out(&self, channel: &Channel, all: bool) -> Result<()> {
+        let told: Vec<(i64, String)> = sqlx::query_as(
+            "SELECT o.event_id, o.extract_json FROM observation o JOIN channel c ON c.id = o.channel_id
+             JOIN event e ON e.id = o.event_id
+             WHERE c.url = ?1 AND (c.id = ?2 OR c.kind = 'tour') AND e.start_date > ?3
+                AND NOT EXISTS (SELECT 1 FROM feedback f WHERE f.event_id = e.id)
+                AND NOT EXISTS (SELECT 1 FROM observation p JOIN channel d ON d.id = p.channel_id
+                    WHERE p.event_id = e.id AND d.url != ?1)",
+        )
+        .bind(&channel.url)
+        .bind(channel.id)
+        .bind(Utc::now())
+        .fetch_all(&self.db)
+        .await?;
+        for (event, json) in told {
+            if all || !channel.rules.fit(&serde_json::from_str(&json)?) {
+                sqlx::query("DELETE FROM event WHERE id = ?")
+                    .bind(event)
+                    .execute(&self.db)
+                    .await?;
+            }
+        }
         Ok(())
     }
 

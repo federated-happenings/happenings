@@ -169,7 +169,7 @@ pub async fn round(app: &App) -> anyhow::Result<()> {
     }
     // The button and the schedule may come at the same time.
     let _one_at_a_time = app.annotating.lock().await;
-    let world = World::load(app).await?;
+    let world = World::load(app, None).await?;
     for row in plugins.into_iter().filter(|p| p.enabled) {
         let p = match Plugin::load(&row.module) {
             Ok(p) => p,

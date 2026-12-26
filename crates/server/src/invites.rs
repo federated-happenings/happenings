@@ -58,7 +58,7 @@ pub async fn take_reply(app: &App, uid: &str, from: &str, answer: Answer) -> any
         .await?
         .into_iter()
         .any(|p| p.id == profile && p.settings.invite_to.eq_ignore_ascii_case(from));
-    if !known || app.store.event(event).await?.is_none() {
+    if !known || app.store.event_for(event, profile).await?.is_none() {
         return Ok(false);
     }
     app.store.answer(profile, event, answer, "calendar").await?;
@@ -70,7 +70,7 @@ pub async fn due(app: &App, p: &Profile) -> anyhow::Result<Vec<(EventRow, Method
     let now = Utc::now();
     let person = Person::load(app, p.clone()).await?;
     let sent = app.store.invitations(p.id).await?;
-    let world = present::World::load(app).await?;
+    let world = present::World::load(app, Some(p.id)).await?;
     let mut out = Vec::new();
     for e in &world.events {
         let answer = person.answer(e.id);
@@ -103,6 +103,8 @@ pub async fn due(app: &App, p: &Profile) -> anyhow::Result<Vec<(EventRow, Method
             .filter(|e| !e.cancelled() && !e.is_run() && !sent.contains_key(&e.id))
             .filter(|e| {
                 person.answer(e.id) == Answer::Open
+                    && !person.hides(e)
+                    && person.in_reach(e, world.venue(&e.venue_id))
                     && e.start_date > now
                     && e.start_date < now + Duration::days(21)
             })
@@ -125,7 +127,11 @@ async fn send_due(app: &App, p: &Profile) -> anyhow::Result<()> {
         return Ok(());
     };
     for (e, method, suggested) in due(app, p).await? {
-        let venue = app.store.venue(&e.venue_id).await?.unwrap_or_default();
+        let venue = app
+            .store
+            .venue_for(&e.venue_id, p.id)
+            .await?
+            .unwrap_or_default();
         let mut item = item(app, &e, &venue);
         item.uid = uid(e.id, p.id);
         mailer.send(&p.settings.invite_to, method, item).await?;

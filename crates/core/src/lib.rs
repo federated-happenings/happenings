@@ -3,12 +3,15 @@
 //! Everything in here is pure: no database, no network, no clock. Sources and agents produce
 //! [`EventCandidate`]s; only the matching stage turns them into stored events (ADR 0007).
 
+pub mod address;
 pub mod billing;
+pub mod choice;
 pub mod classify;
 pub mod geo;
 pub mod look;
 pub mod matching;
 mod model;
+pub mod repeats;
 pub mod scoring;
 
 pub use model::*;

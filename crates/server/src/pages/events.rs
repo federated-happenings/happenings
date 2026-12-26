@@ -1,6 +1,8 @@
 //! One event, answering it, and artists.
 
 use super::artists::Elsewhere;
+use super::museums::Seen;
+use super::mutes::{self, Hidden};
 use super::venues::Look;
 use super::{html, return_path, Page};
 use crate::auth::{Curator, Me};
@@ -17,7 +19,7 @@ use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::{Form, Json};
 use chrono_tz::Tz;
 use happenings_core::look::{self, Face};
-use happenings_core::Answer;
+use happenings_core::{Answer, SchemaType};
 use happenings_poster::Format;
 use happenings_store::{EventRow, Role, Venue, Wears};
 use serde::{Deserialize, Serialize};
@@ -78,6 +80,19 @@ struct EventPage {
     genres: String,
     /// How many sources tell of it.
     merged: usize,
+    /// Entered by this person, so they may change it.
+    mine: bool,
+    hidden: Option<Hidden>,
+    /// Bought or not. `None` if it does not take a ticket.
+    bought: Option<bool>,
+    /// Rounds of the sale: when, how it works, over.
+    sales: Vec<(String, Option<String>, bool)>,
+    /// It is over. Was this person there?
+    been: Option<bool>,
+    /// Whom they saw there, if it is over.
+    saw: Vec<(i64, String, bool)>,
+    /// For exhibitions: seen, and liked.
+    seen: Option<Seen>,
     /// For curators only.
     dress: Option<Dress>,
 }
@@ -139,9 +154,13 @@ pub async fn told(app: &App, event: &EventRow) -> Result<Told> {
 }
 
 pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Result<Html<String>> {
-    let event = app.store.event(id).await?.ok_or(AppError::NotFound)?;
-    let world = World::load(&app).await?;
-    let person = Person::load(&app, me).await?;
+    let event = app
+        .store
+        .event_for(id, me.id)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let world = World::load(&app, Some(me.id)).await?;
+    let person = Person::load(&app, me.clone()).await?;
     let show = Presenter {
         world: &world,
         person: &person,
@@ -220,6 +239,13 @@ pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
             break;
         }
     }
+    let now = chrono::Utc::now();
+    let been = if event.ends() < now && !event.cancelled() {
+        let been = app.store.been(me.id, now).await?;
+        Some(been.iter().any(|e| e.id == id))
+    } else {
+        None
+    };
     let mut ticket = show.ticket(&event, Size::A4);
     ticket.why = None; // The page below tells the whole story.
     let dress = (person.profile.role >= Role::Curator).then(|| {
@@ -267,6 +293,31 @@ pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
         text,
         genres,
         merged,
+        mine: app.store.is_theirs(&event, me.id).await?,
+        sales: event
+            .sales
+            .iter()
+            .map(|s| {
+                let when = labels::sale(s, now, app.config.tz);
+                (when, s.note.clone(), s.over(now))
+            })
+            .collect(),
+        saw: event
+            .artists
+            .iter()
+            .map(|a| {
+                let seen = person.saw.contains(&(event.id, a.id));
+                (a.id, a.name.clone(), seen)
+            })
+            .collect(),
+        been,
+        bought: person.ticket(&event),
+        seen: (event.kind() == SchemaType::ExhibitionEvent && event.start_date <= now)
+            .then(|| Seen::of(&person, event.id)),
+        hidden: person.muted(&event).and_then(|m| {
+            let all = mutes::hidden(&world, &person);
+            all.into_iter().find(|h| h.id == m.id)
+        }),
         dress,
         venue,
         event,
@@ -282,12 +333,17 @@ pub struct Picture {
 /// The poster as a picture, to share it where links do not work.
 pub async fn picture(
     State(app): State<App>,
-    Me(_): Me,
+    Me(me): Me,
     Path(id): Path<i64>,
     Query(q): Query<Picture>,
 ) -> Result<Response> {
-    let event = app.store.event(id).await?.ok_or(AppError::NotFound)?;
-    let venue = app.store.venue(&event.venue_id).await?.unwrap_or_default();
+    let event = app
+        .store
+        .event_for(id, me.id)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let world = World::load(&app, Some(me.id)).await?;
+    let venue = world.venue(&event.venue_id).cloned().unwrap_or_default();
     let poster = share::poster(&event, &venue, app.config.tz);
     let format = match q.format.as_str() {
         "quer" => Format::Wide,
@@ -334,14 +390,23 @@ pub async fn answer(
         .answer
         .parse()
         .map_err(|()| AppError::Invalid("Diese Antwort kenne ich nicht.".into()))?;
-    let event = app.store.event(id).await?.ok_or(AppError::NotFound)?;
+    let event = app
+        .store
+        .event_for(id, me.id)
+        .await?
+        .ok_or(AppError::NotFound)?;
     app.store.answer(me.id, id, answer, "web").await?;
     if headers.get("x-requested-with").is_none() {
         return Ok(Redirect::to(&return_path(&headers, "/")).into_response());
     }
     let mails = app.mailer.is_some() && !me.settings.invite_to.is_empty();
-    let world = World::load(&app).await?;
-    let person = Person::load(&app, me).await?;
+    let world = World::load(&app, Some(me.id)).await?;
+    let mut person = Person::load(&app, me).await?;
+    // The answer replaces a sheet on the wall of another city, with the distances there.
+    let from = return_path(&headers, "/");
+    if let Some((_, city)) = from.split_once("stadt=") {
+        person.visit(city.split('&').next().unwrap_or_default());
+    }
     let show = Presenter {
         world: &world,
         person: &person,
@@ -364,6 +429,40 @@ pub async fn answer(
         going: Page::new("", "", &person).going,
     })
     .into_response())
+}
+
+/// Whom they saw. The list replaces the one before.
+pub async fn saw(
+    State(app): State<App>,
+    Me(me): Me,
+    Path(id): Path<i64>,
+    Form(pairs): Form<Vec<(String, String)>>,
+) -> Result<Redirect> {
+    let known = app.store.event_for(id, me.id).await?;
+    known.ok_or(AppError::NotFound)?;
+    let artists: Vec<i64> = pairs
+        .iter()
+        .filter(|(key, _)| key == "artist")
+        .filter_map(|(_, id)| id.parse().ok())
+        .collect();
+    app.store.set_saw(me.id, id, &artists).await?;
+    Ok(Redirect::to(&format!("/event/{id}#gesehen")))
+}
+
+/// "I have a ticket", which also means yes.
+pub async fn ticket(
+    State(app): State<App>,
+    Me(me): Me,
+    Path(id): Path<i64>,
+    Form(f): Form<FollowForm>,
+) -> Result<Redirect> {
+    let known = app.store.event_for(id, me.id).await?;
+    known.ok_or(AppError::NotFound)?;
+    app.store.set_purchase(me.id, id, f.on == 1).await?;
+    if f.on == 1 {
+        app.store.answer(me.id, id, Answer::Yes, "web").await?;
+    }
+    Ok(Redirect::to(&format!("/event/{id}")))
 }
 
 #[derive(Deserialize)]
@@ -410,7 +509,7 @@ pub async fn artist(
     Path(id): Path<i64>,
 ) -> Result<Html<String>> {
     let artist = app.store.artist(id).await?.ok_or(AppError::NotFound)?;
-    let world = World::load(&app).await?;
+    let world = World::load(&app, Some(me.id)).await?;
     let feed = super::feeds::address(&app, &me, &format!("kuenstler/{id}"));
     let person = Person::load(&app, me).await?;
     let show = Presenter {

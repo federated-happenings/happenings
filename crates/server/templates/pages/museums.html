@@ -1,0 +1,19 @@
+{% extends "layout.html" %}
+{% import "components/macros.html" as ui %}
+{% block main %}
+{% if !places.is_empty() %}<div style="margin-bottom:12px">{% call ui::chips(places, "Stadt") %}</div>{% endif %}
+<h1 class="m">{{ heading }}</h1>
+{% call ui::chips(what, "Zeigen") %}
+<div style="height:14px"></div>
+{% if cards.is_empty() %}
+{% if filter == "gesehen" %}<p class="lead">Noch nichts gesehen. Auf jeder Karte ist ein Knopf dafür.</p>
+{% else if none %}<p class="lead">Hier gibt es noch keine Ausstellungen. {% if curator %}<a href="/orte/neu">Füge ein Museum hinzu</a>{% else %}<a href="/orte">Schlag ein Museum vor</a>{% endif %} oder <a href="/neu">trag eine Ausstellung ein</a>.</p>
+{% else %}<p class="lead">Gerade keine. <a href="/museen">Alle zeigen</a></p>{% endif %}
+{% else %}<div class="museums">{% for c in cards %}<section class="museum" aria-label="{{ c.venue.name }}">
+<a class="row seal" href="/ort/{{ c.venue.id }}"><span class="hp-seal" style="{{ c.style }}">{{ c.seal }}</span><div><b>{{ c.venue.name }}</b><small>{{ c.venue.city }}{% if !c.venue.city.is_empty() && !c.distance.is_empty() %}, {% endif %}{{ c.distance }}</small></div></a>
+{% for s in c.shows %}<article class="show{% if s.seen.seen %} done{% endif %}" id="a-{{ s.id }}">
+<h3 lang="de"><a href="/event/{{ s.id }}">{{ s.title }}</a></h3>
+<p class="when">{% if !s.tag.is_empty() && !s.seen.seen %}<i>{{ s.tag }}</i>{% endif %}<span>{{ s.when }}</span></p>
+<div class="flex">{% if !s.over && !s.seen.seen %}<form class="inline" method="post" action="/event/{{ s.id }}/antwort"><button class="hp-btn"{% if s.wants %} data-main aria-pressed="true"{% endif %} name="answer" value="{% if s.wants %}open{% else %}yes{% endif %}">Will ich hin</button></form>{% endif %}{% if !s.ahead || s.seen.seen %}{% call ui::seen(s.id, s.seen) %}{% endif %}</div>
+</article>{% endfor %}</section>{% endfor %}</div>{% endif %}
+{% endblock %}

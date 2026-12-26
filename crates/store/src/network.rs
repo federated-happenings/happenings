@@ -173,6 +173,7 @@ impl Store {
             "SELECT e.id, e.venue_id, o.observed_at, o.extract_json
              FROM observation o JOIN channel c ON c.id = o.channel_id JOIN event e ON e.id = o.event_id
              WHERE c.kind != 'peer' AND c.share = 1 AND e.visibility = 'public'
+                AND json_extract(o.extract_json, '$.visibility') = 'public'
                 AND (e.start_date >= ? OR e.end_date >= ?)
              ORDER BY e.id, o.id",
         )

@@ -11,8 +11,12 @@ use std::collections::HashMap;
 pub enum Cause {
     FollowsArtist(String),
     FollowsVenue(String),
+    /// Saw them on stage before.
+    SawArtist(String),
     /// Net number of yes answers to this kind of event.
     LikesKind(i64),
+    /// An exhibition at this venue was good.
+    LikedHere(String),
     /// Minutes on foot.
     Near(i64),
     /// Outside the radius, shown because of the artist.
@@ -32,7 +36,13 @@ pub struct Reason {
 pub struct Signals {
     pub venue: Option<(String, String)>,
     pub follows_venue: bool,
+    /// Exhibitions the person liked at this venue, minus those they did not.
+    pub liked_here: i64,
+    /// Organisers the person follows, by the id and name of their entry among the venues.
+    pub organisers_followed: Vec<(String, String)>,
     pub artists_followed: Vec<(i64, String)>,
+    /// Seen on stage, but not followed.
+    pub artists_seen: Vec<(i64, String)>,
     pub kind: String,
     pub kind_balance: i64,
     pub km: Option<f64>,
@@ -59,7 +69,25 @@ pub fn reasons(s: &Signals, weights: &Weights) -> Vec<Reason> {
             Cause::FollowsArtist(name.clone()),
         );
     }
+    // At a festival people see many. One of them says something, ten do not say ten times more.
+    for (id, name) in s.artists_seen.iter().take(2) {
+        add(format!("saw:{id}"), 12.0, Cause::SawArtist(name.clone()));
+    }
     if let (true, Some((id, name))) = (s.follows_venue, &s.venue) {
+        add(
+            format!("venue:{id}"),
+            24.0,
+            Cause::FollowsVenue(name.clone()),
+        );
+    }
+    if let (1.., Some((id, name))) = (s.liked_here, &s.venue) {
+        add(
+            format!("liked:{id}"),
+            6.0 * s.liked_here.min(3) as f64,
+            Cause::LikedHere(name.clone()),
+        );
+    }
+    for (id, name) in &s.organisers_followed {
         add(
             format!("venue:{id}"),
             24.0,

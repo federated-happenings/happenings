@@ -8,7 +8,7 @@
 use chrono::{DateTime, Duration, Utc};
 use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 use happenings_core::geo::Point;
-use happenings_core::{look, web_url, Details, EventCandidate, Visibility};
+use happenings_core::{look, web_url, Details, EventCandidate, Sale, Visibility};
 use serde::{Deserialize, Serialize};
 
 /// Raised when old instances could misread new records.
@@ -409,13 +409,36 @@ pub fn accept_event(mut e: EventCandidate, now: DateTime<Utc>) -> Option<EventCa
     e.provenance.extractor = line(&e.provenance.extractor, 40).unwrap_or_default();
     e.provenance.model = e.provenance.model.and_then(|m| line(&m, 80));
     e.provenance.raw_hash = line(&e.provenance.raw_hash, 128).unwrap_or_default();
+    e.sales = accept_sales(e.sales);
     e.details = e.details.and_then(accept_details);
     e.look = e.look.and_then(look::Look::accept);
     Some(e)
 }
 
+fn accept_sales(sales: Vec<Sale>) -> Vec<Sale> {
+    let mut sales: Vec<Sale> = sales
+        .into_iter()
+        .take(Sale::MOST)
+        .map(|s| Sale {
+            label: line(&s.label, 80).unwrap_or_default(),
+            note: s.note.and_then(|n| line(&n, 300)),
+            end: s.end.filter(|e| *e > s.start),
+            ..s
+        })
+        .collect();
+    sales.sort_by_key(|s| s.start);
+    sales
+}
+
 fn accept_details(d: Details) -> Option<Details> {
     Some(Details {
+        sales: accept_sales(d.sales),
+        lineup: d
+            .lineup
+            .iter()
+            .take(200)
+            .filter_map(|n| line(n, 100))
+            .collect(),
         description: d.description.and_then(|t| text(&t, 2000)),
         genres: d
             .genres
@@ -439,7 +462,7 @@ pub fn line(s: &str, max: usize) -> Option<String> {
     (!short.is_empty()).then_some(short)
 }
 
-fn text(s: &str, max: usize) -> Option<String> {
+pub fn text(s: &str, max: usize) -> Option<String> {
     let clean: String = s
         .chars()
         .filter(|c| *c == '\n' || !c.is_control())
