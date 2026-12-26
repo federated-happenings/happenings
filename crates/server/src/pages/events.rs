@@ -1,5 +1,6 @@
 //! One event, answering it, and artists.
 
+use super::artists::Elsewhere;
 use super::venues::Look;
 use super::{html, return_path, Page};
 use crate::auth::{Curator, Me};
@@ -284,6 +285,9 @@ struct ArtistPage {
     feed: String,
     curator: bool,
     url: Option<String>,
+    /// (address, name)
+    links: Vec<(String, String)>,
+    elsewhere: Elsewhere,
     sample: Option<Ticket>,
     look: Look,
 }
@@ -313,6 +317,7 @@ pub async fn artist(
             e
         })
         .collect();
+    let elsewhere = super::artists::elsewhere(&app, id, &dates).await?;
     let (tickets, rest) = show.wall(dates.iter().collect());
     let sample = world
         .events
@@ -339,6 +344,12 @@ pub async fn artist(
             .back("/", "Aktuell"),
         curator: person.profile.role >= Role::Curator,
         url: artist.url,
+        elsewhere,
+        links: artist
+            .links
+            .lines()
+            .map(|l| (l.to_owned(), super::artists::link_name(l)))
+            .collect(),
         sample,
         look,
         id,
@@ -352,8 +363,6 @@ pub async fn artist(
 
 #[derive(Deserialize)]
 pub struct DressForm {
-    #[serde(default)]
-    url: String,
     paper: String,
     ink: String,
     #[serde(default)]
@@ -369,15 +378,7 @@ pub async fn dress_artist(
     Path(id): Path<i64>,
     Form(f): Form<DressForm>,
 ) -> Result<Redirect> {
-    app.store.artist(id).await?.ok_or(AppError::NotFound)?;
-    let url = match f.url.trim() {
-        "" => None,
-        u => Some(
-            crate::reader::parse_address(u)
-                .map_err(|e| AppError::Invalid(e.to_string()))?
-                .to_string(),
-        ),
-    };
+    let url = app.store.artist(id).await?.ok_or(AppError::NotFound)?.url;
     let (paper, ink, face) =
         match (f.from.as_str(), &url) {
             ("reset", _) => {

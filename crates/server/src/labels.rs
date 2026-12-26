@@ -1,5 +1,6 @@
 //! German words and pictograms for things the core only knows by their schema.org name.
 
+use crate::progress::Step;
 use chrono::{DateTime, Utc};
 use happenings_core::look::Face;
 use happenings_core::scoring::Cause;
@@ -90,6 +91,33 @@ pub fn extractor(e: &str) -> &'static str {
     }
 }
 
+/// How far reading a venue is.
+pub fn step(s: Step) -> String {
+    match s {
+        Step::Opening => "Die Website wird geöffnet.".into(),
+        Step::Searching => "Wir suchen einen Kalender-Feed und Event-Daten.".into(),
+        Step::Queued => {
+            "Das Sprachmodell liest noch einen anderen Ort. Dieser kommt danach dran.".into()
+        }
+        Step::Model {
+            page,
+            part,
+            parts,
+            found,
+        } => {
+            let part = match parts {
+                1 => String::new(),
+                _ => format!(", Teil {part} von {parts}"),
+            };
+            let so_far = match found {
+                0 => String::new(),
+                n => format!(" Bisher {}.", count(n, "Event", "Events")),
+            };
+            format!("Das Sprachmodell liest Seite {page}{part}.{so_far}")
+        }
+    }
+}
+
 /// "gerade eben", "vor 3 Stunden", "gestern", "vor 6 Tagen"
 pub fn ago(t: DateTime<Utc>) -> String {
     let m = (Utc::now() - t).num_minutes();
@@ -127,5 +155,26 @@ pub fn field(name: &str) -> &str {
         "price" => "Preis",
         "start" => "Beginn",
         other => other,
+    }
+}
+
+/// Solid icons of the navigation, on the same 24px grid as the pictograms. The word is always
+/// there too: beside it, below it or, in the narrow bar, as a label on pointing.
+pub fn sign(key: &str) -> &'static str {
+    match key {
+        "aktuell" => "M3 3h8v11H3ZM13 3h8v6h-8ZM13 11h8v10h-8ZM3 16h8v5H3Z",
+        "entdecken" => "M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20ZM16.5 7.5l-2.6 6.4l-6.4 2.6l2.6-6.4Z",
+        "dabei" => "M2 5h20v4.5a2.5 2.5 0 0 0 0 5V19H2v-4.5a2.5 2.5 0 0 0 0-5ZM14 7.5v2h2v-2ZM14 11v2h2v-2ZM14 14.5v2h2v-2Z",
+        "orte" | "ort" => "M12 2a7.5 7.5 0 0 0-7.5 7.5C4.5 15 12 22 12 22s7.5-7 7.5-12.5A7.5 7.5 0 0 0 12 2ZM12 6.5a3 3 0 1 0 0 6a3 3 0 1 0 0-6Z",
+        "einstellungen" => "M3 5h9V3h5v2h4v3h-4v2h-5V8H3ZM3 16h4v-2h5v2h9v3h-9v2H7v-2H3Z",
+        "suche" => "M10 2a8 8 0 1 0 4.9 14.3l5 5l2.1-2.1l-5-5A8 8 0 0 0 10 2ZM10 5a5 5 0 1 1 0 10a5 5 0 1 1 0-10Z",
+        "leiste" => "M3 4h18v16H3ZM10 7v10h8V7Z",
+        "konto" => "M12 2a5 5 0 1 0 0 10a5 5 0 1 0 0-10ZM3 22c0-5 3.5-8 9-8s9 3 9 8Z",
+        "ansicht" => "M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20ZM12 5v14a7 7 0 0 0 0-14Z",
+        "kalender" => "M3 4h4V2h3v2h4V2h3v2h4v17H3ZM6 10v8h12v-8Z",
+        "folgst" => "M12 21.5L2.9 12.2A5.6 5.6 0 0 1 12 5.7A5.6 5.6 0 0 1 21.1 12.2Z",
+        "app" => "M6 2h12v20H6ZM8.5 5v11h7V5ZM10.5 18v2h3v-2Z",
+        "betreiben" => "M3 3h18v8H3ZM3 13h18v8H3ZM6 6v2h2V6ZM6 16v2h2v-2ZM11 6v2h7V6ZM11 16v2h7v-2Z",
+        _ => "",
     }
 }

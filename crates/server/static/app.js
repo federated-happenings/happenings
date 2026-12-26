@@ -23,6 +23,16 @@ var night=matchMedia("(prefers-color-scheme: dark)"),root=document.documentEleme
 function theme(){if(!/^(tag|nacht)$/.test(root.dataset.themeSetting))root.dataset.theme=night.matches?"nacht":"tag"}
 theme();night.addEventListener("change",theme);
 
+/* The side bar folds to its icons. This device remembers it; early.js reads it. */
+var fold=$("fold");
+function side(){var slim=root.dataset.side==="slim";fold.setAttribute("aria-expanded",!slim);fold.title=slim?"Leiste ausklappen":"Leiste einklappen"}
+if(fold){fold.hidden=false;side();fold.onclick=function(){
+  var slim=root.dataset.side!=="slim";
+  if(slim)root.dataset.side="slim";else delete root.dataset.side;
+  try{if(slim)localStorage.setItem("slim","1");else localStorage.removeItem("slim")}catch(e){}
+  side();
+}}
+
 function toast(text,undo){
   clearTimeout(timer);var t=$("toast");t.textContent="";
   t.appendChild(document.createElement("span")).textContent=text;
@@ -68,7 +78,7 @@ document.addEventListener("click",function(e){
     swap(a.href,true).then(function(){
       Array.prototype.some.call(document.querySelectorAll("a[data-swap]"),function(x){if((x.getAttribute("aria-label")||x.textContent)===label){x.focus({preventScroll:true});return true}});
     }).catch(function(){location.href=a.href});
-  }else if(a.matches("[data-back]")&&history.length>1&&document.referrer.indexOf(location.origin)===0){e.preventDefault();history.back()}
+  }else if(a.matches("[data-back]")&&history.length>1&&document.referrer.indexOf(location.origin)===0&&new URL(document.referrer).pathname!==location.pathname){e.preventDefault();history.back()}
   else if(a.dataset.copy){
     var url=a.dataset.copy;
     if("share"in a.dataset&&navigator.share){navigator.share({title:a.dataset.title,url:url}).catch(function(){});return}
@@ -90,6 +100,25 @@ document.addEventListener("submit",function(e){
   if("keep"in b.dataset)memory("scroll",location.pathname+location.search+"|"+scrollY);
 });
 var kept=memory("scroll");if(kept){memory("scroll","");kept=kept.split("|");if(kept[0]===location.pathname+location.search)scrollTo(0,+kept[1])}
+
+/* A venue is being read: look now and then, and show everything once it is done. */
+function busy(){var s=$("stand");return s&&s.querySelector("[data-reading]")}
+function editing(){return Array.prototype.some.call(document.querySelectorAll("#main input:not([readonly])"),function(i){return i===document.activeElement||i.value!==i.defaultValue||i.checked!==i.defaultChecked})}
+function watch(){
+  if(!busy())return;
+  setTimeout(function(){
+    if(document.hidden)return watch();
+    fetch(location.pathname,{headers:{"X-Requested-With":"happenings"}}).then(function(r){if(r.redirected||r.status===404)return null;if(!r.ok)throw r;return r.text()}).then(function(html){
+      if(!html||!busy())return;
+      var next=new DOMParser().parseFromString(html,"text/html"),done=!next.querySelector("[data-reading]");
+      /* Name and colours may be new, so the whole page. Not while somebody types. */
+      if(done&&!editing())return location.reload();
+      ["stand","termine"].forEach(function(id){var a=$(id),b=next.getElementById(id);if(b&&a.innerHTML!==b.innerHTML)a.innerHTML=b.innerHTML});
+      watch();
+    }).catch(watch);
+  },2500);
+}
+watch();
 
 var typing;
 document.addEventListener("input",function(e){

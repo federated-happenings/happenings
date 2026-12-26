@@ -68,6 +68,8 @@ pub struct Artist {
     pub paper: Option<String>,
     pub ink: Option<String>,
     pub face: Option<String>,
+    /// Profiles elsewhere, one address per line.
+    pub links: String,
 }
 
 #[derive(Debug, Clone, FromRow)]
@@ -146,7 +148,7 @@ impl Store {
         let first = rows.iter().map(|r| r.id).min().unwrap_or(0);
         let last = rows.iter().map(|r| r.id).max().unwrap_or(-1);
         let list: Vec<On> = sqlx::query_as(
-            "SELECT ea.event_id, a.id, a.name, a.url, a.paper, a.ink, a.face FROM event_artist ea JOIN artist a ON a.id = ea.artist_id
+            "SELECT ea.event_id, a.id, a.name, a.url, a.paper, a.ink, a.face, a.links FROM event_artist ea JOIN artist a ON a.id = ea.artist_id
              WHERE ea.event_id BETWEEN ? AND ? ORDER BY ea.event_id, ea.position",
         )
         .bind(first)
@@ -165,11 +167,24 @@ impl Store {
 
     pub async fn artist(&self, id: i64) -> Result<Option<Artist>> {
         Ok(
-            sqlx::query_as("SELECT id, name, url, paper, ink, face FROM artist WHERE id = ?")
-                .bind(id)
-                .fetch_optional(&self.db)
-                .await?,
+            sqlx::query_as(
+                "SELECT id, name, url, paper, ink, face, links FROM artist WHERE id = ?",
+            )
+            .bind(id)
+            .fetch_optional(&self.db)
+            .await?,
         )
+    }
+
+    /// Where to find them: their website and profiles elsewhere.
+    pub async fn set_artist_links(&self, id: i64, url: Option<&str>, links: &str) -> Result<()> {
+        sqlx::query("UPDATE artist SET url = ?, links = ? WHERE id = ?")
+            .bind(url)
+            .bind(links)
+            .bind(id)
+            .execute(&self.db)
+            .await?;
+        Ok(())
     }
 
     pub async fn dress_artist(
@@ -194,7 +209,7 @@ impl Store {
             "SELECT o.source, o.extractor, o.model, p.name AS via, o.observed_at FROM observation o
              JOIN channel c ON c.id = o.channel_id
              LEFT JOIN peer p ON c.kind = 'peer' AND p.url = c.url
-             WHERE o.event_id = ? ORDER BY c.kind = 'peer', o.id",
+             WHERE o.event_id = ? ORDER BY CASE c.kind WHEN 'peer' THEN 2 WHEN 'tour' THEN 1 ELSE 0 END, o.id",
         )
         .bind(event)
         .fetch_all(&self.db)
@@ -302,11 +317,11 @@ impl Store {
         self.record(channel, id, c).await
     }
 
-    /// Who speaks here? What we read ourselves comes before what peers read, then the first source.
+    /// Who speaks here? The venue itself comes before a tour, a tour before peers, then the first source.
     async fn voice(&self, channel: i64, event: i64) -> Result<Voice> {
         let first: Option<i64> = sqlx::query_scalar(
             "SELECT o.channel_id FROM observation o JOIN channel c ON c.id = o.channel_id
-             WHERE o.event_id = ? ORDER BY c.kind = 'peer', o.id LIMIT 1",
+             WHERE o.event_id = ? ORDER BY CASE c.kind WHEN 'peer' THEN 2 WHEN 'tour' THEN 1 ELSE 0 END, o.id LIMIT 1",
         )
         .bind(event)
         .fetch_optional(&self.db)
@@ -329,7 +344,11 @@ impl Store {
         let Some(old) = self.event(id).await? else {
             return Ok(false);
         };
-        let moved = owner && old.start_date != c.start_date;
+        // Learning the time of a day we knew is not a new date.
+        let refined = old.all_day
+            && !c.all_day
+            && matching::same_day((old.start_date, true), (c.start_date, false));
+        let moved = owner && old.start_date != c.start_date && !refined;
         let cancelled =
             voice != Voice::Peer && c.status == EventStatus::Cancelled && !old.cancelled();
         let revived = owner && c.status == EventStatus::Scheduled && old.cancelled();

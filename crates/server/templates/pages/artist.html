@@ -2,17 +2,22 @@
 {% import "components/macros.html" as ui %}
 {% block main %}
 <h1 class="m" style="--word:{{ page.word() }}">{{ name }}</h1>
-<div class="flex">{% call ui::follow("kuenstler", id, follows) %}{% if let Some(u) = url %}<a class="hp-btn" href="{{ u }}" rel="noopener noreferrer">Website</a>{% endif %}</div>
+<div class="flex">{% call ui::follow("kuenstler", id, follows) %}{% if let Some(u) = url %}<a class="hp-btn" href="{{ u }}" rel="noopener noreferrer">Website</a>{% endif %}{% for (u, name) in links %}<a class="hp-btn" href="{{ u }}" rel="noopener noreferrer">{{ name }}</a>{% endfor %}</div>
 <p class="p" style="margin-top:12px">Wenn du folgst, hängen auch Termine bis 40 km Entfernung an deiner Wand.</p>
 <h2>Termine</h2>
 {% if tickets.is_empty() %}<p class="p">Gerade nichts angekündigt.</p>{% else %}{% call ui::wall(tickets) %}{% endif %}
 {% if !rest.is_empty() %}<div style="height:16px"></div>{% call ui::lines(rest) %}{% endif %}
+{% if !elsewhere.dates.is_empty() %}<div class="narrow"><h2>Anderswo</h2><div class="tight">{% for (day, place) in elsewhere.dates %}<div class="row"><div><b>{{ place }}</b><small>{{ day }}</small></div></div>{% endfor %}</div></div>{% endif %}
 <div class="narrow"><h2>Im Kalender abonnieren</h2>{% call ui::copy("Kalender-Feed", feed) %}
-{% if curator %}<h2 id="aussehen">Aussehen</h2>
+{% if curator %}<h2 id="links">Website und Profile</h2>
+<form class="stack-form" method="post" action="/kuenstler/{{ id }}/links">{% call ui::addresses(url.as_deref().unwrap_or_default(), links) %}
+<div><button class="hp-btn" data-main>Speichern</button></div></form>
+{% if url.is_some() %}{% if let Some(e) = elsewhere.problem %}<p class="strip" style="margin-top:12px"><span>{{ e }}</span></p>{% endif %}<p class="p" style="margin-top:12px">{{ elsewhere.state }}</p>
+<form method="post" action="/kuenstler/{{ id }}/lesen" style="margin-top:8px"><button class="hp-btn">Noch einmal lesen</button></form>{% endif %}
+<h2 id="aussehen">Aussehen</h2>
 <p class="p" style="margin-bottom:12px">Gilt für diese Seite und für alle Plakate, auf denen {{ name }} steht.</p>
 <form method="post" action="/kuenstler/{{ id }}/aussehen" class="look">
 <div id="look" data-theme="tag">{% if let Some(t) = sample %}{{ t }}{% endif %}</div>
 <div class="gap" style="align-content:start">{% call ui::looks(look) %}
-<label class="hp-field">Website<input name="url" inputmode="url" value="{{ url.as_deref().unwrap_or_default() }}" placeholder="www.beispiel.de"></label>
 <div class="flex"><button class="hp-btn" data-main>Speichern</button><button class="hp-btn" name="from" value="website" data-wait="Wird gelesen">Von der Website</button><button class="hp-btn" name="from" value="reset">Hausplakat</button></div></div></form>{% endif %}</div>
 {% endblock %}

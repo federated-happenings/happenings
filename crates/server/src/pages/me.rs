@@ -7,7 +7,7 @@ use crate::error::{AppError, Result};
 use crate::present::{Person, Presenter, World};
 use crate::{geocode, labels, App};
 use askama::Template;
-use axum::extract::{Query, State};
+use axum::extract::{Path, Query, State};
 use axum::response::{Html, Redirect};
 use axum::Form;
 use happenings_core::{geo, Answer};
@@ -111,14 +111,16 @@ fn overlap(minutes: i64) -> Option<String> {
 #[template(path = "pages/settings.html")]
 struct SettingsPage {
     page: Page,
+    /// Which one is open; empty shows the list.
+    section: String,
     s: Settings,
     saved: bool,
     place_unknown: bool,
     mail: bool,
     feed: String,
     artists: Vec<(i64, String)>,
+    following: String,
     name: String,
-    admin: bool,
     about: bool,
 }
 
@@ -128,13 +130,35 @@ pub struct Saved {
     gespeichert: Option<u8>,
 }
 
-pub async fn settings(
+pub async fn settings(State(app): State<App>, Me(me): Me) -> Result<Html<String>> {
+    show(&app, me, "", false).await
+}
+
+pub async fn section(
     State(app): State<App>,
     Me(me): Me,
+    Path(key): Path<String>,
     Query(q): Query<Saved>,
 ) -> Result<Html<String>> {
-    let feed = feeds::address(&app, &me, "me");
-    let person = Person::load(&app, me).await?;
+    show(&app, me, &key, q.gespeichert.is_some()).await
+}
+
+async fn show(app: &App, me: Profile, key: &str, saved: bool) -> Result<Html<String>> {
+    let feed = feeds::address(app, &me, "me");
+    let person = Person::load(app, me).await?;
+    let mut page = Page::settings("Einstellungen", key, &person);
+    if key.is_empty() {
+        page.back = None;
+    } else {
+        // Account and running the instance have their own addresses.
+        page.title = page
+            .sections
+            .iter()
+            .find(|s| s.current && s.href.starts_with("/einstellungen/"))
+            .ok_or(AppError::NotFound)?
+            .label
+            .into();
+    }
     let mut artists = Vec::new();
     for id in &person.follows.artists {
         artists.extend(app.store.artist(*id).await?.map(|a| (a.id, a.name)));
@@ -142,20 +166,21 @@ pub async fn settings(
     artists.sort_by(|a, b| a.1.cmp(&b.1));
     let s = person.profile.settings.clone();
     html(&SettingsPage {
-        page: Page::new("Mehr", "mehr", &person),
-        saved: q.gespeichert.is_some(),
+        page,
+        section: key.to_owned(),
+        saved,
         place_unknown: !s.place.is_empty() && s.lat.is_none(),
         mail: app.mailer.is_some(),
-        admin: person.profile.role == Role::Admin,
         name: person.profile.name.clone(),
-        about: Community::load(&app).await?.door(&app) != community::Signup::Closed,
+        about: Community::load(app).await?.door(app) != community::Signup::Closed,
+        following: labels::count(artists.len(), "Künstler*in", "Künstler*innen"),
         s,
         feed,
         artists,
     })
 }
 
-/// Every section of the page sends only its own fields.
+/// Every section sends only its own fields.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct SettingsForm {
@@ -212,7 +237,7 @@ async fn apply(app: &App, me: &mut Profile, f: SettingsForm) -> Result<()> {
             let door = Community::load(app).await?.door(app);
             if !me.settings.invite_to.is_empty() && community::invite_to(door, me).is_none() {
                 return Err(AppError::Invalid(
-                    "Bestätige die Adresse zuerst unter Mehr, Konto. So kann hier niemand anderen Leuten Einladungen schicken.".into(),
+                    "Bestätige die Adresse zuerst unter Einstellungen, Konto. So kann hier niemand anderen Leuten Einladungen schicken.".into(),
                 ));
             }
         }
@@ -224,17 +249,18 @@ async fn apply(app: &App, me: &mut Profile, f: SettingsForm) -> Result<()> {
 pub async fn save_settings(
     State(app): State<App>,
     Me(mut me): Me,
-    Form(f): Form<SettingsForm>,
+    Path(section): Path<String>,
+    Form(mut f): Form<SettingsForm>,
 ) -> Result<Redirect> {
-    let anchor = f.section.clone();
+    if !["ort", "ansicht", "kalender"].contains(&section.as_str()) {
+        return Err(AppError::NotFound);
+    }
+    f.section.clone_from(&section);
     apply(&app, &mut me, f).await?;
     app.store.save_settings(me.id, &me.settings).await?;
-    let anchor = if ["ort", "ansicht", "kalender"].contains(&anchor.as_str()) {
-        anchor
-    } else {
-        String::new()
-    };
-    Ok(Redirect::to(&format!("/mehr?gespeichert=1#{anchor}")))
+    Ok(Redirect::to(&format!(
+        "/einstellungen/{section}?gespeichert=1"
+    )))
 }
 
 #[derive(Template)]
@@ -244,7 +270,8 @@ struct StartPage {
     step: u8,
     s: Settings,
     place_unknown: bool,
-    venues: Vec<(Venue, bool, String)>,
+    /// Venue, followed, distance, how reading goes.
+    venues: Vec<(Venue, bool, String, &'static str)>,
     following: usize,
     mail: bool,
     curator: bool,
@@ -264,6 +291,7 @@ pub async fn start(
 ) -> Result<Html<String>> {
     let feed = feeds::address(&app, &me, "me");
     let person = Person::load(&app, me).await?;
+    let channels = app.store.channels().await?;
     let mut venues: Vec<_> = app
         .store
         .venues()
@@ -292,7 +320,8 @@ pub async fn start(
             .take(30)
             .map(|(_, v, d)| {
                 let on = person.follows.venues.contains(&v.id);
-                (v, on, d)
+                let state = super::venues::state(&app, &channels, &v.id);
+                (v, on, d, state)
             })
             .collect(),
         following: person.follows.venues.len(),

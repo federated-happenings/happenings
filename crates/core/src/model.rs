@@ -171,6 +171,9 @@ pub struct EventCandidate {
     pub door_time: Option<DateTime<Utc>>,
     pub status: EventStatus,
     pub venue_name: Option<String>,
+    /// Where the venue is, if the source says so apart from its name. Tours need it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub city: Option<String>,
     pub description: Option<String>,
     pub url: Option<String>,
     pub ticket_url: Option<String>,
@@ -194,6 +197,7 @@ impl EventCandidate {
             door_time: None,
             status: EventStatus::default(),
             venue_name: None,
+            city: None,
             description: None,
             url: None,
             ticket_url: None,

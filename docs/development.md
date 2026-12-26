@@ -17,11 +17,13 @@ crates/server/src
   plugins.rs           installs plugins and shows them the events (ADR 0023)
   lend.rs              asking others to read, and reading for them (ADR 0022)
   desk.rs              what agents from outside can do; doors in pages/agents.rs
+  tour.rs              artists' websites: which dates are near, and at which venue (ADR 0024)
   network.rs           who we are, and reading those we follow
   publish.rs           what we say, and telling an index
   share.rs             which link is handed on
   style.rs             a website's colours, typeface and logo
   schedule.rs          when to read, and what happens with what was found
+  progress.rs          what is being read right now, so nobody reads it twice
   present.rs           events → tickets, rows, wall
   pages/               one file per area: handler + page struct
   labels.rs            German words, pictograms, dates
@@ -48,6 +50,8 @@ In debug builds static files are read from disk: reload to see a change in CSS o
 **A kind of record for the network.** A variant of `Body` in `network/src/lib.rs` with its own `accept`, written in `publish::statements`, taken in `network::absorb`. Old instances cannot read it, so raise `FORMAT` only if they must not ignore it.
 
 **A personal setting.** A field with a default in `store::Settings` (no migration needed), an input in `settings.html`, a line in `me::apply`.
+
+**An area of the settings.** A line in `SECTIONS` in `pages/mod.rs`, an icon in `labels::sign`, a branch in `settings.html` for its content and one for its sentence in the list. If it has a form, name it in `me::save_settings`. A page with its own address uses `Page::settings`.
 
 **A table or column.** A new file in `crates/store/migrations`. Never change an old one.
 

@@ -1,18 +1,21 @@
 //! Background jobs: read channels that are due, send and receive calendar mail.
 
+use crate::progress::{Claim, Step};
 use crate::reader::ReadError;
-use crate::{agent, demo, invites, lend, network, plugins, publish, App};
+use crate::{agent, demo, invites, lend, network, plugins, publish, tour, App};
 use chrono::Utc;
 use happenings_core::EventCandidate;
 use happenings_store::{Channel, Outcome, RunResult};
 use std::time::Duration;
 
 /// What a run changed, for the log and for the person who pressed the button.
-#[derive(Debug, Default, Clone, Copy)]
+#[derive(Debug, Default, Clone)]
 pub struct Tally {
     pub found: usize,
     pub new: usize,
     pub changed: usize,
+    /// Where the first event says it is, as printed there.
+    pub place: Option<String>,
 }
 
 pub fn start(app: App) {
@@ -23,6 +26,11 @@ pub fn start(app: App) {
                 Ok(due) => {
                     let mut news = false;
                     for channel in due {
+                        // Reading takes minutes. Meanwhile somebody may have read this one.
+                        let now = reading.store.channel(channel.id).await;
+                        if !matches!(&now, Ok(Some(c)) if *c == channel) {
+                            continue;
+                        }
                         // Taking turns: what a peer has just read need not be read again.
                         if let Ok(Some(by)) = network::already_read(&reading, &channel).await {
                             tracing::debug!("{}: read by {by}", channel.url);
@@ -31,6 +39,10 @@ pub fn start(app: App) {
                         if let Ok(Ok(t)) = run(&reading, &channel).await {
                             news |= t.new + t.changed > 0;
                         }
+                    }
+                    match tour::round(&reading).await {
+                        Ok(n) => news |= n,
+                        Err(e) => tracing::error!("tours: {e:#}"),
                     }
                     if news {
                         if let Err(e) = publish::publish(&reading).await {
@@ -102,8 +114,21 @@ pub fn start(app: App) {
     }
 }
 
-/// Reads one channel and hands everything it finds to matching.
+/// Reads one channel, unless somebody is at it already.
 pub async fn run(app: &App, channel: &Channel) -> anyhow::Result<Result<Tally, ReadError>> {
+    match app.progress.claim(channel.id) {
+        Some(claim) => read(app, channel, &claim).await,
+        None => Ok(Err(ReadError::Busy)),
+    }
+}
+
+/// Reads one channel and hands everything it finds to matching.
+pub async fn read(
+    app: &App,
+    channel: &Channel,
+    claim: &Claim,
+) -> anyhow::Result<Result<Tally, ReadError>> {
+    claim.step(Step::Searching);
     let (candidates, result) = if channel.kind == "demo" {
         let found = demo::candidates(&channel.venue_id, Utc::now(), app.config.tz);
         let result = RunResult::Read {
@@ -124,7 +149,8 @@ pub async fn run(app: &App, channel: &Channel) -> anyhow::Result<Result<Tally, R
             let memory = agent::Memory {
                 pages: channel.pages.as_deref(),
                 hash: channel.raw_hash.as_deref(),
-                lent: None,
+                claim: Some(claim),
+                ..agent::Memory::default()
             };
             let venue = app
                 .store
@@ -186,6 +212,7 @@ pub async fn settle(
 ) -> anyhow::Result<Tally> {
     let mut tally = Tally {
         found: candidates.len(),
+        place: candidates.iter().find_map(|c| c.venue_name.clone()),
         ..Tally::default()
     };
     // Reading may take minutes with a model at home; only matching has to be alone.

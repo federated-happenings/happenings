@@ -61,7 +61,7 @@ pub async fn show(State(app): State<App>, Admin(me): Admin) -> Result<Html<Strin
         .collect();
     let channels = app.store.channels().await?;
     html(&AgentsPage {
-        page: Page::new("Agenten", "mehr", &person).back("/betreiben", "Betreiben"),
+        page: Page::settings("Agenten", "betreiben", &person).back("/betreiben", "Betreiben"),
         model: app.model.as_ref().map(|m| m.name.clone()),
         used: agent::used_today(&app).await?,
         limit: app.model.as_ref().map_or(0, |m| m.limit),

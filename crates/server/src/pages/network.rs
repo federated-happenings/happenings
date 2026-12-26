@@ -110,7 +110,7 @@ pub async fn show(
         .collect();
     let shared = app.store.shared_events(now).await?.len();
     html(&NetworkPage {
-        page: Page::new("Netzwerk", "mehr", &person).back("/betreiben", "Betreiben"),
+        page: Page::settings("Netzwerk", "betreiben", &person).back("/betreiben", "Betreiben"),
         sharing: network::sharing(&app).await?,
         name: network::name(&app).await?,
         address: publish::own_address(&app).await?,
