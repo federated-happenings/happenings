@@ -44,7 +44,7 @@ impl IntoResponse for AppError {
             AppError::Forbidden => (
                 StatusCode::FORBIDDEN,
                 "Nicht für dich",
-                "Das kann nur die Person, die diese Instanz betreut.".to_owned(),
+                "Das können nur die Leute, die diese Instanz betreuen.".to_owned(),
             ),
             AppError::Invalid(text) => (
                 StatusCode::UNPROCESSABLE_ENTITY,

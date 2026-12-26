@@ -48,6 +48,8 @@ docker compose exec happenings happenings venue test https://example.org/program
 
 **On your phone and desktop:** with HTTPS, Happenings installs as an app on iOS, Android, macOS and Windows and shows the last state without a network. Shared events open for everybody, with the poster as preview.
 
+**Not hosting yourself?** One instance can serve a whole group: people join by invitation, sign in with a passkey, and can take everything along to their own instance later. See [docs/community.md](docs/community.md).
+
 HTTPS, calendar mail, test people, backup and updates are in [docs/deployment.md](docs/deployment.md).
 
 ## How a venue gets on the wall
@@ -110,8 +112,8 @@ Everything is signed by its author: an index can leave things out, but not make 
 
 | | |
 | --- | --- |
-| **Works** | Feeds, event data, language model and agents, duplicates, answers, calendar feeds and invitations, looks of venues and artists, network with index, installable app, sharing |
-| **Next** | Declarative recipes for single websites, flyers as pictures, a model for unclear duplicates |
+| **Works** | Feeds, event data, language model and agents, duplicates, answers, calendar feeds and invitations, looks of venues and artists, network with index, installable app, sharing, accounts for shared instances |
+| **Next** | Instances at home lend their language model to shared ones, plugins, Declarative recipes for single websites, flyers as pictures, a model for unclear duplicates |
 | **Planned** | Taste from ListenBrainz, Last.fm and others, artists linked to MusicBrainz and Wikidata, circles and friends, Fediverse bridge |
 | **Not yet proven** | Four weeks with ten real venues. Tell us which ones are read wrongly |
 
@@ -119,7 +121,7 @@ Everything is signed by its author: an index can leave things out, but not make 
 
 ## Principles
 
-- **Yours first.** One container, one SQLite file, no accounts.
+- **Yours first.** One container, one SQLite file. No account needed at home, no passwords anywhere.
 - **Every fact knows its source.** Nothing is overwritten; plugins add notes.
 - **No code over the network.** What instances share is data.
 - **Standards.** schema.org, iCalendar, iMIP, MCP, later AT Protocol or ActivityPub.
@@ -129,7 +131,7 @@ Everything is signed by its author: an index can leave things out, but not make 
 
 | | |
 | --- | --- |
-| **Run it** | [Deployment](docs/deployment.md), [agents](docs/agents.md), [index node](docs/index-node.md), [security](SECURITY.md) |
+| **Run it** | [Deployment](docs/deployment.md), [agents](docs/agents.md), [for several people](docs/community.md), [index node](docs/index-node.md), [security](SECURITY.md) |
 | **Build on it** | [Finding your way in the code](docs/development.md), [architecture](docs/architecture.md), [design](DESIGN.md), [decisions](docs/adr/) |
 | **Take part** | [Contributing](CONTRIBUTING.md), [plan](PLAN.md), [research](docs/research.md), [instructions for coding agents](AGENTS.md) |
 

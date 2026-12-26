@@ -7,6 +7,7 @@
 mod agent;
 mod assets;
 mod auth;
+mod community;
 mod config;
 mod demo;
 mod desk;
@@ -16,6 +17,7 @@ mod invites;
 mod labels;
 mod network;
 mod pages;
+mod passkey;
 mod present;
 mod publish;
 mod reader;
@@ -44,6 +46,9 @@ pub struct Inner {
     pub mailer: Option<Mailer>,
     /// Reads pages that have neither feed nor event data.
     pub model: Option<agent::Model>,
+    /// Passkey questions that wait for an answer.
+    pub questions: passkey::Questions,
+    pub limits: community::Limits,
     /// Matching compares and writes in several steps, so only one source at a time.
     pub reading: tokio::sync::Mutex<()>,
     /// Only one delivery to the index at a time.
@@ -86,6 +91,8 @@ impl App {
             reader,
             mailer,
             model,
+            questions: Default::default(),
+            limits: Default::default(),
             reading: tokio::sync::Mutex::new(()),
             publishing: tokio::sync::Mutex::new(()),
         })))

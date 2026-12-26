@@ -1,0 +1,26 @@
+{% extends "layout.html" %}
+{% import "components/macros.html" as ui %}
+{% block main %}
+<div class="narrow"><h1 class="m">Mitglieder</h1>
+{% for m in missing %}<p class="strip"><span>{{ m }}</span></p>{% endfor %}
+<h2 id="menschen">Wer hier ist</h2>
+<div class="tight">{% for p in people %}<div class="row{% if !p.owner %} tall{% endif %}"><div><b>{{ p.name }}{% if p.you %} (du){% endif %}</b><small>{{ p.seen }}</small></div>{% if p.owner %}<small>Admin</small>{% else %}<form class="flex" method="post" action="/mitglieder/{{ p.id }}/rolle"><select name="role" aria-label="Rolle von {{ p.name }}">{% for (v, l) in roles %}<option value="{{ v }}"{% if p.role.as_str() == *v %} selected{% endif %}>{{ l }}</option>{% endfor %}</select><button class="hp-btn">Ändern</button><button class="hp-btn" formaction="/betreiben/person/{{ p.id }}/entfernen" aria-label="Entfernen: {{ p.name }}">Entfernen</button></form>{% endif %}</div>{% if let Some(l) = p.link %}{% call ui::copy("Persönlicher Link", l) %}{% endif %}{% endfor %}</div>
+<p class="p" style="margin-top:12px">Mitglieder haben ihre eigene Wand und schlagen Orte vor. Kurator*innen pflegen Orte und ihr Aussehen. Admins dürfen alles, auch das hier. Entfernen löscht alles, was zu der Person gehört.</p>
+<h2 id="beitreten">Wer beitreten darf</h2>
+<form class="stack-form" method="post" action="/mitglieder/beitreten">
+<fieldset class="choice"><legend>Beitreten</legend>{% for (v, l) in [("closed", "Niemand"), ("invite", "Mit Einladung"), ("open", "Alle")] %}<label><input type="radio" name="signup" value="{{ v }}"{% if self.signup() == *v %} checked{% endif %}><span>{{ l }}</span></label>{% endfor %}</fieldset>
+<label class="hp-field">Wer die Instanz betreibt<textarea name="operator" rows="3" maxlength="500" placeholder="Name, Anschrift">{{ c.operator }}</textarea></label>
+<label class="hp-field">Kontakt<input name="contact" value="{{ c.contact }}" maxlength="200" placeholder="hallo@example.org"></label>
+<label class="hp-field">Regeln<textarea name="rules" rows="4" maxlength="5000" placeholder="Leer lassen, wenn es keine gibt">{{ c.rules }}</textarea></label>
+<p class="hint">Das alles steht öffentlich unter <a href="/ueber">Über diese Instanz</a>, zusammen mit einem Text zum Datenschutz. Der beschreibt, was das Programm tut. Er ist keine Rechtsberatung, lies ihn und ergänze, was bei dir dazukommt.</p>
+<div><button class="hp-btn" data-main>Speichern</button></div></form>
+{% if self.joining() %}<h2 id="einladen">Einladen</h2>
+{% for i in invites %}<div class="tight"><div class="row"><div><b>{{ i.what }}</b></div><form class="inline" method="post" action="/mitglieder/einladung/{{ i.code }}/zurueck"><button class="hp-btn">Zurückziehen</button></form></div>{% call ui::copy("Einladung", i.link) %}</div>{% endfor %}
+<form class="stack-form" method="post" action="/mitglieder/einladung" style="margin-top:16px"><label class="hp-field">Als<select name="role">{% for (v, l) in roles %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></label>
+<label class="hp-field">Für wie viele Personen<input type="number" name="uses" min="1" max="200" value="1"></label><p class="hint">Der Link gilt 14 Tage.</p>
+<div><button class="hp-btn" data-main>Einladung anlegen</button></div></form>{% endif %}
+<h2 id="link">Ohne Konto</h2>
+<p class="p" style="margin-bottom:12px">Zum Ausprobieren oder für zu Hause: ein persönlicher Link statt einer Anmeldung. Wer ihn hat, ist diese Person. Sobald sie einen Passkey oder eine Adresse einrichtet, gilt er nicht mehr.</p>
+<form class="stack-form" method="post" action="/betreiben/person"><label class="hp-field">Name<input name="name" placeholder="Jana" maxlength="40" required></label><div><button class="hp-btn">Person hinzufügen</button></div></form>
+</div>
+{% endblock %}

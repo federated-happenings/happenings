@@ -1,0 +1,14 @@
+{% extends "layout.html" %}
+{% block main %}
+<h1 class="m">Beitreten</h1>
+<p class="lead" style="margin-bottom:16px">{{ name }}: was um dich herum los ist, auf einer Wand.</p>
+<form class="stack-form" method="post"><input type="hidden" name="code" value="{{ code }}">
+<label class="hp-field">Name<input name="name" maxlength="40" autocomplete="nickname" required></label>
+<p class="hint">Sehen nur die Leute, die diese Instanz betreuen. Er muss nicht dein echter sein.</p>
+{% if mail %}<label class="hp-field">E-Mail{% if !must_mail %} (freiwillig){% endif %}<input name="email" type="email" autocomplete="email"{% if must_mail %} required{% endif %}></label>
+<p class="hint">Damit kommst du auch auf einem neuen Gerät herein. Wir schreiben dir sonst nicht.</p>{% endif %}
+{% if !rules.is_empty() %}<h2>Regeln</h2><p class="p" style="white-space:pre-line">{{ rules }}</p>
+<label class="check"><input type="checkbox" name="agreed" value="1" required><span>Ich halte mich daran</span></label>{% endif %}
+<div><button class="hp-btn" data-main>Beitreten</button></div></form>
+<p class="sm" style="margin-top:32px"><a href="/ueber">Wer das betreibt und was mit deinen Daten passiert</a></p>
+{% endblock %}

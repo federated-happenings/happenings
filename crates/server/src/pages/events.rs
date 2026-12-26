@@ -2,7 +2,7 @@
 
 use super::venues::Look;
 use super::{html, return_path, Page};
-use crate::auth::{Me, Owner};
+use crate::auth::{Curator, Me};
 use crate::error::{AppError, Result};
 use crate::labels;
 use crate::present::{Line, Person, Presenter, Size, Ticket, World};
@@ -16,7 +16,7 @@ use axum::{Form, Json};
 use chrono_tz::Tz;
 use happenings_core::{look, Answer};
 use happenings_poster::Format;
-use happenings_store::{EventRow, Venue};
+use happenings_store::{EventRow, Role, Venue};
 use serde::{Deserialize, Serialize};
 
 /// Times and price as a row of tiles: (label, value).
@@ -279,7 +279,7 @@ struct ArtistPage {
     tickets: Vec<Ticket>,
     rest: Vec<Line>,
     feed: String,
-    owner: bool,
+    curator: bool,
     url: Option<String>,
     sample: Option<Ticket>,
     look: Look,
@@ -334,7 +334,7 @@ pub async fn artist(
                 artist.face.as_deref(),
             )
             .back("/", "Aktuell"),
-        owner: person.profile.is_owner,
+        curator: person.profile.role >= Role::Curator,
         url: artist.url,
         sample,
         look,
@@ -362,7 +362,7 @@ pub struct DressForm {
 
 pub async fn dress_artist(
     State(app): State<App>,
-    _: Owner,
+    _: Curator,
     Path(id): Path<i64>,
     Form(f): Form<DressForm>,
 ) -> Result<Redirect> {

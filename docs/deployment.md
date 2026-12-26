@@ -26,10 +26,12 @@ Venues can also be described in files, see [config/venues](../config/venues/open
 ## Give it to test people
 
 1. Set `HAPPENINGS_ADMIN_TOKEN` and `HAPPENINGS_PUBLIC_URL`, restart.
-2. *Mehr → Betreiben → Testpersonen*: add a name, copy the link, send it privately.
+2. *Mehr → Betreiben → Mitglieder*, *Ohne Konto*: add a name, copy the link, send it privately.
 3. The person opens it and has their own wall, answers and calendar feed.
 
 `HAPPENINGS_DEMO=true` fills the wall with invented events if you want to test the interface rather than the venues. Switching it off later keeps what is there; remove the sample venues under *Orte* or start with a fresh volume.
+
+With accounts, invitations and roles: [community.md](community.md).
 
 ## Try the network
 
@@ -62,7 +64,7 @@ happenings.example.org {
 
 *Mehr → Als App* says how to install Happenings on the device at hand: home screen on iPhone and Android, dock on the Mac, start menu and taskbar on Windows. It needs HTTPS (or localhost); on a plain address in the home network the browser only makes a bookmark. A reverse proxy as above does it, or a private network such as Tailscale with its own certificates.
 
-The installed app opens signed in, keeps what you last saw for times without a network, and offers shortcuts to weekend, discover and your dates. On Android and Windows the owner can share a website with the app to add it as a venue.
+The installed app opens signed in, keeps what you last saw for times without a network, and offers shortcuts to weekend, discover and your dates. On Android and Windows you can share a website with the app to add or suggest it as a venue.
 
 Shared events link to the index, not to your instance, see [index-node.md](index-node.md). Without an index the link is the venue's website, and the poster can always be shared as a picture.
 

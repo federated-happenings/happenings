@@ -1,12 +1,16 @@
 //! Routes and what all pages share. One file per area; each page is a struct plus a template.
 
+mod account;
 mod agents;
 mod app;
 mod events;
 mod feeds;
+mod join;
 mod me;
+mod members;
 mod network;
 mod operate;
+mod suggest;
 pub mod venues;
 mod wall;
 
@@ -37,11 +41,48 @@ pub fn router(app: App) -> Router {
         .route("/dabei", get(me::going))
         .route("/mehr", get(me::settings).post(me::save_settings))
         .route("/start", get(me::start).post(me::save_start))
-        .route("/login", get(me::login).post(me::do_login))
-        .route("/p/{secret}", get(me::enter))
+        .route("/login", get(join::login).post(join::do_login))
+        .route("/login/mail", post(join::mail_login))
+        .route("/mail/{token}", get(join::ticket).post(join::use_ticket))
+        .route("/beitreten", get(join::join).post(join::do_join))
+        .route("/ueber", get(join::about))
+        .route("/p/{secret}", get(join::enter))
+        .route("/konto", get(account::show))
+        .route("/konto/name", post(account::rename))
+        .route("/konto/email", post(account::email))
+        .route("/konto/post", get(account::sent))
+        .route("/konto/passkey/entfernen", post(account::remove_passkey))
+        .route("/konto/geraet/abmelden", post(account::close_device))
+        .route("/konto/abmelden", post(account::sign_out))
+        .route(
+            "/konto/ueberall-abmelden",
+            post(account::sign_out_everywhere),
+        )
+        .route("/konto/daten.json", get(account::export))
+        .route("/konto/mitbringen", post(account::import))
+        .route("/konto/loeschen", post(account::leave))
+        .route(
+            "/passkey/login",
+            get(account::ask_login).post(account::use_passkey),
+        )
+        .route(
+            "/passkey/neu",
+            get(account::ask_new).post(account::add_passkey),
+        )
+        .route("/mitglieder", get(members::show))
+        .route("/mitglieder/beitreten", post(members::door))
+        .route("/mitglieder/einladung", post(members::invite))
+        .route(
+            "/mitglieder/einladung/{code}/zurueck",
+            post(members::withdraw),
+        )
+        .route("/mitglieder/{id}/rolle", post(members::set_role))
         .route("/orte", get(venues::list))
         .route("/orte/neu", get(venues::new).post(venues::try_address))
         .route("/orte/anlegen", post(venues::create))
+        .route("/orte/vorschlagen", post(suggest::suggest))
+        .route("/orte/vorschlaege", get(suggest::list))
+        .route("/orte/vorschlaege/{id}/ablehnen", post(suggest::decline))
         .route("/ort/{id}", get(venues::show))
         .route("/ort/{id}/folgen", post(venues::follow))
         .route("/ort/{id}/aussehen", post(venues::look))
@@ -50,11 +91,8 @@ pub fn router(app: App) -> Router {
         .route("/ort/{id}/angaben", post(venues::save))
         .route("/ort/{id}/entfernen", post(venues::delete))
         .route("/betreiben", get(operate::show))
-        .route("/betreiben/person", post(operate::add_person))
-        .route(
-            "/betreiben/person/{id}/entfernen",
-            post(operate::remove_person),
-        )
+        .route("/betreiben/person", post(members::add))
+        .route("/betreiben/person/{id}/entfernen", post(members::remove))
         .route("/app.webmanifest", get(app::manifest))
         .route("/app/{key}", get(app::enter))
         .route("/sw.js", get(app::worker))

@@ -7,6 +7,9 @@
 - **Private data stays private.** Circle and private events, RSVPs within circles, and images (flyers, story screenshots) never reach an index node.
 - **Secrets live in `.env`.** API keys, mailbox credentials and tokens are never stored in the database or in recipes, and never logged.
 - **Public instances need an admin token.** Without `HAPPENINGS_ADMIN_TOKEN` everyone who reaches the address is the owner. With it, nobody sees anything without the token or a personal link.
+- **The database cannot sign anybody in.** Devices and links from mails are stored as digests only. Passkeys are checked for this address, with user verification, and every question is good for one answer.
+- **Personal links are the exception.** They are kept as they are, because admins have to be able to copy them. They end when their person has a passkey or a confirmed address.
+- **Mails go where they were asked for.** Links are good for 15 minutes and one use, limited per address, and carry no text by strangers. Members of shared instances can send calendar invitations only to their own confirmed address.
 - **The installed app has a key, too.** Its start address opens the profile. It is only in the manifest of a person who is signed in.
 - **Sharing never shows your address.** Shared links lead to the index or to the venue.
 - **Personal links are keys.** Whoever has a person's link is that person (ADR 0014). Feed addresses carry a separate key that only opens feeds.

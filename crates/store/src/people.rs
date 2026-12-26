@@ -49,12 +49,48 @@ impl Default for Settings {
     }
 }
 
+/// What somebody may do on an instance (ADR 0021). Every role may do what those before may.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
+pub enum Role {
+    /// Own wall, own answers; may suggest venues.
+    #[default]
+    Member,
+    /// Looks after venues and their looks.
+    Curator,
+    /// Looks after people, network, agents.
+    Admin,
+}
+
+impl Role {
+    pub const ALL: [Role; 3] = [Role::Member, Role::Curator, Role::Admin];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Role::Member => "member",
+            Role::Curator => "curator",
+            Role::Admin => "admin",
+        }
+    }
+}
+
+impl From<String> for Role {
+    /// Unknown means: as little as possible.
+    fn from(s: String) -> Self {
+        let known = Role::ALL.into_iter().find(|r| r.as_str() == s);
+        known.unwrap_or_default()
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Profile {
     pub id: i64,
     pub name: String,
     pub secret: String,
+    /// Has the admin token. There is exactly one.
     pub is_owner: bool,
+    pub role: Role,
+    /// Confirmed address for signing in.
+    pub email: Option<String>,
     pub settings: Settings,
     pub seen_at: Option<DateTime<Utc>>,
 }
@@ -65,6 +101,8 @@ struct ProfileRow {
     name: String,
     secret: String,
     is_owner: bool,
+    role: String,
+    email: Option<String>,
     settings: String,
     seen_at: Option<DateTime<Utc>>,
 }
@@ -76,6 +114,8 @@ impl From<ProfileRow> for Profile {
             name: r.name,
             secret: r.secret,
             is_owner: r.is_owner,
+            role: r.role.into(),
+            email: r.email,
             settings: serde_json::from_str(&r.settings).unwrap_or_default(),
             seen_at: r.seen_at,
         }
@@ -97,7 +137,8 @@ pub struct Invitation {
     pub sent_at: DateTime<Utc>,
 }
 
-const PROFILE: &str = "SELECT id, name, secret, is_owner, settings, seen_at FROM profile";
+const PROFILE: &str =
+    "SELECT id, name, secret, is_owner, role, email, settings, seen_at FROM profile";
 
 impl Store {
     pub async fn profiles(&self) -> Result<Vec<Profile>> {
@@ -112,8 +153,17 @@ impl Store {
     }
 
     pub async fn profile_by_secret(&self, secret: &str) -> Result<Option<Profile>> {
-        let row: Option<ProfileRow> = sqlx::query_as(&format!("{PROFILE} WHERE secret = ?"))
-            .bind(secret)
+        self.profile_where("secret = ?", secret).await
+    }
+
+    /// `condition` is one of ours, never something typed.
+    pub(crate) async fn profile_where(
+        &self,
+        condition: &str,
+        value: &str,
+    ) -> Result<Option<Profile>> {
+        let row: Option<ProfileRow> = sqlx::query_as(&format!("{PROFILE} WHERE {condition}"))
+            .bind(value)
             .fetch_optional(&self.db)
             .await?;
         Ok(row.map(Profile::from))
@@ -122,12 +172,13 @@ impl Store {
     /// The secret is drawn by SQLite: 32 random bytes as hex.
     pub async fn create_profile(&self, name: &str, is_owner: bool) -> Result<Profile> {
         let row: ProfileRow = sqlx::query_as(
-            "INSERT INTO profile (name, secret, is_owner, created_at)
-             VALUES (?, lower(hex(randomblob(32))), ?, ?)
-             RETURNING id, name, secret, is_owner, settings, seen_at",
+            "INSERT INTO profile (name, secret, is_owner, role, created_at)
+             VALUES (?, lower(hex(randomblob(32))), ?, ?, ?)
+             RETURNING id, name, secret, is_owner, role, email, settings, seen_at",
         )
         .bind(name)
         .bind(is_owner)
+        .bind(if is_owner { Role::Admin } else { Role::Member }.as_str())
         .bind(Utc::now())
         .fetch_one(&self.db)
         .await?;

@@ -201,6 +201,7 @@ dependencies = [
  "matchit",
  "memchr",
  "mime",
+ "multer",
  "percent-encoding",
  "pin-project-lite",
  "serde_core",
@@ -1055,7 +1056,7 @@ dependencies = [
 
 [[package]]
 name = "happenings-core"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "chrono",
  "serde",
@@ -1063,7 +1064,7 @@ dependencies = [
 
 [[package]]
 name = "happenings-extract-ical"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "chrono",
  "chrono-tz",
@@ -1074,7 +1075,7 @@ dependencies = [
 
 [[package]]
 name = "happenings-extract-jsonld"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "chrono",
  "chrono-tz",
@@ -1086,7 +1087,7 @@ dependencies = [
 
 [[package]]
 name = "happenings-extract-llm"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "chrono",
  "chrono-tz",
@@ -1099,11 +1100,11 @@ dependencies = [
 
 [[package]]
 name = "happenings-extract-recipe"
-version = "0.5.0"
+version = "0.6.0"
 
 [[package]]
 name = "happenings-index"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "anyhow",
  "askama",
@@ -1125,7 +1126,7 @@ dependencies = [
 
 [[package]]
 name = "happenings-network"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "chrono",
  "ed25519-dalek",
@@ -1137,7 +1138,7 @@ dependencies = [
 
 [[package]]
 name = "happenings-output-ical"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "chrono",
  "chrono-tz",
@@ -1147,7 +1148,7 @@ dependencies = [
 
 [[package]]
 name = "happenings-output-imip"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "async-imap",
  "chrono",
@@ -1165,7 +1166,7 @@ dependencies = [
 
 [[package]]
 name = "happenings-plugin-api"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "chrono-tz",
  "happenings-core",
@@ -1176,7 +1177,7 @@ dependencies = [
 
 [[package]]
 name = "happenings-poster"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "chrono",
  "chrono-tz",
@@ -1187,11 +1188,12 @@ dependencies = [
 
 [[package]]
 name = "happenings-server"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "anyhow",
  "askama",
  "axum",
+ "base64 0.22.1",
  "chrono",
  "chrono-tz",
  "dotenvy",
@@ -1209,6 +1211,7 @@ dependencies = [
  "image",
  "reqwest",
  "resvg",
+ "ring",
  "rust-embed",
  "scraper",
  "serde",
@@ -1226,7 +1229,7 @@ dependencies = [
 
 [[package]]
 name = "happenings-store"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "chrono",
  "happenings-core",
@@ -1888,6 +1891,23 @@ checksum = "c43bc72de2af4ccf9054523f29f90a5d5358c7fa55b10cbed92de2208ba71191"
 dependencies = [
  "num-traits",
  "pxfm",
+]
+
+[[package]]
+name = "multer"
+version = "3.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "83e87776546dc87511aa5ee218730c92b666d7264ab6ed41f9d215af9cd5224b"
+dependencies = [
+ "bytes",
+ "encoding_rs",
+ "futures-util",
+ "http",
+ "httparse",
+ "memchr",
+ "mime",
+ "spin",
+ "version_check",
 ]
 
 [[package]]

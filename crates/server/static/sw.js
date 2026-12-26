@@ -6,7 +6,7 @@ var FIRST=["/offline","/static/happenings.css"+V,"/static/app.css"+V,"/static/ha
 /* Only what somebody wants to look up on the way. Never pages with keys or links of others. */
 function worthKeeping(path){return path==="/"||path==="/dabei"||path==="/orte"||/^\/(event|ort|kuenstler)\/[^/]+$/.test(path)}
 /* Another person may sign in on this device. */
-function changesPerson(path){return path==="/login"||path.indexOf("/p/")===0}
+function changesPerson(path){return path==="/login"||/^\/(p|mail|beitreten)(\/|$)/.test(path)}
 
 self.addEventListener("install",function(e){
   e.waitUntil(caches.open(FILES).then(function(c){return c.addAll(FIRST)}).then(function(){return self.skipWaiting()}));

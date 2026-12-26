@@ -1,8 +1,9 @@
 //! Who is asking? (ADR 0014)
 //!
-//! There are no accounts. Every person has a profile, and a cookie with the profile's secret.
-//! The owner gets it with the admin token, test people get it with their personal link.
-//! Without an admin token the instance is private by network, and everyone is the owner.
+//! Every person has a profile. Whoever signs in gets a cookie with a random token for this
+//! device; the database only knows its digest (ADR 0021). Personal links put the profile's
+//! secret into the same cookie. Without an admin token the instance is private by network,
+//! and everyone is the owner.
 
 use crate::error::{AppError, Result};
 use crate::App;
@@ -10,7 +11,8 @@ use axum::extract::{FromRequestParts, Request, State};
 use axum::http::{header, request::Parts, HeaderMap, HeaderValue, Method, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
-use happenings_store::Profile;
+use happenings_store::{Profile, Role};
+use ring::rand::SecureRandom;
 use sha2::{Digest, Sha256};
 
 const COOKIE: &str = "happenings";
@@ -18,15 +20,33 @@ const COOKIE: &str = "happenings";
 /// The person behind a request.
 pub struct Me(pub Profile);
 
+/// The person, if they look after venues here.
+pub struct Curator(pub Profile);
+
 /// The person, if they run this instance.
-pub struct Owner(pub Profile);
+pub struct Admin(pub Profile);
+
+/// What the cookie says, for pages that need to know this device.
+pub struct Key(pub String);
+
+impl FromRequestParts<App> for Key {
+    type Rejection = std::convert::Infallible;
+
+    async fn from_request_parts(parts: &mut Parts, _: &App) -> Result<Self, Self::Rejection> {
+        Ok(Key(cookie(&parts.headers).unwrap_or_default()))
+    }
+}
 
 impl FromRequestParts<App> for Me {
     type Rejection = AppError;
 
     async fn from_request_parts(parts: &mut Parts, app: &App) -> Result<Self> {
-        if let Some(secret) = cookie(&parts.headers) {
-            if let Some(p) = app.store.profile_by_secret(&secret).await? {
+        if let Some(key) = cookie(&parts.headers) {
+            let known = match app.store.profile_by_session(&digest(&key)).await? {
+                None => app.store.profile_by_secret(&key).await?,
+                p => p,
+            };
+            if let Some(p) = known {
                 let stale = p
                     .seen_at
                     .is_none_or(|t| chrono::Utc::now() - t > chrono::Duration::minutes(10));
@@ -43,16 +63,102 @@ impl FromRequestParts<App> for Me {
     }
 }
 
-impl FromRequestParts<App> for Owner {
+async fn at_least(role: Role, parts: &mut Parts, app: &App) -> Result<Profile> {
+    let Me(p) = Me::from_request_parts(parts, app).await?;
+    if p.role >= role {
+        Ok(p)
+    } else {
+        Err(AppError::Forbidden)
+    }
+}
+
+impl FromRequestParts<App> for Curator {
     type Rejection = AppError;
 
     async fn from_request_parts(parts: &mut Parts, app: &App) -> Result<Self> {
-        let Me(p) = Me::from_request_parts(parts, app).await?;
-        if p.is_owner {
-            Ok(Owner(p))
-        } else {
-            Err(AppError::Forbidden)
-        }
+        at_least(Role::Curator, parts, app).await.map(Curator)
+    }
+}
+
+impl FromRequestParts<App> for Admin {
+    type Rejection = AppError;
+
+    async fn from_request_parts(parts: &mut Parts, app: &App) -> Result<Self> {
+        at_least(Role::Admin, parts, app).await.map(Admin)
+    }
+}
+
+pub fn random<const N: usize>() -> anyhow::Result<[u8; N]> {
+    let mut bytes = [0; N];
+    ring::rand::SystemRandom::new()
+        .fill(&mut bytes)
+        .map_err(|_| anyhow::anyhow!("no random numbers"))?;
+    Ok(bytes)
+}
+
+/// Something nobody guesses, for cookies and links.
+pub fn token() -> anyhow::Result<String> {
+    Ok(hex(&random::<32>()?))
+}
+
+/// What the database may know about a token.
+pub fn digest(token: &str) -> String {
+    hex(&Sha256::digest(token))
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// Signs a person in on this device. Returns the cookie.
+pub async fn sign_in(
+    app: &App,
+    profile: i64,
+    headers: &HeaderMap,
+) -> Result<[(header::HeaderName, String); 1]> {
+    let key = token()?;
+    app.store
+        .open_session(
+            profile,
+            &digest(&key),
+            &digest(&app_key(&key)),
+            &device(headers),
+        )
+        .await?;
+    Ok(set_cookie(app, &key))
+}
+
+/// "Firefox auf Linux", so people recognise their devices.
+pub fn device(headers: &HeaderMap) -> String {
+    let agent = headers
+        .get(header::USER_AGENT)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or_default();
+    let find = |all: &[(&str, &'static str)]| {
+        all.iter()
+            .find(|(k, _)| agent.contains(k))
+            .map(|(_, name)| *name)
+    };
+    let on = find(&[
+        ("iPhone", "iPhone"),
+        ("iPad", "iPad"),
+        ("Android", "Android"),
+        ("Macintosh", "Mac"),
+        ("Windows", "Windows"),
+        ("Linux", "Linux"),
+    ]);
+    let with = find(&[
+        ("Firefox", "Firefox"),
+        ("FxiOS", "Firefox"),
+        ("Edg", "Edge"),
+        ("CriOS", "Chrome"),
+        ("Chrome", "Chrome"),
+        ("Safari", "Safari"),
+    ]);
+    match (with, on) {
+        (Some(w), Some(o)) => format!("{w} auf {o}"),
+        (Some(x), None) | (None, Some(x)) => x.into(),
+        _ => "Unbekanntes Gerät".into(),
     }
 }
 
@@ -101,18 +207,23 @@ pub fn same_token(a: &str, b: &str) -> bool {
     Sha256::digest(a) == Sha256::digest(b)
 }
 
+pub fn no_cookie() -> [(header::HeaderName, String); 1] {
+    [(
+        header::SET_COOKIE,
+        format!("{COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0"),
+    )]
+}
+
 /// Calendar apps fetch feeds without cookies. Their address carries a key that opens
 /// nothing but the feeds.
 pub fn feed_key(p: &Profile) -> String {
-    let digest = Sha256::digest(format!("feed:{}", p.secret));
-    digest.iter().take(16).map(|b| format!("{b:02x}")).collect()
+    hex(&Sha256::digest(format!("feed:{}", p.secret))[..16])
 }
 
 /// Installed apps start with this in their address, because some systems give them no
-/// cookies (ADR 0020). It opens the profile, like the personal link.
-pub fn app_key(p: &Profile) -> String {
-    let digest = Sha256::digest(format!("app:{}", p.secret));
-    digest.iter().map(|b| format!("{b:02x}")).collect()
+/// cookies (ADR 0020). It is made from the cookie, but the cookie cannot be made from it.
+pub fn app_key(cookie: &str) -> String {
+    digest(&format!("app:{cookie}"))
 }
 
 /// Security headers for all pages, and a check that forms come from our own pages.

@@ -1,0 +1,10 @@
+{% extends "layout.html" %}
+{% block main %}
+<div class="narrow"><h1 class="m">Ort vorschlagen</h1>
+<form class="stack-form" method="post" action="/orte/vorschlagen"><label class="hp-field">Website<input name="url" type="text" inputmode="url" autocapitalize="off" autocorrect="off" value="{{ url }}" placeholder="hof12.de/programm" required></label>
+<label class="hp-field">Warum? (freiwillig)<input name="note" maxlength="300"></label>
+<p class="hint">Jemand, der die Orte hier pflegt, sieht sich das an. Klappt es, folgst du dem Ort automatisch.</p>
+<div><button class="hp-btn" data-main>Vorschlagen</button></div></form>
+{% if !mine.is_empty() %}<h2>Deine Vorschläge</h2><div class="tight">{% for w in mine %}{% if let Some(v) = w.s.venue_id %}<a class="row" href="/ort/{{ v }}"><div><b>{{ w.site }}</b><small>{{ w.when }}</small></div><small>ist da</small></a>{% else %}<div class="row"><div><b>{{ w.site }}</b><small>{{ w.when }}</small></div><small>{% if w.s.state == "open" %}wird angesehen{% else %}abgelehnt{% endif %}</small></div>{% endif %}{% endfor %}</div>{% endif %}
+</div>
+{% endblock %}

@@ -125,4 +125,29 @@ if(button){
   var hint=installed?"installed":apple?"ios":!isSecureContext?"insecure":/Mac/.test(navigator.userAgent)?"mac":"other";
   document.querySelector('[data-app="'+hint+'"]').hidden=false;
 }
+/* Passkeys: the browser asks the person, the server checks what comes back. */
+function bytes(t){return Uint8Array.from(atob(t.replace(/-/g,"+").replace(/_/g,"/")),function(c){return c.charCodeAt(0)})}
+function text(b){return btoa(String.fromCharCode.apply(null,new Uint8Array(b))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"")}
+function make(q){
+  return navigator.credentials.create({publicKey:{challenge:bytes(q.challenge),rp:{id:q.rpId,name:q.place},user:{id:bytes(q.user),name:q.name,displayName:q.name},
+    pubKeyCredParams:[{type:"public-key",alg:-7},{type:"public-key",alg:-257}],excludeCredentials:q.known.map(function(k){return{type:"public-key",id:bytes(k)}}),
+    authenticatorSelection:{residentKey:"required",userVerification:"required"},attestation:"none",timeout:240000}}).then(function(c){
+    var r=c.response,key=r.getPublicKey&&r.getPublicKey();if(!key)throw new Error("Dieser Browser ist dafür zu alt.");
+    return{id:c.id,client:text(r.clientDataJSON),data:text(r.getAuthenticatorData()),key:text(key)}});
+}
+function show(q){
+  return navigator.credentials.get({publicKey:{challenge:bytes(q.challenge),rpId:q.rpId,userVerification:"required",timeout:240000}}).then(function(c){
+    var r=c.response;return{id:c.id,client:text(r.clientDataJSON),data:text(r.authenticatorData),signature:text(r.signature)}});
+}
+if(window.PublicKeyCredential)document.querySelectorAll("[data-passkey-box]").forEach(function(b){b.hidden=false}),document.querySelectorAll("[data-passkey-none]").forEach(function(b){b.hidden=true});
+document.addEventListener("click",function(e){
+  var b=e.target.closest("[data-passkey]");if(!b||b.disabled)return;
+  var url="/passkey/"+b.dataset.passkey;b.disabled=true;
+  fetch(url).then(function(r){if(!r.ok||r.redirected)throw new Error("Das hat nicht geklappt. Lade die Seite neu.");return r.json()}).then(b.dataset.passkey==="neu"?make:show)
+    .then(function(said){return fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(said)})})
+    .then(function(r){return r.json()}).then(function(r){if(!r.to)throw new Error(r.problem);if(r.to.split("#")[0]===location.pathname+location.search)location.reload();else location.href=r.to})
+    .catch(function(x){b.disabled=false;
+      if(x.name==="InvalidStateError")toast("Dieses Gerät hat schon einen Passkey für dein Konto.");
+      else if(x.name!=="NotAllowedError"&&x.name!=="AbortError")toast(x.message)});
+});
 })();

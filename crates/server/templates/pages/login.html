@@ -1,8 +1,16 @@
 {% extends "layout.html" %}
 {% block main %}
 <h1 class="m">Anmelden</h1>
+{% if about %}<p class="lead" style="margin-bottom:16px">{{ name }}: was um dich herum los ist, auf einer Wand.</p>{% endif %}
 {% if wrong %}<p class="strip" role="alert">Das ist nicht der richtige Zugangsschlüssel.</p>{% endif %}
-<form class="stack-form" method="post"><label class="hp-field">Zugangsschlüssel<input name="token" type="password" autocomplete="current-password" required autofocus></label>
-<p class="hint">Der Wert von HAPPENINGS_ADMIN_TOKEN. Testpersonen brauchen ihn nicht, sie öffnen ihren persönlichen Link.</p>
-<div><button class="hp-btn" data-main>Anmelden</button></div></form>
+{% if passkeys %}<div data-passkey-box hidden style="margin-bottom:24px"><button type="button" class="hp-btn" data-main data-passkey="login">Mit Passkey anmelden</button><p class="hint" style="margin-top:8px">Mit Fingerabdruck, Gesicht oder Bildschirmsperre.</p></div>{% endif %}
+{% if mail %}<form class="stack-form" method="post" action="/login/mail" style="margin-bottom:24px"><label class="hp-field">E-Mail<input name="email" type="email" autocomplete="email" required></label>
+<div><button class="hp-btn"{% if !passkeys %} data-main{% endif %}>Link per Mail schicken</button></div></form>{% endif %}
+{% if open %}<h2>Neu hier?</h2><p class="p" style="margin-bottom:12px">Ein Konto kostet nichts. Du brauchst einen Namen und eine E-Mail-Adresse.</p><div style="margin-bottom:24px"><a class="hp-btn" href="/beitreten">Beitreten</a></div>{% endif %}
+{% if passkeys || mail || open %}<details{% if wrong %} open{% endif %}><summary>Mit Zugangsschlüssel</summary>{% endif %}
+<form class="stack-form" method="post" action="/login"><label class="hp-field">Zugangsschlüssel<input name="token" type="password" autocomplete="current-password" required{% if !passkeys && !mail && !open %} autofocus{% endif %}></label>
+<p class="hint">Für die Person, die diese Instanz betreibt: der Wert von HAPPENINGS_ADMIN_TOKEN. Wer einen persönlichen Link hat, öffnet einfach den.</p>
+<div><button class="hp-btn"{% if !passkeys && !mail %} data-main{% endif %}>Anmelden</button></div></form>
+{% if passkeys || mail || open %}</details>{% endif %}
+{% if about %}<p class="sm" style="margin-top:32px"><a href="/ueber">Impressum, Regeln und Datenschutz</a></p>{% endif %}
 {% endblock %}

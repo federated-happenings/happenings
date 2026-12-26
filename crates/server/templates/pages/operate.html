@@ -4,10 +4,8 @@
 <div class="narrow"><h1 class="m">Betreiben</h1>
 <p class="p" style="margin-bottom:16px">Für die Person, die diese Instanz betreut. Wer nur ausgehen will, braucht das nie.</p>
 {% for w in warnings %}<p class="strip"><span>{{ w }}</span></p>{% endfor %}
-<h2 id="personen">Testpersonen</h2>
-<p class="p" style="margin-bottom:12px">Jede Person bekommt einen eigenen Link und damit eigene Antworten, Orte und Einstellungen. Wer den Link hat, ist diese Person.</p>
-<div class="tight">{% for p in people %}<div class="row"><div><b>{{ p.name }}</b><small>{{ p.seen }}</small></div><form class="inline" method="post" action="/betreiben/person/{{ p.id }}/entfernen"><button class="hp-btn">Entfernen</button></form></div>{% call ui::copy("Persönlicher Link", p.link) %}{% endfor %}</div>
-<form class="stack-form" method="post" action="/betreiben/person" style="margin-top:16px"><label class="hp-field">Name<input name="name" placeholder="Jana" maxlength="40"></label><div><button class="hp-btn" data-main>Person hinzufügen</button></div></form>
+<h2>Menschen</h2>
+<div class="tight"><a class="row" href="/mitglieder"><div><b>Mitglieder</b><small>{{ people }} hier. Einladen, Rollen, persönliche Links.</small></div></a></div>
 <h2>Netzwerk</h2>
 <div class="tight"><a class="row" href="/netzwerk"><div><b>Andere Instanzen</b><small>Du folgst {{ peers }}. Teilen ist {% if sharing %}an{% else %}aus{% endif %}.</small></div></a></div>
 <h2>Agenten</h2>
