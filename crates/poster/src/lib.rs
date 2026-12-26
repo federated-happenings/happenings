@@ -15,6 +15,8 @@ use std::sync::{Arc, OnceLock};
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
 pub struct Poster {
     pub title: String,
+    /// The people, if they lead (`happenings_core::billing`). The title is small then.
+    pub names: Vec<String>,
     pub venue: String,
     pub city: String,
     pub kind: String,
@@ -155,15 +157,20 @@ impl Ruler<'_> {
         Some(lines)
     }
 
-    /// The largest size at which the text fits, and its lines.
-    fn fit(&self, text: &str, w: f32, h: f32, leading: f32, max: f32) -> (f32, Vec<String>) {
-        let words: Vec<&str> = text
-            .split_whitespace()
-            .flat_map(|w| w.split_inclusive('-'))
+    /// The largest size at which all parts fit, each on lines of its own, and the lines.
+    fn fit(&self, parts: &[&str], w: f32, h: f32, leading: f32, max: f32) -> (f32, Vec<String>) {
+        let parts: Vec<Vec<&str>> = parts
+            .iter()
+            .map(|p| {
+                p.split_whitespace()
+                    .flat_map(|w| w.split_inclusive('-'))
+                    .collect()
+            })
             .collect();
         let mut size = max;
         while size > 30.0 {
-            if let Some(lines) = self.wrap(&words, w / size) {
+            let lines: Option<Vec<_>> = parts.iter().map(|p| self.wrap(p, w / size)).collect();
+            if let Some(lines) = lines.map(|l| l.concat()) {
                 if lines.len() as f32 * size * leading <= h {
                     return (size, lines);
                 }
@@ -171,8 +178,9 @@ impl Ruler<'_> {
             size *= 0.96;
         }
         // Very long: small, and cut where the room ends.
-        let words: Vec<String> = words
+        let words: Vec<String> = parts
             .iter()
+            .flatten()
             .map(|w| w.chars().take(30).collect::<String>())
             .collect();
         let words: Vec<&str> = words.iter().map(String::as_str).collect();
@@ -281,9 +289,20 @@ fn svg(p: &Poster, format: Format) -> Option<String> {
 
     let (family, font, leading) = voice(p.face);
     let from = head + small * 0.9;
-    let area = base - date * 0.95 - from;
+    let mut area = base - date * 0.95 - from;
+    let mut parts = vec![p.title.as_str()];
+    if !p.names.is_empty() {
+        area -= small * 1.5;
+        let mut title = p.title.clone();
+        while plain.width(&title) * small > w - 2.0 * pad {
+            title.pop();
+        }
+        let y = base - date * 0.95 - small * 0.3;
+        text(pad, y, small, "HP Text, HP Text X", &ink, "start", &title);
+        parts = p.names.iter().map(String::as_str).collect();
+    }
     let (size, lines) = Ruler::new(font)?.fit(
-        &p.title,
+        &parts,
         w - 2.0 * pad,
         area,
         leading,
@@ -335,6 +354,82 @@ pub fn png(p: &Poster, format: Format) -> Option<Vec<u8>> {
     map.encode_png().ok()
 }
 
+/// How wide a headline must be to stand on one line, on two, and so on, in units of its font
+/// size: (lines, width). The stylesheet picks the largest size from it that fits its sheet.
+/// Every part starts a new line. Words above `long` letters may be broken by the browser.
+pub fn widths(face: Face, parts: &[&str], long: usize) -> Vec<(usize, f32)> {
+    const MOST: usize = 12;
+    let Some(ruler) = Ruler::new(voice(face).1) else {
+        return Vec::new();
+    };
+    let space = ruler.width(" ");
+    // (width, gap before it, rest of a broken word)
+    let parts: Vec<Vec<(f32, f32, bool)>> = parts
+        .iter()
+        .map(|part| {
+            let mut pieces = Vec::new();
+            for word in part.split_whitespace() {
+                for (i, piece) in word.split_inclusive('-').enumerate() {
+                    let gap = if i == 0 { space } else { 0.0 };
+                    let letters: Vec<char> = piece.chars().collect();
+                    if letters.len() <= long {
+                        pieces.push((ruler.width(piece), gap, false));
+                        continue;
+                    }
+                    // Hyphenation is up to the browser, so this is only about where it breaks.
+                    for (k, some) in letters.chunks(12).enumerate() {
+                        let text: String = some.iter().chain(&['-']).collect();
+                        let gap = if k == 0 { gap } else { 0.0 };
+                        pieces.push((ruler.width(&text), gap, k > 0));
+                    }
+                }
+            }
+            pieces
+        })
+        .collect();
+    let lines = |room: f32| {
+        let (mut count, mut broken) = (0, 0);
+        for part in &parts {
+            let mut at = f32::INFINITY;
+            for (width, gap, rest) in part {
+                if at + gap + width <= room + 0.001 {
+                    at += gap + width;
+                } else {
+                    count += 1;
+                    broken = broken.max(usize::from(*rest));
+                    at = *width;
+                }
+            }
+        }
+        // The browser may break earlier than we did and need one line more.
+        count + broken
+    };
+    // Only the width of some run of words can be the width of the longest line.
+    let mut rooms = Vec::new();
+    for part in &parts {
+        for from in 0..part.len().min(80) {
+            let mut at = 0.0;
+            for (i, (width, gap, _)) in part[from..].iter().take(80).enumerate() {
+                at += width + if i == 0 { 0.0 } else { *gap };
+                rooms.push(at);
+            }
+        }
+    }
+    let least = parts.iter().flatten().map(|p| p.0).fold(0.0, f32::max);
+    rooms.retain(|r| *r >= least);
+    rooms.sort_by(f32::total_cmp);
+    let mut out: Vec<(usize, f32)> = Vec::new();
+    // From narrow to wide the number of lines falls; the first width of each is the best.
+    for room in rooms {
+        let n = lines(room);
+        if n > 0 && n <= MOST && out.last().is_none_or(|(m, _)| n < *m) {
+            out.push((n, room));
+        }
+    }
+    out.reverse();
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -365,6 +460,31 @@ mod tests {
     }
 
     #[test]
+    fn headlines_are_measured_line_by_line() {
+        let n = |parts: &[&str]| {
+            let w = widths(Face::Narrow, parts, 14);
+            assert!(w.windows(2).all(|w| w[0].0 < w[1].0 && w[0].1 > w[1].1));
+            w.into_iter().map(|w| w.0).collect::<Vec<_>>()
+        };
+        assert_eq!(n(&["Clubnight"]), [1]);
+        assert_eq!(n(&["Lange Nacht"]), [1, 2]);
+        // Every name starts a line; the two with a space may take a second one.
+        assert_eq!(n(&["DJ Nordbahn", "Rasterfeld", "Lotte Fluss"]), [3, 4, 5]);
+        assert!(n(&[]).is_empty());
+        assert!(!n(&[&"Wort ".repeat(40)]).is_empty());
+    }
+
+    #[test]
+    fn people_lead_in_the_picture() {
+        let mut p = poster("Clubnight");
+        p.names = vec!["DJ Nordbahn".into(), "Rasterfeld".into()];
+        let svg = svg(&p, Format::Wide).unwrap();
+        let at = |s: &str| svg.find(s).unwrap();
+        assert!(svg.contains("Clubnight") && at("DJ Nordbahn") < at("Rasterfeld"));
+        assert!(png(&p, Format::Story).is_some());
+    }
+
+    #[test]
     fn every_title_finds_room() {
         let r = Ruler::new(NARROW).unwrap();
         let long = "Donaudampfschifffahrtsgesellschaft ".repeat(20);
@@ -375,7 +495,7 @@ mod tests {
             &"x".repeat(200),
             "東京 <b>&",
         ] {
-            let (size, lines) = r.fit(t, 1088.0, 300.0, 0.88, 230.0);
+            let (size, lines) = r.fit(&[t], 1088.0, 300.0, 0.88, 230.0);
             assert!(!lines.is_empty(), "{t}");
             assert!(lines.len() as f32 * size * 0.88 <= 301.0, "{t}");
             assert!(lines.iter().all(|l| r.width(l) * size <= 1089.0), "{t}");

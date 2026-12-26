@@ -132,6 +132,12 @@ function jobs(){
 }
 jobs();
 
+/* The server measured the headline in the old typeface; the new one is wider or narrower. */
+function voice(sample,face){
+  var f=sample.querySelector(".hp-fit"),wide=function(){return parseFloat(getComputedStyle(sample).getPropertyValue("--cw"))},old=wide();
+  sample.dataset.face=face;
+  for(var n=1,k=wide()/old,w;n<=12;n++)if((w=f.style.getPropertyValue("--w"+n)))f.style.setProperty("--w"+n,w*k);
+}
 var typing;
 document.addEventListener("input",function(e){
   var t=e.target;
@@ -141,7 +147,7 @@ document.addEventListener("input",function(e){
     var url="/suche?q="+encodeURIComponent(t.value);
     fetch(url).then(function(r){return r.text()}).then(function(html){$("hits").innerHTML=new DOMParser().parseFromString(html,"text/html").getElementById("hits").innerHTML;history.replaceState(null,"",url)});
   },250)}
-  if(t.name==="face"){var sample=document.querySelector("#look .hp-ticket");if(sample)sample.dataset.face=t.value}
+  if(t.name==="face"){var sample=document.querySelector("#look .hp-ticket");if(sample)voice(sample,t.value)}
   if(t.type==="color"){
     var f=t.form,s=document.querySelector("#look .hp-ticket"),p=f.elements.paper.value,i=f.elements.ink.value,r=H.contrast(p,i),used=H.ink(p,i);
     if(s){s.style.setProperty("--gp",p);s.style.setProperty("--gi",used)}
