@@ -555,6 +555,7 @@ mod tests {
             extractor: "ical".into(),
             raw_hash: "h".into(),
             feed_url: None,
+            pages: None,
         };
         s.finish_run(a, &read).await.unwrap();
         assert_eq!(s.due_channels(now).await.unwrap().len(), 1);

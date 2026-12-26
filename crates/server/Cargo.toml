@@ -19,6 +19,7 @@ happenings-plugin-api.workspace = true
 happenings-store.workspace = true
 happenings-extract-ical.workspace = true
 happenings-extract-jsonld.workspace = true
+happenings-extract-llm.workspace = true
 happenings-output-ical.workspace = true
 happenings-output-imip.workspace = true
 anyhow.workspace = true

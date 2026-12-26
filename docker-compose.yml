@@ -14,6 +14,8 @@ services:
       HAPPENINGS_LISTEN: 0.0.0.0:4277
     ports:
       - "${HAPPENINGS_PORT:-4277}:4277"
+    # A model on this machine is reachable as http://host.docker.internal:11434/v1
+    extra_hosts: ["host.docker.internal:host-gateway"]
     volumes:
       - data:/data
       - ./config/venues:/venues:ro

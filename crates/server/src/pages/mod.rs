@@ -1,11 +1,12 @@
 //! Routes and what all pages share. One file per area; each page is a struct plus a template.
 
+mod agents;
 mod events;
 mod feeds;
 mod me;
 mod network;
 mod operate;
-mod venues;
+pub mod venues;
 mod wall;
 
 use crate::error::Result;
@@ -52,6 +53,14 @@ pub fn router(app: App) -> Router {
             "/betreiben/person/{id}/entfernen",
             post(operate::remove_person),
         )
+        .route("/agenten", get(agents::show))
+        .route("/agenten/schluessel", post(agents::set_key))
+        .route("/mcp", post(agents::mcp))
+        .route(
+            "/api/v1/venues",
+            get(agents::venues).post(agents::add_venue),
+        )
+        .route("/api/v1/events", get(agents::events).post(agents::submit))
         .route("/netzwerk", get(network::show))
         .route("/netzwerk/teilen", post(network::share))
         .route("/netzwerk/folgen", post(network::follow))

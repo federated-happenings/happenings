@@ -56,6 +56,18 @@ impl Store {
         Ok(())
     }
 
+    /// Puts a new random secret under a key.
+    pub async fn draw_secret(&self, key: &str) -> Result<()> {
+        sqlx::query(
+            "INSERT INTO instance (key, value) VALUES (?, lower(hex(randomblob(24))))
+             ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+        )
+        .bind(key)
+        .execute(&self.db)
+        .await?;
+        Ok(())
+    }
+
     /// Seed of the instance's key, drawn on first use. It never leaves the database.
     pub async fn seed(&self) -> Result<String> {
         sqlx::query(

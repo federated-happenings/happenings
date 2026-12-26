@@ -13,6 +13,8 @@
 - **An index can hide, not lie.** Its addresses contain the author's key and every record is checked. New instances wait for the operator; deliveries are limited in size and number.
 - **Logos are redrawn.** Pictures from websites are decoded within limits, turned into one-colour masks by us, and SVG cannot load anything.
 - **The instance's own key is in the database.** It is drawn there on first use. Whoever has a backup can speak as this instance.
+- **Agents have a key of their own.** It opens venues and public events, nothing about people. The door is closed until the owner opens it.
+- **Pages cannot steer the built-in agent.** The model can only name events that are printed on the page and links on the same site.
 - **Foreign content is text.** Titles, descriptions and colours from the web are escaped or validated; only `http(s)` links are kept; scripts run only from the instance itself (CSP).
 
 ## Reporting a vulnerability

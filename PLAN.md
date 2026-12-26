@@ -32,6 +32,8 @@ All tasks are listed in [docs/roadmap/issues.tsv](docs/roadmap/issues.tsv). `scr
 
 ## Phase 2 · Agent
 
+> Built (ADR 0019): HTTP API, MCP server, language model with OpenAI-compatible endpoints, cost brake. Open: recipes, reading flyers, matching stage 2, enrichment plugins. The built-in agent has to prove itself with real venues and real models.
+
 - HTTP API `submit_candidates` for external agents
 - MCP server: search events, follow venues, submit candidates, answer invitations
 - LLM extractor via `genai` with roles (extraction, vision, matching); Ollama, Melli and any OpenAI-compatible endpoint

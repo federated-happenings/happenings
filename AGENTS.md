@@ -54,6 +54,7 @@ All three must pass before a pull request. CI runs the same.
 | Crate | Purpose |
 | --- | --- |
 | `happenings-core` | Data model (schema.org), matching, scoring |
+| `happenings-extract-llm` | Page to text, model answer to checked candidates; no I/O |
 | `happenings-index` | Index node: keeps signed records of others and hands them on (ADR 0017) |
 | `happenings-network` | Signed records between instances (ADR 0016), no transport |
 | `happenings-store` | SQLite storage and migrations; the only crate with SQL, the only writer of events |
@@ -61,10 +62,9 @@ All three must pass before a pull request. CI runs the same.
 | `happenings-extract-ical` | iCal/ICS extractor |
 | `happenings-extract-jsonld` | schema.org JSON-LD extractor |
 | `happenings-extract-recipe` | Declarative CSS recipe extractor |
-| `happenings-extract-llm` | LLM extractor via `genai` |
 | `happenings-output-ical` | iCal feeds |
 | `happenings-output-imip` | Calendar invitations and reply handling |
-| `happenings-server` | Binary: web UI, scheduler, calendar mail, later API and MCP server |
+| `happenings-server` | Binary: web UI, scheduler, calendar mail, agents, MCP server and API |
 
 ## Commit messages
 

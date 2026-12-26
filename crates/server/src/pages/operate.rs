@@ -36,6 +36,8 @@ struct OperatePage {
     people: Vec<PersonRow>,
     decisions: Vec<(DedupeDecision, String)>,
     peers: String,
+    waiting: usize,
+    model: Option<String>,
     sharing: bool,
     mail: bool,
     replies: bool,
@@ -101,6 +103,14 @@ pub async fn show(State(app): State<App>, Owner(me): Owner) -> Result<Html<Strin
         sources,
         people,
         decisions: decisions.collect(),
+        waiting: app
+            .store
+            .channels()
+            .await?
+            .iter()
+            .filter(|c| c.kind == "web" && c.last_error.is_some())
+            .count(),
+        model: app.model.as_ref().map(|m| m.name.clone()),
         peers: labels::count(app.store.peers().await?.len(), "Instanz", "Instanzen"),
         sharing: crate::network::sharing(&app).await?,
         mail: app.mailer.is_some(),

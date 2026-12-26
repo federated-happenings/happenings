@@ -15,7 +15,7 @@ Open the address, sign in with the token, answer three questions. Then add venue
 
 ## Which venues work
 
-Phase 1 reads, in this order: iCal feeds (also ones it finds on the page), schema.org event data on the page, and the same on up to twelve event pages behind it. Venues that only post on Instagram or publish plain text need the LLM extractor (phase 2).
+Phase 1 reads, in this order: iCal feeds (also ones it finds on the page), schema.org event data on the page, and the same on up to twelve event pages behind it. Everything else needs a language model or an agent: [agents.md](agents.md).
 
 ```sh
 docker compose exec happenings happenings venue test https://example.org/programm

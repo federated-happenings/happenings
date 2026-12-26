@@ -27,7 +27,7 @@ const MAX_BYTES: usize = 5 * 1024 * 1024;
 /// How many single event pages one run may open.
 const MAX_PAGES: usize = 12;
 /// Pause between two requests to the same site.
-const PAUSE: Wait = Wait::from_millis(700);
+pub const PAUSE: Wait = Wait::from_millis(700);
 
 #[derive(Debug, thiserror::Error)]
 pub enum ReadError {
@@ -47,18 +47,26 @@ pub enum ReadError {
     TooLarge,
     #[error("Kein Kalender-Feed und keine Event-Daten gefunden")]
     Nothing,
+    #[error("Die Seite ist ohne Browser leer. Ein Agent mit Browser kann sie lesen.")]
+    Empty,
+    #[error("Das Sprachmodell hilft gerade nicht ({0})")]
+    Model(String),
+    #[error("Das Tageslimit für das Sprachmodell ist erreicht")]
+    Budget,
 }
 
 type Result<T, E = ReadError> = std::result::Result<T, E>;
 
 /// What an address gave us.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Reading {
     pub candidates: Vec<EventCandidate>,
     pub extractor: &'static str,
     pub feed_url: Option<String>,
     pub raw_hash: String,
     pub site_name: Option<String>,
+    /// Pages the built-in agent found events on.
+    pub pages: Vec<String>,
 }
 
 pub struct Reader {
@@ -220,6 +228,7 @@ impl Reader {
             feed_url,
             raw_hash: hash(&format!("{week:?}{raw}")),
             site_name: about.name,
+            pages: Vec::new(),
         })
     }
 
@@ -266,6 +275,22 @@ impl Reader {
             .await
             .map_err(|_| ReadError::Unreachable("keine Verbindung".into()))?;
         Ok(String::from_utf8_lossy(&body(response).await?).into_owned())
+    }
+
+    /// A page for reading events, if the site allows it.
+    pub async fn allowed_page(&self, url: Url) -> Result<(Url, String)> {
+        if !self.allow_private && is_private_url(&url) {
+            return Err(ReadError::Private);
+        }
+        let robots = self.robots(&url).await;
+        if robots.is_some_and(|r| !r.allowed(url.as_str())) {
+            return Err(ReadError::Robots);
+        }
+        let doc = self.fetch(url).await?;
+        if doc.reserved {
+            return Err(ReadError::Reserved);
+        }
+        Ok((doc.url, doc.body))
     }
 
     /// A page as it is, for its looks (style.rs).

@@ -15,9 +15,12 @@
 {% else %}
 {% if !problem.is_empty() %}<p class="strip" role="alert"><span>{{ problem }}</span></p>
 <p class="p" style="margin-bottom:16px">Oft hilft die Adresse der Programmseite statt der Startseite, oder ein Link namens „Kalender abonnieren“ oder „iCal“.</p>{% endif %}
-<form class="stack-form" method="post"><label class="hp-field">Website oder Kalender-Link<input name="url" type="text" inputmode="url" autocapitalize="off" autocorrect="off" value="{{ url }}" placeholder="hof12.de/programm" required autofocus></label>
-<p class="hint">Wir suchen zuerst einen Kalender-Feed, dann Event-Daten auf der Website. Orte, die nur auf Instagram posten, gehen noch nicht.</p>
-<div><button class="hp-btn" data-main data-wait="Wird gelesen, das kann eine halbe Minute dauern">Suchen</button></div></form>
+{% if anyway %}<h2>Trotzdem anlegen</h2><p class="p" style="margin-bottom:12px">Dann wartet der Ort auf einen <a href="/agenten">Agenten</a>, der die Seite liest.</p>
+<form class="stack-form" method="post" action="/orte/anlegen" style="margin-bottom:40px"><input type="hidden" name="url" value="{{ url }}"><label class="hp-field">Name<input name="name" value="{{ name }}" required></label><label class="hp-field">Straße und Hausnummer<input name="address"></label><label class="hp-field">Stadt<input name="city"></label><div><button class="hp-btn" data-main data-wait="Wird angelegt">Anlegen und folgen</button></div></form>
+<h2>Andere Adresse</h2>{% endif %}
+<form class="stack-form" method="post"><label class="hp-field">Website oder Kalender-Link<input name="url" type="text" inputmode="url" autocapitalize="off" autocorrect="off" value="{{ url }}" placeholder="hof12.de/programm" required{% if !anyway %} autofocus{% endif %}></label>
+<p class="hint">Wir suchen zuerst einen Kalender-Feed, dann Event-Daten auf der Website, zuletzt liest ein Sprachmodell mit, wenn eins eingerichtet ist.</p>
+<div><button class="hp-btn" data-main data-wait="Wird gelesen, das kann ein paar Minuten dauern">Suchen</button></div></form>
 {% endif %}
 </div>
 {% endblock %}

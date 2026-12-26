@@ -588,6 +588,7 @@ async fn every_page_renders_with_sample_data() {
         "/ort/hof-12",
         "/mehr",
         "/betreiben",
+        "/agenten",
         "/netzwerk",
         "/start?schritt=1",
         "/start?schritt=2",
@@ -645,4 +646,206 @@ async fn many_events_and_artists() {
             page.body.len() / 1000
         );
     }
+}
+
+/// A venue that writes its programme by hand, one click away from the start page, and a model
+/// that reads it. The model counts how often it is asked and invents one event.
+async fn handmade(lines: Arc<Mutex<String>>) -> (String, String, Arc<Mutex<u32>>) {
+    let asked = Arc::new(Mutex::new(0));
+    let count = asked.clone();
+    let day = (Utc::now() + Duration::days(6)).with_timezone(&chrono_tz::Europe::Berlin);
+    let (printed, iso) = (
+        day.format("%d.%m.").to_string(),
+        day.format("%Y-%m-%d").to_string(),
+    );
+    let text = move || format!("{}, {printed}, 20 Uhr", lines.lock().unwrap());
+    let site = Router::new()
+        .route(
+            "/",
+            get(|| async { Html("<h1>Laden</h1><p>Willkommen im Laden, schön, dass du hier bist. Wir freuen uns auf dich.</p><a href=/termine>Termine</a>") }),
+        )
+        .route(
+            "/termine",
+            get(move || {
+                let t = text();
+                async move { Html(format!("<h1>Termine im Laden an der Ecke, Eintritt frei, einfach kommen</h1><p>{t}</p>")) }
+            }),
+        )
+        .route("/app", get(|| async { Html("<div id=root></div><script>draw()</script>") }))
+        .route(
+            "/v1/chat/completions",
+            axum::routing::post(move |axum::Json(q): axum::Json<serde_json::Value>| {
+                *count.lock().unwrap() += 1;
+                let question = q["messages"][1]["content"].as_str().unwrap().to_owned();
+                let strict = q["response_format"]["type"] == "json_schema";
+                let answer = if question.contains("Termine [0]") {
+                    r#"{"events":[],"open":[0]}"#.to_owned()
+                } else {
+                    let title = if question.contains("Quizabend") { "Quizabend" } else { "Plattenabend" };
+                    format!(r#"{{"events":[{{"title":"{title}","start":"{iso}T20:00","kind":"SocialEvent","price":"frei"}},{{"title":"Feuerwerk","start":"{iso}T22:00"}}],"open":[]}}"#)
+                };
+                async move {
+                    assert!(strict);
+                    axum::Json(serde_json::json!({"choices":[{"message":{"content":answer}}]}))
+                }
+            }),
+        );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, site).await.unwrap() });
+    (address.clone(), format!("{address}/v1"), asked)
+}
+
+#[tokio::test]
+async fn the_agent_finds_the_programme_and_asks_only_about_news() {
+    let lines = Arc::new(Mutex::new("Plattenabend".to_owned()));
+    let (site, model, asked) = handmade(lines.clone()).await;
+    let app = app(|c| {
+        (c.llm_url, c.llm_model) = (Some(model), Some("test-8b".into()));
+        c.llm_daily = 4;
+    })
+    .await;
+    started(&app).await;
+    let found = post(&app, "/orte/neu", &format!("url={site}/")).await.body;
+    assert!(
+        found.contains("1 Event gefunden") && found.contains("Sprachmodell"),
+        "{found}"
+    );
+    post(&app, "/orte/anlegen", &format!("url={site}/&name=Laden")).await;
+    assert_eq!(*asked.lock().unwrap(), 2, "trying and adding is one visit");
+    let events = app.store.upcoming(Utc::now()).await.unwrap();
+    assert_eq!(
+        (events.len(), events[0].title.as_str()),
+        (1, "Plattenabend")
+    );
+    let page = open(&app, &format!("/event/{}", events[0].id)).await.body;
+    assert!(page.contains("(test-8b)"));
+
+    // It goes straight to the programme, and asks nobody if that is the same.
+    let run = || async {
+        let c = app.store.channels().await.unwrap().remove(0);
+        assert!(c.pages.as_deref().unwrap().ends_with("/termine"));
+        schedule::run(&app, &c).await.unwrap()
+    };
+    run().await.unwrap();
+    assert_eq!(*asked.lock().unwrap(), 2);
+    *lines.lock().unwrap() = "Quizabend".into();
+    assert_eq!(run().await.unwrap().new, 1);
+    assert_eq!(*asked.lock().unwrap(), 3);
+
+    // The day's budget: one more, then it stops and says so.
+    *lines.lock().unwrap() = "Plattenabend und Tee".into();
+    run().await.unwrap();
+    *lines.lock().unwrap() = "Plattenabend und Kaffee".into();
+    let e = run().await.unwrap_err().to_string();
+    assert!(e.contains("Tageslimit"), "{e}");
+    assert_eq!(*asked.lock().unwrap(), 4);
+    assert!(open(&app, "/agenten").await.body.contains("test-8b"));
+}
+
+#[tokio::test]
+async fn an_agent_from_outside_brings_events() {
+    let (site, _, _) = handmade(Arc::default()).await;
+    let app = app(|_| {}).await;
+    started(&app).await;
+    let found = post(&app, "/orte/neu", &format!("url={site}/app"))
+        .await
+        .body;
+    assert!(found.contains("Trotzdem anlegen"), "{found}");
+    post(
+        &app,
+        "/orte/anlegen",
+        &format!("url={site}/app&name=Hof+12"),
+    )
+    .await;
+    assert!(open(&app, "/agenten").await.body.contains("Hof 12"));
+
+    let say = |key: String, method: &str, params: serde_json::Value| {
+        let body = serde_json::json!({"jsonrpc":"2.0","id":1,"method":method,"params":params});
+        let r = Request::post("/mcp")
+            .header(header::AUTHORIZATION, format!("Bearer {key}"))
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        let app = app.clone();
+        async move { call(&app, r).await }
+    };
+    let none = serde_json::json!({});
+    let closed = say(String::new(), "tools/list", none.clone()).await;
+    assert_eq!(closed.status, StatusCode::UNAUTHORIZED, "closed at first");
+    post(&app, "/agenten/schluessel", "key=new").await;
+    let key = app.store.instance("agent_key").await.unwrap().unwrap();
+    assert_eq!(
+        say("falsch".into(), "tools/list", none.clone())
+            .await
+            .status,
+        StatusCode::UNAUTHORIZED
+    );
+    let hello = say(
+        key.clone(),
+        "initialize",
+        serde_json::json!({"protocolVersion":"2025-03-26"}),
+    );
+    assert!(hello
+        .await
+        .body
+        .contains(r#""protocolVersion":"2025-03-26""#));
+    assert!(say(key.clone(), "tools/list", none)
+        .await
+        .body
+        .contains("submit_events"));
+
+    let tool = |name: &str, arguments: serde_json::Value| {
+        let params = serde_json::json!({"name":name,"arguments":arguments});
+        let answer = say(key.clone(), "tools/call", params);
+        async move {
+            let v: serde_json::Value = serde_json::from_str(&answer.await.body).unwrap();
+            let text = v["result"]["content"][0]["text"]
+                .as_str()
+                .unwrap()
+                .to_owned();
+            (text, v["result"]["isError"].as_bool().unwrap())
+        }
+    };
+    let (list, _) = tool("list_venues", serde_json::json!({"only_waiting":true})).await;
+    assert!(
+        list.contains(r#""id":"hof-12""#) && list.contains("Kein Kalender-Feed"),
+        "{list}"
+    );
+    let day = (Utc::now() + Duration::days(3))
+        .format("%Y-%m-%d")
+        .to_string();
+    let parcel = serde_json::json!({"venue":"hof-12","source":format!("{site}/app"),"model":"hermes","events":[
+        {"title":"Lotte Fluss","start":format!("{day}T20:00"),"kind":"MusicEvent","artists":["Lotte Fluss"],"url":"javascript:alert(1)"},
+        {"title":"Gestern","start":"2020-01-01"},
+        {"title":"Irgendwann","start":"bald"}]});
+    let (thanks, failed) = tool("submit_events", parcel.clone()).await;
+    assert!(
+        !failed && thanks.contains(r#""new":1"#) && thanks.contains(r#""taken":1"#),
+        "{thanks}"
+    );
+    assert!(thanks.contains("it is over") && thanks.contains("YYYY-MM-DD"));
+    let (again, _) = tool("submit_events", parcel).await;
+    assert!(again.contains(r#""new":0"#), "{again}");
+    let (list, _) = tool("list_venues", serde_json::json!({"only_waiting":true})).await;
+    assert_eq!(list, "[]", "nobody waits any more");
+    let (hits, _) = tool("search_events", serde_json::json!({"q":"konzert lotte"})).await;
+    assert!(
+        hits.contains("Lotte Fluss") && !hits.contains("javascript"),
+        "{hits}"
+    );
+    let (_, failed) = tool("submit_events", serde_json::json!({"venue":"gibtsnicht"})).await;
+    assert!(failed);
+
+    // The same desk without MCP.
+    let r = Request::get("/api/v1/events?q=lotte")
+        .header(header::AUTHORIZATION, format!("Bearer {key}"))
+        .body(Body::empty())
+        .unwrap();
+    assert!(call(&app, r).await.body.contains("Lotte Fluss"));
+    post(&app, "/agenten/schluessel", "key=none").await;
+    assert_eq!(
+        say(key, "ping", serde_json::json!({})).await.status,
+        StatusCode::UNAUTHORIZED
+    );
 }

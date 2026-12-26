@@ -5,8 +5,9 @@ use super::{feeds, html, return_path, slug, Page};
 use crate::auth::{Me, Owner};
 use crate::error::{AppError, Result};
 use crate::present::{Line, Person, Poster, Presenter, Ticket, World};
+use crate::reader::ReadError;
 use crate::style::{self, Style};
-use crate::{geocode, labels, network, schedule, App};
+use crate::{agent, geocode, labels, network, schedule, App};
 use askama::Template;
 use axum::extract::{Path, Query, State};
 use axum::http::{header, HeaderMap};
@@ -344,7 +345,7 @@ pub async fn look(
     Ok(Redirect::to(&format!("/ort/{id}#aussehen")))
 }
 
-async fn dress(app: &App, id: &str, style: &Style) -> Result<()> {
+pub async fn dress(app: &App, id: &str, style: &Style) -> Result<()> {
     if let (Some(paper), Some(ink)) = (&style.paper, &style.ink) {
         let look = (paper.as_str(), ink.as_str(), style.face.as_str());
         app.store.set_look(id, Some(look)).await?;
@@ -469,6 +470,9 @@ struct NewPage {
     page: Page,
     url: String,
     problem: String,
+    /// Offer to add the venue although we cannot read it.
+    anyway: bool,
+    name: String,
     found: Option<Found>,
 }
 
@@ -493,6 +497,8 @@ pub async fn new(State(app): State<App>, Owner(me): Owner) -> Result<Html<String
         page,
         url: String::new(),
         problem: String::new(),
+        anyway: false,
+        name: String::new(),
         found: None,
     })
 }
@@ -509,15 +515,19 @@ pub async fn try_address(
 ) -> Result<Html<String>> {
     let person = Person::load(&app, me).await?;
     let page = Page::new("Ort hinzufügen", "orte", &person).back("/orte", "Orte");
-    let reading = match app.reader.read(&f.url).await {
+    let reading = match agent::read(&app, &f.url, "").await {
         Ok(r) => r,
         Err(e) => {
+            // An address we reached but cannot read is a case for an agent.
+            let anyway = matches!(e, ReadError::Nothing | ReadError::Empty);
             return html(&NewPage {
                 page,
+                name: site_name(&f.url),
+                anyway,
                 url: f.url,
                 problem: e.to_string(),
                 found: None,
-            })
+            });
         }
     };
     let host = crate::reader::parse_address(&f.url)
@@ -576,6 +586,8 @@ pub async fn try_address(
         page,
         url: f.url,
         problem: String::new(),
+        anyway: false,
+        name: String::new(),
         found: Some(Found {
             name,
             city: home,
@@ -590,6 +602,17 @@ pub async fn try_address(
             mark: style.mark.is_some(),
         }),
     })
+}
+
+/// "https://www.hof12.de/x" → "hof12.de"
+fn site_name(address: &str) -> String {
+    crate::reader::parse_address(address)
+        .ok()
+        .and_then(|u| {
+            u.host_str()
+                .map(|h| h.trim_start_matches("www.").to_owned())
+        })
+        .unwrap_or_default()
 }
 
 /// A candidate as if it were stored, to show it before anything is saved.
