@@ -145,7 +145,7 @@ pub async fn read(
         if reading.is_err() && channel.feed_url.is_some() {
             reading = app.reader.read(&channel.url).await;
         }
-        if let (Err(ReadError::Nothing), Some(model)) = (&reading, &app.model) {
+        if let (Err(ReadError::Nothing), Some(model)) = (&reading, &app.model()) {
             let memory = agent::Memory {
                 pages: channel.pages.as_deref(),
                 hash: channel.raw_hash.as_deref(),
@@ -159,7 +159,7 @@ pub async fn read(
                 .unwrap_or_default();
             reading = agent::visit(app, model, &channel.url, &venue.name, memory).await;
         }
-        if matches!(reading, Err(ReadError::Nothing)) && app.model.is_none() {
+        if matches!(reading, Err(ReadError::Nothing)) && app.model().is_none() {
             reading = lend::instead(app, channel).await?;
         }
         match reading {

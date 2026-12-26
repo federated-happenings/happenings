@@ -74,7 +74,7 @@ Matching merges what several sources say about the same event and remembers wher
 
 ## Agents
 
-**Built in.** Point Happenings at any server with the OpenAI chat API, such as Ollama at home:
+**Built in.** Point Happenings at any server with the OpenAI chat API, such as Ollama at home, in the app on the page *Agenten* or in `.env`:
 
 ```sh
 HAPPENINGS_LLM_URL=http://host.docker.internal:11434/v1

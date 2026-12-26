@@ -6,11 +6,25 @@
 <h2>Wartet auf einen Agenten</h2>
 {% if waiting.is_empty() %}<p class="p">Niemand. Alle Orte werden gelesen.</p>{% endif %}
 <div class="tight">{% for v in waiting %}<a class="row" href="/ort/{{ v.id }}#quelle"><div><b>{{ v.name }}</b><small>{{ v.problem }}</small></div></a>{% endfor %}</div>
-<h2>Eingebauter Leser</h2>
+<h2 id="modell">Sprachmodell</h2>
+{% if !note.is_empty() %}<p class="strip" role="status">{{ note }}</p>{% endif %}
 {% if let Some(name) = model %}
 <p class="p">{{ name }} liest mit, wenn eine Website weder Feed noch Event-Daten hat. Gefragt wird es nur, wenn sich die Seite geändert hat.</p>
 <div class="facts" style="margin-top:12px"><div><small>Orte</small><b>{{ read_by_model }}</b></div><div><small>Fragen heute</small><b>{{ used }}</b></div><div><small>Höchstens</small><b>{{ limit }}</b></div></div>
-{% else %}<p class="p">Aus. Trag in der .env HAPPENINGS_LLM_URL und HAPPENINGS_LLM_MODEL ein, zum Beispiel von Ollama bei dir zu Hause, und starte neu.</p>{% endif %}
+<form method="post" action="/agenten/modell/testen" style="margin-top:12px"><button class="hp-btn" data-wait="Wird gefragt">Verbindung testen</button></form>
+{% else %}<p class="p">Aus. Es liest Websites ohne Feed und Event-Daten. Du brauchst einen Dienst mit OpenAI-Schnittstelle, zum Beispiel Ollama oder Melli bei dir zu Hause.</p>{% endif %}
+<details class="under" style="padding-inline:0"{% if model.is_none() || bad %} open{% endif %}><summary>{% if model.is_some() %}Ändern{% else %}Einrichten{% endif %}</summary>
+<form class="stack-form" method="post" action="/agenten/modell">
+<label class="hp-field">Adresse<input type="url" name="url" value="{{ form.url }}" placeholder="http://192.168.1.20:11434/v1" required></label>
+<p class="hint">Dorthin gehen die Texte der Websites. Läuft das Modell auf demselben Rechner wie Happenings in Docker, heißt der Rechner host.docker.internal statt localhost.</p>
+<label class="hp-field">Modell<input name="name" value="{{ form.name }}" placeholder="qwen3:8b" maxlength="200" autocapitalize="none" spellcheck="false" required></label>
+<label class="hp-field">Schlüssel{% if !has_key %}, falls der Dienst einen will{% endif %}<input type="password" name="key" autocomplete="new-password"{% if has_key %} placeholder="Leer lassen behält ihn"{% endif %}></label>
+{% if has_key %}<label class="check"><input type="checkbox" name="no_key" value="1"><span>Ohne Schlüssel<small>Der gespeicherte wird gelöscht</small></span></label>{% endif %}
+<label class="hp-field">Fragen am Tag, höchstens<input type="number" name="limit" min="1" max="10000" value="{{ form.limit }}" required></label>
+<p class="hint">Ein Ort braucht eine bis acht, und nur wenn sich seine Website geändert hat.</p>
+<div><button class="hp-btn" data-main data-wait="Moment">Speichern</button></div></form>
+{% if model.is_some() || (chosen && env) %}<form class="flex" method="post" action="/agenten/modell" style="margin-top:12px">{% if model.is_some() %}<button class="hp-btn" name="set" value="off">Ausschalten</button>{% endif %}{% if chosen && env %}<button class="hp-btn" name="set" value="env">Aus der .env nehmen</button>{% endif %}</form>{% endif %}
+</details>
 {% if model.is_some() %}<h2 id="helfen">Anderen helfen</h2>
 <p class="p" style="margin-bottom:12px">Nicht jede Instanz hat ein Sprachmodell. Deins kann für andere Websites von Orten lesen. Sie nennen nur die Adresse, die Frage stellt immer deine Instanz. Für etwas anderes lässt sich dein Modell so nicht benutzen.</p>
 {% if index %}<form class="stack-form" method="post" action="/agenten/verleihen"><label class="check"><input type="checkbox" name="on" value="1"{% if lending.on %} checked{% endif %}><span>Für andere lesen<small>{% if lending.on %}Heute {{ lent }} von {{ lending.per_day }} Fragen{% else %}Gerade aus{% endif %}</small></span></label>

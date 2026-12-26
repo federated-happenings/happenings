@@ -91,7 +91,7 @@ pub async fn show(State(app): State<App>, Admin(me): Admin) -> Result<Html<Strin
             .iter()
             .filter(|c| c.kind == "web" && c.last_error.is_some())
             .count(),
-        model: app.model.as_ref().map(|m| m.name.clone()),
+        model: app.model().as_ref().map(|m| m.name.clone()),
         peers: labels::count(app.store.peers().await?.len(), "Instanz", "Instanzen"),
         sharing: crate::network::sharing(&app).await?,
         plugins: app.store.plugins().await?.len(),

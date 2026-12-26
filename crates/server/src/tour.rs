@@ -50,7 +50,7 @@ async fn read(app: &App, artist: &Artist, tour: &mut Tour) -> anyhow::Result<()>
     if reading.is_err() && tour.feed_url.is_some() {
         reading = app.reader.read(&tour.url).await;
     }
-    if let (Err(ReadError::Nothing), Some(model)) = (&reading, &app.model) {
+    if let (Err(ReadError::Nothing), Some(model)) = (&reading, &app.model()) {
         let memory = Memory {
             pages: tour.pages.as_deref(),
             hash: tour.raw_hash.as_deref(),

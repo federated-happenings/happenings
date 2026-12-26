@@ -437,7 +437,7 @@ pub async fn about(State(app): State<App>) -> Result<Html<String>> {
         name: network::name(&app).await?,
         c,
         mail: app.mailer.is_some(),
-        model: app.model.is_some(),
+        model: app.model().is_some(),
         shares: network::sharing(&app).await?,
         geocoder: url::Url::parse(&app.config.geocoder_url)
             .ok()

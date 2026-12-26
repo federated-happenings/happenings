@@ -48,18 +48,28 @@ pub async fn set_lending(app: &App, l: Lending) -> anyhow::Result<()> {
 
 /// Tells the index that we help, or no longer do.
 async fn offer(app: &App, l: &Lending) -> Result<(), SyncError> {
-    let (Some(index), Some(model)) = (publish::index(app).await?, &app.model) else {
+    let Some(index) = publish::index(app).await? else {
         return Ok(());
     };
-    let body = if l.on {
-        Body::Offer {
+    let body = match app.model() {
+        Some(model) if l.on => Body::Offer {
             model: model.name.clone(),
             per_day: l.per_day,
-        }
-    } else {
-        Body::Gone
+        },
+        _ => Body::Gone,
     };
     say(app, &index, "offer", Utc::now(), body).await
+}
+
+/// The model is another one, or gone: whoever counts on it should know.
+pub async fn model_changed(app: &App) -> anyhow::Result<()> {
+    let l = lending(app).await?;
+    if l.on {
+        if let Err(e) = offer(app, &l).await {
+            tracing::warn!("offering help: {e}");
+        }
+    }
+    Ok(())
 }
 
 async fn say(
@@ -280,7 +290,7 @@ pub async fn round(app: &App) -> anyhow::Result<()> {
     };
     collect(app, &index).await?;
     let l = lending(app).await?;
-    if l.on && app.model.is_some() {
+    if l.on && app.model().is_some() {
         if let Err(e) = offer(app, &l).await {
             tracing::warn!("offering help: {e}");
         }
@@ -402,7 +412,7 @@ async fn take(app: &App, c: &Channel, a: Answer, helper: &Helper) -> anyhow::Res
 
 /// Reads for others until today's questions are used up.
 async fn help(app: &App, index: &str, l: &Lending) -> anyhow::Result<()> {
-    let Some(model) = &app.model else {
+    let Some(model) = &app.model() else {
         return Ok(());
     };
     let me = network::identity(app).await?.key();
