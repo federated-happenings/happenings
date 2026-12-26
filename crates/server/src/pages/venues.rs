@@ -5,9 +5,10 @@ use super::{feeds, html, return_path, slug, Page};
 use crate::auth::{Curator, Me};
 use crate::error::{AppError, Result};
 use crate::present::{Line, Person, Poster, Presenter, Ticket, World};
-use crate::reader::ReadError;
+use crate::progress::Claim;
+use crate::reader::parse_address;
 use crate::style::{self, Style};
-use crate::{agent, geocode, labels, network, schedule, App};
+use crate::{geocode, labels, network, schedule, App};
 use askama::Template;
 use axum::extract::{Path, Query, State};
 use axum::http::{header, HeaderMap};
@@ -18,6 +19,7 @@ use happenings_core::look::{self, Face};
 use happenings_store::{Channel, EventRow, Role, Venue, PEER, TOUR};
 use serde::Deserialize;
 use std::collections::HashMap;
+use std::time::Duration;
 
 /// A venue in a list.
 pub struct Row {
@@ -27,7 +29,8 @@ pub struct Row {
     pub distance: String,
     pub events: String,
     pub follows: bool,
-    pub trouble: bool,
+    /// "wird gerade gelesen", or that it cannot be read.
+    pub state: &'static str,
 }
 
 /// Up to three characters: "Hof 12" → "H12", "Laden an der Ecke" → "LE".
@@ -53,6 +56,18 @@ pub fn seal_style(v: &Venue, quiet: bool) -> String {
             look::readable_ink(p, v.ink.as_deref())
         ),
         None => String::new(),
+    }
+}
+
+/// What to know about reading a venue, in a few words. Empty if all is well.
+pub fn state(app: &App, channels: &[Channel], venue: &str) -> &'static str {
+    let mut own = channels.iter().filter(|c| c.venue_id == venue);
+    if own.clone().any(|c| app.progress.step(c.id).is_some()) {
+        "wird gerade gelesen"
+    } else if own.any(|c| c.last_error.is_some()) {
+        "lässt sich gerade nicht lesen"
+    } else {
+        ""
     }
 }
 
@@ -90,9 +105,7 @@ pub async fn list(State(app): State<App>, Me(me): Me) -> Result<Html<String>> {
                     distance: km.map(labels::distance).unwrap_or_default(),
                     events: labels::count(n, "Event", "Events"),
                     follows: person.follows.venues.contains(&v.id),
-                    trouble: channels
-                        .iter()
-                        .any(|c| c.venue_id == v.id && c.last_error.is_some()),
+                    state: state(&app, &channels, &v.id),
                     venue: v.clone(),
                 },
             )
@@ -186,21 +199,18 @@ struct VenuePage {
     sample: Option<Ticket>,
     look: Look,
     feed: String,
+    /// How far reading is, if somebody is at it.
+    reading: Option<String>,
+    /// What a reading brought a moment ago.
     note: String,
-}
-
-#[derive(Debug, Default, Deserialize)]
-#[serde(default)]
-pub struct Note {
-    gelesen: Option<usize>,
-    neu: Option<usize>,
+    /// Read, and still no events: offer ways on.
+    fruitless: bool,
 }
 
 pub async fn show(
     State(app): State<App>,
     Me(me): Me,
     Path(id): Path<String>,
-    Query(note): Query<Note>,
 ) -> Result<Html<String>> {
     let world = World::load(&app).await?;
     let venue = world.venue(&id).cloned().ok_or(AppError::NotFound)?;
@@ -212,6 +222,7 @@ pub async fn show(
         tz: app.config.tz,
     };
     let events: Vec<&EventRow> = world.events.iter().filter(|e| e.venue_id == id).collect();
+    let events_empty = events.is_empty();
     let peers = app.store.peers().await?;
     let mut channels: Vec<ChannelView> = Vec::new();
     let mut told_by = Vec::new();
@@ -224,6 +235,9 @@ pub async fn show(
         .filter_map(|a| Some((a.url?, a.name)))
         .collect();
     let mut own = false;
+    let mut failed = false;
+    let mut steps = Vec::new();
+    let mut result: Option<(usize, usize)> = None;
     for c in app.store.channels().await? {
         if c.venue_id != id {
             continue;
@@ -242,6 +256,12 @@ pub async fn show(
             continue;
         }
         own = true;
+        failed |= c.last_error.is_some();
+        steps.extend(app.progress.step(c.id));
+        if let Some((found, new)) = app.progress.result(c.id) {
+            let (f, n) = result.unwrap_or_default();
+            result = Some((f + found, n + new));
+        }
         let by = network::already_read(&app, &c).await?;
         channels.push(ChannelView {
             by: by.unwrap_or_default(),
@@ -291,11 +311,20 @@ pub async fn show(
         lines: show.lines(events),
         curator: person.profile.role >= Role::Curator,
         look,
-        note: match (note.gelesen, note.neu) {
-            (Some(n), Some(new)) => {
-                format!("{} gelesen, {new} neu", labels::count(n, "Event", "Events"))
+        reading: steps.first().map(|s| labels::step(*s)),
+        fruitless: steps.is_empty()
+            && own
+            && events_empty
+            && (failed || result.is_some_and(|(found, _)| found == 0)),
+        note: match result.filter(|_| steps.is_empty()) {
+            Some((0, _)) => "Keine kommenden Events gefunden.".into(),
+            Some((n, new)) => {
+                format!(
+                    "{} gelesen, {new} neu.",
+                    labels::count(n, "Event", "Events")
+                )
             }
-            _ => String::new(),
+            None => String::new(),
         },
         told_by: told_by.join(", "),
         touring: touring.join(", "),
@@ -398,30 +427,29 @@ pub async fn read_now(
     _: Curator,
     Path(id): Path<String>,
 ) -> Result<Redirect> {
-    let (mut found, mut new) = (0, 0);
-    for c in app
-        .store
-        .channels()
-        .await?
-        .into_iter()
-        .filter(|c| c.venue_id == id && c.is_own())
-    {
+    app.store.venue(&id).await?.ok_or(AppError::NotFound)?;
+    for c in app.store.channels().await? {
+        if c.venue_id != id || !c.is_own() {
+            continue;
+        }
+        let Some(claim) = app.progress.claim(c.id) else {
+            continue;
+        };
         // Pressing the button means: look again, even if nothing seems to have changed.
         let fresh = Channel {
             raw_hash: None,
             ..c
         };
-        match schedule::run(&app, &fresh).await? {
-            Ok(t) => {
-                found += t.found;
-                new += t.new;
+        let app = app.clone();
+        tokio::spawn(async move {
+            match schedule::read(&app, &fresh, &claim).await {
+                Ok(Ok(t)) => claim.done(t.found, t.new),
+                Ok(Err(e)) => tracing::info!("{}: {e}", fresh.venue_id),
+                Err(e) => tracing::error!("{}: {e:#}", fresh.venue_id),
             }
-            Err(e) => tracing::info!("{id}: {e}"),
-        }
+        });
     }
-    Ok(Redirect::to(&format!(
-        "/ort/{id}?gelesen={found}&neu={new}#quelle"
-    )))
+    Ok(Redirect::to(&format!("/ort/{id}")))
 }
 
 #[derive(Deserialize)]
@@ -478,43 +506,57 @@ async fn locate(app: &App, v: &Venue) -> Option<happenings_core::geo::Point> {
     geocode::find(app, &full).await
 }
 
+/// `neu`: the address was the wrong one, go on with another.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct Next {
+    neu: Option<u8>,
+}
+
 pub async fn delete(
     State(app): State<App>,
     _: Curator,
     Path(id): Path<String>,
+    Query(next): Query<Next>,
 ) -> Result<Redirect> {
     app.store.delete_venue(&id).await?;
-    Ok(Redirect::to("/orte"))
+    Ok(Redirect::to(match next.neu {
+        Some(_) => "/orte/neu",
+        None => "/orte",
+    }))
 }
 
-// Adding a venue: address → test run → check → create.
+// Adding a venue: a glance at the address, then it is there. Reading goes on behind the scenes.
+
+/// Longer than this nobody waits for the name of a site; it comes later.
+const GLANCE: Duration = Duration::from_secs(4);
 
 #[derive(Template)]
 #[template(path = "pages/venue_new.html")]
 struct NewPage {
     page: Page,
     url: String,
-    problem: String,
-    /// Offer to add the venue although we cannot read it.
-    anyway: bool,
     name: String,
-    found: Option<Found>,
+    city: String,
+    mark: bool,
+    problem: String,
     /// The suggestion this comes from.
     wish: Option<i64>,
 }
 
-struct Found {
-    name: String,
-    city: String,
-    address: String,
-    how: &'static str,
-    count: String,
-    tickets: Vec<Ticket>,
-    more: usize,
-    paper: String,
-    ink: String,
-    face: &'static str,
-    mark: bool,
+impl NewPage {
+    fn new(person: &Person, url: String) -> NewPage {
+        let place = &person.profile.settings.place;
+        NewPage {
+            page: Page::new("Ort hinzufügen", "orte", person).back("/orte", "Orte"),
+            url,
+            name: String::new(),
+            city: place.split(',').next().unwrap_or_default().to_owned(),
+            mark: true,
+            problem: String::new(),
+            wish: None,
+        }
+    }
 }
 
 /// What phones hand over when somebody shares a page with the app. Some put the address
@@ -548,170 +590,26 @@ pub async fn new(
         return super::suggest::form(&app, me, shared.address()).await;
     }
     let person = Person::load(&app, me).await?;
-    let page = Page::new("Ort hinzufügen", "orte", &person).back("/orte", "Orte");
     html(&NewPage {
-        page,
-        url: shared.address(),
-        problem: String::new(),
-        anyway: false,
-        name: String::new(),
-        found: None,
         wish: shared.vorschlag,
-    })
-}
-
-#[derive(Deserialize)]
-pub struct AddressForm {
-    url: String,
-    #[serde(default)]
-    vorschlag: Option<i64>,
-}
-
-pub async fn try_address(
-    State(app): State<App>,
-    Curator(me): Curator,
-    Form(f): Form<AddressForm>,
-) -> Result<Html<String>> {
-    let person = Person::load(&app, me).await?;
-    let page = Page::new("Ort hinzufügen", "orte", &person).back("/orte", "Orte");
-    let reading = match agent::read(&app, &f.url, "").await {
-        Ok(r) => r,
-        Err(e) => {
-            // An address we reached but cannot read is a case for an agent.
-            let anyway = matches!(e, ReadError::Nothing | ReadError::Empty);
-            return html(&NewPage {
-                page,
-                name: site_name(&f.url),
-                anyway,
-                url: f.url,
-                problem: e.to_string(),
-                found: None,
-                wish: f.vorschlag,
-            });
-        }
-    };
-    let host = crate::reader::parse_address(&f.url)
-        .ok()
-        .and_then(|u| u.host_str().map(str::to_owned))
-        .unwrap_or_default();
-    let place = reading
-        .candidates
-        .iter()
-        .find_map(|c| c.venue_name.clone())
-        .unwrap_or_default();
-    // "Hof 12, Luisenstr. 12, Wuppertal, 42103": the name first, then the rest.
-    let (first, rest) = place
-        .split_once(',')
-        .map_or((place.as_str(), ""), |(a, b)| (a.trim(), b.trim()));
-    let name = reading
-        .site_name
-        .clone()
-        .filter(|s| s.chars().count() <= 60)
-        .unwrap_or_else(|| {
-            if first.is_empty() {
-                host.trim_start_matches("www.").to_owned()
-            } else {
-                first.to_owned()
-            }
-        });
-    let style = style::read(&app.reader, &f.url).await.unwrap_or_default();
-    let paper = style.paper.unwrap_or_default();
-    let ink = style.ink.unwrap_or_default();
-    let venue = Venue {
-        name: name.clone(),
-        paper: Some(paper.clone()).filter(|p| !p.is_empty()),
-        ink: Some(ink.clone()).filter(|p| !p.is_empty()),
-        face: Some(style.face.as_str().into()),
-        ..Venue::default()
-    };
-    let tickets = reading
-        .candidates
-        .iter()
-        .take(4)
-        .map(|c| Ticket {
-            p: Poster::new(&preview(c), Some(&venue), &person, app.config.tz),
-            size: "a6",
-            why: None,
-        })
-        .collect::<Vec<_>>();
-    let home = person
-        .profile
-        .settings
-        .place
-        .split(',')
-        .next()
-        .unwrap_or_default()
-        .to_owned();
-    html(&NewPage {
-        page,
-        url: f.url,
-        problem: String::new(),
-        anyway: false,
-        name: String::new(),
-        wish: f.vorschlag,
-        found: Some(Found {
-            name,
-            city: home,
-            address: rest.to_owned(),
-            how: labels::extractor(reading.extractor),
-            count: labels::count(reading.candidates.len(), "Event", "Events"),
-            more: reading.candidates.len().saturating_sub(tickets.len()),
-            tickets,
-            paper,
-            ink,
-            face: style.face.as_str(),
-            mark: style.mark.is_some(),
-        }),
+        ..NewPage::new(&person, shared.address())
     })
 }
 
 /// "https://www.hof12.de/x" → "hof12.de"
-fn site_name(address: &str) -> String {
-    crate::reader::parse_address(address)
-        .ok()
-        .and_then(|u| {
-            u.host_str()
-                .map(|h| h.trim_start_matches("www.").to_owned())
-        })
-        .unwrap_or_default()
-}
-
-/// A candidate as if it were stored, to show it before anything is saved.
-fn preview(c: &happenings_core::EventCandidate) -> EventRow {
-    EventRow {
-        id: 0,
-        title: c.title.clone(),
-        schema_type: happenings_store::DbType(c.schema_type),
-        start_date: c.start_date,
-        end_date: c.end_date,
-        all_day: c.all_day,
-        door_time: c.door_time,
-        status: c.status.as_str().into(),
-        venue_id: String::new(),
-        description: None,
-        url: None,
-        ticket_url: None,
-        price: c.price.clone(),
-        previous_start: None,
-        sequence: 0,
-        artists: Vec::new(),
-    }
+fn site_name(address: &url::Url) -> String {
+    let host = address.host_str().unwrap_or_default();
+    host.trim_start_matches("www.").to_owned()
 }
 
 #[derive(Deserialize)]
 pub struct CreateForm {
     url: String,
+    /// Empty: whatever the website says.
+    #[serde(default)]
     name: String,
     #[serde(default)]
     city: String,
-    #[serde(default)]
-    address: String,
-    #[serde(default)]
-    paper: String,
-    #[serde(default)]
-    ink: String,
-    #[serde(default)]
-    face: Face,
     #[serde(default)]
     mark: Option<String>,
     #[serde(default)]
@@ -722,71 +620,170 @@ pub async fn create(
     State(app): State<App>,
     Curator(me): Curator,
     Form(f): Form<CreateForm>,
-) -> Result<Redirect> {
-    let address =
-        crate::reader::parse_address(&f.url).map_err(|e| AppError::Invalid(e.to_string()))?;
-    let name = f.name.trim();
-    if name.is_empty() {
-        return Err(AppError::Invalid("Der Ort braucht einen Namen.".into()));
-    }
-    let base = slug(name);
-    let mut id = base.clone();
-    let mut n = 2;
-    while app.store.venue(&id).await?.is_some_and(|v| v.name != name) {
-        id = format!("{base}-{n}");
-        n += 1;
-    }
-    let mut v = Venue {
-        id: id.clone(),
-        name: name.to_owned(),
-        address: f.address.trim().into(),
-        city: f.city.trim().into(),
-        url: Some(address.to_string()),
-        ..Venue::default()
-    };
-    if look::is_colour(&f.paper) && look::is_colour(&f.ink) {
-        (v.paper, v.ink) = (Some(f.paper), Some(f.ink));
-        v.face = Some(f.face.as_str().into());
-    }
-    let full = if v.address.is_empty() {
-        format!("{name}, {}", v.city)
+) -> Result<Response> {
+    let done = if me.settings.started {
+        None
     } else {
-        format!("{}, {}", v.address, v.city)
+        Some("/start?schritt=2")
     };
-    if let Some(p) = geocode::find(&app, &full).await {
-        (v.lat, v.lon) = (Some(p.lat), Some(p.lon));
-    }
-    app.store.save_venue(&v).await?;
-    if f.mark.is_some() {
-        // Colours may have been changed in the form, the mark comes from the website again.
-        if let Ok(style) = style::read(&app.reader, address.as_str()).await {
-            let mark = Style {
-                paper: None,
-                ..style
-            };
-            dress(&app, &id, &mark).await?;
+    let person_id = me.id;
+    let to = |id: &str| Redirect::to(done.unwrap_or(&format!("/ort/{id}"))).into_response();
+    let typed = f.name.trim();
+
+    // Added before: that is where the events are.
+    if let Ok(address) = parse_address(&f.url) {
+        for c in app.store.channels().await? {
+            if !c.is_own() || c.url != address.as_str() {
+                continue;
+            }
+            let known = app.store.venue(&c.venue_id).await?;
+            if known.is_some_and(|v| typed.is_empty() || v.name == typed) {
+                app.store
+                    .set_follow(person_id, "venue", &c.venue_id, true)
+                    .await?;
+                if let Some(w) = f.vorschlag {
+                    app.store.fulfil_suggestion(w, &c.venue_id).await?;
+                }
+                return Ok(to(&c.venue_id));
+            }
         }
+    }
+    let glance = tokio::time::timeout(GLANCE, app.reader.glance(&f.url)).await;
+    let (address, site) = match (parse_address(&f.url), glance) {
+        (Ok(address), Ok(Ok(site))) => (address, site),
+        (Ok(address), Err(_too_slow)) => (address, None),
+        // A slip or a closed door: say so before there is a venue nobody can read.
+        (Err(e), _) | (_, Ok(Err(e))) => {
+            let person = Person::load(&app, me).await?;
+            return Ok(html(&NewPage {
+                name: f.name,
+                city: f.city,
+                mark: f.mark.is_some(),
+                problem: e.to_string(),
+                wish: f.vorschlag,
+                ..NewPage::new(&person, f.url)
+            })?
+            .into_response());
+        }
+    };
+    let given = Some(typed.to_owned()).filter(|n| !n.is_empty());
+    let name = given
+        .or(site.filter(|s| s.chars().count() <= 60))
+        .unwrap_or_else(|| site_name(&address));
+    // Others in the network may have told us about it.
+    let told = app.store.venues().await?.into_iter().find(|v| {
+        v.url.as_deref() == Some(address.as_str()) && (typed.is_empty() || v.name == name)
+    });
+    let id = match told {
+        Some(v) => v.id,
+        None => {
+            let base = slug(&name);
+            let mut id = base.clone();
+            let mut n = 2;
+            while app.store.venue(&id).await?.is_some_and(|v| v.name != name) {
+                id = format!("{base}-{n}");
+                n += 1;
+            }
+            id
+        }
+    };
+    if app.store.venue(&id).await?.is_none() {
+        let v = Venue {
+            id: id.clone(),
+            name,
+            city: f.city.trim().into(),
+            url: Some(address.to_string()),
+            ..Venue::default()
+        };
+        app.store.save_venue(&v).await?;
     }
     let channel = app
         .store
         .add_channel(&id, address.as_str(), "web", 72)
         .await?;
-    app.store.set_follow(me.id, "venue", &id, true).await?;
+    let claim = app.progress.claim(channel);
+    app.store.set_follow(person_id, "venue", &id, true).await?;
     if let Some(w) = f.vorschlag {
         app.store.fulfil_suggestion(w, &id).await?;
     }
-    if let Some(c) = app.store.channel(channel).await? {
-        let _ = schedule::run(&app, &c).await?;
+    if let (Some(claim), Some(c)) = (claim, app.store.channel(channel).await?) {
+        let mark = f.mark.is_some();
+        tokio::spawn(async move {
+            if let Err(e) = move_in(&app, &c, claim, mark).await {
+                tracing::error!("adding {}: {e:?}", c.venue_id);
+            }
+        });
     }
     tracing::info!("venue {id} added at {}", Utc::now());
-    Ok(Redirect::to(
-        if me.settings.started {
-            format!("/ort/{id}")
-        } else {
-            "/start?schritt=2".into()
+    Ok(to(&id))
+}
+
+/// Everything about a new venue that takes time: its looks, its events, where it is.
+async fn move_in(app: &App, c: &Channel, claim: Claim, mark: bool) -> Result<()> {
+    let id = &c.venue_id;
+    let venue = app.store.venue(id).await?.ok_or(AppError::NotFound)?;
+    if let Ok(mut style) = style::read(&app.reader, &c.url).await {
+        if !mark {
+            style.mark = None;
         }
-        .as_str(),
-    ))
+        if venue.paper.is_some() {
+            style.paper = None;
+        }
+        dress(app, id, &style).await?;
+    }
+    let read = schedule::read(app, c, &claim).await?;
+    let place = match &read {
+        Ok(t) => t.place.clone().unwrap_or_default(),
+        Err(_) => String::new(),
+    };
+    settle_in(app, c, &place).await?;
+    if let Ok(t) = read {
+        claim.done(t.found, t.new);
+    }
+    Ok(())
+}
+
+/// Fills in name, address and position where nobody has said anything yet. The person may
+/// have edited or removed the venue while it was read, so look at it afresh.
+async fn settle_in(app: &App, c: &Channel, place: &str) -> Result<()> {
+    let Some(mut v) = app.store.venue(&c.venue_id).await? else {
+        return Ok(());
+    };
+    // "Hof 12, Luisenstr. 12, Wuppertal, 42103": the name first, then the rest.
+    let (first, rest) = place.split_once(',').unwrap_or((place, ""));
+    let (first, rest) = (first.trim(), rest.trim());
+    let host = parse_address(&c.url).map(|u| site_name(&u));
+    let nameless = host.is_ok_and(|h| h == v.name);
+    let (named, addressed) = (
+        nameless && !first.is_empty(),
+        v.address.is_empty() && !rest.is_empty(),
+    );
+    if named {
+        v.name = first.to_owned();
+    }
+    if addressed {
+        v.address = rest.to_owned();
+    }
+    if named || addressed {
+        app.store.save_venue(&v).await?;
+    }
+    if v.point().is_some() {
+        return Ok(());
+    }
+    let what = if v.address.is_empty() {
+        &v.name
+    } else {
+        &v.address
+    };
+    if let Some(p) = geocode::find(app, &format!("{what}, {}", v.city)).await {
+        if let Some(mut v) = app.store.venue(&c.venue_id).await? {
+            if v.point().is_none() {
+                (v.lat, v.lon) = (Some(p.lat), Some(p.lon));
+                app.store.save_venue(&v).await?;
+            }
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]

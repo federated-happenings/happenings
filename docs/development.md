@@ -23,6 +23,7 @@ crates/server/src
   share.rs             which link is handed on
   style.rs             a website's colours, typeface and logo
   schedule.rs          when to read, and what happens with what was found
+  progress.rs          what is being read right now, so nobody reads it twice
   present.rs           events → tickets, rows, wall
   pages/               one file per area: handler + page struct
   labels.rs            German words, pictograms, dates

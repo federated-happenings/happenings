@@ -1,5 +1,6 @@
 //! German words and pictograms for things the core only knows by their schema.org name.
 
+use crate::progress::Step;
 use chrono::{DateTime, Utc};
 use happenings_core::look::Face;
 use happenings_core::scoring::Cause;
@@ -87,6 +88,33 @@ pub fn extractor(e: &str) -> &'static str {
         "agent" => "Agent",
         "demo" => "Beispieldaten",
         _ => "Quelle",
+    }
+}
+
+/// How far reading a venue is.
+pub fn step(s: Step) -> String {
+    match s {
+        Step::Opening => "Die Website wird geöffnet.".into(),
+        Step::Searching => "Wir suchen einen Kalender-Feed und Event-Daten.".into(),
+        Step::Queued => {
+            "Das Sprachmodell liest noch einen anderen Ort. Dieser kommt danach dran.".into()
+        }
+        Step::Model {
+            page,
+            part,
+            parts,
+            found,
+        } => {
+            let part = match parts {
+                1 => String::new(),
+                _ => format!(", Teil {part} von {parts}"),
+            };
+            let so_far = match found {
+                0 => String::new(),
+                n => format!(" Bisher {}.", count(n, "Event", "Events")),
+            };
+            format!("Das Sprachmodell liest Seite {page}{part}.{so_far}")
+        }
     }
 }
 

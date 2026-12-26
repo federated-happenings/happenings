@@ -60,6 +60,24 @@ async fn post(app: &App, path: &str, form: &str) -> Answered {
     call(app, r).await
 }
 
+/// Reading goes on behind the scenes; tests wait for it.
+async fn settled(app: &App) {
+    for _ in 0..1000 {
+        let channels = app.store.channels().await.unwrap();
+        if channels.iter().all(|c| app.progress.step(c.id).is_none()) {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    panic!("still reading");
+}
+
+async fn add(app: &App, form: &str) -> Answered {
+    let answered = post(app, "/orte/neu", form).await;
+    settled(app).await;
+    answered
+}
+
 /// A small venue website on this machine. `feed` can be changed while it runs.
 async fn website(feed: Arc<Mutex<String>>) -> String {
     let page = r##"<html><head><meta property="og:site_name" content="Hof 12"><meta name="theme-color" content="#ff9fc6"><link rel="stylesheet" href="/stil.css"></head>
@@ -134,25 +152,22 @@ async fn from_a_website_to_the_calendar() {
     let app = app(|_| {}).await;
     let me = started(&app).await;
 
-    // The test run shows what it found and saves nothing.
-    let found = post(&app, "/orte/neu", &format!("url={site}/")).await.body;
-    assert!(found.contains("2 Events gefunden"), "{found}");
-    assert!(
-        found.contains("value=\"Hof 12\"")
-            && found.contains("Luisenstr. 12")
-            && found.contains("#ff9fc6")
-            && found.contains(r#"name="face" value="serif""#)
-            && found.contains("Logo auf die Plakate")
-    );
+    // An address that does not work is no venue yet.
+    let slip = post(&app, "/orte/neu", &format!("url={site}/fehlt&city=Hagen")).await;
+    assert!(slip.body.contains("Status 404") && slip.body.contains(r#"value="Hagen""#));
+    let slip = post(&app, "/orte/neu", &format!("url={site}/geheim/programm")).await;
+    assert!(slip.body.contains("robots.txt"));
     assert!(app.store.venues().await.unwrap().is_empty());
 
-    let made = post(
-        &app,
-        "/orte/anlegen",
-        &format!("url={site}/&name=Hof+12&paper=%23ff9fc6&ink=%237a0019&face=serif&mark=1"),
-    )
-    .await;
+    // Name, address, colours and logo come from the website.
+    let made = add(&app, &format!("url={site}/&city=Wuppertal&mark=1")).await;
     assert_eq!(made.location, "/ort/hof-12");
+    let page = open(&app, "/ort/hof-12").await.body;
+    assert!(page.contains("2 Events gelesen, 2 neu") && page.contains("Luisenstr. 12"));
+    // Once more is the same venue, without another visit.
+    let again = post(&app, "/orte/neu", &format!("url={site}")).await;
+    assert_eq!(again.location, "/ort/hof-12");
+    assert_eq!(app.store.channels().await.unwrap().len(), 1);
     let wall = open(&app, "/").await.body;
     assert!(wall.contains("--gp:#ff9fc6;--gi:#7a0019") && wall.contains(r#"data-face="serif""#));
     assert!(wall.contains(r#"class="hp-mark" role="img" aria-label="Hof 12""#));
@@ -305,7 +320,7 @@ async fn invitations_go_out_once_and_follow_changes() {
     let site = website(content.clone()).await;
     let app = app(|_| {}).await;
     let me = started(&app).await;
-    post(&app, "/orte/anlegen", &format!("url={site}/&name=Hof+12")).await;
+    add(&app, &format!("url={site}/&name=Hof+12")).await;
     let mut settings = app.store.owner().await.unwrap().unwrap().settings;
     settings.invite_to = "ich@kalender.example".into();
     app.store.save_settings(me, &settings).await.unwrap();
@@ -368,9 +383,8 @@ async fn two_instances_tell_each_other_what_they_read() {
     let (tal, berg) = (app(|_| {}).await, app(|_| {}).await);
     let me = started(&tal).await;
     started(&berg).await;
-    post(
+    add(
         &tal,
-        "/orte/anlegen",
         &format!("url={site}/&name=Hof+12&paper=%23ff9fc6&ink=%237a0019"),
     )
     .await;
@@ -462,7 +476,7 @@ async fn through_an_index_without_an_open_port() {
     started(&tal).await;
     started(&berg).await;
     let form = format!("url={site}/&name=Hof+12&paper=%23ff9fc6&ink=%237a0019&face=round");
-    post(&tal, "/orte/anlegen", &form).await;
+    add(&tal, &form).await;
     let share = |name: &str| format!("share=1&name={name}&index={index}/");
 
     post(&tal, "/netzwerk/teilen", &share("Tal")).await;
@@ -764,13 +778,8 @@ async fn the_agent_finds_the_programme_and_asks_only_about_news() {
     })
     .await;
     started(&app).await;
-    let found = post(&app, "/orte/neu", &format!("url={site}/")).await.body;
-    assert!(
-        found.contains("1 Event gefunden") && found.contains("Sprachmodell"),
-        "{found}"
-    );
-    post(&app, "/orte/anlegen", &format!("url={site}/&name=Laden")).await;
-    assert_eq!(*asked.lock().unwrap(), 2, "trying and adding is one visit");
+    add(&app, &format!("url={site}/&name=Laden")).await;
+    assert_eq!(*asked.lock().unwrap(), 2, "start page and programme, once");
     let events = app.store.upcoming(Utc::now()).await.unwrap();
     assert_eq!(
         (events.len(), events[0].title.as_str()),
@@ -801,22 +810,106 @@ async fn the_agent_finds_the_programme_and_asks_only_about_news() {
     assert!(open(&app, "/agenten").await.body.contains("test-8b"));
 }
 
+/// A model that takes its time, and a site that leads to its programme in three ways.
+#[tokio::test]
+async fn a_venue_is_there_at_once_and_read_once_behind_the_scenes() {
+    let day = Utc::now() + Duration::days(6);
+    let (printed, iso) = (day.format("%d.%m."), day.format("%Y-%m-%d"));
+    let programme = format!("<h1>Programm im Keller, jeden Monat neu, Eintritt frei</h1><p>Plattenabend, {printed}, 20 Uhr</p>");
+    let answer = format!(
+        r#"{{"events":[{{"title":"Plattenabend","start":"{iso}T20:00"}}],"open":[0,1,2]}}"#
+    );
+    let gate = Arc::new(tokio::sync::Semaphore::new(0));
+    let asked = Arc::new(Mutex::new(0));
+    let (wait, count, twin) = (gate.clone(), asked.clone(), programme.clone());
+    let links = "<a href=/programm/>Alle</a><a href=/alt>Alt</a><a href='/programm?ansicht=liste'>Liste</a>";
+    let site = Router::new()
+        .route(
+            "/programm",
+            get(move || async move { Html(format!("{programme}{links}")) }),
+        )
+        .route(
+            "/programm/",
+            get(move || async move { Html(format!("{twin}{links}")) }),
+        )
+        .route(
+            "/alt",
+            get(|| async { axum::response::Redirect::to("/programm") }),
+        )
+        .route(
+            "/v1/chat/completions",
+            axum::routing::post(move || async move {
+                *count.lock().unwrap() += 1;
+                wait.acquire().await.unwrap().forget();
+                axum::Json(serde_json::json!({"choices":[{"message":{"content":answer}}]}))
+            }),
+        );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let site_url = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, site).await.unwrap() });
+    let model = format!("{site_url}/v1");
+    let app = app(|c| (c.llm_url, c.llm_model) = (Some(model), Some("slow".into()))).await;
+    started(&app).await;
+
+    // The model has not said a word, but the venue is there.
+    let form = format!("url={site_url}/programm&name=Keller");
+    assert_eq!(post(&app, "/orte/neu", &form).await.location, "/ort/keller");
+    while *asked.lock().unwrap() == 0 {
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    let page = open(&app, "/ort/keller").await.body;
+    assert!(
+        page.contains("data-reading") && page.contains("Das Sprachmodell liest Seite 1."),
+        "{page}"
+    );
+    assert!(open(&app, "/orte")
+        .await
+        .body
+        .contains("wird gerade gelesen"));
+    // Neither the scheduler nor an impatient person starts a second visit.
+    let c = app.store.channels().await.unwrap().remove(0);
+    assert!(matches!(
+        schedule::run(&app, &c).await.unwrap(),
+        Err(crate::reader::ReadError::Busy)
+    ));
+    post(&app, "/ort/keller/lesen", "").await;
+    post(&app, "/orte/neu", &form).await;
+
+    // Meanwhile the next venue can be added. It waits for the model.
+    let next = format!("url={site_url}/programm?b&name=Boden");
+    assert_eq!(post(&app, "/orte/neu", &next).await.location, "/ort/boden");
+    for _ in 0..500 {
+        let page = open(&app, "/ort/boden").await.body;
+        if page.contains("Dieser kommt danach dran") {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    let page = open(&app, "/ort/boden").await.body;
+    assert!(page.contains("Dieser kommt danach dran"), "{page}");
+    assert_eq!(*asked.lock().unwrap(), 1);
+
+    gate.add_permits(10);
+    settled(&app).await;
+    assert_eq!(
+        *asked.lock().unwrap(),
+        2,
+        "one page each, however it is called"
+    );
+    let page = open(&app, "/ort/keller").await.body;
+    assert!(!page.contains("data-reading") && page.contains("1 Event gelesen, 1 neu"));
+    assert!(page.contains("Plattenabend"));
+}
+
 #[tokio::test]
 async fn an_agent_from_outside_brings_events() {
     let (site, _, _) = handmade(Arc::default()).await;
     let app = app(|_| {}).await;
     started(&app).await;
-    let found = post(&app, "/orte/neu", &format!("url={site}/app"))
-        .await
-        .body;
-    assert!(found.contains("Trotzdem anlegen"), "{found}");
-    post(
-        &app,
-        "/orte/anlegen",
-        &format!("url={site}/app&name=Hof+12"),
-    )
-    .await;
+    add(&app, &format!("url={site}/app&name=Hof+12")).await;
     assert!(open(&app, "/agenten").await.body.contains("Hof 12"));
+    let page = open(&app, "/ort/hof-12").await.body;
+    assert!(page.contains("Kein Kalender-Feed") && page.contains("andere Adresse nehmen"));
 
     let say = |key: String, method: &str, params: serde_json::Value| {
         let body = serde_json::json!({"jsonrpc":"2.0","id":1,"method":method,"params":params});
@@ -1136,7 +1229,6 @@ async fn invited_people_get_a_role_and_suggest_venues() {
     let id = app.store.profiles().await.unwrap()[1].id;
     for (path, form) in [
         ("/orte/neu", "url=https%3A%2F%2Fx.example"),
-        ("/orte/anlegen", "url=https%3A%2F%2Fx.example&name=X"),
         (&format!("/mitglieder/{id}/rolle"), "role=admin"),
         ("/mitglieder/beitreten", DOOR),
         ("/betreiben/person", "name=X"),
@@ -1163,16 +1255,10 @@ async fn invited_people_get_a_role_and_suggest_venues() {
         .await;
     let list = kim.open("/orte/vorschlaege").await.body;
     assert!(list.contains("Toll") && list.contains("vorschlag=1"));
-    let tried = kim
-        .post("/orte/neu", &format!("url={site}/&vorschlag=1"))
-        .await
-        .body;
-    assert!(tried.contains(r#"name="vorschlag" value="1""#));
+    let form = kim.open("/orte/neu?vorschlag=1").await.body;
+    assert!(form.contains(r#"name="vorschlag" value="1""#));
     let r = admin
-        .post(
-            "/orte/anlegen",
-            &format!("url={site}/&name=Hof+12&vorschlag=1"),
-        )
+        .post("/orte/neu", &format!("url={site}/&name=Hof+12&vorschlag=1"))
         .await;
     assert!(r.location.starts_with("/start") || r.location == "/ort/hof-12");
     assert!(app
@@ -1450,7 +1536,7 @@ async fn an_instance_with_a_model_reads_for_one_without() {
     let count = || *asked.lock().unwrap();
 
     // Without help the venue waits, and nobody hears of it.
-    post(&small, "/orte/anlegen", &format!("url={site}/&name=Laden")).await;
+    add(&small, &format!("url={site}/&name=Laden")).await;
     assert!(small.store.wishes().await.unwrap().is_empty());
     crate::lend::round(&home).await.unwrap();
     assert_eq!(count(), 0);
@@ -1544,12 +1630,7 @@ async fn lending_stops_at_its_limit_and_strangers_cannot_answer() {
     let key = network::identity(&home).await.unwrap().key();
     post(&small, "/agenten/helfer", &format!("key={key}&name=Z&on=1")).await;
     for (name, path) in [("A", "/"), ("B", "/?b"), ("C", "/?c")] {
-        post(
-            &small,
-            "/orte/anlegen",
-            &format!("url={site}{path}&name={name}"),
-        )
-        .await;
+        add(&small, &format!("url={site}{path}&name={name}")).await;
     }
     assert_eq!(small.store.wishes().await.unwrap().len(), 3);
 
