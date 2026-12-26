@@ -148,6 +148,7 @@ document.addEventListener("input",function(e){
     fetch(url).then(function(r){return r.text()}).then(function(html){$("hits").innerHTML=new DOMParser().parseFromString(html,"text/html").getElementById("hits").innerHTML;history.replaceState(null,"",url)});
   },250)}
   if(t.name==="face"){var sample=document.querySelector("#look .hp-ticket");if(sample)voice(sample,t.value)}
+  if(t.name==="mark"){var head=document.querySelector("#look .hp-head>span");if(head){head.className=t.value?"hp-mark":"";head.style.cssText=t.dataset.mark||"";head.textContent=t.dataset.name||""}}
   if(t.type==="color"){
     var f=t.form,s=document.querySelector("#look .hp-ticket"),p=f.elements.paper.value,i=f.elements.ink.value,r=H.contrast(p,i),used=H.ink(p,i);
     if(s){s.style.setProperty("--gp",p);s.style.setProperty("--gi",used)}

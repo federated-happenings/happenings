@@ -80,7 +80,7 @@ async fn add(app: &App, form: &str) -> Answered {
 
 /// A small venue website on this machine. `feed` can be changed while it runs.
 async fn website(feed: Arc<Mutex<String>>) -> String {
-    let page = r##"<html><head><meta property="og:site_name" content="Hof 12"><meta name="theme-color" content="#ff9fc6"><link rel="stylesheet" href="/stil.css"></head>
+    let page = r##"<html><head><meta property="og:site_name" content="Hof 12"><meta name="theme-color" content="#ff9fc6"><link rel="stylesheet" href="/stil.css"><link rel="mask-icon" href="/zeichen.svg"></head>
         <body><a href="/"><img class="site-logo" src="/logo.svg"></a><a href="/kalender.ics">Kalender abonnieren</a></body></html>"##;
     let detail = include_str!("../../extract-jsonld/tests/fixtures/graph.html").replace(
         "2027-01-15",
@@ -97,6 +97,10 @@ async fn website(feed: Arc<Mutex<String>>) -> String {
         .route(
             "/logo.svg",
             get(|| async { r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 60"><path d="M20 10h60v40H20z"/><circle cx="140" cy="30" r="20"/></svg>"## }),
+        )
+        .route(
+            "/zeichen.svg",
+            get(|| async { r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60"><path d="M5 5h12v50H5zM24 20h12v20H24zM43 5h12v50H43z"/></svg>"## }),
         )
         .route(
             "/kalender.ics",
@@ -173,6 +177,26 @@ async fn from_a_website_to_the_calendar() {
     assert!(wall.contains(r#"class="hp-mark" role="img" aria-label="Hof 12""#));
     let mark = open(&app, "/ort/hof-12/zeichen.png").await;
     assert!(mark.status == StatusCode::OK && mark.body.contains("PNG"));
+
+    // The website has a written name and a symbol. Whoever runs this chooses.
+    let marks = app.store.marks("hof-12").await.unwrap();
+    assert_eq!(marks.len(), 2);
+    let printed = || async { app.store.venue("hof-12").await.unwrap().unwrap().mark };
+    assert_eq!(printed().await.as_ref(), Some(&marks[0].0));
+    let page = open(&app, "/ort/hof-12").await.body;
+    assert!(page.contains(&format!(r#"name="mark" value="{}""#, marks[1].0)));
+    let look = "paper=%23ff9fc6&ink=%237a0019&face=serif";
+    let form = |mark: &str| format!("{look}&mark={mark}");
+    post(&app, "/ort/hof-12/aussehen", &form(&marks[1].0)).await;
+    assert_eq!(printed().await.as_ref(), Some(&marks[1].0));
+    // Reading the website again keeps the choice, and so does a made-up version.
+    let again = format!("{}&from=website", form(&marks[1].0));
+    post(&app, "/ort/hof-12/aussehen", &again).await;
+    post(&app, "/ort/hof-12/aussehen", &form("erfunden")).await;
+    assert_eq!(printed().await.as_ref(), Some(&marks[1].0));
+    post(&app, "/ort/hof-12/aussehen", &form("")).await;
+    assert_eq!(printed().await, None);
+    assert_eq!(app.store.marks("hof-12").await.unwrap().len(), 2);
     assert!(
         wall.contains("Hinterhof-Session &#60;b&#62;live")
             || wall.contains("Hinterhof-Session &lt;b&gt;live"),
@@ -2293,4 +2317,94 @@ async fn a_venue_that_failed_is_a_failed_job() {
         .await
         .body
         .contains("Hat nicht geklappt"));
+}
+
+/// Five events with pages. The model answers about each as `status` says.
+async fn moody_model(
+    status: impl Fn(&str, bool) -> (StatusCode, &'static str) + Clone + Send + Sync + 'static,
+) -> App {
+    let site = Router::new()
+        .route("/{page}", get(|axum::extract::Path(page): axum::extract::Path<String>| async move {
+            Html(format!("<h1>Konzert: {page}</h1><p>Ein langer Abend mit viel Musik und noch mehr Leuten, die gern zusammen sind und tanzen.</p>"))
+        }))
+        .route(
+            "/v1/chat/completions",
+            axum::routing::post(move |axum::Json(q): axum::Json<serde_json::Value>| async move {
+                let question = q["messages"][1]["content"].as_str().unwrap();
+                let strict = q["response_format"]["type"] == "json_schema";
+                let (status, error) = status(question.lines().next().unwrap(), strict);
+                let answer = r#"{"description":"Ein langer Abend mit viel Musik","genres":[]}"#;
+                (status, axum::Json(serde_json::json!({"error": error, "choices":[{"message":{"content":answer}}]})))
+            }),
+        );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, site).await.unwrap() });
+    let model = format!("{address}/v1");
+    let app = app(|c| (c.llm_url, c.llm_model) = (Some(model), Some("m".into()))).await;
+    started(&app).await;
+    let hall = happenings_store::Venue {
+        id: "halle".into(),
+        name: "Halle".into(),
+        ..Default::default()
+    };
+    app.store.save_venue(&hall).await.unwrap();
+    let channel = app
+        .store
+        .add_channel("halle", "https://halle.example/", "web", 72)
+        .await
+        .unwrap();
+    for (n, name) in ["Eins", "Zwei", "Drei", "Vier", "Fuenf"].iter().enumerate() {
+        let event = happenings_core::EventCandidate {
+            source_uid: Some(name.to_string()),
+            url: Some(format!("{address}/{name}")),
+            ..happenings_core::EventCandidate::new(
+                format!("Konzert: {name}"),
+                Utc::now() + Duration::days(n as i64 + 2),
+            )
+        };
+        app.store.observe(channel, "halle", &event).await.unwrap();
+    }
+    app
+}
+
+async fn states(app: &App) -> Vec<String> {
+    let jobs = app.store.jobs(Utc::now()).await.unwrap();
+    jobs.into_iter().map(|j| j.state).collect()
+}
+
+#[tokio::test]
+async fn events_the_model_fails_do_not_hold_up_the_others() {
+    let fails = |q: &str| q.contains("Eins") || q.contains("Zwei");
+    let app = moody_model(move |q, _| match fails(q) {
+        true => (StatusCode::INTERNAL_SERVER_ERROR, "kaputt"),
+        false => (StatusCode::OK, ""),
+    })
+    .await;
+    let rests = [
+        crate::research::next(&app).await.unwrap(),
+        crate::research::next(&app).await.unwrap(),
+    ];
+    assert!(
+        rests[0].as_secs() < 5 && rests[1].as_secs() == 300,
+        "{rests:?}"
+    );
+    research_all(&app).await;
+    assert_eq!(
+        states(&app).await,
+        ["waiting", "waiting", "done", "done", "done"]
+    );
+    let first = app.store.jobs(Utc::now()).await.unwrap()[0].event_id;
+    assert_eq!(app.store.research(first).await.unwrap().unwrap().tries, 1);
+}
+
+#[tokio::test]
+async fn an_answer_in_the_wrong_format_is_asked_for_less_strictly() {
+    let app = moody_model(|q, strict| match q.contains("Eins") && strict {
+        true => (StatusCode::BAD_GATEWAY, "structured_output_failed"),
+        false => (StatusCode::OK, ""),
+    })
+    .await;
+    research_all(&app).await;
+    assert_eq!(states(&app).await, ["done"; 5]);
 }

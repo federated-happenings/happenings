@@ -2,7 +2,7 @@
 //! (ADR 0019). The HTTP interface and the MCP server are two doors to the same desk.
 
 use crate::pages::slug;
-use crate::style::{self, Style};
+use crate::style;
 use crate::{labels, publish, schedule, App};
 use chrono::{DateTime, NaiveDate, Utc};
 use happenings_core::{classify, web_url, EventCandidate, EventStatus, SchemaType};
@@ -282,10 +282,7 @@ pub async fn add_venue(app: &App, n: NewVenue) -> Result<VenueCard> {
         app.store.save_venue(&v).await?;
         if let Ok(style) = style::read(&app.reader, url.as_str()).await {
             // The logo waits for the person's yes.
-            let look = Style {
-                mark: None,
-                ..style
-            };
+            let look = style.unmarked();
             if let Err(e) = crate::pages::venues::dress(app, &id, &look).await {
                 tracing::warn!("{id}: {e:?}");
             }
