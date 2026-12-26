@@ -10,14 +10,14 @@
 <h2>Im Kalender abonnieren</h2>{% call ui::copy("Kalender-Feed", feed) %}
 {% if owner %}
 <h2 id="aussehen">Aussehen</h2>
-<form method="post" action="/ort/{{ venue.id }}/aussehen" class="two" style="display:grid;grid-template-columns:minmax(0,180px) minmax(0,1fr);gap:16px">
-<div id="look">{% if let Some(t) = sample %}{{ t }}{% endif %}</div>
-<div class="gap" style="align-content:start"><label class="hp-field">Papier<input type="color" name="paper" value="{{ paper }}"></label><label class="hp-field">Schrift<input type="color" name="ink" value="{{ ink }}"></label><p class="hint" id="contrast">{{ contrast }}</p>
+<form method="post" action="/ort/{{ venue.id }}/aussehen" class="look">
+<div id="look" data-theme="tag">{% if let Some(t) = sample %}{{ t }}{% endif %}</div>
+<div class="gap" style="align-content:start"><label class="hp-field">Papier<input type="color" name="paper" value="{{ look.paper }}"></label><label class="hp-field">Schrift<input type="color" name="ink" value="{{ look.ink }}"></label><p class="hint" id="contrast">{{ look.contrast }}</p>
 <div class="flex"><button class="hp-btn" data-main>Speichern</button><button class="hp-btn" name="reset" value="1">Hausplakat</button></div></div></form>
 <h2 id="quelle">Quelle</h2>
 {% if !note.is_empty() %}<p class="strip" role="status">{{ note }}</p>{% endif %}
-<div class="tight">{% for v in channels %}<div class="row"><div><b>{{ v.host }}</b><small>{{ v.how }}{% if !v.read.is_empty() %}, gelesen {{ v.read }}{% endif %}</small></div></div>{% if let Some(e) = v.c.last_error %}<p class="strip"><span>{{ e }}</span></p>{% endif %}{% endfor %}</div>
-<form method="post" action="/ort/{{ venue.id }}/lesen" style="margin-top:8px"><button class="hp-btn" data-wait="Wird gelesen">Jetzt lesen</button></form>
+<div class="tight">{% for v in channels %}<div class="row"><div><b>{{ v.host }}</b><small>{{ v.how }}{% if !v.by.is_empty() %}, zuletzt gelesen von {{ v.by }}{% else if !v.read.is_empty() %}, gelesen {{ v.read }}{% endif %}</small></div></div>{% if let Some(e) = v.c.last_error %}<p class="strip"><span>{{ e }}</span></p>{% endif %}{% endfor %}{% if !told_by.is_empty() %}<div class="row"><div><b>{{ told_by }}</b><small>Aus dem Netzwerk</small></div></div>{% endif %}</div>
+{% if own %}<form method="post" action="/ort/{{ venue.id }}/lesen" style="margin-top:8px"><button class="hp-btn" data-wait="Wird gelesen">Jetzt lesen</button></form>{% endif %}
 <h2>Angaben</h2>
 <form class="stack-form" method="post" action="/ort/{{ venue.id }}/angaben">
 <label class="hp-field">Name<input name="name" value="{{ venue.name }}" required></label>
@@ -25,6 +25,7 @@
 <label class="hp-field">Stadt<input name="city" value="{{ venue.city }}"></label>
 {% if venue.point().is_none() %}<p class="hint">Ohne Adresse fehlt die Entfernung.</p>{% endif %}
 {% if let Some(first) = channels.first() %}<label class="hp-field">Lesen alle … Stunden<input type="number" name="hours" min="6" max="720" value="{{ first.c.interval_hours }}"></label><p class="hint">72 schont die Website. Weniger als 24 ist selten nötig.</p>{% endif %}
+{% if own %}<label class="check"><input type="checkbox" name="share" value="1"{% if shares %} checked{% endif %}><span>Im Netzwerk teilen<small>{% if sharing %}Andere Instanzen sehen die Termine dieses Ortes.{% else %}Gilt, sobald du unter Betreiben das Teilen einschaltest.{% endif %}</small></span></label>{% endif %}
 <div><button class="hp-btn" data-main>Speichern</button></div></form>
 <details style="margin-top:24px"><summary>Ort entfernen</summary><p class="p" style="margin-bottom:12px">Löscht auch seine Termine und die Antworten darauf.</p><form method="post" action="/ort/{{ venue.id }}/entfernen"><button class="hp-btn">Endgültig entfernen</button></form></details>
 {% endif %}

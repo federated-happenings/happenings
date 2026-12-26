@@ -56,7 +56,11 @@ fn load() -> Demo {
 }
 
 pub async fn seed(app: &App) -> anyhow::Result<()> {
+    let only = &app.config.demo_venues;
     for v in load().venue {
+        if !only.is_empty() && !only.contains(&v.id) {
+            continue;
+        }
         let venue = Venue {
             id: v.id.clone(),
             name: v.name,

@@ -1,7 +1,7 @@
 //! Background jobs: read channels that are due, send and receive calendar mail.
 
 use crate::reader::ReadError;
-use crate::{demo, invites, App};
+use crate::{demo, invites, network, App};
 use chrono::Utc;
 use happenings_store::{Channel, Outcome, RunResult};
 use std::time::Duration;
@@ -21,12 +21,37 @@ pub fn start(app: App) {
             match reading.store.due_channels(Utc::now()).await {
                 Ok(due) => {
                     for channel in due {
+                        // Taking turns: what a peer has just read need not be read again.
+                        if let Ok(Some(by)) = network::already_read(&reading, &channel).await {
+                            tracing::debug!("{}: read by {by}", channel.url);
+                            continue;
+                        }
                         let _ = run(&reading, &channel).await;
                     }
                 }
                 Err(e) => tracing::error!("scheduler: {e}"),
             }
             tokio::time::sleep(Duration::from_secs(60)).await;
+        }
+    });
+    let peers = app.clone();
+    tokio::spawn(async move {
+        network::follow_configured(&peers).await;
+        loop {
+            let waiting = match network::round(&peers).await {
+                Ok(waiting) => waiting,
+                Err(e) => {
+                    tracing::error!("network: {e:#}");
+                    false
+                }
+            };
+            let pause = peers.config.sync_every;
+            tokio::time::sleep(if waiting {
+                pause.min(Duration::from_secs(60))
+            } else {
+                pause
+            })
+            .await;
         }
     });
     if app.mailer.is_some() {

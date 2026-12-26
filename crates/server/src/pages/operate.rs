@@ -35,6 +35,8 @@ struct OperatePage {
     sources: Vec<SourceRow>,
     people: Vec<PersonRow>,
     decisions: Vec<(DedupeDecision, String)>,
+    peers: String,
+    sharing: bool,
     mail: bool,
     replies: bool,
 }
@@ -46,6 +48,7 @@ pub async fn show(State(app): State<App>, Owner(me): Owner) -> Result<Html<Strin
         .channels()
         .await?
         .into_iter()
+        .filter(|c| c.kind != happenings_store::PEER)
         .map(|c| SourceRow {
             name: venues
                 .iter()
@@ -98,6 +101,8 @@ pub async fn show(State(app): State<App>, Owner(me): Owner) -> Result<Html<Strin
         sources,
         people,
         decisions: decisions.collect(),
+        peers: labels::count(app.store.peers().await?.len(), "Instanz", "Instanzen"),
+        sharing: crate::network::sharing(&app).await?,
         mail: app.mailer.is_some(),
         replies: app.config.imap_url.is_some(),
     })

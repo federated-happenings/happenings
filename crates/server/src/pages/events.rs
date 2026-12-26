@@ -1,7 +1,8 @@
 //! One event, answering it, and artists.
 
+use super::venues::Look;
 use super::{html, return_path, Page};
-use crate::auth::Me;
+use crate::auth::{Me, Owner};
 use crate::error::{AppError, Result};
 use crate::labels;
 use crate::present::{Line, Person, Presenter, Size, Ticket, World};
@@ -12,7 +13,7 @@ use axum::http::HeaderMap;
 use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::{Form, Json};
 use chrono_tz::Tz;
-use happenings_core::Answer;
+use happenings_core::{look, Answer};
 use happenings_store::{EventRow, Venue};
 use serde::{Deserialize, Serialize};
 
@@ -47,7 +48,7 @@ struct Why {
 struct Source {
     name: String,
     href: Option<String>,
-    how: &'static str,
+    how: String,
     when: String,
 }
 
@@ -112,7 +113,10 @@ pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
             Source {
                 name: host.unwrap_or(o.source),
                 href: link,
-                how: labels::extractor(&o.extractor),
+                how: match o.via {
+                    Some(peer) => format!("{}, über {peer}", labels::extractor(&o.extractor)),
+                    None => labels::extractor(&o.extractor).to_owned(),
+                },
                 when: labels::ago(o.observed_at),
             }
         })
@@ -234,6 +238,10 @@ struct ArtistPage {
     tickets: Vec<Ticket>,
     rest: Vec<Line>,
     feed: String,
+    owner: bool,
+    url: Option<String>,
+    sample: Option<Ticket>,
+    look: Look,
 }
 
 pub async fn artist(
@@ -250,14 +258,36 @@ pub async fn artist(
         person: &person,
         tz: app.config.tz,
     };
-    let dates: Vec<&EventRow> = world
+    // On their own wall the artist is the paper; the sheets show where they play.
+    let dates: Vec<EventRow> = world
         .events
         .iter()
         .filter(|e| e.artists.iter().any(|a| a.id == id))
+        .cloned()
+        .map(|mut e| {
+            e.artists.retain(|a| a.id != id);
+            e
+        })
         .collect();
-    let (tickets, rest) = show.wall(dates);
+    let (tickets, rest) = show.wall(dates.iter().collect());
+    let sample = world
+        .events
+        .iter()
+        .find(|e| e.artists.iter().any(|a| a.id == id))
+        .map(|e| {
+            let mut t = show.ticket(e, Size::A6);
+            t.p.id = 0;
+            t
+        });
+    let look = Look::of(artist.paper.as_deref(), artist.ink.as_deref());
     html(&ArtistPage {
-        page: Page::new(artist.name.clone(), "aktuell", &person).back("/", "Aktuell"),
+        page: Page::new(artist.name.clone(), "aktuell", &person)
+            .of(&person, artist.paper.as_deref(), artist.ink.as_deref())
+            .back("/", "Aktuell"),
+        owner: person.profile.is_owner,
+        url: artist.url,
+        sample,
+        look,
         id,
         name: artist.name,
         follows: person.follows.artists.contains(&id),
@@ -265,6 +295,69 @@ pub async fn artist(
         rest: show.lines(rest),
         feed,
     })
+}
+
+#[derive(Deserialize)]
+pub struct DressForm {
+    #[serde(default)]
+    url: String,
+    paper: String,
+    ink: String,
+    /// `website`: take the colour from there. `reset`: no colours.
+    #[serde(default)]
+    from: String,
+}
+
+pub async fn dress_artist(
+    State(app): State<App>,
+    _: Owner,
+    Path(id): Path<i64>,
+    Form(f): Form<DressForm>,
+) -> Result<Redirect> {
+    app.store.artist(id).await?.ok_or(AppError::NotFound)?;
+    let url = match f.url.trim() {
+        "" => None,
+        u => Some(
+            crate::reader::parse_address(u)
+                .map_err(|e| AppError::Invalid(e.to_string()))?
+                .to_string(),
+        ),
+    };
+    let (paper, ink) = match (f.from.as_str(), &url) {
+        ("reset", _) => {
+            app.store.dress_artist(id, url.as_deref(), None).await?;
+            return Ok(Redirect::to(&format!("/kuenstler/{id}")));
+        }
+        ("website", None) => {
+            return Err(AppError::Invalid(
+                "Trag zuerst die Adresse der Website ein.".into(),
+            ))
+        }
+        ("website", Some(u)) => {
+            let colour = app
+                .reader
+                .look(u)
+                .await
+                .map_err(|e| AppError::Invalid(e.to_string()))?
+                .ok_or_else(|| {
+                    AppError::Invalid(
+                        "Die Website nennt keine eigene Farbe. Wähl sie von Hand.".into(),
+                    )
+                })?;
+            let ink = look::readable_ink(&colour, None);
+            (colour, ink)
+        }
+        _ => (f.paper, f.ink),
+    };
+    if !look::is_colour(&paper) || !look::is_colour(&ink) {
+        return Err(AppError::Invalid(
+            "Farben brauchen die Form #rrggbb.".into(),
+        ));
+    }
+    app.store
+        .dress_artist(id, url.as_deref(), Some((&paper, &ink)))
+        .await?;
+    Ok(Redirect::to(&format!("/kuenstler/{id}#aussehen")))
 }
 
 #[derive(Deserialize)]

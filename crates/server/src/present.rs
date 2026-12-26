@@ -159,7 +159,12 @@ impl Poster {
     pub fn new(e: &EventRow, venue: Option<&Venue>, person: &Person, tz: Tz) -> Poster {
         let (word, chars) = look::fit(&e.title);
         let mut style = format!("--word:{word};--chars:{chars}");
-        let guest = venue.and_then(|v| v.paper.as_deref().map(|p| (p, v.ink.as_deref())));
+        // The artist's colours come before the venue's (DESIGN.md, Guests).
+        let guest = e
+            .artists
+            .iter()
+            .find_map(|a| a.paper.as_deref().map(|p| (p, a.ink.as_deref())))
+            .or_else(|| venue.and_then(|v| v.paper.as_deref().map(|p| (p, v.ink.as_deref()))));
         // Checked again here, because this goes into a style attribute.
         if let Some((paper, ink)) =
             guest.filter(|(p, _)| !person.profile.settings.quiet && look::is_colour(p))

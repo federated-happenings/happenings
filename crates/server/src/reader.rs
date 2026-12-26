@@ -37,6 +37,8 @@ pub enum ReadError {
     Private,
     #[error("Die Seite antwortet nicht ({0})")]
     Unreachable(String),
+    #[error("Die Seite antwortet nicht (Status {0})")]
+    Status(u16),
     #[error("Die Seite möchte nicht automatisch gelesen werden (robots.txt)")]
     Robots,
     #[error("Die Seite behält sich das automatische Auswerten vor")]
@@ -224,21 +226,45 @@ impl Reader {
         })
     }
 
+    /// Plain text for the network between instances. `None`: unchanged since `etag`.
+    pub async fn text(
+        &self,
+        address: &str,
+        etag: Option<&str>,
+    ) -> Result<Option<(String, Option<String>)>> {
+        let url = parse_address(address)?;
+        if !self.allow_private && is_private_url(&url) {
+            return Err(ReadError::Private);
+        }
+        let mut request = self.http.get(url);
+        if let Some(tag) = etag {
+            request = request.header("if-none-match", tag);
+        }
+        let response = checked(request.send().await)?;
+        if response.status() == reqwest::StatusCode::NOT_MODIFIED {
+            return Ok(None);
+        }
+        let tag = response
+            .headers()
+            .get("etag")
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_owned);
+        let bytes = body(response).await?;
+        Ok(Some((String::from_utf8_lossy(&bytes).into_owned(), tag)))
+    }
+
+    /// The colour a website gives itself, without looking for events.
+    pub async fn look(&self, address: &str) -> Result<Option<String>> {
+        let url = parse_address(address)?;
+        if !self.allow_private && is_private_url(&url) {
+            return Err(ReadError::Private);
+        }
+        let page = self.fetch(url).await?;
+        Ok(About::of(&page).colour)
+    }
+
     async fn fetch(&self, url: Url) -> Result<Document> {
-        let fail = |e: reqwest::Error| {
-            ReadError::Unreachable(match e.status() {
-                Some(s) => format!("Status {}", s.as_u16()),
-                None if e.is_timeout() => "Zeit abgelaufen".into(),
-                None => "keine Verbindung".into(),
-            })
-        };
-        let mut response = self
-            .http
-            .get(url)
-            .send()
-            .await
-            .and_then(|r| r.error_for_status())
-            .map_err(fail)?;
+        let response = checked(self.http.get(url).send().await)?;
         let url = response.url().clone();
         let reserved = response
             .headers()
@@ -250,13 +276,7 @@ impl Reader {
             .and_then(|v| v.to_str().ok())
             .unwrap_or_default()
             .to_ascii_lowercase();
-        let mut bytes = Vec::new();
-        while let Some(chunk) = response.chunk().await.map_err(fail)? {
-            bytes.extend_from_slice(&chunk);
-            if bytes.len() > MAX_BYTES {
-                return Err(ReadError::TooLarge);
-            }
-        }
+        let bytes = body(response).await?;
         // Old sites still send Latin-1; everything else is UTF-8.
         let body = if kind.contains("iso-8859-1") || kind.contains("windows-1252") {
             bytes.iter().map(|b| char::from(*b)).collect()
@@ -275,6 +295,30 @@ impl Reader {
         let doc = self.fetch(url.join("/robots.txt").ok()?).await.ok()?;
         Robot::new("Happenings", doc.body.as_bytes()).ok()
     }
+}
+
+fn checked(r: reqwest::Result<reqwest::Response>) -> Result<reqwest::Response> {
+    r.and_then(reqwest::Response::error_for_status)
+        .map_err(|e| match e.status() {
+            Some(s) => ReadError::Status(s.as_u16()),
+            None if e.is_timeout() => ReadError::Unreachable("Zeit abgelaufen".into()),
+            None => ReadError::Unreachable("keine Verbindung".into()),
+        })
+}
+
+async fn body(mut response: reqwest::Response) -> Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(|_| broken())? {
+        bytes.extend_from_slice(&chunk);
+        if bytes.len() > MAX_BYTES {
+            return Err(ReadError::TooLarge);
+        }
+    }
+    Ok(bytes)
+}
+
+fn broken() -> ReadError {
+    ReadError::Unreachable("Verbindung abgebrochen".into())
 }
 
 /// What a page says about itself and where it leads.
@@ -377,17 +421,15 @@ fn hash(s: &str) -> String {
 /// People type "hof12.de", "https://…" or paste a webcal link.
 pub fn parse_address(s: &str) -> Result<Url> {
     let s = s.trim().replacen("webcal://", "https://", 1);
-    let s = if s.contains("://") {
-        s
-    } else {
-        format!("https://{s}")
-    };
+    // "http://nas:8080" is meant, "Programm" is a slip.
+    let meant = s.contains("://");
+    let s = if meant { s } else { format!("https://{s}") };
     Url::parse(&s)
         .ok()
         .filter(|u| matches!(u.scheme(), "http" | "https"))
         .filter(|u| {
             u.host_str()
-                .is_some_and(|h| h.contains('.') || h == "localhost")
+                .is_some_and(|h| meant || h.contains('.') || h == "localhost")
         })
         .ok_or(ReadError::Address)
 }
@@ -455,6 +497,8 @@ mod tests {
             parse_address("webcal://hof12.de/x.ics").unwrap().scheme(),
             "https"
         );
+        assert!(parse_address("http://tal:8080").is_ok());
+        assert!(parse_address("Programm").is_err());
         assert!(parse_address("Hof 12").is_err());
         assert!(parse_address("file:///etc/passwd").is_err());
     }

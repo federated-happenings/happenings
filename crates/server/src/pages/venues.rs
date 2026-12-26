@@ -5,7 +5,7 @@ use super::{feeds, html, return_path, slug, Page};
 use crate::auth::{Me, Owner};
 use crate::error::{AppError, Result};
 use crate::present::{Line, Person, Poster, Presenter, Ticket, World};
-use crate::{geocode, labels, schedule, App};
+use crate::{geocode, labels, network, schedule, App};
 use askama::Template;
 use axum::extract::{Path, Query, State};
 use axum::http::HeaderMap;
@@ -13,7 +13,7 @@ use axum::response::{Html, Redirect};
 use axum::Form;
 use chrono::Utc;
 use happenings_core::look;
-use happenings_store::{Channel, EventRow, Venue};
+use happenings_store::{Channel, EventRow, Venue, PEER};
 use serde::Deserialize;
 
 /// A venue in a list.
@@ -109,7 +109,44 @@ struct ChannelView {
     c: Channel,
     how: &'static str,
     read: String,
+    /// The peer that read it for us within the interval.
+    by: String,
     host: String,
+}
+
+/// The colour form of a venue or an artist.
+pub struct Look {
+    pub paper: String,
+    pub ink: String,
+    /// Can it be read, in words.
+    pub contrast: String,
+}
+
+impl Look {
+    pub fn of(paper: Option<&str>, ink: Option<&str>) -> Look {
+        let contrast = match paper {
+            None => "Noch ohne eigene Farben. Es gilt das Hausplakat.".into(),
+            Some(p) => {
+                let ink = ink.unwrap_or("#000000");
+                let ratio = look::contrast(p, ink).unwrap_or(1.0);
+                let shown = format!("{ratio:.1}").replace('.', ",");
+                if ratio >= 4.5 {
+                    format!("Kontrast {shown} zu 1. Gut lesbar.")
+                } else {
+                    let used = match look::readable_ink(p, Some(ink)).as_str() {
+                        "#000000" => "schwarz",
+                        _ => "weiß",
+                    };
+                    format!("Kontrast {shown} zu 1. Zu schwach, die Schrift wird {used}.")
+                }
+            }
+        };
+        Look {
+            paper: paper.unwrap_or("#ffffff").into(),
+            ink: ink.unwrap_or("#000000").into(),
+            contrast,
+        }
+    }
 }
 
 #[derive(Template)]
@@ -124,10 +161,13 @@ struct VenuePage {
     lines: Vec<Line>,
     owner: bool,
     channels: Vec<ChannelView>,
+    /// Peers that tell us about this venue.
+    told_by: String,
+    own: bool,
+    shares: bool,
+    sharing: bool,
     sample: Option<Ticket>,
-    paper: String,
-    ink: String,
-    contrast: String,
+    look: Look,
     feed: String,
     note: String,
 }
@@ -155,13 +195,27 @@ pub async fn show(
         tz: app.config.tz,
     };
     let events: Vec<&EventRow> = world.events.iter().filter(|e| e.venue_id == id).collect();
-    let channels = app
-        .store
-        .channels()
-        .await?
-        .into_iter()
-        .filter(|c| c.venue_id == id)
-        .map(|c| ChannelView {
+    let peers = app.store.peers().await?;
+    let mut channels: Vec<ChannelView> = Vec::new();
+    let mut told_by = Vec::new();
+    let mut own = false;
+    for c in app.store.channels().await? {
+        if c.venue_id != id {
+            continue;
+        }
+        if c.kind == PEER {
+            told_by.extend(
+                peers
+                    .iter()
+                    .find(|p| p.url == c.url)
+                    .map(|p| p.name.clone()),
+            );
+            continue;
+        }
+        own = true;
+        let by = network::already_read(&app, &c).await?;
+        channels.push(ChannelView {
+            by: by.unwrap_or_default(),
             how: c
                 .extractor
                 .as_deref()
@@ -172,14 +226,13 @@ pub async fn show(
                 .and_then(|u| u.host_str().map(str::to_owned))
                 .unwrap_or_else(|| c.url.clone()),
             c,
-        })
-        .collect();
-    let paper = venue.paper.clone().unwrap_or_else(|| "#ffffff".into());
-    let ink = venue.ink.clone().unwrap_or_else(|| "#000000".into());
-    let ratio = look::contrast(&paper, &ink).unwrap_or(1.0);
-    let shown = format!("{ratio:.1}").replace('.', ",");
+        });
+    }
+    let look = Look::of(venue.paper.as_deref(), venue.ink.as_deref());
     html(&VenuePage {
-        page: Page::new(venue.name.clone(), "orte", &person).back("/orte", "Orte"),
+        page: Page::new(venue.name.clone(), "orte", &person)
+            .of(&person, venue.paper.as_deref(), venue.ink.as_deref())
+            .back("/orte", "Orte"),
         seal: seal(&venue.name),
         seal_style: seal_style(&venue, person.profile.settings.quiet),
         distance: person
@@ -199,27 +252,18 @@ pub async fn show(
         }),
         lines: show.lines(events),
         owner: person.profile.is_owner,
-        contrast: match (&venue.paper, ratio >= 4.5) {
-            (None, _) => "Noch ohne eigene Farben. Es gilt das Hausplakat.".into(),
-            (_, true) => format!("Kontrast {shown} zu 1. Gut lesbar."),
-            (_, false) => {
-                let used = if look::readable_ink(&paper, Some(&ink)) == "#000000" {
-                    "schwarz"
-                } else {
-                    "weiß"
-                };
-                format!("Kontrast {shown} zu 1. Zu schwach, die Schrift wird {used}.")
-            }
-        },
+        look,
         note: match (note.gelesen, note.neu) {
             (Some(n), Some(new)) => {
                 format!("{} gelesen, {new} neu", labels::count(n, "Event", "Events"))
             }
             _ => String::new(),
         },
+        told_by: told_by.join(", "),
+        own,
+        shares: channels.iter().any(|c| c.c.share),
+        sharing: network::sharing(&app).await?,
         channels,
-        paper,
-        ink,
         feed,
         venue,
     })
@@ -275,7 +319,7 @@ pub async fn read_now(
         .channels()
         .await?
         .into_iter()
-        .filter(|c| c.venue_id == id)
+        .filter(|c| c.venue_id == id && c.kind != PEER)
     {
         // Pressing the button means: look again, even if nothing seems to have changed.
         let fresh = Channel {
@@ -302,6 +346,8 @@ pub struct VenueForm {
     city: String,
     #[serde(default)]
     hours: Option<i64>,
+    #[serde(default)]
+    share: Option<String>,
 }
 
 pub async fn save(
@@ -327,15 +373,12 @@ pub async fn save(
         }
     }
     app.store.save_venue(&v).await?;
-    if let Some(hours) = f.hours.filter(|h| (6..=24 * 30).contains(h)) {
-        for c in app
-            .store
-            .channels()
-            .await?
-            .into_iter()
-            .filter(|c| c.venue_id == id)
-        {
+    let hours = f.hours.filter(|h| (6..=24 * 30).contains(h));
+    for c in app.store.channels().await? {
+        if c.venue_id == id && c.kind != PEER {
+            let hours = hours.unwrap_or(c.interval_hours);
             app.store.configure_channel(c.id, hours, c.enabled).await?;
+            app.store.set_share(c.id, f.share.is_some()).await?;
         }
     }
     Ok(Redirect::to(&format!("/ort/{id}")))

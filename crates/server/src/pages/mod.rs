@@ -3,6 +3,7 @@
 mod events;
 mod feeds;
 mod me;
+mod network;
 mod operate;
 mod venues;
 mod wall;
@@ -16,6 +17,7 @@ use axum::middleware;
 use axum::response::Html;
 use axum::routing::{get, post};
 use axum::Router;
+use happenings_core::look::{self, Theme};
 use happenings_core::Answer;
 
 pub fn router(app: App) -> Router {
@@ -28,6 +30,7 @@ pub fn router(app: App) -> Router {
         .route("/event/{id}/gewicht", post(events::weight))
         .route("/kuenstler/{id}", get(events::artist))
         .route("/kuenstler/{id}/folgen", post(events::follow_artist))
+        .route("/kuenstler/{id}/aussehen", post(events::dress_artist))
         .route("/dabei", get(me::going))
         .route("/mehr", get(me::settings).post(me::save_settings))
         .route("/start", get(me::start).post(me::save_start))
@@ -48,6 +51,13 @@ pub fn router(app: App) -> Router {
             "/betreiben/person/{id}/entfernen",
             post(operate::remove_person),
         )
+        .route("/netzwerk", get(network::show))
+        .route("/netzwerk/teilen", post(network::share))
+        .route("/netzwerk/folgen", post(network::follow))
+        .route("/netzwerk/{id}/abgleichen", post(network::sync_now))
+        .route("/netzwerk/{id}/entfernen", post(network::remove))
+        .route(crate::network::CARD, get(network::card))
+        .route(crate::network::RECORDS, get(network::records))
         .route("/feeds/{key}/{file}", get(feeds::me))
         .route("/feeds/{key}/ort/{file}", get(feeds::venue))
         .route("/feeds/{key}/kuenstler/{file}", get(feeds::artist))
@@ -83,6 +93,8 @@ pub struct Page {
     pub going: usize,
     /// Without menu: login, first start, errors.
     pub bare: bool,
+    /// The page belongs to a guest and wears their colours (DESIGN.md, Guests).
+    pub guest: Option<Theme>,
     /// Where "Zurück" leads if there is no history: (address, name).
     pub back: Option<(String, String)>,
 }
@@ -110,6 +122,14 @@ impl Page {
             bare: true,
             ..Page::default()
         }
+    }
+
+    /// Dresses the page in the colours of whoever it is about, unless the person wants it quiet.
+    pub fn of(mut self, person: &Person, paper: Option<&str>, ink: Option<&str>) -> Page {
+        self.guest = paper
+            .filter(|_| !person.profile.settings.quiet)
+            .and_then(|p| look::theme(p, ink));
+        self
     }
 
     pub fn back(mut self, href: impl Into<String>, name: impl Into<String>) -> Page {

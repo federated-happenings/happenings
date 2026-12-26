@@ -11,6 +11,7 @@ mod error;
 mod geocode;
 mod invites;
 mod labels;
+mod network;
 mod pages;
 mod present;
 mod reader;

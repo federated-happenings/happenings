@@ -13,6 +13,7 @@ path = "src/main.rs"
 
 [dependencies]
 happenings-core.workspace = true
+happenings-network.workspace = true
 happenings-plugin-api.workspace = true
 happenings-store.workspace = true
 happenings-extract-ical.workspace = true

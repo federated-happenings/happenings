@@ -1,11 +1,12 @@
 <!doctype html>
-<html lang="de" data-theme-setting="{{ page.theme }}"{% if page.theme == "tag" || page.theme == "nacht" %} data-theme="{{ page.theme }}"{% endif %} data-text="{{ page.text }}">
+<html lang="de" data-theme-setting="{{ page.theme }}"{% if page.theme == "tag" || page.theme == "nacht" %} data-theme="{{ page.theme }}"{% endif %} data-text="{{ page.text }}"{% if let Some(g) = page.guest %} class="guest" style="--wall:{{ g.wall }};--paper:{{ g.surface }};--ink:{{ g.ink }};--ink-2:{{ g.ink_2 }};--on-ink:{{ g.wall }};--paste:{{ g.ink }};--on-paste:{{ g.wall }}"{% endif %}>
 <head>
 <meta charset="utf-8">
 <title>{{ page.title }} – happenings</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+{% if let Some(g) = page.guest %}<meta name="theme-color" content="{{ g.wall }}">
+{% endif %}<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
 <link rel="manifest" href="/static/app.webmanifest">
 <link rel="preload" href="/static/fonts/Bricolage-Narrow-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/static/happenings.css?v={{ page.version() }}">

@@ -1,7 +1,7 @@
 //! The whole way: a venue's website → events → wall → answer → calendar.
 
 use crate::config::Config;
-use crate::{invites, pages, schedule, App};
+use crate::{invites, network, pages, schedule, App};
 use axum::body::Body;
 use axum::http::{header, Request, StatusCode};
 use axum::response::Html;
@@ -339,6 +339,139 @@ async fn invitations_go_out_once_and_follow_changes() {
     assert_eq!(due().await.iter().filter(|d| d.2).count(), 1);
 }
 
+/// Puts an instance on a real port, as peers see it.
+async fn online(app: &App) -> String {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let router = pages::router(app.clone());
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    format!("http://{address}")
+}
+
+#[tokio::test]
+async fn two_instances_tell_each_other_what_they_read() {
+    let content = Arc::new(Mutex::new(feed(3)));
+    let site = website(content.clone()).await;
+    let (tal, berg) = (app(|_| {}).await, app(|_| {}).await);
+    let me = started(&tal).await;
+    started(&berg).await;
+    post(
+        &tal,
+        "/orte/anlegen",
+        &format!("url={site}/&name=Hof+12&paper=%23ff9fc6&ink=%237a0019"),
+    )
+    .await;
+    let first = tal.store.upcoming(Utc::now()).await.unwrap()[0].id;
+    tal.store
+        .answer(me, first, Answer::Yes, "web")
+        .await
+        .unwrap();
+    let address = online(&tal).await;
+    let follow = format!("url={address}/irgendwo");
+
+    // Nobody shares unless they want to.
+    let refused = post(&berg, "/netzwerk/folgen", &follow).await;
+    assert_eq!(refused.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(refused.body.contains("die teilt"), "{}", refused.body);
+    assert!(berg.store.peers().await.unwrap().is_empty());
+
+    post(&tal, "/netzwerk/teilen", "share=1&name=Tal").await;
+    let given = open(&tal, "/net/v1/records").await.body;
+    assert!(given.contains("Offener Chor") && !given.contains("yes"));
+    let met = post(&berg, "/netzwerk/folgen", &follow).await;
+    assert_eq!(met.location, "/netzwerk?neu=2");
+    let page = open(&berg, "/netzwerk").await.body;
+    assert!(page.contains("<b>Tal</b>") && page.contains("2 Events"));
+
+    // The venue comes along with its colours, and the event says where it is from.
+    let events = berg.store.upcoming(Utc::now()).await.unwrap();
+    let hof = open(&berg, "/ort/hof-12").await.body;
+    assert!(hof.contains("--wall:#ff9fc6") && hof.contains("Aus dem Netzwerk"));
+    let event = open(&berg, &format!("/event/{}", events[0].id)).await.body;
+    assert!(event.contains("Kalender-Feed, über Tal"));
+    // Everybody speaks for themselves: berg does not repeat what tal said.
+    post(&berg, "/netzwerk/teilen", "share=1&name=Berg").await;
+    assert!(!open(&berg, "/net/v1/records").await.body.contains("Chor"));
+
+    // A new date travels on.
+    *content.lock().unwrap() = feed(4);
+    let channel = tal.store.channels().await.unwrap().remove(0);
+    schedule::run(&tal, &channel).await.unwrap().unwrap();
+    let peer = berg.store.peers().await.unwrap().remove(0);
+    let tally = network::sync(&berg, &peer, false).await.unwrap();
+    assert_eq!((tally.new, tally.changed), (0, 1));
+    let peer = berg.store.peers().await.unwrap().remove(0);
+    let tally = network::sync(&berg, &peer, false).await.unwrap();
+    assert_eq!(tally.found, 0, "unchanged: nothing is sent");
+
+    // Berg adds the same website: one venue, and tal's reading counts for a while.
+    let own = berg
+        .store
+        .add_channel("hof-12", &format!("{site}/"), "web", 72)
+        .await
+        .unwrap();
+    let own = berg.store.channel(own).await.unwrap().unwrap();
+    let by = network::already_read(&berg, &own).await.unwrap();
+    assert_eq!(by.as_deref(), Some("Tal"));
+
+    // Someone else at the same address is not tal.
+    tal.store
+        .set_instance("seed", &"0c".repeat(32))
+        .await
+        .unwrap();
+    let e = network::sync(&berg, &peer, true).await.unwrap_err();
+    assert!(e.to_string().contains("andere Instanz"));
+
+    post(&berg, &format!("/netzwerk/{}/entfernen", peer.id), "").await;
+    assert!(berg.store.upcoming(Utc::now()).await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn invented_events_stay_among_test_instances() {
+    let tal = app(|c| (c.demo, c.share) = (true, true)).await;
+    crate::demo::seed(&tal).await.unwrap();
+    for c in tal.store.channels().await.unwrap() {
+        schedule::run(&tal, &c).await.unwrap().unwrap();
+    }
+    let address = online(&tal).await;
+    for demo in [false, true] {
+        let berg = app(|c| c.demo = demo).await;
+        let peer = network::follow(&berg, &address).await.unwrap();
+        let tally = network::sync(&berg, &peer, true).await.unwrap();
+        assert_eq!(tally.new > 10, demo);
+    }
+    let peer = network::follow(&tal, &address).await.unwrap();
+    let e = network::sync(&tal, &peer, true).await.unwrap_err();
+    assert!(e.to_string().contains("selbst"));
+}
+
+#[tokio::test]
+async fn an_artist_dresses_page_and_posters() {
+    let site = website(Arc::default()).await;
+    let app = app(|c| c.demo = true).await;
+    crate::demo::seed(&app).await.unwrap();
+    for c in app.store.channels().await.unwrap() {
+        schedule::run(&app, &c).await.unwrap().unwrap();
+    }
+    started(&app).await;
+    let event = app.store.upcoming(Utc::now()).await.unwrap();
+    let event = event.iter().find(|e| !e.artists.is_empty()).unwrap();
+    let path = format!("/kuenstler/{}", event.artists[0].id);
+    post(
+        &app,
+        &format!("{path}/aussehen"),
+        "paper=%23102a72&ink=%23ffe34d",
+    )
+    .await;
+    assert!(open(&app, &path).await.body.contains("--wall:#102a72"));
+    let poster = open(&app, &format!("/event/{}", event.id)).await.body;
+    assert!(poster.contains("--gp:#102a72;--gi:#ffe34d"));
+    // Or in the colour their website gives itself.
+    let form = format!("paper=%23000000&ink=%23000000&from=website&url={site}/");
+    post(&app, &format!("{path}/aussehen"), &form).await;
+    assert!(open(&app, &path).await.body.contains("--wall:#ff9fc6"));
+}
+
 #[tokio::test]
 async fn every_page_renders_with_sample_data() {
     let app = app(|c| c.demo = true).await;
@@ -371,6 +504,7 @@ async fn every_page_renders_with_sample_data() {
         "/ort/hof-12",
         "/mehr",
         "/betreiben",
+        "/netzwerk",
         "/start?schritt=1",
         "/start?schritt=2",
         "/start?schritt=3",

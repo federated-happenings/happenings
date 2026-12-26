@@ -107,3 +107,9 @@ details>summary::-webkit-details-marker{display:none}
 @media(max-width:759px){.two>div+div{margin-top:0}}
 .app.bare{grid-template-columns:minmax(0,1fr)}.bare .bar{grid-column:auto}
 .wait{opacity:.5;pointer-events:none}
+.look{display:grid;grid-template-columns:minmax(0,180px) minmax(0,1fr);gap:16px}
+#look{background:var(--wall);color:var(--ink);padding:8px;align-self:start}#look:empty{display:none}
+/* A guest's own page: controls need an edge where their colour comes close to ours. */
+.guest .bar~main p>.hp-seal{outline:2px solid var(--ink);outline-offset:-2px}
+.guest input[type=color]{outline:2px solid var(--ink);outline-offset:-2px}
+.under{padding:0 14px 6px}.under[open]{padding-bottom:16px}

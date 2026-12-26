@@ -19,6 +19,14 @@ pub struct Config {
     pub tz: Tz,
     pub admin_token: Option<String>,
     pub demo: bool,
+    /// Only these sample venues, so two test instances have something to tell each other.
+    pub demo_venues: Vec<String>,
+    /// Starting values for the network page.
+    pub share: bool,
+    pub name: Option<String>,
+    /// Instances to follow from the start.
+    pub follow: Vec<String>,
+    pub sync_every: std::time::Duration,
     /// Allow reading addresses inside the local network. Off, so nobody can use the
     /// instance to look around in it.
     pub allow_private: bool,
@@ -50,6 +58,15 @@ where
         .transpose()
 }
 
+fn list(name: &str) -> Vec<String> {
+    var(name)
+        .unwrap_or_default()
+        .split(',')
+        .map(|s| s.trim().to_owned())
+        .filter(|s| !s.is_empty())
+        .collect()
+}
+
 fn flag(name: &str) -> bool {
     var(name).is_some_and(|v| matches!(v.as_str(), "1" | "true" | "yes" | "on"))
 }
@@ -69,7 +86,14 @@ impl Config {
                 .into(),
             tz: parsed("TZ")?.unwrap_or(chrono_tz::Europe::Berlin),
             admin_token: var("ADMIN_TOKEN"),
-            demo: flag("DEMO"),
+            demo: flag("DEMO") || !list("DEMO_VENUES").is_empty(),
+            demo_venues: list("DEMO_VENUES"),
+            share: flag("SHARE"),
+            name: var("NAME"),
+            follow: list("FOLLOW"),
+            sync_every: std::time::Duration::from_secs(
+                60 * parsed::<u64>("SYNC_MINUTES")?.unwrap_or(30).max(1),
+            ),
             allow_private: flag("ALLOW_PRIVATE_ADDRESSES"),
             geocoder_url: var("GEOCODER_URL")
                 .unwrap_or_else(|| "https://nominatim.openstreetmap.org/search".into()),
@@ -92,6 +116,11 @@ impl Config {
             tz: chrono_tz::Europe::Berlin,
             admin_token: None,
             demo: false,
+            demo_venues: Vec::new(),
+            share: false,
+            name: None,
+            follow: Vec::new(),
+            sync_every: std::time::Duration::from_secs(1800),
             allow_private: true,
             geocoder_url: "http://127.0.0.1:9/".into(),
             home: None,

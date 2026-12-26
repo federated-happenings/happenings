@@ -8,6 +8,8 @@
 <p class="p" style="margin-bottom:12px">Jede Person bekommt einen eigenen Link und damit eigene Antworten, Orte und Einstellungen. Wer den Link hat, ist diese Person.</p>
 <div class="tight">{% for p in people %}<div class="row"><div><b>{{ p.name }}</b><small>{{ p.seen }}</small></div><form class="inline" method="post" action="/betreiben/person/{{ p.id }}/entfernen"><button class="hp-btn">Entfernen</button></form></div>{% call ui::copy("Persönlicher Link", p.link) %}{% endfor %}</div>
 <form class="stack-form" method="post" action="/betreiben/person" style="margin-top:16px"><label class="hp-field">Name<input name="name" placeholder="Jana" maxlength="40"></label><div><button class="hp-btn" data-main>Person hinzufügen</button></div></form>
+<h2>Netzwerk</h2>
+<div class="tight"><a class="row" href="/netzwerk"><div><b>Andere Instanzen</b><small>Du folgst {{ peers }}. Teilen ist {% if sharing %}an{% else %}aus{% endif %}.</small></div></a></div>
 <h2>Quellen</h2>
 {% if sources.is_empty() %}<p class="p">Noch keine. <a href="/orte/neu">Ort hinzufügen</a></p>{% endif %}
 <div class="tight">{% for s in sources %}<a class="row" href="/ort/{{ s.venue }}#quelle"><div><b>{{ s.name }}</b><small>{{ s.how }}</small></div><small>{% if s.trouble %}klemmt: {% endif %}{{ s.state }}</small></a>{% endfor %}</div>
