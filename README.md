@@ -3,7 +3,7 @@
 <h3 align="center">What is on around you, on your own server.</h3>
 
 <p align="center">
-<a href="https://github.com/strhwste/happenings/actions/workflows/ci.yml"><img src="https://github.com/strhwste/happenings/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+<a href="https://github.com/federated-happenings/happenings/actions/workflows/ci.yml"><img src="https://github.com/federated-happenings/happenings/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
 <img src="https://img.shields.io/badge/status-alpha-ff4f00" alt="Status: alpha">
 <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-000000" alt="License: AGPL-3.0"></a>
 <img src="https://img.shields.io/badge/interface-German-000000" alt="Interface: German">
@@ -33,7 +33,7 @@ Events are scattered across venue websites, Instagram and ticket shops. Happenin
 You need Docker, nothing else.
 
 ```sh
-git clone https://github.com/strhwste/happenings.git && cd happenings
+git clone https://github.com/federated-happenings/happenings.git && cd happenings
 cp .env.example .env      # set HAPPENINGS_ADMIN_TOKEN; HAPPENINGS_DEMO=true fills the wall with samples
 docker compose up -d --build
 ```

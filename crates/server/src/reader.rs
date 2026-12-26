@@ -21,7 +21,7 @@ use url::Url;
 const AGENT: &str = concat!(
     "Happenings/",
     env!("CARGO_PKG_VERSION"),
-    " (+https://github.com/strhwste/happenings)"
+    " (+https://github.com/federated-happenings/happenings)"
 );
 const MAX_BYTES: usize = 5 * 1024 * 1024;
 /// How many single event pages one run may open.
