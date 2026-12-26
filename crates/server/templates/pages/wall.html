@@ -17,7 +17,7 @@
   {% if empty_house %}
   <p class="lead">Hier hängt noch nichts. <a href="/orte/neu">Füge einen Ort hinzu</a>, dann wird er gleich gelesen.</p>
   {% else %}
-  <p class="lead">Hier hängt gerade nichts. <a href="/mehr#ort">Vergrößere den Umkreis</a> oder <a href="/orte">folge einem Ort</a>.</p>
+  <p class="lead">Hier hängt gerade nichts. <a href="/einstellungen/ort">Vergrößere den Umkreis</a> oder <a href="/orte">folge einem Ort</a>.</p>
   {% endif %}
 {% elif list %}{% call ui::lines(lines) %}
 {% else %}{% call ui::wall(tickets) %}{% endif %}

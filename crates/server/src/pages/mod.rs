@@ -3,6 +3,7 @@
 mod account;
 mod agents;
 mod app;
+mod artists;
 mod events;
 mod feeds;
 mod join;
@@ -17,7 +18,7 @@ mod wall;
 
 use crate::error::Result;
 use crate::present::Person;
-use crate::{assets, auth, App};
+use crate::{assets, auth, labels, App};
 use askama::Template;
 use axum::extract::State;
 use axum::middleware;
@@ -26,6 +27,7 @@ use axum::routing::{get, post};
 use axum::Router;
 use happenings_core::look::{self, Theme};
 use happenings_core::Answer;
+use happenings_store::Role;
 
 pub fn router(app: App) -> Router {
     let _ = BASE.set(app.config.public_url.clone());
@@ -36,11 +38,22 @@ pub fn router(app: App) -> Router {
         .route("/event/{id}", get(events::show))
         .route("/event/{id}/antwort", post(events::answer))
         .route("/event/{id}/gewicht", post(events::weight))
+        .route("/kuenstler/neu", get(artists::new).post(artists::create))
+        .route("/kuenstler/{id}/links", post(artists::links))
         .route("/kuenstler/{id}", get(events::artist))
         .route("/kuenstler/{id}/folgen", post(events::follow_artist))
         .route("/kuenstler/{id}/aussehen", post(events::dress_artist))
         .route("/dabei", get(me::going))
-        .route("/mehr", get(me::settings).post(me::save_settings))
+        .route("/einstellungen", get(me::settings))
+        .route(
+            "/einstellungen/{section}",
+            get(me::section).post(me::save_settings),
+        )
+        // Its name until 0.8. Bookmarks still lead there.
+        .route(
+            "/mehr",
+            get(|| async { Redirect::permanent("/einstellungen") }),
+        )
         .route("/start", get(me::start).post(me::save_start))
         .route("/login", get(join::login).post(join::do_login))
         .route("/login/mail", post(join::mail_login))
@@ -143,11 +156,36 @@ async fn health(State(app): State<App>) -> Result<&'static str> {
 }
 
 pub struct MenuItem {
+    pub key: &'static str,
     pub href: &'static str,
     pub label: &'static str,
     pub current: bool,
     /// Shows how many events the person goes to.
     pub counts: bool,
+    /// Not a place but about the person: sits apart, at the bottom left on a desktop.
+    pub apart: bool,
+}
+
+/// The areas of the settings: key, address, name. A new one is a line here, an icon in
+/// `labels::sign` and, if it lives
+/// in `settings.html`, a branch there. The order is the order of the list.
+const SECTIONS: [(&str, &str, &str); 7] = [
+    ("konto", "/konto", "Konto"),
+    ("ort", "/einstellungen/ort", "Ort und Umkreis"),
+    ("ansicht", "/einstellungen/ansicht", "Darstellung"),
+    ("kalender", "/einstellungen/kalender", "Kalender"),
+    ("folgst", "/einstellungen/folgst", "Wem du folgst"),
+    ("app", "/einstellungen/app", "Als App"),
+    ("betreiben", "/betreiben", "Betreiben"),
+];
+
+/// One entry in the list of settings.
+#[derive(Debug, Clone)]
+pub struct Section {
+    pub key: &'static str,
+    pub href: &'static str,
+    pub label: &'static str,
+    pub current: bool,
 }
 
 static BASE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
@@ -173,6 +211,8 @@ pub struct Page {
     /// The page belongs to a guest and wears their colours (DESIGN.md, Guests).
     pub guest: Option<Theme>,
     pub face: &'static str,
+    /// The list of settings, on every page that belongs to them.
+    pub sections: Vec<Section>,
     /// Where "Zurück" leads if there is no history: (address, name).
     pub back: Option<(String, String)>,
 }
@@ -193,6 +233,26 @@ impl Page {
                 .count(),
             ..Page::default()
         }
+    }
+
+    /// A page of the settings, with their list beside it. `section` is a key of `SECTIONS`,
+    /// or empty for the list itself.
+    pub fn settings(title: impl Into<String>, section: &str, person: &Person) -> Page {
+        let admin = person.profile.role == Role::Admin;
+        Page {
+            sections: SECTIONS
+                .into_iter()
+                .filter(|(key, ..)| admin || *key != "betreiben")
+                .map(|(key, href, label)| Section {
+                    key,
+                    href,
+                    label,
+                    current: key == section,
+                })
+                .collect(),
+            ..Page::new(title, "einstellungen", person)
+        }
+        .back("/einstellungen", "Einstellungen")
     }
 
     pub fn bare(title: impl Into<String>) -> Page {
@@ -239,16 +299,22 @@ impl Page {
             ("entdecken", "/entdecken", "Entdecken"),
             ("dabei", "/dabei", "Dabei"),
             ("orte", "/orte", "Orte"),
-            ("mehr", "/mehr", "Mehr"),
+            ("einstellungen", "/einstellungen", "Einstellungen"),
         ]
         .into_iter()
         .map(|(key, href, label)| MenuItem {
+            key,
             href,
             label,
             current: key == self.nav,
             counts: key == "dabei",
+            apart: key == "einstellungen",
         })
         .collect()
+    }
+
+    pub fn icon(&self, key: &str) -> &'static str {
+        labels::sign(key)
     }
 
     pub fn version(&self) -> &'static str {

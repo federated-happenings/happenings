@@ -69,7 +69,7 @@ pub async fn show(
     let person = Person::load(&app, me).await?;
     let me = &person.profile;
     html(&AccountPage {
-        page: Page::new("Konto", "mehr", &person).back("/mehr", "Mehr"),
+        page: Page::settings("Konto", "konto", &person),
         name: me.name.clone(),
         email: me.email.clone(),
         role: labels::role(me.role),
@@ -496,7 +496,7 @@ pub async fn import(
     }
     let person = Person::load(&app, me).await?;
     html(&MovedPage {
-        page: Page::new("Angekommen", "mehr", &person).back("/konto", "Konto"),
+        page: Page::settings("Angekommen", "konto", &person).back("/konto", "Konto"),
         venues: labels::count(venues, "Ort", "Orte"),
         artists: labels::count(artists, "Künstler*in", "Künstler*innen"),
         answers: labels::count(answers, "Antwort", "Antworten"),

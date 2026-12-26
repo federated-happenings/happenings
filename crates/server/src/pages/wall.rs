@@ -482,6 +482,8 @@ pub async fn search(
         .filter(|a| hit(&[&a.name]))
         .map(|a| (a.id, a.name.clone()))
         .collect();
+    let followed = super::artists::followed(&app, &person.follows).await?;
+    artists.extend(followed.into_iter().filter(|a| hit(&[&a.1])));
     artists.sort_by(|a, b| a.1.cmp(&b.1));
     artists.dedup();
     let mut venues: Vec<Venue> = world

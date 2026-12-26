@@ -101,7 +101,7 @@ async fn page(
         .collect();
     let channels = app.store.channels().await?;
     html(&AgentsPage {
-        page: Page::new("Agenten", "mehr", &person).back("/betreiben", "Betreiben"),
+        page: Page::settings("Agenten", "betreiben", &person).back("/betreiben", "Betreiben"),
         bad: typed.is_some(),
         form: typed.unwrap_or_else(|| ModelForm {
             url: model

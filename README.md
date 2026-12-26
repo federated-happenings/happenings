@@ -92,7 +92,7 @@ It clicks its way to the programme, remembers the page, and asks the model only 
 | `add_venue` | Add a venue |
 | `search_events` | "What is on this weekend?" |
 
-The key and a ready-made task to copy are in the app under *Mehr → Betreiben → Agenten*. Everything else is in [docs/agents.md](docs/agents.md).
+The key and a ready-made task to copy are in the app under *Einstellungen → Betreiben → Agenten*. Everything else is in [docs/agents.md](docs/agents.md).
 
 **No model?** Instances with one can read for those without. They get the address of a venue, never your key or a question. [How that works](docs/agents.md#lend-your-model-or-borrow-one)
 

@@ -9,7 +9,7 @@
 <p class="lead">Ein Index für happenings. Hier hinterlegen Instanzen ihre Events, und andere holen sie ab. Niemand muss dafür einen Port öffnen.</p>
 <div class="facts" style="margin-top:20px"><div><small>Instanzen</small><b>{{ totals.instances }}</b></div><div><small>Orte</small><b>{{ totals.venues }}</b></div><div><small>Events</small><b>{{ totals.events }}</b></div></div>
 <h2>Mitmachen</h2>
-<p class="p">Trag diese Adresse in deiner Instanz unter Mehr, Betreiben, Netzwerk als Index ein.{% if !admits %} Neue Instanzen schaltet frei, wer diesen Index betreibt.{% endif %}</p>
+<p class="p">Trag diese Adresse in deiner Instanz unter Einstellungen, Betreiben, Netzwerk als Index ein.{% if !admits %} Neue Instanzen schaltet frei, wer diesen Index betreibt.{% endif %}</p>
 <h2>Instanzen</h2>
 {% if open.is_empty() %}<p class="p">Noch keine.</p>{% endif %}
 <div class="tight">{% for a in open %}<a class="row" href="/i/{{ a.key }}"><div><b>{{ a.name }}</b><small>{{ a.fingerprint }}</small></div><small>{{ a.events }} Events</small></a>

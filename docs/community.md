@@ -13,8 +13,8 @@ cp .env.example .env      # domain, token, mailbox
 docker compose up -d --build
 ```
 
-3. Sign in with the token. *Mehr → Konto → Passkey einrichten*, then you need the token only in emergencies.
-4. *Mehr → Betreiben → Mitglieder*: enter who runs this and how to reach them, write rules if you want some, and choose who may join.
+3. Sign in with the token. *Einstellungen → Konto → Passkey einrichten*, then you need the token only in emergencies.
+4. *Einstellungen → Betreiben → Mitglieder*: enter who runs this and how to reach them, write rules if you want some, and choose who may join.
 
 The build needs about 2 GB of memory; [index-node.md](index-node.md#start) says how to build elsewhere.
 

@@ -75,7 +75,7 @@ pub async fn show(State(app): State<App>, Admin(me): Admin) -> Result<Html<Strin
     }
     let person = Person::load(&app, me).await?;
     html(&OperatePage {
-        page: Page::new("Betreiben", "mehr", &person).back("/mehr", "Mehr"),
+        page: Page::settings("Betreiben", "betreiben", &person),
         warnings,
         sources,
         people: labels::count(

@@ -13,7 +13,7 @@
 {% endfor %}</ol>
 {% endfor %}
 <h2>In deinem Kalender</h2>
-{% if mail && !invite_to.is_empty() %}<p class="p" style="margin-bottom:12px">Einladungen gehen an {{ invite_to }}. Antworten aus dem Kalender kommen hier an. <a href="/mehr#kalender">Ändern</a></p>{% else %}<p class="p" style="margin-bottom:12px">Abonniere diese Adresse in deinem Kalender, dann steht dort alles, wo du dabei bist.</p>{% endif %}
+{% if mail && !invite_to.is_empty() %}<p class="p" style="margin-bottom:12px">Einladungen gehen an {{ invite_to }}. Antworten aus dem Kalender kommen hier an. <a href="/einstellungen/kalender">Ändern</a></p>{% else %}<p class="p" style="margin-bottom:12px">Abonniere diese Adresse in deinem Kalender, dann steht dort alles, wo du dabei bist.</p>{% endif %}
 {% call ui::copy("Dein Kalender-Feed", feed) %}
 </div>
 {% endblock %}

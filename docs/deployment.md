@@ -26,7 +26,7 @@ Venues can also be described in files, see [config/venues](../config/venues/open
 ## Give it to test people
 
 1. Set `HAPPENINGS_ADMIN_TOKEN` and `HAPPENINGS_PUBLIC_URL`, restart.
-2. *Mehr → Betreiben → Mitglieder*, *Ohne Konto*: add a name, copy the link, send it privately.
+2. *Einstellungen → Betreiben → Mitglieder*, *Ohne Konto*: add a name, copy the link, send it privately.
 3. The person opens it and has their own wall, answers and calendar feed.
 
 `HAPPENINGS_DEMO=true` fills the wall with invented events if you want to test the interface rather than the venues. Switching it off later keeps what is there; remove the sample venues under *Orte* or start with a fresh volume.
@@ -43,7 +43,7 @@ docker compose -f docker-compose.network.yml up -d --build
 
 <http://localhost:4278> is Tal, <http://localhost:4279> is Berg, <http://localhost:4280> is the index. Tal and Berg cannot reach each other, only the index. Give them a minute, then:
 
-1. In Berg open *Mehr → Betreiben → Netzwerk*. *Auch in deiner Gegend* lists Tal. Press *Folgen*.
+1. In Berg open *Einstellungen → Betreiben → Netzwerk*. *Auch in deiner Gegend* lists Tal. Press *Folgen*.
 2. *Orte* in Berg now lists Hof 12, which only Tal reads. Its page says *Aus dem Netzwerk*.
 3. An event of the Kellerclub shows two sources: both read it, it hangs once.
 4. Switch off sharing in Tal, save, and press *Abgleichen* in Berg: everything that only came from Tal is gone.
@@ -62,7 +62,7 @@ happenings.example.org {
 
 ## As an app
 
-*Mehr → Als App* says how to install Happenings on the device at hand: home screen on iPhone and Android, dock on the Mac, start menu and taskbar on Windows. It needs HTTPS (or localhost); on a plain address in the home network the browser only makes a bookmark. A reverse proxy as above does it, or a private network such as Tailscale with its own certificates.
+*Einstellungen → Als App* says how to install Happenings on the device at hand: home screen on iPhone and Android, dock on the Mac, start menu and taskbar on Windows. It needs HTTPS (or localhost); on a plain address in the home network the browser only makes a bookmark. A reverse proxy as above does it, or a private network such as Tailscale with its own certificates.
 
 The installed app opens signed in, keeps what you last saw for times without a network, and offers shortcuts to weekend, discover and your dates. On Android and Windows you can share a website with the app to add or suggest it as a venue.
 
