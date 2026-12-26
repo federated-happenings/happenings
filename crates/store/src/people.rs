@@ -1,7 +1,8 @@
 //! Profiles and everything personal: settings, follows, answers, weights, invitations.
 
-use crate::{Result, Store};
+use crate::{EventRow, Result, Store};
 use chrono::{DateTime, Utc};
+use happenings_core::repeats::names;
 use happenings_core::scoring::Weights;
 use happenings_core::Answer;
 use serde::{Deserialize, Serialize};
@@ -137,6 +138,21 @@ pub struct Invitation {
     pub sent_at: DateTime<Utc>,
 }
 
+/// Titles with these words are hidden from one person.
+#[derive(Debug, Clone, FromRow)]
+pub struct Mute {
+    pub id: i64,
+    /// `None`: everywhere.
+    pub venue_id: Option<String>,
+    pub words: String,
+}
+
+impl Mute {
+    pub fn hides(&self, e: &EventRow) -> bool {
+        self.venue_id.as_ref().is_none_or(|v| *v == e.venue_id) && names(&e.title, &self.words)
+    }
+}
+
 const PROFILE: &str =
     "SELECT id, name, secret, is_owner, role, email, settings, seen_at FROM profile";
 
@@ -245,6 +261,49 @@ impl Store {
         sqlx::query(sql)
             .bind(profile)
             .bind(kind)
+            .bind(id)
+            .execute(&self.db)
+            .await?;
+        Ok(())
+    }
+
+    pub async fn mutes(&self, profile: i64) -> Result<Vec<Mute>> {
+        Ok(sqlx::query_as(
+            "SELECT id, venue_id, words FROM mute WHERE profile_id = ? ORDER BY lower(words)",
+        )
+        .bind(profile)
+        .fetch_all(&self.db)
+        .await?)
+    }
+
+    /// The same words twice are one entry.
+    pub async fn mute(&self, profile: i64, venue: Option<&str>, words: &str) -> Result<()> {
+        sqlx::query(
+            "INSERT INTO mute (profile_id, venue_id, words, created_at) SELECT ?1, ?2, ?3, ?4
+             WHERE NOT EXISTS (SELECT 1 FROM mute WHERE profile_id = ?1
+                AND (venue_id IS NULL OR venue_id = ?2) AND lower(words) = lower(?3))",
+        )
+        .bind(profile)
+        .bind(venue)
+        .bind(words)
+        .bind(Utc::now())
+        .execute(&self.db)
+        .await?;
+        Ok(())
+    }
+
+    pub async fn mute_everywhere(&self, profile: i64, id: i64) -> Result<()> {
+        sqlx::query("UPDATE mute SET venue_id = NULL WHERE profile_id = ? AND id = ?")
+            .bind(profile)
+            .bind(id)
+            .execute(&self.db)
+            .await?;
+        Ok(())
+    }
+
+    pub async fn unmute(&self, profile: i64, id: i64) -> Result<()> {
+        sqlx::query("DELETE FROM mute WHERE profile_id = ? AND id = ?")
+            .bind(profile)
             .bind(id)
             .execute(&self.db)
             .await?;

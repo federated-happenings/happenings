@@ -10,6 +10,7 @@
 {%- when "ansicht" %}Tag oder Nacht, Schriftgröße, ruhige Wand.
 {%- when "kalender" %}{% if mail %}Einladungen und dein Kalender-Feed.{% else %}Dein Kalender-Feed.{% endif %}
 {%- when "folgst" %}{% if artists.is_empty() %}Noch niemandem.{% else %}{{ following }}.{% endif %}
+{%- when "ausgeblendet" %}{% if hidden.is_empty() %}Stichwörter, die du nicht sehen willst.{% else %}{{ hidden.len() }} {% if hidden.len() == 1 %}Stichwort{% else %}Stichwörter{% endif %}.{% endif %}
 {%- when "app" %}Auf dem Handy oder Rechner installieren.
 {%- when "betreiben" %}Mitglieder, Quellen, Netzwerk.
 {%- when _ %}{% endmatch %}</small></div></a>{% endfor %}</div>
@@ -35,6 +36,9 @@
 {% call ui::copy("Dein Kalender-Feed", feed) %}</form>
 {% when "folgst" %}{% if artists.is_empty() %}<p class="p">Noch keinen Künstler*innen. Folgen kannst du auf ihrer Seite, die du über ein Event erreichst.</p>{% else %}<div class="tight">{% for (id, name) in artists %}<a class="row" href="/kuenstler/{{ id }}"><b>{{ name }}</b></a>{% endfor %}</div>{% endif %}
 <p class="p" style="margin-top:16px">Orte, denen du folgst, stehen unter <a href="/orte">Orte</a>.</p>
+{% when "ausgeblendet" %}<p class="p" style="margin-bottom:12px">Events mit diesen Wörtern im Titel hängen nicht an deiner Wand. Auf der Seite des Ortes und in der Suche findest du sie weiter.</p>
+{% if !hidden.is_empty() %}<div class="tight">{% for m in hidden %}{% call ui::hidden(m, true) %}{% endfor %}</div>{% endif %}
+<form class="stack-form" method="post" action="/ausblenden" style="margin-top:16px"><label class="hp-field">Stichwort<input name="words" required minlength="3" maxlength="120" placeholder="Kinderschminken"></label><div><button class="hp-btn" data-main>Überall ausblenden</button></div></form>
 {% when "app" %}<div data-app-hints>
 <p class="p" data-app="installed" hidden>Du benutzt gerade die App. Was du zuletzt gesehen hast, bleibt auch ohne Netz lesbar.</p>
 <p class="p" data-app="ios" hidden>Tippe in Safari auf Teilen und dann auf „Zum Home-Bildschirm“.</p>

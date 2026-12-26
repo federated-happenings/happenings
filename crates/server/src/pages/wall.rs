@@ -207,7 +207,7 @@ pub async fn wall(
     let reach: Vec<&EventRow> = world
         .events
         .iter()
-        .filter(|e| person.in_reach(e, world.venue(&e.venue_id)))
+        .filter(|e| person.in_reach(e, world.venue(&e.venue_id)) && person.muted(e).is_none())
         .collect();
     let (runs, dated): (Vec<&EventRow>, Vec<&EventRow>) =
         reach.into_iter().partition(|e| e.is_run());
@@ -483,6 +483,7 @@ pub async fn discover(
             !e.cancelled()
                 && person.answer(e.id) == Answer::Open
                 && person.in_reach(e, world.venue(&e.venue_id))
+                && person.muted(e).is_none()
         })
         .collect();
     let left = count(open.len(), "Plakat", "Plakate");

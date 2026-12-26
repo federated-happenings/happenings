@@ -1,6 +1,7 @@
 //! One event, answering it, and artists.
 
 use super::artists::Elsewhere;
+use super::mutes::{self, Hidden};
 use super::venues::Look;
 use super::{html, return_path, Page};
 use crate::auth::{Curator, Me};
@@ -79,6 +80,7 @@ struct EventPage {
     merged: usize,
     /// Entered by this person, so they may change it.
     mine: bool,
+    hidden: Option<Hidden>,
 }
 
 /// What there is to read about an event, from itself or from its own page.
@@ -239,6 +241,10 @@ pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
         genres,
         merged,
         mine: app.store.is_theirs(&event, me.id).await?,
+        hidden: person.muted(&event).and_then(|m| {
+            let all = mutes::hidden(&world, &person);
+            all.into_iter().find(|h| h.id == m.id)
+        }),
         venue,
         event,
     })

@@ -5,6 +5,7 @@
 <div class="two"><div style="max-width:400px">{{ ticket }}</div><div>
 {% if event.cancelled() %}<p class="strip">Abgesagt. Eingeladene Kalender werden aktualisiert.</p>{% endif %}
 {% if mine || event.private() %}<p class="strip"><span>{% if event.private() %}Nur du siehst dieses Event{% else if event.visibility == "circle" %}Alle auf dieser Instanz sehen dieses Event{% else %}Von dir eingetragen, für alle{% endif %}</span>{% if mine %}<a href="/event/{{ event.id }}/bearbeiten">Bearbeiten</a>{% endif %}</p>{% endif %}
+{% if let Some(m) = hidden %}<div id="ausgeblendet" style="margin-bottom:16px"><p class="strip"><span>Hängt nicht mehr an deiner Wand</span><a href="/einstellungen/ausgeblendet">Alle Stichwörter</a></p>{% call ui::hidden(m, true) %}</div>{% endif %}
 {% if let Some(text) = text %}<p class="lead" style="margin:0 0 20px;white-space:pre-line">{{ text }}</p>{% endif %}
 {% if !genres.is_empty() %}<p class="b" style="margin-bottom:12px">{{ genres }}</p>{% endif %}
 {% if !facts.0.is_empty() %}<div class="facts">{% for (label, value) in facts.0 %}<div><small>{{ label }}</small><b>{{ value }}</b></div>{% endfor %}</div>{% endif %}
@@ -13,6 +14,7 @@
 {% if let Some(url) = event.url %}<a class="hp-btn" href="{{ url }}" rel="noopener noreferrer">Website</a>{% endif %}
 {% if let Some(url) = share.url %}<button type="button" class="hp-btn" data-copy="{{ url }}" data-share data-title="{{ event.title }}">Teilen</button>{% endif %}
 <a class="hp-btn" href="/event/{{ event.id }}/bild.png" download="{{ share.file }}" data-picture data-title="{{ event.title }}">Als Bild</a>
+{% if hidden.is_none() && ticket.p.is_open() && !mine %}<form class="inline" method="post" action="/event/{{ event.id }}/ausblenden"><button class="hp-btn">Sowas ausblenden</button></form>{% endif %}
 </div>
 <p class="hint">{{ share.hint }}</p>
 {% if !bands.is_empty() %}<div class="tight" style="margin-top:16px">{% for b in bands %}<div class="hp-band"><b>{{ b.name }}</b><span>{{ b.text }}</span></div>{% endfor %}</div>{% endif %}

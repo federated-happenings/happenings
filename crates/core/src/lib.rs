@@ -11,6 +11,7 @@ pub mod geo;
 pub mod look;
 pub mod matching;
 mod model;
+pub mod repeats;
 pub mod scoring;
 
 pub use model::*;

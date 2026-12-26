@@ -1,6 +1,7 @@
 //! Venues: list, detail, adding one by address, colours, reading now.
 
 use super::events::FollowForm;
+use super::mutes::{self, Hidden};
 use super::{feeds, html, return_path, slug, Page};
 use crate::auth::{Curator, Me};
 use crate::error::{AppError, Result};
@@ -16,6 +17,7 @@ use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::Form;
 use chrono::Utc;
 use happenings_core::look::{self, Face};
+use happenings_core::repeats;
 use happenings_store::{Channel, EventRow, Role, Rules, Venue, HAND, PEER, TOUR};
 use serde::Deserialize;
 use std::collections::HashMap;
@@ -200,6 +202,9 @@ struct VenuePage {
     roams: bool,
     /// Only some of its events are wanted.
     filtered: bool,
+    /// What comes again and again: words, how often.
+    often: Vec<(String, usize)>,
+    hidden: Vec<Hidden>,
     shares: bool,
     sharing: bool,
     sample: Option<Ticket>,
@@ -340,7 +345,7 @@ pub async fn show(
             };
             t
         }),
-        lines: show.lines(events),
+        lines: show.lines(events.iter().copied()),
         curator: person.profile.role >= Role::Curator && venue.profile_id.is_none(),
         look,
         marks,
@@ -362,6 +367,15 @@ pub async fn show(
         told_by: told_by.join(", "),
         touring: touring.join(", "),
         own,
+        often: mutes::often(&events, &person),
+        hidden: mutes::hidden(&world, &person)
+            .into_iter()
+            .filter(|h| {
+                h.venue_id == id
+                    || (h.venue_id.is_empty()
+                        && events.iter().any(|e| repeats::names(&e.title, &h.words)))
+            })
+            .collect(),
         roams: channels.iter().any(|c| c.c.rules.roams),
         filtered: channels.iter().any(|c| {
             let r = &c.c.rules;

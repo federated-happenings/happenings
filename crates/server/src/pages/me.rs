@@ -1,5 +1,6 @@
 //! The person: what they said yes to, their settings and first start.
 
+use super::mutes::{self, Hidden};
 use super::{feeds, html, Page};
 use crate::auth::Me;
 use crate::community::{self, Community};
@@ -120,6 +121,7 @@ struct SettingsPage {
     mail: bool,
     feed: String,
     artists: Vec<(i64, String)>,
+    hidden: Vec<Hidden>,
     following: String,
     name: String,
     about: bool,
@@ -165,10 +167,12 @@ async fn show(app: &App, me: Profile, key: &str, saved: bool) -> Result<Html<Str
         artists.extend(app.store.artist(*id).await?.map(|a| (a.id, a.name)));
     }
     artists.sort_by(|a, b| a.1.cmp(&b.1));
+    let world = World::load(app, Some(person.profile.id)).await?;
     let s = person.profile.settings.clone();
     html(&SettingsPage {
         page,
         section: key.to_owned(),
+        hidden: mutes::hidden(&world, &person),
         saved,
         place_unknown: !s.place.is_empty() && s.lat.is_none(),
         mail: app.mailer.is_some(),

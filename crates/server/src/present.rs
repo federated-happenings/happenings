@@ -13,7 +13,7 @@ use happenings_core::geo::{self, Point};
 use happenings_core::look::{self, Face};
 use happenings_core::scoring::{self, Reason, Signals, Weights};
 use happenings_core::Answer;
-use happenings_store::{EventRow, Follows, Profile, Result, Venue};
+use happenings_store::{EventRow, Follows, Mute, Profile, Result, Venue};
 use std::collections::{HashMap, HashSet};
 
 /// Followed artists may play further away than the everyday radius.
@@ -46,6 +46,7 @@ pub struct Person {
     pub follows: Follows,
     pub answers: HashMap<i64, Answer>,
     pub weights: Weights,
+    pub mutes: Vec<Mute>,
     balance: HashMap<String, i64>,
 }
 
@@ -56,6 +57,7 @@ impl Person {
             follows: app.store.follows(id).await?,
             answers: app.store.answers(id).await?,
             weights: app.store.weights(id).await?,
+            mutes: app.store.mutes(id).await?,
             balance: app.store.kind_balance(id).await?,
             profile,
         })
@@ -63,6 +65,14 @@ impl Person {
 
     pub fn answer(&self, event: i64) -> Answer {
         self.answers.get(&event).copied().unwrap_or_default()
+    }
+
+    /// What hides this event. Whoever said yes to it still sees it.
+    pub fn muted(&self, e: &EventRow) -> Option<&Mute> {
+        if matches!(self.answer(e.id), Answer::Yes | Answer::Maybe) {
+            return None;
+        }
+        self.mutes.iter().find(|m| m.hides(e))
     }
 
     /// Who plays: id, name and whether this person follows them. Those come first.

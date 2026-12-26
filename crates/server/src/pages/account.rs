@@ -312,6 +312,15 @@ struct Luggage {
     artists: Vec<String>,
     answers: Vec<Taken>,
     weights: HashMap<String, f64>,
+    #[serde(default)]
+    hidden: Vec<TakenMute>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct TakenMute {
+    words: String,
+    /// `None`: everywhere.
+    venue: Option<TakenVenue>,
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -323,6 +332,16 @@ struct TakenVenue {
     url: Option<String>,
 }
 
+impl From<&Venue> for TakenVenue {
+    fn from(v: &Venue) -> Self {
+        TakenVenue {
+            name: v.name.clone(),
+            city: v.city.clone(),
+            url: v.url.clone(),
+        }
+    }
+}
+
 const FORMAT: &str = "happenings-profile";
 
 pub async fn export(State(app): State<App>, Me(me): Me) -> Result<Response> {
@@ -332,20 +351,22 @@ pub async fn export(State(app): State<App>, Me(me): Me) -> Result<Response> {
         artists.extend(app.store.artist(*id).await?.map(|a| a.name));
     }
     artists.sort();
+    let venues = app.store.venues_for(Some(me.id)).await?;
+    let hidden = app.store.mutes(me.id).await?.into_iter().map(|m| {
+        let at = |id| venues.iter().find(|v| v.id == id).map(TakenVenue::from);
+        TakenMute {
+            venue: m.venue_id.and_then(at),
+            words: m.words,
+        }
+    });
     let luggage = Luggage {
+        hidden: hidden.collect(),
         format: FORMAT.into(),
         version: 1,
-        venues: app
-            .store
-            .venues()
-            .await?
-            .into_iter()
+        venues: venues
+            .iter()
             .filter(|v| follows.venues.contains(&v.id))
-            .map(|v| TakenVenue {
-                name: v.name,
-                city: v.city,
-                url: v.url,
-            })
+            .map(TakenVenue::from)
             .collect(),
         artists,
         answers: app.store.answers_to_take(me.id).await?,
@@ -460,6 +481,14 @@ pub async fn import(
             let id = app.store.artist_named(name).await?.to_string();
             app.store.set_follow(me.id, "artist", &id, true).await?;
             artists += 1;
+        }
+    }
+    for m in l.hidden.iter().take(500) {
+        let venue = m.venue.as_ref().map(|t| same_venue(&known, t));
+        // A place that is not here has nothing to hide.
+        if venue != Some(None) && (3..=120).contains(&m.words.trim().chars().count()) {
+            let at = venue.flatten().map(|v| &*v.id);
+            app.store.mute(me.id, at, m.words.trim()).await?;
         }
     }
     for (key, value) in l.weights.into_iter().take(500) {

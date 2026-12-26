@@ -11,6 +11,7 @@ mod jobs;
 mod join;
 mod me;
 mod members;
+mod mutes;
 mod network;
 mod operate;
 mod plugins;
@@ -49,6 +50,9 @@ pub fn router(app: App) -> Router {
         .route("/event/{id}/loeschen", post(entry::delete))
         .route("/event/{id}", get(events::show))
         .route("/event/{id}/antwort", post(events::answer))
+        .route("/event/{id}/ausblenden", post(mutes::hide))
+        .route("/ausblenden", post(mutes::add))
+        .route("/ausblenden/{id}", post(mutes::change))
         .route("/event/{id}/gewicht", post(events::weight))
         .route("/kuenstler/neu", get(artists::new).post(artists::create))
         .route("/kuenstler/{id}/lesen", post(artists::read_now))
@@ -188,12 +192,17 @@ pub struct MenuItem {
 /// The areas of the settings: key, address, name. A new one is a line here, an icon in
 /// `labels::sign` and, if it lives
 /// in `settings.html`, a branch there. The order is the order of the list.
-const SECTIONS: [(&str, &str, &str); 7] = [
+const SECTIONS: [(&str, &str, &str); 8] = [
     ("konto", "/konto", "Konto"),
     ("ort", "/einstellungen/ort", "Ort und Umkreis"),
     ("ansicht", "/einstellungen/ansicht", "Darstellung"),
     ("kalender", "/einstellungen/kalender", "Kalender"),
     ("folgst", "/einstellungen/folgst", "Wem du folgst"),
+    (
+        "ausgeblendet",
+        "/einstellungen/ausgeblendet",
+        "Ausgeblendet",
+    ),
     ("app", "/einstellungen/app", "Als App"),
     ("betreiben", "/betreiben", "Betreiben"),
 ];

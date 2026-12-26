@@ -15,6 +15,7 @@ use std::sync::{Arc, Mutex};
 use tower::ServiceExt;
 
 mod entry;
+mod mutes;
 mod sources;
 mod whereabouts;
 
