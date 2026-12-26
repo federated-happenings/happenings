@@ -22,7 +22,7 @@ pub fn start(app: App) {
     let reading = app.clone();
     tokio::spawn(async move {
         loop {
-            match reading.store.due_channels(Utc::now()).await {
+            match due(&reading).await {
                 Ok(due) => {
                     let mut news = false;
                     for channel in due {
@@ -50,7 +50,7 @@ pub fn start(app: App) {
                         }
                     }
                 }
-                Err(e) => tracing::error!("scheduler: {e}"),
+                Err(e) => tracing::error!("scheduler: {e:#}"),
             }
             tokio::time::sleep(Duration::from_secs(60)).await;
         }
@@ -127,6 +127,24 @@ pub fn start(app: App) {
             }
         });
     }
+}
+
+/// Channels to read now. If only the model was away, the page is not to blame and has its turn
+/// again after an hour.
+pub async fn due(app: &App) -> anyhow::Result<Vec<Channel>> {
+    let now = Utc::now();
+    let mut due = app.store.due_channels(now).await?;
+    let waited = |c: &Channel| {
+        c.last_run
+            .is_none_or(|t| now - t >= chrono::Duration::hours(1))
+    };
+    for c in app.store.channels().await? {
+        let outage = c.last_error.as_deref().is_some_and(ReadError::is_outage);
+        if outage && c.enabled && c.is_own() && waited(&c) && !due.contains(&c) {
+            due.push(c);
+        }
+    }
+    Ok(due)
 }
 
 /// Reads one channel, unless somebody is at it already.

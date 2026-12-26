@@ -1,5 +1,5 @@
 {% extends "layout.html" %}
-{% macro rows(list) %}<div class="tight">{% for r in list %}<div class="row"><div><a href="{{ r.href }}"><b>{{ r.name }}</b></a><small>{{ r.place }}</small>{% if !r.state.is_empty() %}<small>{{ r.state }}</small>{% endif %}</div>{% if let Some(id) = r.event %}<form class="inline" method="post" action="/jobs/{{ id }}/nochmal"><button class="hp-btn">Nochmal</button></form>{% endif %}</div>{% endfor %}</div>{% endmacro %}
+{% macro rows(list) %}<div class="tight">{% for r in list %}<div class="row"><div><a href="{{ r.href }}"><b>{{ r.name }}</b></a><small>{{ r.place }}</small>{% if !r.state.is_empty() %}<small>{{ r.state }}</small>{% endif %}</div>{% if let Some(again) = r.again %}<form class="inline" method="post" action="{{ again }}"><button class="hp-btn">Nochmal</button></form>{% endif %}</div>{% endfor %}</div>{% endmacro %}
 {% block main %}
 <div class="narrow"><h1 class="m">Jobs</h1>
 <div id="jobs"{% if !running.is_empty() || !waiting.is_empty() %} data-live{% endif %}>
