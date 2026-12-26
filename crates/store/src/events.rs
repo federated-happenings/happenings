@@ -68,6 +68,8 @@ pub struct Artist {
     pub paper: Option<String>,
     pub ink: Option<String>,
     pub face: Option<String>,
+    /// Profiles elsewhere, one address per line.
+    pub links: String,
 }
 
 #[derive(Debug, Clone, FromRow)]
@@ -146,7 +148,7 @@ impl Store {
         let first = rows.iter().map(|r| r.id).min().unwrap_or(0);
         let last = rows.iter().map(|r| r.id).max().unwrap_or(-1);
         let list: Vec<On> = sqlx::query_as(
-            "SELECT ea.event_id, a.id, a.name, a.url, a.paper, a.ink, a.face FROM event_artist ea JOIN artist a ON a.id = ea.artist_id
+            "SELECT ea.event_id, a.id, a.name, a.url, a.paper, a.ink, a.face, a.links FROM event_artist ea JOIN artist a ON a.id = ea.artist_id
              WHERE ea.event_id BETWEEN ? AND ? ORDER BY ea.event_id, ea.position",
         )
         .bind(first)
@@ -165,11 +167,24 @@ impl Store {
 
     pub async fn artist(&self, id: i64) -> Result<Option<Artist>> {
         Ok(
-            sqlx::query_as("SELECT id, name, url, paper, ink, face FROM artist WHERE id = ?")
-                .bind(id)
-                .fetch_optional(&self.db)
-                .await?,
+            sqlx::query_as(
+                "SELECT id, name, url, paper, ink, face, links FROM artist WHERE id = ?",
+            )
+            .bind(id)
+            .fetch_optional(&self.db)
+            .await?,
         )
+    }
+
+    /// Where to find them: their website and profiles elsewhere.
+    pub async fn set_artist_links(&self, id: i64, url: Option<&str>, links: &str) -> Result<()> {
+        sqlx::query("UPDATE artist SET url = ?, links = ? WHERE id = ?")
+            .bind(url)
+            .bind(links)
+            .bind(id)
+            .execute(&self.db)
+            .await?;
+        Ok(())
     }
 
     pub async fn dress_artist(

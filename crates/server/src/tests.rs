@@ -566,9 +566,46 @@ async fn an_artist_dresses_page_and_posters() {
     let poster = open(&app, &format!("/event/{}", event.id)).await.body;
     assert!(poster.contains("--gp:#102a72;--gi:#ffe34d"));
     // Or in the colour their website gives itself.
-    let form = format!("paper=%23000000&ink=%23000000&from=website&url={site}/");
-    post(&app, &format!("{path}/aussehen"), &form).await;
+    post(&app, &format!("{path}/links"), &format!("url={site}/")).await;
+    let form = "paper=%23000000&ink=%23000000&from=website";
+    post(&app, &format!("{path}/aussehen"), form).await;
     assert!(open(&app, &path).await.body.contains("--wall:#ff9fc6"));
+}
+
+#[tokio::test]
+async fn artists_are_added_by_hand() {
+    let app = app(|_| {}).await;
+    started(&app).await;
+    let page = open(&app, "/suche?q=Die+Probe").await.body;
+    assert!(page.contains("/kuenstler/neu?name=Die%20Probe"));
+    let form =
+        "name=+Die++Probe+&url=probe.example&links=instagram.com/probe%0D%0Aprobe.bandcamp.com";
+    let added = post(&app, "/kuenstler/neu", form).await;
+    assert!(added.location.starts_with("/kuenstler/"));
+    let page = open(&app, &added.location).await.body;
+    for part in [
+        "Die Probe",
+        "Nicht mehr folgen",
+        "https://probe.example/",
+        ">Instagram</a>",
+        ">Bandcamp</a>",
+    ] {
+        assert!(page.contains(part), "{part}");
+    }
+    // Without a single date they are listed, found, and survive tidying.
+    app.store.tidy(Utc::now()).await.unwrap();
+    for path in ["/orte", "/suche?q=probe"] {
+        assert!(open(&app, path).await.body.contains(&added.location));
+    }
+    // The same name again is the same artist and keeps what is known.
+    let again = post(&app, "/kuenstler/neu", "name=die+probe").await;
+    assert_eq!(again.location, added.location);
+    assert!(open(&app, &added.location)
+        .await
+        .body
+        .contains(">Instagram</a>"));
+    let bad = post(&app, "/kuenstler/neu", "name=X&links=javascript:alert(1)").await;
+    assert_eq!(bad.status, StatusCode::UNPROCESSABLE_ENTITY);
 }
 
 #[tokio::test]
@@ -600,6 +637,7 @@ async fn every_page_renders_with_sample_data() {
         "/dabei",
         "/orte",
         "/orte/neu",
+        "/kuenstler/neu",
         "/ort/hof-12",
         "/einstellungen",
         "/einstellungen/ort",
@@ -1083,6 +1121,16 @@ async fn invited_people_get_a_role_and_suggest_venues() {
     // Used up.
     let again = Browser::new(&app).post("/beitreten", &form).await;
     assert!(again.cookie.is_empty() && again.location.is_empty());
+
+    // Members may add a name to follow, but no addresses for everybody to see.
+    let added = kim
+        .post("/kuenstler/neu", "name=Moira&url=x.example&links=y.example")
+        .await
+        .location;
+    let page = kim.open(&added).await.body;
+    assert!(page.contains("Nicht mehr folgen") && !page.contains(".example/"));
+    let status = kim.post(&format!("{added}/links"), "url=x.example").await;
+    assert_eq!(status.status, StatusCode::FORBIDDEN);
 
     // A member may do nothing to others.
     for path in [

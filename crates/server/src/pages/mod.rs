@@ -3,6 +3,7 @@
 mod account;
 mod agents;
 mod app;
+mod artists;
 mod events;
 mod feeds;
 mod join;
@@ -37,6 +38,8 @@ pub fn router(app: App) -> Router {
         .route("/event/{id}", get(events::show))
         .route("/event/{id}/antwort", post(events::answer))
         .route("/event/{id}/gewicht", post(events::weight))
+        .route("/kuenstler/neu", get(artists::new).post(artists::create))
+        .route("/kuenstler/{id}/links", post(artists::links))
         .route("/kuenstler/{id}", get(events::artist))
         .route("/kuenstler/{id}/folgen", post(events::follow_artist))
         .route("/kuenstler/{id}/aussehen", post(events::dress_artist))
