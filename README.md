@@ -46,6 +46,8 @@ Curious whether a venue works? This reads an address once and saves nothing:
 docker compose exec happenings happenings venue test https://example.org/programm
 ```
 
+**On your phone and desktop:** with HTTPS, Happenings installs as an app on iOS, Android, macOS and Windows and shows the last state without a network. Shared events open for everybody, with the poster as preview.
+
 HTTPS, calendar mail, test people, backup and updates are in [docs/deployment.md](docs/deployment.md).
 
 ## How a venue gets on the wall
@@ -108,7 +110,7 @@ Everything is signed by its author: an index can leave things out, but not make 
 
 | | |
 | --- | --- |
-| **Works** | Feeds, event data, language model and agents, duplicates, answers, calendar feeds and invitations, looks of venues and artists, network with index |
+| **Works** | Feeds, event data, language model and agents, duplicates, answers, calendar feeds and invitations, looks of venues and artists, network with index, installable app, sharing |
 | **Next** | Declarative recipes for single websites, flyers as pictures, a model for unclear duplicates |
 | **Planned** | Taste from ListenBrainz, Last.fm and others, artists linked to MusicBrainz and Wikidata, circles and friends, Fediverse bridge |
 | **Not yet proven** | Four weeks with ten real venues. Tell us which ones are read wrongly |

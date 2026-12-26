@@ -58,6 +58,14 @@ happenings.example.org {
 }
 ```
 
+## As an app
+
+*Mehr → Als App* says how to install Happenings on the device at hand: home screen on iPhone and Android, dock on the Mac, start menu and taskbar on Windows. It needs HTTPS (or localhost); on a plain address in the home network the browser only makes a bookmark. A reverse proxy as above does it, or a private network such as Tailscale with its own certificates.
+
+The installed app opens signed in, keeps what you last saw for times without a network, and offers shortcuts to weekend, discover and your dates. On Android and Windows the owner can share a website with the app to add it as a venue.
+
+Shared events link to the index, not to your instance, see [index-node.md](index-node.md). Without an index the link is the venue's website, and the poster can always be shared as a picture.
+
 ## Calendar
 
 - **Subscribe:** every person has a feed address under *Dabei*. Works with any calendar, needs no mail. Google refreshes such feeds only a few times a day.
