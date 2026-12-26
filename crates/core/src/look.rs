@@ -1,5 +1,48 @@
 //! Guest colours (DESIGN.md, Guests): a venue brings two colours, we make sure they can be read.
 
+use serde::{Deserialize, Serialize};
+use std::str::FromStr;
+
+/// The typeface a guest's titles speak in. `Narrow` is ours.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Face {
+    #[default]
+    Narrow,
+    Wide,
+    Serif,
+    Mono,
+    Round,
+}
+
+impl Face {
+    pub const ALL: [Face; 5] = [
+        Face::Narrow,
+        Face::Wide,
+        Face::Serif,
+        Face::Mono,
+        Face::Round,
+    ];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Face::Narrow => "narrow",
+            Face::Wide => "wide",
+            Face::Serif => "serif",
+            Face::Mono => "mono",
+            Face::Round => "round",
+        }
+    }
+}
+
+impl FromStr for Face {
+    type Err = ();
+
+    fn from_str(s: &str) -> Result<Self, ()> {
+        Face::ALL.into_iter().find(|f| f.as_str() == s).ok_or(())
+    }
+}
+
 /// Relative luminance after WCAG 2. `None` if the colour is not `#rrggbb`.
 fn luminance(hex: &str) -> Option<f64> {
     let hex = hex

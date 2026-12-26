@@ -2,6 +2,7 @@
 resolver = "2"
 members = [
     "crates/core",
+    "crates/index",
     "crates/network",
     "crates/store",
     "crates/plugin-api",
@@ -15,7 +16,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
 license = "AGPL-3.0-or-later"
 repository = "https://github.com/strhwste/happenings"
@@ -23,6 +24,7 @@ rust-version = "1.85"
 
 [workspace.dependencies]
 happenings-core = { path = "crates/core" }
+happenings-index = { path = "crates/index" }
 happenings-network = { path = "crates/network" }
 happenings-plugin-api = { path = "crates/plugin-api" }
 happenings-store = { path = "crates/store" }
@@ -40,9 +42,11 @@ chrono-tz = "0.10"
 dotenvy = "0.15"
 ed25519-dalek = "2"
 futures = "0.3"
+image = { version = "0.25", default-features = false, features = ["gif", "jpeg", "png", "webp"] }
 lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "tokio1-rustls-tls"] }
 mail-parser = "0.10"
 reqwest = { version = "0.12", default-features = false, features = ["charset", "gzip", "json", "rustls-tls"] }
+resvg = { version = "0.45", default-features = false }
 rrule = "0.14"
 rust-embed = "8"
 scraper = "0.23"

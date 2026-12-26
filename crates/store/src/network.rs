@@ -17,6 +17,9 @@ pub struct Peer {
     /// `None` until the first contact.
     pub key: Option<String>,
     pub etag: Option<String>,
+    /// How far we have read behind an index, and for which area.
+    pub cursor: i64,
+    pub area: String,
     pub last_run: Option<DateTime<Utc>>,
     pub last_success: Option<DateTime<Utc>>,
     pub last_error: Option<String>,
@@ -66,7 +69,7 @@ impl Store {
 
     pub async fn peers(&self) -> Result<Vec<Peer>> {
         Ok(sqlx::query_as(
-            "SELECT id, url, name, key, etag, last_run, last_success, last_error FROM peer ORDER BY id",
+            "SELECT id, url, name, key, etag, cursor, area, last_run, last_success, last_error FROM peer ORDER BY id",
         )
         .fetch_all(&self.db)
         .await?)
@@ -79,7 +82,7 @@ impl Store {
             .execute(&self.db)
             .await?;
         Ok(sqlx::query_as(
-            "SELECT id, url, name, key, etag, last_run, last_success, last_error FROM peer WHERE url = ?",
+            "SELECT id, url, name, key, etag, cursor, area, last_run, last_success, last_error FROM peer WHERE url = ?",
         )
         .bind(url)
         .fetch_one(&self.db)
@@ -190,14 +193,7 @@ impl Store {
         theirs: &Venue,
         sources: &[&str],
     ) -> Result<Option<String>> {
-        let known: Option<Option<String>> = sqlx::query_scalar(
-            "SELECT venue_id FROM peer_venue WHERE peer_id = ? AND remote_id = ?",
-        )
-        .bind(peer)
-        .bind(remote)
-        .fetch_optional(&self.db)
-        .await?;
-        if let Some(venue) = known {
+        if let Some(venue) = self.placed(peer, remote).await? {
             return Ok(venue);
         }
         let own = self.channels().await?;
@@ -248,12 +244,31 @@ impl Store {
         Ok(id)
     }
 
-    pub async fn set_peer_sources(&self, peer: i64, all: &[(String, DateTime<Utc>)]) -> Result<()> {
+    /// The venue meant by a peer's record, if it was placed before.
+    pub async fn placed(&self, peer: i64, remote: &str) -> Result<Option<Option<String>>> {
+        Ok(sqlx::query_scalar(
+            "SELECT venue_id FROM peer_venue WHERE peer_id = ? AND remote_id = ?",
+        )
+        .bind(peer)
+        .bind(remote)
+        .fetch_optional(&self.db)
+        .await?)
+    }
+
+    /// `whole`: this is everything the peer has read. Otherwise it adds to what we know.
+    pub async fn set_peer_sources(
+        &self,
+        peer: i64,
+        all: &[(String, DateTime<Utc>)],
+        whole: bool,
+    ) -> Result<()> {
         let mut tx = self.db.begin().await?;
-        sqlx::query("DELETE FROM peer_source WHERE peer_id = ?")
-            .bind(peer)
-            .execute(&mut *tx)
-            .await?;
+        if whole {
+            sqlx::query("DELETE FROM peer_source WHERE peer_id = ?")
+                .bind(peer)
+                .execute(&mut *tx)
+                .await?;
+        }
         for (url, read_at) in all {
             sqlx::query(
                 "INSERT OR REPLACE INTO peer_source (peer_id, url, read_at) VALUES (?, ?, ?)",
@@ -424,7 +439,7 @@ mod tests {
         s.meet_peer(p, "Tal", "k").await.unwrap();
         let now = Utc::now();
         let u = "https://hof.example/";
-        s.set_peer_sources(p, &[(u.into(), now - Duration::hours(5))])
+        s.set_peer_sources(p, &[(u.into(), now - Duration::hours(5))], true)
             .await
             .unwrap();
         let day = now - Duration::hours(24);

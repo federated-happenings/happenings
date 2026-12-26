@@ -36,8 +36,11 @@ pub struct Card {
     pub name: String,
     /// Public key, hex. This is the instance's identity; the address may change.
     pub key: String,
-    /// Where the records are, relative to this address.
+    /// Where the records are, on the same host.
     pub records: String,
+    /// Records come in pages, `?since=<cursor>`, as an index has them.
+    #[serde(default)]
+    pub paged: bool,
 }
 
 /// Everything an instance shares at the moment.
@@ -45,6 +48,90 @@ pub struct Card {
 pub struct Snapshot {
     pub format: u32,
     pub records: Vec<Signed>,
+    /// Pages: where to go on next time, and whether there is more right now.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cursor: Option<i64>,
+    #[serde(default)]
+    pub more: bool,
+}
+
+/// `POST /net/v1/deliver`: records for an index, all by one author.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Delivery {
+    pub format: u32,
+    pub author: String,
+    pub records: Vec<Signed>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Receipt {
+    /// `open`, `waiting`, `blocked`, `full` or `invalid`.
+    pub state: String,
+    pub taken: usize,
+    pub refused: usize,
+}
+
+/// An instance an index knows near us.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Neighbour {
+    pub key: String,
+    pub name: String,
+    pub venues: i64,
+}
+
+/// A rough area as asked of an index: rounded to about ten kilometres, because an index need
+/// not know where somebody lives.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Area {
+    lat: f64,
+    lon: f64,
+    km: f64,
+}
+
+impl Area {
+    pub fn around(p: Point, km: f64) -> Area {
+        let round = |v: f64| (v * 10.0).round() / 10.0;
+        Area {
+            lat: round(p.lat),
+            lon: round(p.lon),
+            km: km.clamp(10.0, 500.0),
+        }
+    }
+
+    /// (south, north, west, east)
+    pub fn bounds(self) -> (f64, f64, f64, f64) {
+        let lat = self.km / 111.0;
+        let lon = lat / self.lat.to_radians().cos().max(0.1);
+        (
+            self.lat - lat,
+            self.lat + lat,
+            self.lon - lon,
+            self.lon + lon,
+        )
+    }
+}
+
+impl std::fmt::Display for Area {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{:.1},{:.1},{:.0}", self.lat, self.lon, self.km)
+    }
+}
+
+impl std::str::FromStr for Area {
+    type Err = ();
+
+    fn from_str(s: &str) -> Result<Self, ()> {
+        let n: Vec<f64> = s
+            .split(',')
+            .map(|p| p.parse().map_err(|_| ()))
+            .collect::<Result<_, _>>()?;
+        match n[..] {
+            [lat, lon, km] if lat.abs() <= 90.0 && lon.abs() <= 180.0 && km.is_finite() => {
+                Ok(Area::around(Point { lat, lon }, km))
+            }
+            _ => Err(()),
+        }
+    }
 }
 
 /// The payload travels as the exact text that was signed, so nobody has to agree on how to
@@ -80,6 +167,48 @@ pub enum Body {
         url: String,
         read_at: DateTime<Utc>,
     },
+    /// How an artist looks, if the author has set it.
+    Artist(Artist),
+    /// The author about itself.
+    Instance {
+        name: String,
+    },
+    /// The record with this id is withdrawn.
+    Gone,
+}
+
+impl Body {
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Body::Venue(_) => "venue",
+            Body::Event { .. } => "event",
+            Body::Source { .. } => "source",
+            Body::Artist(_) => "artist",
+            Body::Instance { .. } => "instance",
+            Body::Gone => "gone",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Artist {
+    pub name: String,
+    pub url: Option<String>,
+    pub paper: String,
+    pub ink: String,
+    #[serde(default)]
+    pub face: Option<String>,
+}
+
+/// The id of an artist's record: the same for everyone who writes the name alike.
+pub fn artist_id(name: &str) -> String {
+    let plain: String = name
+        .to_lowercase()
+        .chars()
+        .filter(|c| c.is_alphanumeric())
+        .take(80)
+        .collect();
+    format!("artist/{plain}")
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -94,6 +223,8 @@ pub struct Venue {
     pub url: Option<String>,
     pub paper: Option<String>,
     pub ink: Option<String>,
+    #[serde(default)]
+    pub face: Option<String>,
 }
 
 /// An instance's key pair.
@@ -168,7 +299,17 @@ impl Venue {
         {
             (self.paper, self.ink) = (None, None);
         }
+        self.face = self.face.filter(|f| f.parse::<look::Face>().is_ok());
         Some(self)
+    }
+}
+
+impl Artist {
+    pub fn accept(mut self) -> Option<Artist> {
+        self.name = line(&self.name, 100)?;
+        self.url = self.url.as_deref().and_then(web_url);
+        self.face = self.face.filter(|f| f.parse::<look::Face>().is_ok());
+        (look::is_colour(&self.paper) && look::is_colour(&self.ink)).then_some(self)
     }
 }
 

@@ -67,6 +67,7 @@ pub struct Artist {
     pub url: Option<String>,
     pub paper: Option<String>,
     pub ink: Option<String>,
+    pub face: Option<String>,
 }
 
 #[derive(Debug, Clone, FromRow)]
@@ -141,10 +142,15 @@ impl Store {
             #[sqlx(flatten)]
             artist: Artist,
         }
+        // Upcoming events are the newest rows, so their ids lie close together.
+        let first = rows.iter().map(|r| r.id).min().unwrap_or(0);
+        let last = rows.iter().map(|r| r.id).max().unwrap_or(-1);
         let list: Vec<On> = sqlx::query_as(
-            "SELECT ea.event_id, a.id, a.name, a.url, a.paper, a.ink FROM event_artist ea JOIN artist a ON a.id = ea.artist_id
-             ORDER BY ea.event_id, ea.position",
+            "SELECT ea.event_id, a.id, a.name, a.url, a.paper, a.ink, a.face FROM event_artist ea JOIN artist a ON a.id = ea.artist_id
+             WHERE ea.event_id BETWEEN ? AND ? ORDER BY ea.event_id, ea.position",
         )
+        .bind(first)
+        .bind(last)
         .fetch_all(&self.db)
         .await?;
         let mut by_event: HashMap<i64, Vec<Artist>> = HashMap::new();
@@ -159,7 +165,7 @@ impl Store {
 
     pub async fn artist(&self, id: i64) -> Result<Option<Artist>> {
         Ok(
-            sqlx::query_as("SELECT id, name, url, paper, ink FROM artist WHERE id = ?")
+            sqlx::query_as("SELECT id, name, url, paper, ink, face FROM artist WHERE id = ?")
                 .bind(id)
                 .fetch_optional(&self.db)
                 .await?,
@@ -170,12 +176,13 @@ impl Store {
         &self,
         id: i64,
         url: Option<&str>,
-        look: Option<(&str, &str)>,
+        look: Option<(&str, &str, &str)>,
     ) -> Result<()> {
-        sqlx::query("UPDATE artist SET url = ?, paper = ?, ink = ? WHERE id = ?")
+        sqlx::query("UPDATE artist SET url = ?, paper = ?, ink = ?, face = ? WHERE id = ?")
             .bind(url)
             .bind(look.map(|l| l.0))
             .bind(look.map(|l| l.1))
+            .bind(look.map(|l| l.2))
             .bind(id)
             .execute(&self.db)
             .await?;

@@ -16,6 +16,11 @@ pub struct Venue {
     pub url: Option<String>,
     pub paper: Option<String>,
     pub ink: Option<String>,
+    /// See happenings_core::look::Face.
+    pub face: Option<String>,
+    /// Version of the mark, if there is one.
+    pub mark: Option<String>,
+    pub mark_ratio: Option<f64>,
 }
 
 impl Venue {
@@ -55,7 +60,8 @@ pub enum RunResult {
     Failed(String),
 }
 
-const VENUE: &str = "SELECT id, name, address, city, lat, lon, url, paper, ink FROM venue";
+const VENUE: &str = "SELECT id, name, address, city, lat, lon, url, paper, ink, face,
+    m.hash AS mark, m.ratio AS mark_ratio FROM venue LEFT JOIN mark m ON m.venue_id = venue.id";
 
 impl Store {
     pub async fn venues(&self) -> Result<Vec<Venue>> {
@@ -74,8 +80,8 @@ impl Store {
     /// Creates the venue or updates its facts. Colours have their own method.
     pub async fn save_venue(&self, v: &Venue) -> Result<()> {
         sqlx::query(
-            "INSERT INTO venue (id, name, address, city, lat, lon, url, paper, ink, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            "INSERT INTO venue (id, name, address, city, lat, lon, url, paper, ink, face, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
              ON CONFLICT (id) DO UPDATE SET name = excluded.name, address = excluded.address,
                 city = excluded.city, lat = coalesce(excluded.lat, lat),
                 lon = coalesce(excluded.lon, lon), url = coalesce(excluded.url, url)",
@@ -89,20 +95,48 @@ impl Store {
         .bind(&v.url)
         .bind(&v.paper)
         .bind(&v.ink)
+        .bind(&v.face)
         .bind(Utc::now())
         .execute(&self.db)
         .await?;
         Ok(())
     }
 
-    pub async fn set_look(&self, id: &str, look: Option<(&str, &str)>) -> Result<()> {
-        sqlx::query("UPDATE venue SET paper = ?, ink = ? WHERE id = ?")
+    pub async fn set_look(&self, id: &str, look: Option<(&str, &str, &str)>) -> Result<()> {
+        sqlx::query("UPDATE venue SET paper = ?, ink = ?, face = ? WHERE id = ?")
             .bind(look.map(|l| l.0))
             .bind(look.map(|l| l.1))
+            .bind(look.map(|l| l.2))
             .bind(id)
             .execute(&self.db)
             .await?;
         Ok(())
+    }
+
+    /// `None` removes it.
+    pub async fn set_mark(&self, venue: &str, mark: Option<(&[u8], f64, &str)>) -> Result<()> {
+        match mark {
+            Some((png, ratio, hash)) => sqlx::query(
+                "INSERT OR REPLACE INTO mark (venue_id, png, ratio, hash) VALUES (?, ?, ?, ?)",
+            )
+            .bind(venue)
+            .bind(png)
+            .bind(ratio)
+            .bind(hash),
+            None => sqlx::query("DELETE FROM mark WHERE venue_id = ?").bind(venue),
+        }
+        .execute(&self.db)
+        .await?;
+        Ok(())
+    }
+
+    pub async fn mark(&self, venue: &str) -> Result<Option<Vec<u8>>> {
+        Ok(
+            sqlx::query_scalar("SELECT png FROM mark WHERE venue_id = ?")
+                .bind(venue)
+                .fetch_optional(&self.db)
+                .await?,
+        )
     }
 
     /// Removes the venue with its channels, events and observations.
