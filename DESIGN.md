@@ -31,7 +31,7 @@ happenings is a wall of posters. Events are pasted up, news is pasted over, and 
 One typeface, Bricolage Grotesque, in two cuts. **Narrow shouts, wide speaks.** `Bricolage Narrow` (width 75, weight 800) sets titles, dates, times and stubs. `Bricolage Text` (width 100, weights 400 to 800) sets everything you read in sentences. Fonts are served by the instance itself, never from a font service.
 
 - Sizes follow the paper: each step is about 1.4 times the one before (12, 16, 23, 32, 45, 64, 90, 128).
-- Text size is a personal setting with three steps: `small` is 11, 13 or 15px, body text 15, 16 or 18px (`data-text="s"`, none, `"l"`). Never set these two sizes in pixels, use `--small` and `--body`.
+- Text size is a personal setting with three steps: `small` is 11, 13 or 15px, body text 14, 15 or 17px (`data-text="s"`, none, `"l"`). Never set these two sizes in pixels, use `--small` and `--body`.
 - Use tabular figures for dates and times.
 - Write dates as weekday and date: "Sa 26.12." Never only "morgen", because sheets from different weeks hang side by side.
 - Do not use italics, all caps or letterspaced labels. Do not join facts with dots or slashes: use commas or separate columns.
@@ -47,19 +47,21 @@ Titles come from other people's websites, so they can be anything. The server se
 ## Shape and space
 
 - Paper is cut straight: `radius-cut` is 0. The only round things are punched holes and the venue seal.
-- No outlines, no shadows, no gradients, no dividers. Separate things by gaps: `cut` (2px) inside one object, `fold` (8px) between sheets.
+- No outlines, no shadows, no gradients, no dividers. Separate things by gaps: `cut` (2px) inside one object, `fold` (6px) between sheets.
 - **Perforation means: this can be torn.** Never use it as decoration. A plain 2px gap is a scissor cut.
+- **Close, not cramped.** A tool for every day shows much at once: page titles 40 to 64px, headings 23px, rows 48px. Only posters are loud. Room goes between groups, not inside them.
 - Nothing is tilted, except a stub that still hangs on (answer: maybe).
 
 ## Motion
 
-Paper does three things. Besides that only the column in the mark turns (see Mark).
+Paper does few things. Besides that only the column in the mark turns (see Mark).
 
 | Move | When | How |
 | --- | --- | --- |
 | Paste | a sheet or strip arrives | unrolls top to bottom, 240ms, `hp-in`; strips left to right, `hp-paste-in` |
 | Tear | you tap a stub | the stub resists, rotates 9 degrees, then drops, 420ms |
 | Pull | you drag a stub on A4 or A5 | resists for 40px, comes loose with a short vibration, follows the finger, counts when let go |
+| Change page | you follow a link | the new page is pasted over the old, 240ms; the frame stays, the bar in the navigation slides to the new place |
 | Hang | you answer maybe | the stub stops at 7 degrees |
 
 Paste in only what is new since the last visit. No hover effects on posters, no loading shimmer: an empty wall says what is being read right now. With reduced motion every state appears at once.
@@ -106,7 +108,9 @@ mark = "kellerclub.svg"
 
 ## Pictograms
 
-Eight solid pictograms on a 24px grid, single colour. The word is always on the same sheet or row. Do not use emoji or an icon font. Navigation has no icons.
+Eight solid pictograms on a 24px grid, single colour. The word is always on the same sheet or row. Do not use emoji or an icon font.
+
+The navigation has solid icons on the same grid (`labels::sign`), 20px, always with their word: beside it on a desktop, below it on a phone, as a label on pointing when the side bar is folded. Icons are for finding the way only, not for buttons with words.
 
 ## Plugins
 
@@ -121,7 +125,7 @@ A plugin gets a **band**: one strip of `paper` with the plugin's name first. It 
 ## Accessibility
 
 - Every text pair holds at least 4.5:1 in both themes. The tightest is `ink-2` on `wall-bare` with 5.4:1 by day.
-- Touch targets are at least 44px. The one exception is "Ändern" in a timetable row, with 24px.
+- Touch targets are at least 44px. With a mouse 36px are enough (`--hit`). The one exception is "Ändern" in a timetable row, with 24px.
 - Stubs are real form buttons and work without JavaScript. Their accessible name contains the event ("Ja: Plattenabend").
 - After tearing, focus moves to "Ändern", so every answer can be undone at once.
 - Guest colours are checked before they are shown. Below 4.5:1 the ink becomes black or white.
@@ -159,13 +163,13 @@ The mark is the Litfaßsäule: the place where posters are pasted up, pasted ove
 | Token | Value | Use |
 | --- | --- | --- |
 | `cut` | `2px` | Scissor cut: gap between stubs, timetable rows, toggles. |
-| `fold` | `8px` | Gap between sheets on the wall. |
+| `fold` | `6px` | Gap between sheets on the wall. |
 | `pad` | `10px` | Inside an A6 or A5 sheet. |
-| `pad-a4` | `14px` | Inside an A4 sheet, a band or a field. |
-| `edge` | `16px` | Page margin on a phone. |
-| `block` | `32px` | Between sections. |
-| `edge-wide` | `45px` | Page margin and column gap on a desktop. |
-| `hit` | `44px` | Smallest touch target. |
+| `pad-a4` | `12px` | Inside an A4 sheet, a band or a field. |
+| `edge` | `12px` | Page margin on a phone. |
+| `block` | `24px` | Between sections. |
+| `edge-wide` | `24px` | Page margin and column gap on a desktop. |
+| `hit` | `44px`, with a mouse `36px` | Height of everything you press: buttons, toggles, navigation. |
 | `radius-cut` | `0` | All paper is cut straight. No rounded corners. |
 | `radius-seal` | `50%` | Venue seal only. |
 | `format-ratio` | `1.414` | Long side divided by short side, for every sheet. |
@@ -255,8 +259,8 @@ Categories, their pictogram and the paper they are printed on. Konzert to Markt 
 
 Four places and the settings, in words. The current one gets a bar in `ink` and `aria-current="page"`.
 
-- **Desktop:** in a column on the left. The places are at the top, *Einstellungen* stands apart at the bottom left.
-- **Phone:** in one row at the bottom, *Einstellungen* last. The row gets smaller on narrow phones, it never wraps or scrolls.
+- **Desktop:** in a column on the left, icon and word. The places are at the top, *Einstellungen* stands apart at the bottom left. Beside it the column folds to its icons; the device remembers that.
+- **Phone:** in one row at the bottom, icon above word, *Einstellungen* last. The words get smaller on narrow phones, the row never wraps or scrolls.
 - **Settings** have a list of their own. On a phone it is a page that leads to each area and back. On a desktop it also stays beside the open area.
 
 ## App icon and shared pictures

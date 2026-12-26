@@ -4,7 +4,7 @@
 <div class="narrow"><h1 class="m">{{ page.title }}</h1>
 {% if saved %}<p class="strip" role="status">Gespeichert</p>{% endif %}
 {% match section.as_str() %}
-{% when "" %}<div class="tight">{% for e in page.sections %}<a class="row" href="{{ e.href }}"><div><b>{{ e.label }}</b><small>{% match e.key %}
+{% when "" %}<div class="tight">{% for e in page.sections %}<a class="row pic" href="{{ e.href }}">{% call ui::icon(page.icon(e.key)) %}<div><b>{{ e.label }}</b><small>{% match e.key %}
 {%- when "konto" %}{{ name }}. Anmelden, Geräte, mitnehmen.
 {%- when "ort" %}{% if s.place.is_empty() %}Noch kein Ort.{% else %}{{ s.place }}.{% endif %} Umkreis {{ s.radius_km }} km.
 {%- when "ansicht" %}Tag oder Nacht, Schriftgröße, ruhige Wand.

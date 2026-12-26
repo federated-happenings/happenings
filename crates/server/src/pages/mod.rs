@@ -17,7 +17,7 @@ mod wall;
 
 use crate::error::Result;
 use crate::present::Person;
-use crate::{assets, auth, App};
+use crate::{assets, auth, labels, App};
 use askama::Template;
 use axum::extract::State;
 use axum::middleware;
@@ -151,6 +151,7 @@ async fn health(State(app): State<App>) -> Result<&'static str> {
 }
 
 pub struct MenuItem {
+    pub key: &'static str,
     pub href: &'static str,
     pub label: &'static str,
     pub current: bool,
@@ -160,7 +161,8 @@ pub struct MenuItem {
     pub apart: bool,
 }
 
-/// The areas of the settings: key, address, name. A new one is a line here and, if it lives
+/// The areas of the settings: key, address, name. A new one is a line here, an icon in
+/// `labels::sign` and, if it lives
 /// in `settings.html`, a branch there. The order is the order of the list.
 const SECTIONS: [(&str, &str, &str); 7] = [
     ("konto", "/konto", "Konto"),
@@ -296,6 +298,7 @@ impl Page {
         ]
         .into_iter()
         .map(|(key, href, label)| MenuItem {
+            key,
             href,
             label,
             current: key == self.nav,
@@ -303,6 +306,10 @@ impl Page {
             apart: key == "einstellungen",
         })
         .collect()
+    }
+
+    pub fn icon(&self, key: &str) -> &'static str {
+        labels::sign(key)
     }
 
     pub fn version(&self) -> &'static str {
