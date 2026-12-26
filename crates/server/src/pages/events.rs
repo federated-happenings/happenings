@@ -5,6 +5,7 @@ use super::{html, return_path, Page};
 use crate::auth::{Curator, Me};
 use crate::error::{AppError, Result};
 use crate::labels;
+use crate::plugins::{self, Band};
 use crate::present::{Line, Person, Presenter, Size, Ticket, World};
 use crate::share::{self, Share};
 use crate::App;
@@ -69,6 +70,7 @@ struct EventPage {
     reasons: Vec<Why>,
     sources: Vec<Source>,
     share: Share,
+    bands: Vec<Band>,
 }
 
 pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Result<Html<String>> {
@@ -154,6 +156,7 @@ pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
         reasons,
         sources,
         share: share::link(&app, &event, &venue).await?,
+        bands: plugins::bands(&app, id).await?,
         venue,
         event,
     })

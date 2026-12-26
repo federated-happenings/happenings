@@ -19,6 +19,7 @@ mod lend;
 mod network;
 mod pages;
 mod passkey;
+mod plugins;
 mod present;
 mod publish;
 mod reader;
@@ -52,6 +53,8 @@ pub struct Inner {
     pub limits: community::Limits,
     /// Matching compares and writes in several steps, so only one source at a time.
     pub reading: tokio::sync::Mutex<()>,
+    /// Only one round of plugins at a time.
+    pub annotating: tokio::sync::Mutex<()>,
     /// Only one delivery to the index at a time.
     pub publishing: tokio::sync::Mutex<()>,
 }
@@ -95,6 +98,7 @@ impl App {
             questions: Default::default(),
             limits: Default::default(),
             reading: tokio::sync::Mutex::new(()),
+            annotating: tokio::sync::Mutex::new(()),
             publishing: tokio::sync::Mutex::new(()),
         })))
     }

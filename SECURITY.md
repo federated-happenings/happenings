@@ -2,7 +2,8 @@
 
 ## Security model
 
-- **No executable code from the network.** Shared recipes are declarative (feed URL, JSON-LD mapping, CSS selectors). A feature that downloads and runs code is a security bug.
+- **No code from other instances.** What peers, indexes and shared recipes send is data. A feature that runs any of it is a security bug.
+- **Plugins have no way out.** Installed plugins are WebAssembly without imports: no network, no files, nothing about people, limited memory and work. Only an admin installs or updates them, and a file from the directory has to have the listed SHA-256 (ADR 0023).
 - **Plugin manifests are enforced.** A plugin can only read and write what its manifest declares and the instance approved.
 - **Private data stays private.** Circle and private events, RSVPs within circles, and images (flyers, story screenshots) never reach an index node.
 - **Secrets live in `.env`.** API keys, mailbox credentials and tokens are never stored in the database or in recipes, and never logged.

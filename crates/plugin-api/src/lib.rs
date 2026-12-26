@@ -33,10 +33,35 @@ pub struct Manifest {
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct PluginInfo {
+    /// Lower case letters, digits and hyphens.
     pub name: String,
+    /// What people read. The name, if missing.
+    pub title: Option<String>,
+    pub description: Option<String>,
     pub version: String,
     pub kind: PluginKind,
+    /// Version of the interface between plugin and host.
+    #[serde(default = "first")]
+    pub api: u32,
+    /// Where the source code is.
+    pub source: Option<String>,
 }
+
+fn first() -> u32 {
+    1
+}
+
+/// Fields of an event a plugin may ask for.
+pub const FIELDS: [&str; 8] = [
+    "title",
+    "description",
+    "type",
+    "venue",
+    "city",
+    "artists",
+    "price",
+    "start",
+];
 
 /// Event fields and types the plugin may read.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
@@ -85,6 +110,42 @@ impl Manifest {
             ));
         }
         Ok(m)
+    }
+
+    pub fn title(&self) -> &str {
+        self.plugin.title.as_deref().unwrap_or(&self.plugin.name)
+    }
+
+    /// Can this version of happenings run it as an installed plugin?
+    pub fn check(&self) -> Result<(), PluginError> {
+        let refuse = |text: &str| Err(PluginError::Manifest(text.into()));
+        let plain = |s: &str| {
+            (1..=40).contains(&s.len())
+                && s.bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+        };
+        let p = &self.plugin;
+        if p.kind != PluginKind::Enrichment || p.api != 1 {
+            return refuse("this version runs enrichment plugins with api = 1 only");
+        }
+        if self.needs.network || self.needs.llm_role.is_some() {
+            return refuse("installed plugins have no network and no language model");
+        }
+        if !plain(&p.name) || !self.writes.as_ref().is_some_and(|w| plain(&w.namespace)) {
+            return refuse("name and namespace need a-z, 0-9 and hyphens, at most 40");
+        }
+        if p.version.is_empty() || p.version.len() > 20 || self.title().chars().count() > 40 {
+            return refuse("version or title is missing or too long");
+        }
+        match self
+            .reads
+            .fields
+            .iter()
+            .find(|f| !FIELDS.contains(&f.as_str()))
+        {
+            Some(f) => refuse(&format!("there is no field {f}")),
+            None => Ok(()),
+        }
     }
 }
 

@@ -1,0 +1,297 @@
+//! Runs plugins (ADR 0023).
+//!
+//! A plugin is one WebAssembly module with its manifest inside. It gets the fields of an event
+//! it asked for and may answer with a note. It has no imports: no network, no files, no clock,
+//! no other events. Memory and work are limited, and every event gets a fresh instance, so
+//! nothing is carried from one to the next.
+
+use happenings_plugin_api::{Manifest, PluginError};
+use serde::{Deserialize, Serialize};
+use wasmi::{
+    Config, EnforcedLimits, Engine, Linker, Module, Store, StoreLimits, StoreLimitsBuilder,
+};
+
+pub const MAX_MODULE: usize = 2 * 1024 * 1024;
+const MAX_MEMORY: usize = 16 * 1024 * 1024;
+/// Roughly half a second on a small server.
+const FUEL: u64 = 100_000_000;
+const MAX_FIELD: usize = 8000;
+const MAX_ANSWER: usize = 16 * 1024;
+const MAX_TEXT: usize = 280;
+const MAX_TAGS: usize = 8;
+const SECTION: &str = "happenings";
+
+#[derive(Debug, thiserror::Error)]
+pub enum HostError {
+    #[error("Das ist kein Plugin für happenings")]
+    NoPlugin,
+    #[error("Das Plugin ist größer als 2 MB")]
+    TooBig,
+    #[error("Das Plugin verlangt Zugriff nach draußen ({0}). Den gibt es nicht")]
+    Imports(String),
+    #[error("Das Plugin lässt sich nicht laden: {0}")]
+    Load(String),
+    #[error(transparent)]
+    Manifest(#[from] PluginError),
+    #[error("Das Plugin ist abgestürzt oder hat zu viel gerechnet")]
+    Crash,
+    #[error("Das Plugin hat unverständlich geantwortet")]
+    Answer,
+}
+
+/// What plugins can learn about an event. Everything is text, and empty if unknown.
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct Event {
+    pub title: String,
+    pub description: String,
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub venue: String,
+    pub city: String,
+    /// Separated by commas.
+    pub artists: String,
+    pub price: String,
+    /// Local time, `2027-01-16T20:00`.
+    pub start: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Note {
+    /// One sentence for people.
+    pub text: String,
+    #[serde(default)]
+    pub tags: Vec<Tag>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Tag {
+    /// `<namespace>:<value>`
+    pub id: String,
+    pub label: String,
+}
+
+pub struct Plugin {
+    pub manifest: Manifest,
+    module: Module,
+    fuel: u64,
+}
+
+fn engine() -> Engine {
+    let mut c = Config::default();
+    c.consume_fuel(true)
+        .enforced_limits(EnforcedLimits::strict())
+        .set_max_recursion_depth(500);
+    Engine::new(&c)
+}
+
+impl Plugin {
+    pub fn load(bytes: &[u8]) -> Result<Plugin, HostError> {
+        if bytes.len() > MAX_MODULE {
+            return Err(HostError::TooBig);
+        }
+        if !bytes.starts_with(b"\0asm") {
+            return Err(HostError::NoPlugin);
+        }
+        let module = Module::new(&engine(), bytes).map_err(|e| HostError::Load(e.to_string()))?;
+        if let Some(i) = module.imports().next() {
+            let name: String = format!("{}.{}", i.module(), i.name());
+            return Err(HostError::Imports(name.chars().take(80).collect()));
+        }
+        let manifest = module
+            .custom_sections()
+            .find(|s| s.name() == SECTION)
+            .and_then(|s| String::from_utf8(s.data().to_vec()).ok())
+            .ok_or(HostError::NoPlugin)?;
+        let manifest = Manifest::parse(&manifest)?;
+        manifest.check()?;
+        Ok(Plugin {
+            manifest,
+            module,
+            fuel: FUEL,
+        })
+    }
+
+    /// What the plugin is handed for this event: only the fields it declared. The same input
+    /// gives the same answer, so nobody has to ask twice.
+    pub fn input(&self, event: &Event) -> String {
+        let mut all = serde_json::to_value(event).unwrap_or_default();
+        if let Some(fields) = all.as_object_mut() {
+            fields.retain(|k, _| self.manifest.reads.fields.contains(k));
+            for v in fields.values_mut() {
+                if let Some(s) = v.as_str().filter(|s| s.len() > MAX_FIELD) {
+                    *v = s.chars().take(MAX_FIELD).collect::<String>().into();
+                }
+            }
+        }
+        serde_json::json!({ "api": 1, "event": all }).to_string()
+    }
+
+    pub fn run(&self, input: &str) -> Result<Option<Note>, HostError> {
+        let crash = |_| HostError::Crash;
+        let limits: StoreLimits = StoreLimitsBuilder::new()
+            .memory_size(MAX_MEMORY)
+            .memories(1)
+            .instances(1)
+            .tables(4)
+            .table_elements(10_000)
+            .build();
+        let mut store = Store::new(self.module.engine(), limits);
+        store.limiter(|l| l);
+        store.set_fuel(self.fuel).map_err(crash)?;
+        let instance = Linker::new(self.module.engine())
+            .instantiate_and_start(&mut store, &self.module)
+            .map_err(crash)?;
+        let memory = instance
+            .get_memory(&store, "memory")
+            .ok_or(HostError::Answer)?;
+        let alloc = instance
+            .get_typed_func::<i32, i32>(&store, "alloc")
+            .map_err(|_| HostError::Answer)?;
+        let run = instance
+            .get_typed_func::<(i32, i32), i64>(&store, "run")
+            .map_err(|_| HostError::Answer)?;
+
+        let size = i32::try_from(input.len()).map_err(|_| HostError::Answer)?;
+        let at = alloc.call(&mut store, size).map_err(crash)?;
+        memory
+            .write(&mut store, at as u32 as usize, input.as_bytes())
+            .map_err(|_| HostError::Answer)?;
+        let out = run.call(&mut store, (at, size)).map_err(crash)? as u64;
+        let (at, size) = ((out >> 32) as usize, (out & 0xffff_ffff) as usize);
+        if size > MAX_ANSWER {
+            return Err(HostError::Answer);
+        }
+        let mut bytes = vec![0; size];
+        memory
+            .read(&store, at, &mut bytes)
+            .map_err(|_| HostError::Answer)?;
+        let note: Option<Note> = serde_json::from_slice(&bytes).map_err(|_| HostError::Answer)?;
+        Ok(note.and_then(|n| self.accept(n)))
+    }
+
+    /// Cuts what does not fit into a band, and tags outside the plugin's own namespace.
+    fn accept(&self, n: Note) -> Option<Note> {
+        let text = line(&n.text, MAX_TEXT);
+        let own = self.manifest.writes.as_ref()?;
+        let own = format!("{}:", own.namespace);
+        let tags = n
+            .tags
+            .into_iter()
+            .filter(|t| t.id.starts_with(&own) && t.id.len() <= 60)
+            .map(|t| Tag {
+                label: line(&t.label, 60),
+                id: line(&t.id, 60),
+            })
+            .filter(|t| !t.label.is_empty())
+            .take(MAX_TAGS)
+            .collect();
+        (!text.is_empty()).then_some(Note { text, tags })
+    }
+}
+
+/// One line without control characters.
+fn line(s: &str, max: usize) -> String {
+    let clean: Vec<&str> = s
+        .split(|c: char| c.is_whitespace() || c.is_control())
+        .filter(|w| !w.is_empty())
+        .collect();
+    clean.join(" ").chars().take(max).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A module that ignores its input. `run` is WebAssembly text.
+    fn plugin(fields: &str, data: &str, run: &str, more: &str) -> Vec<u8> {
+        let manifest = format!(
+            "[plugin]\nname='t'\ntitle='Test'\nversion='1.0.0'\nkind='enrichment'\napi=1\n[reads]\nfields={fields}\n[writes]\nnamespace='t'\n"
+        );
+        let text = format!(
+            r#"(module {more}
+              (memory (export "memory") 1)
+              (data (i32.const 8) "{}")
+              (func (export "alloc") (param i32) (result i32) (i32.const 4096))
+              (func (export "run") (param i32 i32) (result i64) {run})
+              (@custom "happenings" "{}"))"#,
+            data.replace('"', "\\22"),
+            manifest.replace('\n', "\\0a")
+        );
+        wat::parse_str(text).unwrap()
+    }
+
+    fn says(data: &str) -> Result<Option<Note>, HostError> {
+        let run = format!("(i64.const {})", (8u64 << 32) | data.len() as u64);
+        let p = Plugin::load(&plugin("['title']", data, &run, "")).unwrap();
+        p.run(&p.input(&Event::default()))
+    }
+
+    #[test]
+    fn a_note_is_cut_to_size_and_stays_in_its_namespace() {
+        let n = says(
+            r#"{"text":" Ein  Satz ","tags":[{"id":"t:1","label":"Eins"},{"id":"sdg:4","label":"fremd"}]}"#,
+        );
+        let n = n.unwrap().unwrap();
+        assert_eq!((n.text.as_str(), n.tags.len()), ("Ein Satz", 1));
+        assert!(says("null").unwrap().is_none());
+        assert!(says(r#"{"text":""}"#).unwrap().is_none());
+        assert!(matches!(says("Hallo"), Err(HostError::Answer)));
+    }
+
+    #[test]
+    fn it_sees_only_what_it_declared() {
+        let p = Plugin::load(&plugin("['title']", "", "(i64.const 0)", "")).unwrap();
+        let event = Event {
+            title: "ä".repeat(9000),
+            city: "geheim".into(),
+            ..Event::default()
+        };
+        let input = p.input(&event);
+        assert!(!input.contains("geheim") && input.contains("title") && input.len() < 17_000);
+        assert!(Plugin::load(&plugin("['answers']", "", "(i64.const 0)", "")).is_err());
+    }
+
+    #[test]
+    fn nothing_gets_out_and_nothing_runs_forever() {
+        let import = r#"(import "env" "fetch" (func))"#;
+        let e = Plugin::load(&plugin("[]", "", "(i64.const 0)", import)).err();
+        assert!(matches!(e, Some(HostError::Imports(n)) if n == "env.fetch"));
+
+        let go = |run: &str| {
+            let mut p = Plugin::load(&plugin("[]", "", run, "")).unwrap();
+            p.fuel = 1_000_000;
+            p.run("{}")
+        };
+        assert!(matches!(
+            go("(loop br 0) (i64.const 0)"),
+            Err(HostError::Crash)
+        ));
+        // `run` calls itself.
+        assert!(matches!(
+            go("(call 1 (local.get 0) (local.get 1))"),
+            Err(HostError::Crash)
+        ));
+        // Too much memory is refused, which this one takes as a reason to stop.
+        let greedy = "(if (i32.eq (memory.grow (i32.const 1000)) (i32.const -1)) (then unreachable)) (i64.const 0)";
+        assert!(matches!(go(greedy), Err(HostError::Crash)));
+        // Answers that point outside of its memory.
+        for out in [u64::MAX, (70_000u64 << 32) | 10, 0xffff_ffff] {
+            let e = go(&format!("(i64.const {})", out as i64));
+            assert!(matches!(e, Err(HostError::Answer)));
+        }
+    }
+
+    #[test]
+    fn other_files_are_no_plugins() {
+        assert!(matches!(Plugin::load(b"<html>"), Err(HostError::NoPlugin)));
+        assert!(matches!(
+            Plugin::load(b"\0asm\x01\0\0\0"),
+            Err(HostError::NoPlugin)
+        ));
+        assert!(Plugin::load(b"\0asm").is_err());
+        let good = plugin("[]", "", "(i64.const 0)", "");
+        for n in 4..good.len() {
+            let _ = Plugin::load(&good[..n]);
+        }
+    }
+}

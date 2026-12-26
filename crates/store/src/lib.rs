@@ -9,12 +9,14 @@ mod events;
 mod exchange;
 mod network;
 mod people;
+mod plugins;
 mod venues;
 
 pub use accounts::*;
 pub use events::*;
 pub use network::*;
 pub use people::*;
+pub use plugins::*;
 pub use venues::*;
 
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions};

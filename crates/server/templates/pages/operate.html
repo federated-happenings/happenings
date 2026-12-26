@@ -10,6 +10,8 @@
 <div class="tight"><a class="row" href="/netzwerk"><div><b>Andere Instanzen</b><small>Du folgst {{ peers }}. Teilen ist {% if sharing %}an{% else %}aus{% endif %}.</small></div></a></div>
 <h2>Agenten</h2>
 <div class="tight"><a class="row" href="/agenten"><div><b>Orte ohne Feed lesen</b><small>{% if let Some(m) = model %}{{ m }} liest mit.{% else %}Kein Sprachmodell eingerichtet.{% endif %}{% if waiting > 0 %} {{ waiting }} {% if waiting == 1 %}Ort wartet{% else %}Orte warten{% endif %}.{% endif %}</small></div></a></div>
+<h2>Plugins</h2>
+<div class="tight"><a class="row" href="/plugins"><div><b>Etwas dazusagen lassen</b><small>{% if plugins == 0 %}Keine installiert.{% else %}{{ plugins }} installiert.{% endif %}</small></div></a></div>
 <h2>Quellen</h2>
 {% if sources.is_empty() %}<p class="p">Noch keine. <a href="/orte/neu">Ort hinzufügen</a></p>{% endif %}
 <div class="tight">{% for s in sources %}<a class="row" href="/ort/{{ s.venue }}#quelle"><div><b>{{ s.name }}</b><small>{{ s.how }}</small></div><small>{% if s.trouble %}klemmt: {% endif %}{{ s.state }}</small></a>{% endfor %}</div>

@@ -13,6 +13,9 @@ use std::path::PathBuf;
 /// H-A-P-P on a phone's keypad. 8080 is taken on half of all home servers.
 pub const PORT: u16 = 4277;
 
+const PLUGINS: &str =
+    "https://raw.githubusercontent.com/federated-happenings/plugins/main/index.json";
+
 #[derive(Debug, Clone)]
 pub struct Config {
     pub listen: SocketAddr,
@@ -45,6 +48,8 @@ pub struct Config {
     /// Instances to follow from the start.
     pub follow: Vec<String>,
     pub sync_every: std::time::Duration,
+    /// Directory of plugins; `off` hides it.
+    pub plugins: Option<String>,
     /// Allow reading addresses inside the local network. Off, so nobody can use the
     /// instance to look around in it.
     pub allow_private: bool,
@@ -121,6 +126,7 @@ impl Config {
             sync_every: std::time::Duration::from_secs(
                 60 * parsed::<u64>("SYNC_MINUTES")?.unwrap_or(30).max(1),
             ),
+            plugins: Some(var("PLUGINS").unwrap_or_else(|| PLUGINS.into())).filter(|p| p != "off"),
             allow_private: flag("ALLOW_PRIVATE_ADDRESSES"),
             geocoder_url: var("GEOCODER_URL")
                 .unwrap_or_else(|| "https://nominatim.openstreetmap.org/search".into()),
@@ -157,6 +163,7 @@ impl Config {
             agent_key: None,
             follow: Vec::new(),
             sync_every: std::time::Duration::from_secs(1800),
+            plugins: None,
             allow_private: true,
             geocoder_url: "http://127.0.0.1:9/".into(),
             home: None,

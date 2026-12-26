@@ -1,0 +1,18 @@
+[package]
+name = "happenings-plugin-host"
+description = "Runs plugins as WebAssembly without any access to the outside"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+happenings-plugin-api.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+wasmi.workspace = true
+
+[dev-dependencies]
+wat.workspace = true

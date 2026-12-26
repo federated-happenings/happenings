@@ -1,6 +1,6 @@
 # 6. Shared recipes are declarative only
 
-- Status: accepted
+- Status: accepted, for plugins changed by [ADR 0023](0023-plugins-as-webassembly.md)
 - Date: 2026-12-15
 
 ## Context
