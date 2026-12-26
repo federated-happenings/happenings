@@ -430,6 +430,11 @@ impl About {
                 .map(str::to_owned)
                 .collect()
         };
+        let title = Selector::parse("head title")
+            .ok()
+            .and_then(|s| html.select(&s).next())
+            .map(|t| t.text().collect::<String>())
+            .unwrap_or_default();
         let absolute = |href: &String| {
             let href = href.replacen("webcal://", "https://", 1);
             doc.url
@@ -473,11 +478,30 @@ impl About {
             name: attr(r#"meta[property="og:site_name"]"#, "content")
                 .into_iter()
                 .map(|s| s.trim().to_owned())
-                .find(|s| !s.is_empty()),
+                .find(|s| !s.is_empty())
+                .or_else(|| named_like(&title, doc.url.host_str()?)),
             feeds,
             event_pages,
         }
     }
+}
+
+/// The part of a page's title that is the site's name: "Programm | LOCH" at loch-wuppertal.de
+/// is "LOCH". Only what the address confirms, because titles say all sorts of things.
+fn named_like(title: &str, host: &str) -> Option<String> {
+    let plain = |s: &str| crate::pages::slug(s).replace('-', "");
+    let host = host.trim_start_matches("www.");
+    let host = plain(host.rsplit_once('.').map_or(host, |(name, _)| name));
+    title
+        .replace([':', '|', '–', '—', '·', '•', '»', '«'], "|")
+        .replace(" - ", "|")
+        .split('|')
+        .map(|part| part.split_whitespace().collect::<Vec<_>>().join(" "))
+        .filter(|part| {
+            let part = plain(part);
+            part.len() >= 3 && host.len() >= 3 && (host.contains(&part) || part.contains(&host))
+        })
+        .max_by_key(|part| part.chars().count())
 }
 
 fn hash(s: &str) -> String {
@@ -587,6 +611,19 @@ mod tests {
         assert!(!is_private_url(
             &Url::parse("https://93.184.216.34/").unwrap()
         ));
+    }
+
+    #[test]
+    fn names_from_titles() {
+        let name = |t, h| named_like(t, h).unwrap_or_default();
+        assert_eq!(name("Programm | LOCH", "loch-wuppertal.de"), "LOCH");
+        assert_eq!(name("Die Börse - Termine", "www.dieboerse.de"), "Die Börse");
+        assert_eq!(
+            name("Utopiastadt – Startseite", "utopiastadt.eu"),
+            "Utopiastadt"
+        );
+        assert_eq!(name("Herzlich willkommen", "hof12.de"), "");
+        assert_eq!(name("Programm", "127.0.0.1"), "");
     }
 
     #[test]
