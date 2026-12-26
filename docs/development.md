@@ -3,10 +3,12 @@
 ```text
 crates/core            pure rules: matching, scoring, colours, distances. No I/O.
 crates/extract-*       text in, event candidates out
+crates/network         signed records instances exchange. No I/O.
 crates/store           all SQL; events.rs holds the matching stage
 crates/output-*        calendars and invitations
 crates/server/src
   reader.rs            web address → candidates (feed, page, event pages)
+  network.rs           what we give peers, and reading those we follow
   schedule.rs          when to read, and what happens with what was found
   present.rs           events → tickets, rows, wall
   pages/               one file per area: handler + page struct
@@ -30,6 +32,8 @@ In debug builds static files are read from disk: reload to see a change in CSS o
 **A reason for the wall.** Add a `Cause` and its points in `core/src/scoring.rs`, the data it needs in `Person::reasons`, the sentence in `labels::cause`. It appears on tickets and on the event page, and people can turn it up and down.
 
 **A page.** Struct with `#[derive(Template)]` and a handler in `pages/`, a file in `templates/pages` that extends `layout.html`, a line in `pages::router`. Take `Me` for the person or `Owner` if only the owner may.
+
+**A kind of record for the network.** A variant of `Body` in `network/src/lib.rs` with its own `accept`, written in `network::snapshot`, taken in `network::take`. Old instances cannot read it, so raise `FORMAT` only if they must not ignore it.
 
 **A personal setting.** A field with a default in `store::Settings` (no migration needed), an input in `settings.html`, a line in `me::apply`.
 

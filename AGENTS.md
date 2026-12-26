@@ -54,6 +54,7 @@ All three must pass before a pull request. CI runs the same.
 | Crate | Purpose |
 | --- | --- |
 | `happenings-core` | Data model (schema.org), matching, scoring |
+| `happenings-network` | Signed records between instances (ADR 0016), no transport |
 | `happenings-store` | SQLite storage and migrations; the only crate with SQL, the only writer of events |
 | `happenings-plugin-api` | Traits and manifest types for all plugin kinds |
 | `happenings-extract-ical` | iCal/ICS extractor |

@@ -31,6 +31,22 @@ Venues can also be described in files, see [config/venues](../config/venues/open
 
 `HAPPENINGS_DEMO=true` fills the wall with invented events if you want to test the interface rather than the venues. Switching it off later keeps what is there; remove the sample venues under *Orte* or start with a fresh volume.
 
+## Try the network
+
+Two instances on one machine, with different sample venues, following each other:
+
+```sh
+docker compose -f docker-compose.network.yml up -d --build
+```
+
+<http://localhost:8081> is Tal, <http://localhost:8082> is Berg. The first exchange takes up to two minutes. Then compare:
+
+1. *Orte* in Berg lists Hof 12, which only Tal reads. Its page says *Aus dem Netzwerk*.
+2. An event of the Kellerclub shows two sources: both read it, it hangs once.
+3. *Mehr → Betreiben → Netzwerk*: switch off sharing in Tal and press *Abgleichen* in Berg. Or stop following: everything that only came from Tal is gone.
+
+With real instances: turn on sharing under *Netzwerk* and give your address to the other person. They enter it and press *Folgen*; for both directions, do the same the other way round. An instance that shares must be reachable from the outside, one that only follows need not be.
+
 ## Reachable from outside
 
 Put a reverse proxy with HTTPS in front and set `HAPPENINGS_PUBLIC_URL=https://…`; the cookie is then sent over HTTPS only. With Caddy that is:

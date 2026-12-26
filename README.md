@@ -52,6 +52,8 @@ docker compose up -d --build
 
 Open <http://localhost:8080>, sign in with the token, and the first start asks for the rest. [docs/deployment.md](docs/deployment.md) covers HTTPS, calendar mail, test people, backup and updates.
 
+Two instances that exchange events: `docker compose -f docker-compose.network.yml up -d --build`, see [Try the network](docs/deployment.md#try-the-network).
+
 Will it work with a venue you like? This reads an address once and saves nothing:
 
 ```sh

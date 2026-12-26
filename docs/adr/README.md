@@ -17,5 +17,6 @@
 | [0013](0013-english-project-language.md) | English as project language | accepted |
 | [0014](0014-profiles-by-link.md) | Profiles by link instead of accounts | accepted |
 | [0015](0015-server-rendered-components.md) | Server-rendered components with askama | accepted |
+| [0016](0016-signed-records-before-protocol.md) | Signed records and a simple exchange before the protocol decision | accepted |
 
 New ADR: copy the shape of an existing one, take the next number, open a pull request.

@@ -9,6 +9,8 @@
 - **Public instances need an admin token.** Without `HAPPENINGS_ADMIN_TOKEN` everyone who reaches the address is the owner. With it, nobody sees anything without the token or a personal link.
 - **Personal links are keys.** Whoever has a person's link is that person (ADR 0014). Feed addresses carry a separate key that only opens feeds.
 - **The instance does not look around in your network.** Addresses to read are resolved and checked, also after redirects; private ranges need `HAPPENINGS_ALLOW_PRIVATE_ADDRESSES=true`.
+- **Peers are strangers with a key.** Records from other instances must be signed by the followed peer, are cut to size and validated like web content, and cannot change what we read ourselves. The key is pinned at first contact.
+- **The instance's own key is in the database.** It is drawn there on first use. Whoever has a backup can speak as this instance.
 - **Foreign content is text.** Titles, descriptions and colours from the web are escaped or validated; only `http(s)` links are kept; scripts run only from the instance itself (CSP).
 
 ## Reporting a vulnerability

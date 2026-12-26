@@ -85,6 +85,8 @@ A wall of real posters looks coherent because format, glue and tear strip are th
 | Motif, on A4 only | Date and facts at the foot, in this order |
 | | Stubs, perforation, paste strip, motion |
 
+**On their own page the guest is the host.** The page of a venue or an artist wears their colours: the wall is their paper, text their ink, surfaces lie in between. Frame, type, order and stubs stay ours, so nobody has to find their way again. Posters on an artist's page show the venue's colours, because there the question is where.
+
 - **Precedence.** Colours and motif: event, then artist, then venue, then house poster. The mark is always the venue's, because it says where to go.
 - **Quieter when smaller.** A4 may carry a motif, A5 and A6 colours and mark, the timetable only the colours behind the date.
 - **Mark.** One colour, printed in the guest's ink, at a fixed height: 36px on A4 (24px below a motif), 24px on A5, 20px on A6. No boxes behind it.

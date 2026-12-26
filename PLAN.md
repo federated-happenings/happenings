@@ -56,6 +56,8 @@ All tasks are listed in [docs/roadmap/issues.tsv](docs/roadmap/issues.tsv). `scr
 
 ## Phase 4 · Network
 
+> Test bed built early (ADR 0016): two instances follow each other, exchange signed venues, events and "recently read", and merge them. Everything below is still open; the exchange format is provisional until the protocol is decided.
+
 - Protocol prototype: AT Protocol versus ActivityPub, decision ADR
 - Record types: observation, annotation, recipe (proposed to Lexicon Community or as an FEP)
 - Index node with PostgreSQL and PostGIS

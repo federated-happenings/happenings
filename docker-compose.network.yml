@@ -1,0 +1,56 @@
+# Two instances on one machine that follow each other, to try out the network:
+#
+#   docker compose -f docker-compose.network.yml up -d --build
+#   http://localhost:8081  Tal     http://localhost:8082  Berg
+#
+# Sample data only. No tokens: everyone who reaches the ports is the owner, so they are open
+# on this machine only. HAPPENINGS_BIND=0.0.0.0 opens them to the network at home.
+# Remove everything: docker compose -f docker-compose.network.yml down -v
+
+name: happenings-network
+
+x-instance: &instance
+  build: .
+  image: happenings:local
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+x-settings: &settings
+  HAPPENINGS_DATA_DIR: /data
+  HAPPENINGS_LISTEN: 0.0.0.0:8080
+  HAPPENINGS_SHARE: "true"
+  HAPPENINGS_SYNC_MINUTES: "1"
+  # The two reach each other inside Docker's own network.
+  HAPPENINGS_ALLOW_PRIVATE_ADDRESSES: "true"
+
+services:
+  tal:
+    <<: *instance
+    environment:
+      <<: *settings
+      HAPPENINGS_NAME: Tal
+      HAPPENINGS_PUBLIC_URL: http://localhost:8081
+      HAPPENINGS_FOLLOW: http://berg:8080
+      HAPPENINGS_DEMO_VENUES: hof-12,kellerclub,kino-im-hof,laden-an-der-ecke,buchladen-oelberg
+    ports: ["${HAPPENINGS_BIND:-127.0.0.1}:8081:8080"]
+    volumes: ["tal:/data"]
+
+  berg:
+    <<: *instance
+    # Starts second, so the image is built only once.
+    depends_on: [tal]
+    environment:
+      <<: *settings
+      HAPPENINGS_NAME: Berg
+      HAPPENINGS_PUBLIC_URL: http://localhost:8082
+      HAPPENINGS_FOLLOW: http://tal:8080
+      # The Kellerclub is read by both: one venue, one event, two sources.
+      HAPPENINGS_DEMO_VENUES: kellerclub,werkstatt-arrenberg,druckwerkstatt-nord,galerie-talachse,kubus
+    ports: ["${HAPPENINGS_BIND:-127.0.0.1}:8082:8080"]
+    volumes: ["berg:/data"]
+
+volumes:
+  tal:
+  berg:

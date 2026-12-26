@@ -29,5 +29,13 @@ jobs:
       - run: cp .env.example .env
       - run: docker compose up -d --build --wait
       - run: curl --fail --silent http://localhost:8080/healthz
+      - name: Two instances find each other
+        run: |
+          docker compose -f docker-compose.network.yml up -d --wait
+          for i in $(seq 30); do
+            curl --silent http://localhost:8082/orte | grep --quiet "Hof 12" && exit 0
+            sleep 5
+          done
+          docker compose -f docker-compose.network.yml logs; exit 1
       - if: failure()
         run: docker compose logs
