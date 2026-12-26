@@ -8,6 +8,7 @@ use askama::filters::HtmlSafe;
 use askama::Template;
 use chrono::{DateTime, Utc};
 use chrono_tz::Tz;
+use happenings_core::billing::billing;
 use happenings_core::geo::{self, Point};
 use happenings_core::look::{self, Face};
 use happenings_core::scoring::{self, Reason, Signals, Weights};
@@ -61,6 +62,17 @@ impl Person {
 
     pub fn answer(&self, event: i64) -> Answer {
         self.answers.get(&event).copied().unwrap_or_default()
+    }
+
+    /// Who plays: id, name and whether this person follows them. Those come first.
+    pub fn artists(&self, e: &EventRow) -> Vec<(i64, String, bool)> {
+        let mut all: Vec<_> = e
+            .artists
+            .iter()
+            .map(|a| (a.id, a.name.clone(), self.follows.artists.contains(&a.id)))
+            .collect();
+        all.sort_by_key(|a| !a.2);
+        all
     }
 
     /// `None` if either side has no coordinates.
@@ -134,11 +146,31 @@ impl Size {
     }
 }
 
+/// How wide the headline is on one line, on two …
+fn widths(p: &Poster, head: &[String]) -> Vec<(usize, f32)> {
+    let parts: Vec<&str> = head.iter().map(String::as_str).collect();
+    // Names are not hyphenated.
+    let long = if p.names.is_empty() { 14 } else { 20 };
+    happenings_poster::widths(p.face.parse().unwrap_or_default(), &parts, long)
+}
+
+/// Roughly the font size of a headline above small print on A6, in parts of the sheet's width.
+fn small_size(p: &Poster, head: &[String]) -> f32 {
+    widths(p, head)
+        .into_iter()
+        .map(|(n, w)| (0.87 / w).min(0.36 / n as f32))
+        .fold(0.0, f32::max)
+}
+
 /// What tickets and timetable rows have in common.
 #[derive(Debug, Clone)]
 pub struct Poster {
     pub id: i64,
     pub title: String,
+    /// The people, if they are the headline (`billing`). The title is the small print then.
+    pub names: Vec<String>,
+    /// People the title does not name, if the title is the headline.
+    pub with: Vec<String>,
     pub venue: String,
     pub kind: &'static str,
     pub icon: &'static str,
@@ -156,28 +188,46 @@ pub struct Poster {
     pub face: &'static str,
     /// Prints the venue's mark instead of its name: a style with its address and shape.
     pub mark: Option<String>,
-    /// Inline style: fitting numbers and guest colours.
+    /// Inline style: guest colours.
     pub style: String,
 }
 
 /// Square marks are drawn higher than long ones, so both are equally present.
 pub fn mark(v: &Venue) -> Option<String> {
-    let (hash, ratio) = (v.mark.as_ref()?, v.mark_ratio?);
+    Some(mark_style(&v.id, v.mark.as_ref()?, v.mark_ratio?))
+}
+
+pub fn mark_style(venue: &str, hash: &str, ratio: f64) -> String {
     let scale = (3.2 / ratio).sqrt().clamp(0.85, 1.7);
-    Some(format!(
-        "--mark:url(/ort/{}/zeichen.png?v={hash});--mr:{ratio:.3};--ms:{scale:.2}",
-        v.id
-    ))
+    format!("--mark:url(/ort/{venue}/zeichen.png?v={hash});--mr:{ratio:.3};--ms:{scale:.2}")
 }
 
 impl Poster {
-    pub fn new(e: &EventRow, venue: Option<&Venue>, person: &Person, tz: Tz) -> Poster {
-        let (word, chars) = look::fit(&e.title);
-        let mut style = format!("--word:{word};--chars:{chars}");
+    /// `host` is the artist on whose own page this hangs. Everybody knows there who plays.
+    pub fn new(
+        e: &EventRow,
+        venue: Option<&Venue>,
+        person: &Person,
+        tz: Tz,
+        host: Option<i64>,
+    ) -> Poster {
+        let mut style = String::new();
+        // Whoever you follow comes first, the others as the venue names them.
+        let people = person.artists(e);
+        let people: Vec<&str> = people
+            .iter()
+            .filter(|a| Some(a.0) != host)
+            .map(|a| a.1.as_str())
+            .collect();
+        let mut bill = billing(e.kind(), &e.title, &people);
+        if host.is_some() {
+            bill.with.append(&mut bill.first);
+        }
         // The artist's colours come before the venue's (DESIGN.md, Guests).
         let guest = e
             .artists
             .iter()
+            .filter(|a| Some(a.id) != host)
             .find_map(|a| Some((a.paper.as_deref()?, a.ink.as_deref(), a.face.as_deref())))
             .or_else(|| {
                 venue.and_then(|v| Some((v.paper.as_deref()?, v.ink.as_deref(), v.face.as_deref())))
@@ -188,7 +238,7 @@ impl Poster {
         if let Some((paper, ink, voice)) = guest.filter(|g| !quiet && look::is_colour(g.0)) {
             face = voice.and_then(|f| f.parse().ok()).unwrap_or_default();
             style.push_str(&format!(
-                ";--gp:{paper};--gi:{}",
+                "--gp:{paper};--gi:{}",
                 look::readable_ink(paper, ink)
             ));
         }
@@ -206,6 +256,8 @@ impl Poster {
             mark: venue.filter(|_| !quiet).and_then(mark),
             id: e.id,
             title: e.title.clone(),
+            names: bill.first,
+            with: bill.with,
             venue: venue.map(|v| v.name.clone()).unwrap_or_default(),
             kind: labels::kind(e.kind()),
             icon: labels::icon(e.kind()),
@@ -237,6 +289,38 @@ impl Poster {
         self.date.split_once(' ').unwrap_or(("", &self.date))
     }
 
+    /// What it is called in a list: the people, or the title.
+    pub fn head(&self) -> String {
+        self.first(6)
+    }
+
+    /// The same with at most `most` names, for narrow places.
+    pub fn first(&self, most: usize) -> String {
+        if self.names.is_empty() {
+            self.title.clone()
+        } else {
+            labels::people(&self.names, most)
+        }
+    }
+
+    /// Small print of a list that shows `head`: the title if it is not there yet, and the venue.
+    pub fn place(&self) -> String {
+        if self.names.is_empty() {
+            self.venue.clone()
+        } else {
+            format!("{}, {}", self.title, self.venue)
+        }
+    }
+
+    /// Title and people in one, for labels: a club has many a "Clubnight".
+    pub fn label(&self) -> String {
+        if self.names.is_empty() {
+            self.title.clone()
+        } else {
+            format!("{} mit {}", self.title, labels::people(&self.names, 6))
+        }
+    }
+
     /// Does the venue's name need two lines on the smallest sheet?
     pub fn long_venue(&self) -> bool {
         self.mark.is_none() && self.venue.chars().count() > 16
@@ -262,6 +346,65 @@ pub struct Ticket {
     pub p: Poster,
     pub size: &'static str,
     pub why: Option<String>,
+    /// The headline, one part per line: the title, or the people.
+    pub head: Vec<String>,
+    /// Below it: the title if the people lead, or whoever the title does not name.
+    pub sub: String,
+    /// Inline style with the widths of the headline, see `happenings_poster::widths`.
+    pub fit: String,
+}
+
+impl Ticket {
+    fn new(p: Poster, size: Size, why: Option<String>) -> Ticket {
+        // More names than this would be too small to read from afar.
+        let most = match size {
+            Size::A4 => 8,
+            Size::A5 => 6,
+            Size::A6 => 3,
+        };
+        let more = p.names.len().saturating_sub(most);
+        let shown = &p.names[..p.names.len() - more];
+        let (head, sub) = if p.names.is_empty() {
+            let sub = match p.with.is_empty() {
+                true => String::new(),
+                false => format!("mit {}", labels::people(&p.with, most)),
+            };
+            (vec![p.title.clone()], sub)
+        } else {
+            let head = match size {
+                Size::A4 => shown.to_vec(),
+                // The wide sheet has room beside the names, not below them.
+                Size::A5 => vec![shown.join(", ")],
+                // One name per line reads best, but not if it makes them tiny.
+                Size::A6 => {
+                    let row = vec![shown.join(", ")];
+                    if small_size(&p, shown) * 1.15 < small_size(&p, &row) {
+                        row
+                    } else {
+                        shown.to_vec()
+                    }
+                }
+            };
+            let sub = match more {
+                0 => p.title.clone(),
+                n => format!("{}, {n} mehr", p.title),
+            };
+            (head, sub)
+        };
+        let fit = widths(&p, &head)
+            .into_iter()
+            .map(|(n, w)| format!("--w{n}:{w:.2}"))
+            .collect::<Vec<_>>()
+            .join(";");
+        Ticket {
+            p,
+            size: size.as_str(),
+            why,
+            head,
+            sub,
+            fit,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Template)]
@@ -298,11 +441,14 @@ pub struct Presenter<'a> {
     pub world: &'a World,
     pub person: &'a Person,
     pub tz: Tz,
+    /// The artist whose page this is.
+    pub host: Option<i64>,
 }
 
 impl Presenter<'_> {
     pub fn poster(&self, e: &EventRow) -> Poster {
-        Poster::new(e, self.world.venue(&e.venue_id), self.person, self.tz)
+        let venue = self.world.venue(&e.venue_id);
+        Poster::new(e, venue, self.person, self.tz, self.host)
     }
 
     pub fn ticket(&self, e: &EventRow, size: Size) -> Ticket {
@@ -310,11 +456,7 @@ impl Presenter<'_> {
             .then(|| self.person.reasons(e, self.world.venue(&e.venue_id)))
             .and_then(|r| r.into_iter().find(|r| r.points > 0.0))
             .map(|r| labels::cause(&r.cause, e.kind()));
-        Ticket {
-            p: self.poster(e),
-            size: size.as_str(),
-            why,
-        }
+        Ticket::new(self.poster(e), size, why)
     }
 
     pub fn line(&self, e: &EventRow) -> Line {
@@ -340,11 +482,13 @@ impl Presenter<'_> {
 
     /// Hangs the best events. Returns the sheets and what did not get one.
     /// A weekly series hangs once, with its next date, or it would paper over everything else.
+    /// Other people make another evening, even if the title is the same.
     pub fn wall<'e>(&self, ranked: Vec<&'e EventRow>) -> (Vec<Ticket>, Vec<&'e EventRow>) {
         let mut seen = HashSet::new();
-        let (ranked, repeats): (Vec<_>, Vec<_>) = ranked
-            .into_iter()
-            .partition(|e| seen.insert((&e.title, &e.venue_id)));
+        let (ranked, repeats): (Vec<_>, Vec<_>) = ranked.into_iter().partition(|e| {
+            let people: Vec<i64> = e.artists.iter().map(|a| a.id).collect();
+            seen.insert((&e.title, &e.venue_id, people))
+        });
         let sizes = sizes(ranked.len());
         let mut hung: Vec<_> = ranked.iter().copied().take(sizes.len()).collect();
         let rest = ranked
@@ -354,8 +498,11 @@ impl Presenter<'_> {
             .collect();
         // Long titles need the wide sheet.
         if let Some(wide) = sizes.iter().position(|s| *s == Size::A5) {
-            let long = |e: &EventRow| e.title.chars().count() > 40;
-            if let Some(i) = (0..sizes.len()).find(|i| sizes[*i] == Size::A6 && long(hung[*i])) {
+            let letters = |i: usize| hung[i].title.chars().count();
+            let longest = (0..sizes.len())
+                .filter(|i| sizes[*i] == Size::A6)
+                .max_by_key(|i| letters(*i));
+            if let Some(i) = longest.filter(|i| letters(*i) > 40 && letters(*i) > letters(wide)) {
                 hung.swap(i, wide);
             }
         }
@@ -385,6 +532,51 @@ fn sizes(n: usize) -> &'static [Size] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn poster(names: &[&str]) -> Poster {
+        Poster {
+            id: 1,
+            title: "Clubnight".into(),
+            names: names.iter().map(|n| (*n).to_owned()).collect(),
+            with: Vec::new(),
+            venue: "Kellerclub".into(),
+            kind: "Party",
+            icon: "",
+            stock: "loud",
+            answer: "open",
+            cancelled: false,
+            distance: String::new(),
+            price: String::new(),
+            date: "Sa 26.12.".into(),
+            time: "22:00".into(),
+            was: None,
+            face: "narrow",
+            mark: None,
+            style: String::new(),
+        }
+    }
+
+    #[test]
+    fn people_are_the_headline_and_the_title_is_small() {
+        let five = [
+            "Rasterfeld",
+            "Ada Umspann",
+            "Trafo Süd",
+            "DJ Nordbahn",
+            "Kabelbrand",
+        ];
+        let t = Ticket::new(poster(&five), Size::A4, None);
+        assert_eq!((t.head.len(), t.sub.as_str()), (5, "Clubnight"));
+        assert!(t.fit.starts_with("--w5:"), "{}", t.fit);
+        let t = Ticket::new(poster(&five), Size::A5, None);
+        assert_eq!(t.head, [five.join(", ")]);
+        let t = Ticket::new(poster(&five), Size::A6, None);
+        assert_eq!(t.sub, "Clubnight, 2 mehr");
+        assert!(!t.head.concat().contains("DJ Nordbahn"));
+        assert!(t.p.label().ends_with("DJ Nordbahn, Kabelbrand"));
+        let t = Ticket::new(poster(&[]), Size::A6, None);
+        assert_eq!((t.head, t.sub.as_str()), (vec!["Clubnight".into()], ""));
+    }
 
     #[test]
     fn the_wall_has_no_holes() {

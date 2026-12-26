@@ -1,5 +1,6 @@
 //! The wall, the list, discovering one by one, and search.
 
+use super::events::{told, Facts, Told};
 use super::{html, Page};
 use crate::auth::Me;
 use crate::error::Result;
@@ -169,6 +170,7 @@ pub async fn wall(
         world: &world,
         person: &person,
         tz,
+        host: None,
     };
     let today = Utc::now().with_timezone(&tz).date_naive();
     let day = |e: &EventRow| e.start_date.with_timezone(&tz).date_naive();
@@ -385,9 +387,13 @@ struct DiscoverPage {
     page: Page,
     left: String,
     ticket: Option<Ticket>,
-    back: Option<super::events::Facts>,
-    description: String,
     flipped: bool,
+    told: Told,
+    facts: Facts,
+    /// Who plays: id, name, followed.
+    artists: Vec<(i64, String, bool)>,
+    /// The next best sheets.
+    next: Vec<Ticket>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -407,6 +413,7 @@ pub async fn discover(
         world: &world,
         person: &person,
         tz: app.config.tz,
+        host: None,
     };
     let open: Vec<&EventRow> = world
         .events
@@ -426,17 +433,29 @@ pub async fn discover(
         .or(ranked.first())
         .copied();
     let flipped = flip.rueckseite.is_some() && event.map(|e| e.id) == flip.rueckseite;
+    let next = ranked
+        .iter()
+        .filter(|e| Some(e.id) != event.map(|e| e.id))
+        .take(4)
+        .map(|e| show.ticket(e, Size::A6))
+        .collect();
+    let (about, facts, artists) = match event {
+        Some(e) => (
+            told(&app, e).await?,
+            Facts::of(e, app.config.tz),
+            person.artists(e),
+        ),
+        None => (Told::default(), Facts(Vec::new()), Vec::new()),
+    };
     html(&DiscoverPage {
         page: Page::new("Entdecken", "entdecken", &person),
         left,
         ticket: event.map(|e| show.ticket(e, Size::A4)),
-        back: event
-            .filter(|_| flipped)
-            .map(|e| super::events::Facts::of(e, app.config.tz)),
-        description: event
-            .and_then(|e| e.description.clone())
-            .unwrap_or_default(),
         flipped,
+        told: about,
+        facts,
+        artists,
+        next,
     })
 }
 
@@ -468,6 +487,7 @@ pub async fn search(
         world: &world,
         person: &person,
         tz: app.config.tz,
+        host: None,
     };
     let q = s.q.trim().to_lowercase();
     let hit = |parts: &[&str]| {
