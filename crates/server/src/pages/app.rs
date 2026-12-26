@@ -1,12 +1,12 @@
 //! The installed app: manifest, service worker, offline page (ADR 0020).
 
 use super::{html, Page};
-use crate::auth::{self, Me};
+use crate::auth::{self, Key, Me};
 use crate::error::{AppError, Result};
 use crate::App;
 use askama::Template;
 use axum::extract::{Path, State};
-use axum::http::header;
+use axum::http::{header, HeaderMap};
 use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::Json;
 use serde_json::{json, Value};
@@ -14,12 +14,11 @@ use serde_json::{json, Value};
 /// Tells phones and desktops how the app looks and what it can do. For somebody signed in the
 /// start address carries a key: iPhones give an app on the home screen no cookies of the
 /// browser, and nobody wants to sign in twice.
-pub async fn manifest(me: Result<Me>) -> Response {
+pub async fn manifest(me: Result<Me>, Key(key): Key) -> Response {
     let start = match &me {
-        Ok(Me(p)) => format!("/app/{}", auth::app_key(p)),
-        Err(_) => "/".into(),
+        Ok(_) if !key.is_empty() => format!("/app/{}", auth::app_key(&key)),
+        _ => "/".into(),
     };
-    let owner = me.is_ok_and(|Me(p)| p.is_owner);
     let icon = |name: &str, size: u32, purpose: &str| {
         json!({
             "src": format!("/static/icons/{name}-{size}.png"),
@@ -71,8 +70,8 @@ pub async fn manifest(me: Result<Me>) -> Response {
             {"src": "/static/icons/screen-wide.png", "sizes": "1440x900", "type": "image/png", "form_factor": "wide", "label": "Die Wand am großen Bildschirm"}
         ]
     });
-    if owner {
-        // Share a website with the app to add it as a venue.
+    if me.is_ok() {
+        // Share a website with the app to add or suggest it as a venue.
         m["share_target"] = json!({
             "action": "/orte/neu",
             "method": "GET",
@@ -90,14 +89,29 @@ pub async fn manifest(me: Result<Me>) -> Response {
         .into_response()
 }
 
-/// Where an installed app starts.
-pub async fn enter(State(app): State<App>, Path(key): Path<String>) -> Result<Response> {
+/// Where an installed app starts. The first time it signs in as a device of its own.
+pub async fn enter(
+    State(app): State<App>,
+    me: Result<Me>,
+    Path(key): Path<String>,
+    headers: HeaderMap,
+) -> Result<Response> {
+    if let Some(p) = app.store.profile_by_app(&auth::digest(&key)).await? {
+        if me.is_ok_and(|Me(m)| m.id == p.id) {
+            return Ok(Redirect::to("/").into_response());
+        }
+        let cookie = auth::sign_in(&app, p.id, &headers).await?;
+        return Ok((cookie, Redirect::to("/")).into_response());
+    }
+    // Somebody with a personal link.
     let all = app.store.profiles().await?;
     match all
         .iter()
-        .find(|p| auth::same_token(&auth::app_key(p), &key))
+        .find(|p| auth::same_token(&auth::app_key(&p.secret), &key))
     {
         Some(p) => Ok((auth::set_cookie(&app, &p.secret), Redirect::to("/")).into_response()),
+        // Still signed in although this key is gone.
+        None if me.is_ok() => Ok(Redirect::to("/").into_response()),
         // Removed, or the instance was set up anew: the login explains itself.
         None => Err(AppError::Login),
     }

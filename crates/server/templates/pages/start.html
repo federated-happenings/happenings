@@ -13,9 +13,9 @@
 {% elif step == 2 %}
 <h1 class="m">Wo gehst du gern hin?</h1>
 {% if place_unknown %}<p class="strip"><span>{{ s.place }} haben wir nicht gefunden, deshalb fehlen Entfernungen.</span><a href="/start">Ändern</a></p>{% endif %}
-{% if venues.is_empty() %}<p class="lead" style="margin-bottom:16px">Diese Instanz kennt noch keine Orte.{% if owner %} Drei reichen für den Anfang.{% endif %}</p>{% else %}<p class="p" style="margin-bottom:12px">Drei Orte reichen für den Anfang.</p>
+{% if venues.is_empty() %}<p class="lead" style="margin-bottom:16px">Diese Instanz kennt noch keine Orte.{% if curator %} Drei reichen für den Anfang.{% endif %}</p>{% else %}<p class="p" style="margin-bottom:12px">Drei Orte reichen für den Anfang.</p>
 <div class="tight">{% for (v, on, distance) in venues %}<div class="row"><div><b>{{ v.name }}</b><small>{{ v.city }}{% if !distance.is_empty() %}, {{ distance }}{% endif %}</small></div><form class="inline" method="post" action="/ort/{{ v.id }}/folgen"><input type="hidden" name="on" value="{% if *on %}0{% else %}1{% endif %}"><button class="hp-btn"{% if *on %} data-main{% endif %} data-keep>{% if *on %}Gefolgt{% else %}Folgen{% endif %}</button></form></div>{% endfor %}</div>{% endif %}
-<div class="flex" style="margin-top:16px"><a class="hp-btn" data-main href="/start?schritt=3">{% if following > 0 %}Weiter{% else %}Ohne Orte weiter{% endif %}</a>{% if owner %}<a class="hp-btn" href="/orte/neu">Ort hinzufügen</a>{% endif %}</div>
+<div class="flex" style="margin-top:16px"><a class="hp-btn" data-main href="/start?schritt=3">{% if following > 0 %}Weiter{% else %}Ohne Orte weiter{% endif %}</a><a class="hp-btn" href="/orte/neu">Ort {% if curator %}hinzufügen{% else %}vorschlagen{% endif %}</a></div>
 {% else %}
 <h1 class="m">Und dein Kalender?</h1>
 <form class="stack-form" method="post"><input type="hidden" name="section" value="kalender">

@@ -8,7 +8,7 @@
 <h2>Termine</h2>
 {% if lines.is_empty() %}<p class="p">Gerade nichts angekündigt.</p>{% else %}{% call ui::lines(lines) %}{% endif %}
 <h2>Im Kalender abonnieren</h2>{% call ui::copy("Kalender-Feed", feed) %}
-{% if owner %}
+{% if curator %}
 <h2 id="aussehen">Aussehen</h2>
 <form method="post" action="/ort/{{ venue.id }}/aussehen" class="look">
 <div id="look" data-theme="tag">{% if let Some(t) = sample %}{{ t }}{% endif %}</div>

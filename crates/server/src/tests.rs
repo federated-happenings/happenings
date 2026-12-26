@@ -277,7 +277,7 @@ async fn a_token_closes_the_door_and_links_open_it() {
         StatusCode::FORBIDDEN
     );
     assert_eq!(
-        call(&app, with(&hers, "/orte/neu")).await.status,
+        call(&app, with(&hers, "/orte/vorschlaege")).await.status,
         StatusCode::FORBIDDEN
     );
     // The owner's secret is not a link.
@@ -605,6 +605,10 @@ async fn every_page_renders_with_sample_data() {
         "/betreiben",
         "/agenten",
         "/netzwerk",
+        "/mitglieder",
+        "/konto",
+        "/ueber",
+        "/orte/vorschlaege",
         "/start?schritt=1",
         "/start?schritt=2",
         "/start?schritt=3",
@@ -927,4 +931,438 @@ async fn a_website_shared_with_the_app_fills_the_form() {
         .await
         .body
         .contains(r#"value="https://hof.example/programm""#));
+}
+
+/// Somebody in front of a browser.
+struct Browser<'a> {
+    app: &'a App,
+    cookie: String,
+}
+
+impl<'a> Browser<'a> {
+    fn new(app: &'a App) -> Self {
+        Browser {
+            app,
+            cookie: String::new(),
+        }
+    }
+
+    async fn send(&mut self, r: axum::http::request::Builder, body: Vec<u8>) -> Answered {
+        let r = r.header(header::COOKIE, &self.cookie);
+        let a = call(self.app, r.body(Body::from(body)).unwrap()).await;
+        if !a.cookie.is_empty() {
+            self.cookie = a.cookie.split(';').next().unwrap().to_owned();
+        }
+        a
+    }
+
+    async fn open(&mut self, path: &str) -> Answered {
+        self.send(Request::get(path), Vec::new()).await
+    }
+
+    async fn post(&mut self, path: &str, form: &str) -> Answered {
+        let r =
+            Request::post(path).header(header::CONTENT_TYPE, "application/x-www-form-urlencoded");
+        self.send(r, form.as_bytes().to_vec()).await
+    }
+}
+
+/// A mail server that keeps what it gets.
+async fn post_office() -> (String, Arc<Mutex<Vec<String>>>) {
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let box_ = Arc::new(Mutex::new(Vec::new()));
+    let kept = box_.clone();
+    tokio::spawn(async move {
+        while let Ok((mut stream, _)) = listener.accept().await {
+            let kept = kept.clone();
+            tokio::spawn(async move {
+                let (read, mut write) = stream.split();
+                let mut lines = BufReader::new(read).lines();
+                write.write_all(b"220 hi\r\n").await.unwrap();
+                let (mut letter, mut inside) = (String::new(), false);
+                while let Ok(Some(l)) = lines.next_line().await {
+                    if inside && l != "." {
+                        letter += &(l + "\n");
+                        continue;
+                    }
+                    let answer = match l.split(' ').next().unwrap() {
+                        "." => {
+                            inside = false;
+                            kept.lock().unwrap().push(std::mem::take(&mut letter));
+                            "250 ok"
+                        }
+                        "DATA" => {
+                            inside = true;
+                            "354 go"
+                        }
+                        "QUIT" => "221 bye",
+                        _ => "250 ok",
+                    };
+                    let _ = write.write_all(format!("{answer}\r\n").as_bytes()).await;
+                }
+            });
+        }
+    });
+    (format!("smtp://127.0.0.1:{port}"), box_)
+}
+
+/// The path of the link in the n-th mail.
+async fn link(mails: &Arc<Mutex<Vec<String>>>, n: usize) -> String {
+    for _ in 0..100 {
+        if let Some(m) = mails.lock().unwrap().get(n - 1) {
+            let m = m.replace("=\n", "");
+            let i = m.find("/mail/").unwrap();
+            return m[i..].split_whitespace().next().unwrap().to_owned();
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    panic!("no mail");
+}
+
+const DOOR: &str = "operator=Verein%2C+Weg+1&contact=hallo%40verein.example&rules=Nett+sein";
+
+#[tokio::test]
+async fn invited_people_get_a_role_and_suggest_venues() {
+    let site = website(Arc::new(Mutex::new(feed(3)))).await;
+    let app = app(|c| c.admin_token = Some("richtig".into())).await;
+    let mut admin = Browser::new(&app);
+    admin.post("/login", "token=richtig").await;
+
+    // At first nobody can join, whatever they try.
+    let mut kim = Browser::new(&app);
+    assert_eq!(
+        kim.open("/beitreten").await.status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    assert!(!kim.open("/login").await.body.contains("/beitreten"));
+    let early = admin
+        .post("/mitglieder/einladung", "role=member&uses=1")
+        .await;
+    assert_eq!(early.status, StatusCode::UNPROCESSABLE_ENTITY);
+    // Open needs a mailbox.
+    let r = admin
+        .post("/mitglieder/beitreten", &format!("signup=open&{DOOR}"))
+        .await;
+    assert!(r.body.contains("HAPPENINGS_SMTP_URL"));
+
+    admin
+        .post("/mitglieder/beitreten", &format!("signup=invite&{DOOR}"))
+        .await;
+    admin
+        .post("/mitglieder/einladung", "role=member&uses=1")
+        .await;
+    let code = app.store.invites().await.unwrap()[0].code.clone();
+    assert!(admin.open("/mitglieder").await.body.contains(&code));
+    assert!(kim
+        .open(&format!("/beitreten?code={code}"))
+        .await
+        .body
+        .contains("Nett sein"));
+    let form = format!("code={code}&name=Kim");
+    let no = kim.post("/beitreten", &form).await;
+    assert_eq!(no.status, StatusCode::UNPROCESSABLE_ENTITY, "rules");
+    let form = format!("{form}&agreed=1");
+    assert_eq!(kim.post("/beitreten", &form).await.location, "/konto?neu=1");
+    assert!(kim
+        .open("/konto?neu=1")
+        .await
+        .body
+        .contains("Willkommen, Kim"));
+    // Used up.
+    let again = Browser::new(&app).post("/beitreten", &form).await;
+    assert!(again.cookie.is_empty() && again.location.is_empty());
+
+    // A member may do nothing to others.
+    for path in [
+        "/betreiben",
+        "/mitglieder",
+        "/agenten",
+        "/netzwerk",
+        "/orte/vorschlaege",
+    ] {
+        assert_eq!(kim.open(path).await.status, StatusCode::FORBIDDEN, "{path}");
+    }
+    let id = app.store.profiles().await.unwrap()[1].id;
+    for (path, form) in [
+        ("/orte/neu", "url=https%3A%2F%2Fx.example"),
+        ("/orte/anlegen", "url=https%3A%2F%2Fx.example&name=X"),
+        (&format!("/mitglieder/{id}/rolle"), "role=admin"),
+        ("/mitglieder/beitreten", DOOR),
+        ("/betreiben/person", "name=X"),
+        ("/betreiben/person/1/entfernen", ""),
+        ("/orte/vorschlaege/1/ablehnen", ""),
+    ] {
+        let a = kim.post(path, form).await.status;
+        assert!(
+            a == StatusCode::FORBIDDEN || a == StatusCode::UNPROCESSABLE_ENTITY,
+            "{path} {a}"
+        );
+    }
+    assert_eq!(
+        app.store.profiles().await.unwrap()[1].role,
+        happenings_store::Role::Member
+    );
+
+    // Suggest, check, there it is, and Kim follows.
+    assert!(kim.open("/orte/neu").await.body.contains("Ort vorschlagen"));
+    kim.post("/orte/vorschlagen", &format!("url={site}/&note=Toll"))
+        .await;
+    admin
+        .post(&format!("/mitglieder/{id}/rolle"), "role=curator")
+        .await;
+    let list = kim.open("/orte/vorschlaege").await.body;
+    assert!(list.contains("Toll") && list.contains("vorschlag=1"));
+    let tried = kim
+        .post("/orte/neu", &format!("url={site}/&vorschlag=1"))
+        .await
+        .body;
+    assert!(tried.contains(r#"name="vorschlag" value="1""#));
+    let r = admin
+        .post(
+            "/orte/anlegen",
+            &format!("url={site}/&name=Hof+12&vorschlag=1"),
+        )
+        .await;
+    assert!(r.location.starts_with("/start") || r.location == "/ort/hof-12");
+    assert!(app
+        .store
+        .follows(id)
+        .await
+        .unwrap()
+        .venues
+        .contains("hof-12"));
+    assert!(app.store.suggestions(None).await.unwrap().is_empty());
+
+    // Signing out ends it on the server, too.
+    let old = kim.cookie.clone();
+    assert_eq!(
+        kim.post("/konto/ueberall-abmelden", "").await.status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    kim.post("/konto/abmelden", "").await;
+    kim.cookie = old;
+    assert_eq!(kim.open("/konto").await.location, "/login");
+}
+
+#[tokio::test]
+async fn an_open_door_needs_a_confirmed_address() {
+    let (smtp, mails) = post_office().await;
+    let app = app(|c| {
+        c.admin_token = Some("richtig".into());
+        c.smtp_url = Some(smtp);
+        c.mail_from = Some("wand@verein.example".into());
+        c.signup = crate::community::Signup::Open;
+    })
+    .await;
+    // The environment says open, but nobody answers for it yet.
+    assert!(!open(&app, "/login").await.body.contains("/beitreten"));
+    let mut admin = Browser::new(&app);
+    admin.post("/login", "token=richtig").await;
+    admin
+        .post("/mitglieder/beitreten", &format!("signup=open&{DOOR}"))
+        .await;
+    assert!(open(&app, "/login").await.body.contains("/beitreten"));
+    assert!(open(&app, "/ueber").await.body.contains("Verein, Weg 1"));
+
+    let mut kim = Browser::new(&app);
+    let sent = kim
+        .post("/beitreten", "name=Kim&email=Kim%40Mail.example&agreed=1")
+        .await;
+    assert!(sent.body.contains("Schau in dein Postfach"));
+    assert_eq!(app.store.profiles().await.unwrap().len(), 1, "not yet");
+    let l = link(&mails, 1).await;
+    assert!(
+        !mails.lock().unwrap()[0].contains("Kim"),
+        "no words of strangers in mails"
+    );
+    // A mail program looks first. That uses nothing up.
+    assert!(open(&app, &l).await.body.contains("Du trittst"));
+    assert_eq!(kim.post(&l, "").await.location, "/start");
+    assert!(Browser::new(&app)
+        .post(&l, "")
+        .await
+        .body
+        .contains("gilt nicht mehr"));
+
+    // Known or not: the page says the same.
+    let mut other = Browser::new(&app);
+    let known = other
+        .post("/login/mail", "email=kim%40mail.example")
+        .await
+        .body;
+    let unknown = other
+        .post("/login/mail", "email=kim%40post.example")
+        .await
+        .body;
+    assert_eq!(
+        known.replace("mail.example", ""),
+        unknown.replace("post.example", "")
+    );
+    let l = link(&mails, 2).await;
+    assert_eq!(other.post(&l, "").await.location, "/");
+    assert!(other.open("/konto").await.body.contains("Kim"));
+
+    // Joining twice signs in instead, and pestering stops.
+    for _ in 0..5 {
+        Browser::new(&app)
+            .post("/beitreten", "name=Eve&email=kim%40mail.example&agreed=1")
+            .await;
+    }
+    link(&mails, 4).await;
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    assert_eq!(mails.lock().unwrap().len(), 4);
+    let l = link(&mails, 4).await;
+    assert!(open(&app, &l).await.body.contains("Du meldest dich"));
+
+    // Invitations only to the confirmed address.
+    let strange = "section=kalender&invite_to=opfer%40mail.example";
+    assert_eq!(
+        kim.post("/mehr", strange).await.status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    let own = "section=kalender&invite_to=kim%40mail.example";
+    assert!(kim.post("/mehr", own).await.location.starts_with("/mehr"));
+
+    // Everywhere means everywhere.
+    kim.post("/konto/ueberall-abmelden", "").await;
+    assert_eq!(other.open("/konto").await.location, "/login");
+}
+
+#[tokio::test]
+async fn personal_links_end_with_an_own_way_in() {
+    let app = app(|c| c.admin_token = Some("richtig".into())).await;
+    let jana = app.store.create_profile("Jana", false).await.unwrap();
+    let path = format!("/p/{}", jana.secret);
+    assert_eq!(open(&app, &path).await.location, "/");
+    app.store
+        .set_email(jana.id, Some("jana@mail.example"))
+        .await
+        .unwrap();
+    let a = open(&app, &path).await;
+    assert!(a.location == "/login" && a.cookie.is_empty());
+}
+
+#[tokio::test]
+async fn an_installed_app_is_a_device_of_its_own() {
+    let app = app(|c| c.admin_token = Some("richtig".into())).await;
+    let mut me = Browser::new(&app);
+    me.post("/login", "token=richtig").await;
+    let m: serde_json::Value =
+        serde_json::from_str(&me.open("/app.webmanifest").await.body).unwrap();
+    let start = m["start_url"].as_str().unwrap().to_owned();
+    let mut phone = Browser::new(&app);
+    assert_eq!(phone.open(&start).await.location, "/");
+    assert!(phone.cookie != me.cookie);
+    // Starting again signs in nobody a second time.
+    assert!(phone.open(&start).await.cookie.is_empty());
+    let owner = app.store.owner().await.unwrap().unwrap();
+    assert_eq!(app.store.sessions(owner.id).await.unwrap().len(), 2);
+    me.post("/konto/abmelden", "").await;
+    assert_eq!(phone.open(&start).await.location, "/");
+    assert_eq!(open(&app, &start).await.location, "/login");
+}
+
+#[tokio::test]
+async fn people_can_move_to_another_instance_and_leave() {
+    let demo = |c: &mut Config| (c.demo, c.admin_token) = (true, Some("richtig".into()));
+    let (there, here) = (app(demo).await, app(demo).await);
+    for a in [&there, &here] {
+        crate::demo::seed(a).await.unwrap();
+        for c in a.store.channels().await.unwrap() {
+            schedule::run(a, &c).await.unwrap().unwrap();
+        }
+    }
+    let jana = there.store.create_profile("Jana", false).await.unwrap();
+    let event = there.store.upcoming(Utc::now()).await.unwrap().remove(0);
+    there
+        .store
+        .answer(jana.id, event.id, Answer::Yes, "web")
+        .await
+        .unwrap();
+    there
+        .store
+        .set_follow(jana.id, "venue", "hof-12", true)
+        .await
+        .unwrap();
+    let artist = there.store.artist_named("Moiré Test").await.unwrap();
+    there
+        .store
+        .set_follow(jana.id, "artist", &artist.to_string(), true)
+        .await
+        .unwrap();
+    there
+        .store
+        .save_venue(&happenings_store::Venue {
+            id: "nur-dort".into(),
+            name: "Nur dort".into(),
+            url: Some("https://nur-dort.example/a?b=c&d".into()),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    there
+        .store
+        .set_follow(jana.id, "venue", "nur-dort", true)
+        .await
+        .unwrap();
+    let mut b = Browser::new(&there);
+    b.open(&format!("/p/{}", jana.secret)).await;
+    let file = b.open("/konto/daten.json").await.body;
+    assert!(!file.contains(&jana.secret));
+
+    let new = here.store.create_profile("J", false).await.unwrap();
+    let mut c = Browser::new(&here);
+    c.open(&format!("/p/{}", new.secret)).await;
+    let upload = |content: &str| {
+        let body = format!("--x\r\nContent-Disposition: form-data; name=\"datei\"; filename=\"a.json\"\r\n\r\n{content}\r\n--x--\r\n");
+        let r = Request::post("/konto/mitbringen")
+            .header(header::CONTENT_TYPE, "multipart/form-data; boundary=x");
+        (r, body.into_bytes())
+    };
+    let (r, body) = upload("{}");
+    assert_eq!(
+        c.send(r, body).await.status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    let (r, body) = upload(&file);
+    let done = c.send(r, body).await.body;
+    assert!(
+        done.contains("1 Ort, 1 Künstler*in und 1 Antwort"),
+        "{done}"
+    );
+    assert!(done.contains("nur-dort.example%2Fa%3Fb%3Dc%26d"), "{done}");
+    let follows = here.store.follows(new.id).await.unwrap();
+    assert!(follows.venues.contains("hof-12") && follows.artists.len() == 1);
+    assert!(here
+        .store
+        .answers(new.id)
+        .await
+        .unwrap()
+        .values()
+        .any(|a| *a == Answer::Yes));
+
+    assert_eq!(
+        b.post("/konto/loeschen", "").await.status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    b.post("/konto/loeschen", "sure=1").await;
+    assert!(there
+        .store
+        .profile_by_secret(&jana.secret)
+        .await
+        .unwrap()
+        .is_none());
+    assert!(there
+        .store
+        .follows(jana.id)
+        .await
+        .unwrap()
+        .venues
+        .is_empty());
+    let mut owner = Browser::new(&there);
+    owner.post("/login", "token=richtig").await;
+    owner.post("/konto/loeschen", "sure=1").await;
+    assert!(there.store.owner().await.unwrap().is_some());
 }

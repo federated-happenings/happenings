@@ -2,7 +2,7 @@
 
 use super::events::FollowForm;
 use super::{feeds, html, return_path, slug, Page};
-use crate::auth::{Me, Owner};
+use crate::auth::{Curator, Me};
 use crate::error::{AppError, Result};
 use crate::present::{Line, Person, Poster, Presenter, Ticket, World};
 use crate::reader::ReadError;
@@ -15,7 +15,7 @@ use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::Form;
 use chrono::Utc;
 use happenings_core::look::{self, Face};
-use happenings_store::{Channel, EventRow, Venue, PEER};
+use happenings_store::{Channel, EventRow, Role, Venue, PEER};
 use serde::Deserialize;
 
 /// A venue in a list.
@@ -61,7 +61,8 @@ struct VenuesPage {
     page: Page,
     followed: Vec<Row>,
     others: Vec<Row>,
-    owner: bool,
+    curator: bool,
+    wishes: usize,
 }
 
 pub async fn list(State(app): State<App>, Me(me): Me) -> Result<Html<String>> {
@@ -103,7 +104,8 @@ pub async fn list(State(app): State<App>, Me(me): Me) -> Result<Html<String>> {
         page: Page::new("Orte", "orte", &person),
         followed,
         others,
-        owner: person.profile.is_owner,
+        wishes: app.store.suggestions(None).await?.len(),
+        curator: person.profile.role >= Role::Curator,
     })
 }
 
@@ -168,7 +170,7 @@ struct VenuePage {
     distance: String,
     follows: bool,
     lines: Vec<Line>,
-    owner: bool,
+    curator: bool,
     channels: Vec<ChannelView>,
     /// Peers that tell us about this venue.
     told_by: String,
@@ -269,7 +271,7 @@ pub async fn show(
             why: None,
         }),
         lines: show.lines(events),
-        owner: person.profile.is_owner,
+        curator: person.profile.role >= Role::Curator,
         look,
         note: match (note.gelesen, note.neu) {
             (Some(n), Some(new)) => {
@@ -312,7 +314,7 @@ pub struct LookForm {
 
 pub async fn look(
     State(app): State<App>,
-    _: Owner,
+    _: Curator,
     Path(id): Path<String>,
     Form(f): Form<LookForm>,
 ) -> Result<Redirect> {
@@ -374,7 +376,7 @@ pub async fn mark(State(app): State<App>, Path(id): Path<String>) -> Result<Resp
 
 pub async fn read_now(
     State(app): State<App>,
-    _: Owner,
+    _: Curator,
     Path(id): Path<String>,
 ) -> Result<Redirect> {
     let (mut found, mut new) = (0, 0);
@@ -416,7 +418,7 @@ pub struct VenueForm {
 
 pub async fn save(
     State(app): State<App>,
-    _: Owner,
+    _: Curator,
     Path(id): Path<String>,
     Form(f): Form<VenueForm>,
 ) -> Result<Redirect> {
@@ -457,7 +459,11 @@ async fn locate(app: &App, v: &Venue) -> Option<happenings_core::geo::Point> {
     geocode::find(app, &full).await
 }
 
-pub async fn delete(State(app): State<App>, _: Owner, Path(id): Path<String>) -> Result<Redirect> {
+pub async fn delete(
+    State(app): State<App>,
+    _: Curator,
+    Path(id): Path<String>,
+) -> Result<Redirect> {
     app.store.delete_venue(&id).await?;
     Ok(Redirect::to("/orte"))
 }
@@ -474,6 +480,8 @@ struct NewPage {
     anyway: bool,
     name: String,
     found: Option<Found>,
+    /// The suggestion this comes from.
+    wish: Option<i64>,
 }
 
 struct Found {
@@ -498,6 +506,7 @@ pub struct Shared {
     url: String,
     text: String,
     title: String,
+    vorschlag: Option<i64>,
 }
 
 impl Shared {
@@ -513,9 +522,12 @@ impl Shared {
 
 pub async fn new(
     State(app): State<App>,
-    Owner(me): Owner,
+    Me(me): Me,
     Query(shared): Query<Shared>,
 ) -> Result<Html<String>> {
+    if me.role < Role::Curator {
+        return super::suggest::form(&app, me, shared.address()).await;
+    }
     let person = Person::load(&app, me).await?;
     let page = Page::new("Ort hinzufügen", "orte", &person).back("/orte", "Orte");
     html(&NewPage {
@@ -525,17 +537,20 @@ pub async fn new(
         anyway: false,
         name: String::new(),
         found: None,
+        wish: shared.vorschlag,
     })
 }
 
 #[derive(Deserialize)]
 pub struct AddressForm {
     url: String,
+    #[serde(default)]
+    vorschlag: Option<i64>,
 }
 
 pub async fn try_address(
     State(app): State<App>,
-    Owner(me): Owner,
+    Curator(me): Curator,
     Form(f): Form<AddressForm>,
 ) -> Result<Html<String>> {
     let person = Person::load(&app, me).await?;
@@ -552,6 +567,7 @@ pub async fn try_address(
                 url: f.url,
                 problem: e.to_string(),
                 found: None,
+                wish: f.vorschlag,
             });
         }
     };
@@ -613,6 +629,7 @@ pub async fn try_address(
         problem: String::new(),
         anyway: false,
         name: String::new(),
+        wish: f.vorschlag,
         found: Some(Found {
             name,
             city: home,
@@ -678,11 +695,13 @@ pub struct CreateForm {
     face: Face,
     #[serde(default)]
     mark: Option<String>,
+    #[serde(default)]
+    vorschlag: Option<i64>,
 }
 
 pub async fn create(
     State(app): State<App>,
-    Owner(me): Owner,
+    Curator(me): Curator,
     Form(f): Form<CreateForm>,
 ) -> Result<Redirect> {
     let address =
@@ -734,6 +753,9 @@ pub async fn create(
         .add_channel(&id, address.as_str(), "web", 72)
         .await?;
     app.store.set_follow(me.id, "venue", &id, true).await?;
+    if let Some(w) = f.vorschlag {
+        app.store.fulfil_suggestion(w, &id).await?;
+    }
     if let Some(c) = app.store.channel(channel).await? {
         let _ = schedule::run(&app, &c).await?;
     }

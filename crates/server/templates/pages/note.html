@@ -1,0 +1,5 @@
+{% extends "layout.html" %}
+{% block main %}
+<h1 class="m">{{ page.title }}</h1><p class="lead" style="margin-bottom:16px">{{ text }}</p>
+{% if let Some((href, label)) = next %}<div><a class="hp-btn" data-main href="{{ href }}">{{ label }}</a></div>{% endif %}
+{% endblock %}

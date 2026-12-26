@@ -1,0 +1,29 @@
+{% extends "layout.html" %}
+{% block main %}
+<div class="narrow"><h1 class="m">{{ name }}</h1>
+<p class="lead" style="margin-bottom:16px">Eine Instanz von happenings. Sie sammelt öffentliche Veranstaltungen und zeigt sie auf einer Wand.</p>
+{% if !c.operator.is_empty() %}<h2>Impressum</h2><p class="p" style="white-space:pre-line">{{ c.operator }}</p>{% endif %}
+{% if !c.contact.is_empty() %}<p class="p">Kontakt: {{ c.contact }}</p>{% endif %}
+{% if !c.rules.is_empty() %}<h2>Regeln</h2><p class="p" style="white-space:pre-line">{{ c.rules }}</p>{% endif %}
+<h2 id="daten">Was mit deinen Daten passiert</h2>
+<h3>Was hier liegt</h3>
+<ul class="plain"><li>Dein Name, wie du ihn eingetragen hast{% if mail %}, und deine E-Mail-Adresse, wenn du eine angibst{% endif %}.</li>
+<li>Dein Ort, dein Umkreis und deine Einstellungen.</li>
+<li>Welchen Orten und Künstler*innen du folgst, wo du Ja, Nein oder Vielleicht gesagt hast und welche Orte du vorschlägst.</li>
+<li>Auf welchen Geräten du angemeldet bist und wann zuletzt, dazu der öffentliche Teil deiner Passkeys.</li></ul>
+<p class="p">Daraus entsteht deine Wand. Die Rechnung dahinter siehst du bei jeder Veranstaltung unter „Warum hängt das hier?“. Es gibt keine Werbung, keine Auswertung deines Verhaltens und keine Inhalte von Dritten, die dich verfolgen.</p>
+<h3>Wer es sieht</h3>
+<p class="p">Andere Mitglieder sehen nichts von dir. Wer die Instanz betreut, sieht deinen Namen, deine Rolle, deine Vorschläge und wann du zuletzt da warst, und hat Zugang zur Datenbank.</p>
+<h3>Was nach draußen geht</h3>
+<ul class="plain">{% if !geocoder.is_empty() %}<li>Dein Ort wird einmal bei {{ geocoder }} nachgeschlagen, ohne deinen Namen.</li>{% endif %}
+{% if mail %}<li>Mails zum Anmelden und Kalender-Einladungen gehen über den Mail-Anbieter dieser Instanz an dich.</li>{% endif %}
+{% if shares %}<li>Orte und Veranstaltungen werden mit anderen Instanzen geteilt. Nichts davon ist über dich.</li>{% endif %}
+{% if model %}<li>Ein Sprachmodell liest öffentliche Webseiten von Orten. Von dir erfährt es nichts.</li>{% endif %}
+<li>Dein Kalender-Feed hat eine geheime Adresse. Wem du sie gibst, sieht, wo du dabei bist.</li></ul>
+<h3>Cookies</h3><p class="p">Eins, damit du angemeldet bleibst. Ohne geht es nicht, deshalb fragen wir nicht danach.</p>
+<h3>Wie lange</h3><p class="p">Bis du dein Konto löschst. Dann ist alles sofort weg, in Sicherungskopien der Instanz bis zur nächsten. Geräte, die du 400 Tage nicht benutzt, werden abgemeldet. Links aus Mails gelten 15 Minuten.</p>
+<h3>Deine Rechte</h3><p class="p">Unter Mehr, Konto kannst du alles herunterladen, ändern und löschen und auf eine andere Instanz mitnehmen. Du kannst dich auch bei einer Datenschutzbehörde beschweren.</p>
+<div style="margin-top:24px"><a class="hp-btn" href="/" data-back>Zurück</a></div>
+<p class="sm" style="margin-top:32px">happenings {{ page.version() }}, <a href="https://github.com/strhwste/happenings" rel="noopener noreferrer">Quellcode</a> unter AGPL-3.0</p>
+</div>
+{% endblock %}

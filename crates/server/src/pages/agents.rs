@@ -1,7 +1,7 @@
 //! Agents: the page about them for the owner, the HTTP interface, and the MCP server.
 
 use super::{html, Page};
-use crate::auth::{same_token, Owner};
+use crate::auth::{same_token, Admin};
 use crate::desk::{self, DeskError};
 use crate::error::Result;
 use crate::present::Person;
@@ -37,7 +37,7 @@ struct AgentsPage {
     read_by_model: usize,
 }
 
-pub async fn show(State(app): State<App>, Owner(me): Owner) -> Result<Html<String>> {
+pub async fn show(State(app): State<App>, Admin(me): Admin) -> Result<Html<String>> {
     let person = Person::load(&app, me).await?;
     let waiting = desk::venues(&app)
         .await
@@ -76,7 +76,7 @@ pub struct KeyForm {
     key: String,
 }
 
-pub async fn set_key(State(app): State<App>, _: Owner, Form(f): Form<KeyForm>) -> Result<Redirect> {
+pub async fn set_key(State(app): State<App>, _: Admin, Form(f): Form<KeyForm>) -> Result<Redirect> {
     if f.key == "new" {
         app.store.draw_secret("agent_key").await?;
     } else {

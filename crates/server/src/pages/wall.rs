@@ -297,7 +297,7 @@ pub async fn wall(
         dot: "",
     });
 
-    let trouble = if person.profile.is_owner {
+    let trouble = if person.profile.role >= happenings_store::Role::Curator {
         app.store
             .channels()
             .await?

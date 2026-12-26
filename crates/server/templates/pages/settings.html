@@ -3,6 +3,7 @@
 {% block main %}
 <div class="narrow"><h1 class="m">Mehr</h1>
 {% if saved %}<p class="strip" role="status">Gespeichert</p>{% endif %}
+<div class="tight"><a class="row" href="/konto"><div><b>Konto</b><small>{{ name }}. Anmelden, Geräte, mitnehmen.</small></div></a></div>
 <h2 id="ort">Wo du bist</h2>
 <form class="stack-form" method="post"><input type="hidden" name="section" value="ort">
 <label class="hp-field">Stadt oder Adresse<input name="place" value="{{ s.place }}" autocomplete="street-address" placeholder="Wuppertal, Luisenstraße"></label>
@@ -35,7 +36,7 @@
 <p class="p" data-app="insecure" hidden>Installieren geht nur über eine Adresse mit https. Über eine einfache Adresse im Heimnetz kann der Browser nur ein Lesezeichen anlegen.</p>
 <button type="button" class="hp-btn" data-main data-install hidden style="margin-top:12px">App installieren</button>
 <noscript><p class="p">Im Menü des Browsers findest du „App installieren“ oder „Zum Home-Bildschirm“.</p></noscript></div>
-{% if owner %}<h2>Instanz</h2><div class="tight"><a class="row" href="/betreiben"><div><b>Betreiben</b><small>Quellen, Doppelte, Testpersonen</small></div></a></div>{% endif %}
-<p class="sm" style="margin-top:32px">happenings {{ page.version() }}, <a href="https://github.com/strhwste/happenings" rel="noopener noreferrer">Quellcode</a> unter AGPL-3.0</p>
+{% if admin %}<h2>Instanz</h2><div class="tight"><a class="row" href="/betreiben"><div><b>Betreiben</b><small>Mitglieder, Quellen, Netzwerk</small></div></a></div>{% endif %}
+<p class="sm" style="margin-top:32px">happenings {{ page.version() }}, <a href="https://github.com/strhwste/happenings" rel="noopener noreferrer">Quellcode</a> unter AGPL-3.0{% if about %}<br><a href="/ueber">Impressum, Regeln und Datenschutz</a>{% endif %}</p>
 </div>
 {% endblock %}

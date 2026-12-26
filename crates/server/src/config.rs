@@ -1,6 +1,7 @@
 //! Configuration of the instance: environment variables and venue files.
 //! Personal settings live in the database (happenings_store::Settings).
 
+use crate::community::Signup;
 use crate::App;
 use anyhow::Context;
 use chrono_tz::Tz;
@@ -21,6 +22,8 @@ pub struct Config {
     pub venues_dir: PathBuf,
     pub tz: Tz,
     pub admin_token: Option<String>,
+    /// Starting value: who may join. `closed`, `invite` or `open` (ADR 0021).
+    pub signup: Signup,
     pub demo: bool,
     /// Only these sample venues, so two test instances have something to tell each other.
     pub demo_venues: Vec<String>,
@@ -101,6 +104,7 @@ impl Config {
                 .into(),
             tz: parsed("TZ")?.unwrap_or(chrono_tz::Europe::Berlin),
             admin_token: var("ADMIN_TOKEN"),
+            signup: parsed("SIGNUP")?.unwrap_or_default(),
             demo: flag("DEMO") || !list("DEMO_VENUES").is_empty(),
             demo_venues: list("DEMO_VENUES"),
             share: flag("SHARE"),
@@ -138,6 +142,7 @@ impl Config {
             venues_dir: "/nonexistent".into(),
             tz: chrono_tz::Europe::Berlin,
             admin_token: None,
+            signup: Signup::Closed,
             demo: false,
             demo_venues: Vec::new(),
             share: false,

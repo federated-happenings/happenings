@@ -8,7 +8,7 @@
 {% if tickets.is_empty() %}<p class="p">Gerade nichts angekündigt.</p>{% else %}{% call ui::wall(tickets) %}{% endif %}
 {% if !rest.is_empty() %}<div style="height:16px"></div>{% call ui::lines(rest) %}{% endif %}
 <div class="narrow"><h2>Im Kalender abonnieren</h2>{% call ui::copy("Kalender-Feed", feed) %}
-{% if owner %}<h2 id="aussehen">Aussehen</h2>
+{% if curator %}<h2 id="aussehen">Aussehen</h2>
 <p class="p" style="margin-bottom:12px">Gilt für diese Seite und für alle Plakate, auf denen {{ name }} steht.</p>
 <form method="post" action="/kuenstler/{{ id }}/aussehen" class="look">
 <div id="look" data-theme="tag">{% if let Some(t) = sample %}{{ t }}{% endif %}</div>

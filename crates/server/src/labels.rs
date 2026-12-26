@@ -106,3 +106,11 @@ pub fn ago(t: DateTime<Utc>) -> String {
 pub fn count(n: usize, one: &str, many: &str) -> String {
     format!("{n} {}", if n == 1 { one } else { many })
 }
+
+pub fn role(r: happenings_store::Role) -> &'static str {
+    match r {
+        happenings_store::Role::Member => "Mitglied",
+        happenings_store::Role::Curator => "Kurator*in",
+        happenings_store::Role::Admin => "Admin",
+    }
+}

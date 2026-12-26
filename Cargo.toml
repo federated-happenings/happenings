@@ -17,7 +17,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.5.0"
+version = "0.6.0"
 edition = "2021"
 license = "AGPL-3.0-or-later"
 repository = "https://github.com/strhwste/happenings"
@@ -39,7 +39,8 @@ happenings-output-imip = { path = "crates/output-imip" }
 anyhow = "1"
 askama = "0.14"
 async-imap = { version = "0.10", default-features = false, features = ["runtime-tokio"] }
-axum = "0.8"
+axum = { version = "0.8", features = ["multipart"] }
+base64 = "0.22"
 chrono = { version = "0.4", features = ["serde"] }
 chrono-tz = "0.10"
 dotenvy = "0.15"
@@ -49,6 +50,7 @@ image = { version = "0.25", default-features = false, features = ["gif", "jpeg",
 lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "tokio1-rustls-tls"] }
 mail-parser = "0.10"
 reqwest = { version = "0.12", default-features = false, features = ["charset", "gzip", "json", "rustls-tls"] }
+ring = "0.17"
 resvg = { version = "0.45", default-features = false }
 rrule = "0.14"
 rust-embed = "8"

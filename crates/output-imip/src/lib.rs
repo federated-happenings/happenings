@@ -69,6 +69,17 @@ impl Mailer {
         Ok(())
     }
 
+    /// A plain letter, for links to sign in with.
+    pub async fn write(&self, to: &str, subject: &str, text: String) -> Result<(), MailError> {
+        let letter = Message::builder()
+            .from(self.from.clone())
+            .to(to.parse()?)
+            .subject(subject)
+            .singlepart(SinglePart::plain(text))?;
+        self.smtp.send(letter).await?;
+        Ok(())
+    }
+
     fn message(&self, to: &str, method: Method, mut item: Item) -> Result<Message, MailError> {
         let to: Mailbox = to.parse()?;
         let name = match method {

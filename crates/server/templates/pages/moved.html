@@ -1,0 +1,9 @@
+{% extends "layout.html" %}
+{% block main %}
+<div class="narrow"><h1 class="m">Angekommen</h1>
+<p class="lead" style="margin-bottom:16px">{{ venues }}, {{ artists }} und {{ answers }} sind jetzt hier, dazu deine Einstellungen.</p>
+{% if !unknown.is_empty() %}<h2>Kennt diese Instanz noch nicht</h2>
+<div class="tight">{% for v in unknown %}<div class="row"><div><b>{{ v.name }}</b><small>{{ v.city }}</small></div>{% if let Some(u) = v.url %}<a class="hp-btn" href="/orte/neu?url={{ u|urlencode_strict }}" aria-label="Hinzufügen: {{ v.name }}">Hinzufügen</a>{% endif %}</div>{% endfor %}</div>{% endif %}
+<p class="p" style="margin:16px 0">Die Kalender-Adresse nehmen wir nicht mit. Trag sie unter Mehr neu ein, wenn du Einladungen möchtest.</p>
+<div><a class="hp-btn" data-main href="/">Zur Wand</a></div></div>
+{% endblock %}

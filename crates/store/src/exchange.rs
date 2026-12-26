@@ -133,7 +133,7 @@ impl Store {
         )
         .execute(&self.db)
         .await?;
-        Ok(())
+        self.tidy_accounts(now).await
     }
 }
 

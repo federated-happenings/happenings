@@ -1,7 +1,7 @@
 //! The network between instances: its page for the owner, and the two addresses peers read.
 
 use super::{html, Page};
-use crate::auth::Owner;
+use crate::auth::Admin;
 use crate::error::{AppError, Result};
 use crate::present::Person;
 use crate::{labels, network, publish, App};
@@ -57,7 +57,7 @@ pub struct Note {
 
 pub async fn show(
     State(app): State<App>,
-    Owner(me): Owner,
+    Admin(me): Admin,
     Query(note): Query<Note>,
 ) -> Result<Html<String>> {
     let person = Person::load(&app, me).await?;
@@ -140,7 +140,7 @@ pub struct ShareForm {
     index: String,
 }
 
-pub async fn share(State(app): State<App>, _: Owner, Form(f): Form<ShareForm>) -> Result<Redirect> {
+pub async fn share(State(app): State<App>, _: Admin, Form(f): Form<ShareForm>) -> Result<Redirect> {
     let index = match f.index.trim() {
         "" => String::new(),
         i => publish::origin(i)
@@ -167,7 +167,7 @@ pub struct FollowForm {
 
 pub async fn follow(
     State(app): State<App>,
-    _: Owner,
+    _: Admin,
     Form(f): Form<FollowForm>,
 ) -> Result<Redirect> {
     let invalid = |e: network::SyncError| AppError::Invalid(e.to_string());
@@ -185,7 +185,7 @@ pub async fn follow(
     }
 }
 
-pub async fn sync_now(State(app): State<App>, _: Owner, Path(id): Path<i64>) -> Result<Redirect> {
+pub async fn sync_now(State(app): State<App>, _: Admin, Path(id): Path<i64>) -> Result<Redirect> {
     let peers = app.store.peers().await?;
     let peer = peers
         .into_iter()
@@ -198,7 +198,7 @@ pub async fn sync_now(State(app): State<App>, _: Owner, Path(id): Path<i64>) -> 
     })
 }
 
-pub async fn remove(State(app): State<App>, _: Owner, Path(id): Path<i64>) -> Result<Redirect> {
+pub async fn remove(State(app): State<App>, _: Admin, Path(id): Path<i64>) -> Result<Redirect> {
     app.store.remove_peer(id).await?;
     Ok(Redirect::to("/netzwerk"))
 }

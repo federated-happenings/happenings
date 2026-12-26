@@ -1,16 +1,17 @@
-//! The person: what they said yes to, their settings, first start and login.
+//! The person: what they said yes to, their settings and first start.
 
 use super::{feeds, html, Page};
-use crate::auth::{self, Me};
+use crate::auth::Me;
+use crate::community::{self, Community};
 use crate::error::{AppError, Result};
 use crate::present::{Person, Presenter, World};
 use crate::{geocode, labels, App};
 use askama::Template;
-use axum::extract::{Path, Query, State};
-use axum::response::{Html, IntoResponse, Redirect, Response};
+use axum::extract::{Query, State};
+use axum::response::{Html, Redirect};
 use axum::Form;
 use happenings_core::{geo, Answer};
-use happenings_store::{EventRow, Settings, Venue};
+use happenings_store::{EventRow, Profile, Role, Settings, Venue};
 use serde::Deserialize;
 
 struct Slip {
@@ -116,7 +117,9 @@ struct SettingsPage {
     mail: bool,
     feed: String,
     artists: Vec<(i64, String)>,
-    owner: bool,
+    name: String,
+    admin: bool,
+    about: bool,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -143,7 +146,9 @@ pub async fn settings(
         saved: q.gespeichert.is_some(),
         place_unknown: !s.place.is_empty() && s.lat.is_none(),
         mail: app.mailer.is_some(),
-        owner: person.profile.is_owner,
+        admin: person.profile.role == Role::Admin,
+        name: person.profile.name.clone(),
+        about: Community::load(&app).await?.door(&app) != community::Signup::Closed,
         s,
         feed,
         artists,
@@ -165,7 +170,8 @@ pub struct SettingsForm {
     weekly_cap: Option<i64>,
 }
 
-async fn apply(app: &App, s: &mut Settings, f: SettingsForm) -> Result<()> {
+async fn apply(app: &App, me: &mut Profile, f: SettingsForm) -> Result<()> {
+    let s = &mut me.settings;
     match f.section.as_str() {
         "ort" => {
             let place = f.place.trim().chars().take(120).collect::<String>();
@@ -203,6 +209,12 @@ async fn apply(app: &App, s: &mut Settings, f: SettingsForm) -> Result<()> {
             s.invite_to = mail;
             s.suggest = f.suggest.is_some();
             s.weekly_cap = f.weekly_cap.unwrap_or(s.weekly_cap).clamp(0, 50);
+            let door = Community::load(app).await?.door(app);
+            if !me.settings.invite_to.is_empty() && community::invite_to(door, me).is_none() {
+                return Err(AppError::Invalid(
+                    "Bestätige die Adresse zuerst unter Mehr, Konto. So kann hier niemand anderen Leuten Einladungen schicken.".into(),
+                ));
+            }
         }
         _ => {}
     }
@@ -215,7 +227,7 @@ pub async fn save_settings(
     Form(f): Form<SettingsForm>,
 ) -> Result<Redirect> {
     let anchor = f.section.clone();
-    apply(&app, &mut me.settings, f).await?;
+    apply(&app, &mut me, f).await?;
     app.store.save_settings(me.id, &me.settings).await?;
     let anchor = if ["ort", "ansicht", "kalender"].contains(&anchor.as_str()) {
         anchor
@@ -235,7 +247,7 @@ struct StartPage {
     venues: Vec<(Venue, bool, String)>,
     following: usize,
     mail: bool,
-    owner: bool,
+    curator: bool,
     feed: String,
 }
 
@@ -285,7 +297,7 @@ pub async fn start(
             .collect(),
         following: person.follows.venues.len(),
         mail: app.mailer.is_some(),
-        owner: person.profile.is_owner,
+        curator: person.profile.role >= Role::Curator,
         s,
         feed,
     })
@@ -297,59 +309,8 @@ pub async fn save_start(
     Form(f): Form<SettingsForm>,
 ) -> Result<Redirect> {
     let last = f.section == "kalender";
-    apply(&app, &mut me.settings, f).await?;
+    apply(&app, &mut me, f).await?;
     me.settings.started |= last;
     app.store.save_settings(me.id, &me.settings).await?;
     Ok(Redirect::to(if last { "/" } else { "/start?schritt=2" }))
-}
-
-#[derive(Template)]
-#[template(path = "pages/login.html")]
-struct LoginPage {
-    page: Page,
-    wrong: bool,
-}
-
-pub async fn login() -> Result<Html<String>> {
-    html(&LoginPage {
-        page: Page::bare("Anmelden"),
-        wrong: false,
-    })
-}
-
-#[derive(Deserialize)]
-pub struct LoginForm {
-    token: String,
-}
-
-pub async fn do_login(State(app): State<App>, Form(f): Form<LoginForm>) -> Result<Response> {
-    let right = app
-        .config
-        .admin_token
-        .as_deref()
-        .is_none_or(|t| auth::same_token(t, f.token.trim()));
-    if !right {
-        // Slows guessing down without locking anyone out.
-        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
-        return Ok(html(&LoginPage {
-            page: Page::bare("Anmelden"),
-            wrong: true,
-        })?
-        .into_response());
-    }
-    let owner = auth::owner(&app).await?;
-    Ok((auth::set_cookie(&app, &owner.secret), Redirect::to("/")).into_response())
-}
-
-/// The personal link of a test person.
-pub async fn enter(State(app): State<App>, Path(secret): Path<String>) -> Result<Response> {
-    let p = app
-        .store
-        .profile_by_secret(&secret)
-        .await?
-        .ok_or(AppError::NotFound)?;
-    if p.is_owner {
-        return Err(AppError::NotFound);
-    }
-    Ok((auth::set_cookie(&app, &p.secret), Redirect::to("/")).into_response())
 }

@@ -1,5 +1,6 @@
 //! Keeps everyone's calendar in step: invitations out, answers in (ADR 0008).
 
+use crate::community::{invite_to, Community};
 use crate::present::{self, Person};
 use crate::App;
 use chrono::{Duration, Utc};
@@ -23,8 +24,9 @@ pub async fn run(app: &App) -> anyhow::Result<()> {
         }
         Err(e) => tracing::warn!("{e}"),
     }
+    let door = Community::load(app).await?.door(app);
     for p in app.store.profiles().await? {
-        if !p.settings.invite_to.is_empty() {
+        if invite_to(door, &p).is_some() {
             if let Err(e) = send_due(app, &p).await {
                 tracing::warn!("invitations for {}: {e:#}", p.name);
             }

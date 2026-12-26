@@ -4,12 +4,14 @@
 //! personal in [`people`], other instances in [`network`]
 //! and [`exchange`]. The matching stage in [`Store::observe`] is the only writer of events.
 
+mod accounts;
 mod events;
 mod exchange;
 mod network;
 mod people;
 mod venues;
 
+pub use accounts::*;
 pub use events::*;
 pub use network::*;
 pub use people::*;
