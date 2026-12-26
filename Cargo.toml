@@ -14,7 +14,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.0.1"
+version = "0.1.0"
 edition = "2021"
 license = "AGPL-3.0-or-later"
 repository = "https://github.com/strhwste/happenings"
@@ -23,3 +23,41 @@ rust-version = "1.85"
 [workspace.dependencies]
 happenings-core = { path = "crates/core" }
 happenings-plugin-api = { path = "crates/plugin-api" }
+happenings-store = { path = "crates/store" }
+happenings-extract-ical = { path = "crates/extract-ical" }
+happenings-extract-jsonld = { path = "crates/extract-jsonld" }
+happenings-output-ical = { path = "crates/output-ical" }
+happenings-output-imip = { path = "crates/output-imip" }
+
+anyhow = "1"
+askama = "0.14"
+async-imap = { version = "0.10", default-features = false, features = ["runtime-tokio"] }
+axum = "0.8"
+chrono = { version = "0.4", features = ["serde"] }
+chrono-tz = "0.10"
+dotenvy = "0.15"
+futures = "0.3"
+lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "tokio1-rustls-tls"] }
+mail-parser = "0.10"
+reqwest = { version = "0.12", default-features = false, features = ["charset", "gzip", "json", "rustls-tls"] }
+rrule = "0.14"
+rust-embed = "8"
+scraper = "0.23"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+sqlx = { version = "0.8", default-features = false, features = ["chrono", "macros", "migrate", "runtime-tokio", "sqlite"] }
+texting_robots = "0.2"
+thiserror = "2"
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+toml = "0.8"
+tower = { version = "0.5", features = ["util"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+url = "2"
+webpki-roots = "1"
+
+[profile.release]
+lto = "thin"
+strip = true

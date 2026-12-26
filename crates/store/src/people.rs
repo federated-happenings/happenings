@@ -1,0 +1,336 @@
+//! Profiles and everything personal: settings, follows, answers, weights, invitations.
+
+use crate::{Result, Store};
+use chrono::{DateTime, Utc};
+use happenings_core::scoring::Weights;
+use happenings_core::Answer;
+use serde::{Deserialize, Serialize};
+use sqlx::FromRow;
+use std::collections::{HashMap, HashSet};
+
+/// Personal settings, stored as JSON. New fields need a default and no migration.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    /// First run finished.
+    pub started: bool,
+    pub place: String,
+    pub lat: Option<f64>,
+    pub lon: Option<f64>,
+    pub radius_km: f64,
+    /// `auto`, `tag` or `nacht`.
+    pub theme: String,
+    /// `s`, `m` or `l`.
+    pub text: String,
+    /// Show every event as a house poster, without guest colours.
+    pub quiet: bool,
+    /// Calendar address for invitations; empty means none.
+    pub invite_to: String,
+    /// Also invite to the best events nobody answered yet.
+    pub suggest: bool,
+    pub weekly_cap: i64,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings {
+            started: false,
+            place: String::new(),
+            lat: None,
+            lon: None,
+            radius_km: 10.0,
+            theme: "auto".into(),
+            text: "m".into(),
+            quiet: false,
+            invite_to: String::new(),
+            suggest: false,
+            weekly_cap: 5,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct Profile {
+    pub id: i64,
+    pub name: String,
+    pub secret: String,
+    pub is_owner: bool,
+    pub settings: Settings,
+    pub seen_at: Option<DateTime<Utc>>,
+}
+
+#[derive(FromRow)]
+struct ProfileRow {
+    id: i64,
+    name: String,
+    secret: String,
+    is_owner: bool,
+    settings: String,
+    seen_at: Option<DateTime<Utc>>,
+}
+
+impl From<ProfileRow> for Profile {
+    fn from(r: ProfileRow) -> Self {
+        Profile {
+            id: r.id,
+            name: r.name,
+            secret: r.secret,
+            is_owner: r.is_owner,
+            settings: serde_json::from_str(&r.settings).unwrap_or_default(),
+            seen_at: r.seen_at,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct Follows {
+    pub venues: HashSet<String>,
+    pub artists: HashSet<i64>,
+}
+
+#[derive(Debug, Clone, FromRow)]
+pub struct Invitation {
+    pub event_id: i64,
+    pub sequence: i64,
+    pub suggested: bool,
+    pub cancelled: bool,
+    pub sent_at: DateTime<Utc>,
+}
+
+const PROFILE: &str = "SELECT id, name, secret, is_owner, settings, seen_at FROM profile";
+
+impl Store {
+    pub async fn profiles(&self) -> Result<Vec<Profile>> {
+        let rows: Vec<ProfileRow> = sqlx::query_as(&format!("{PROFILE} ORDER BY id"))
+            .fetch_all(&self.db)
+            .await?;
+        Ok(rows.into_iter().map(Profile::from).collect())
+    }
+
+    pub async fn owner(&self) -> Result<Option<Profile>> {
+        Ok(self.profiles().await?.into_iter().find(|p| p.is_owner))
+    }
+
+    pub async fn profile_by_secret(&self, secret: &str) -> Result<Option<Profile>> {
+        let row: Option<ProfileRow> = sqlx::query_as(&format!("{PROFILE} WHERE secret = ?"))
+            .bind(secret)
+            .fetch_optional(&self.db)
+            .await?;
+        Ok(row.map(Profile::from))
+    }
+
+    /// The secret is drawn by SQLite: 32 random bytes as hex.
+    pub async fn create_profile(&self, name: &str, is_owner: bool) -> Result<Profile> {
+        let row: ProfileRow = sqlx::query_as(
+            "INSERT INTO profile (name, secret, is_owner, created_at)
+             VALUES (?, lower(hex(randomblob(32))), ?, ?)
+             RETURNING id, name, secret, is_owner, settings, seen_at",
+        )
+        .bind(name)
+        .bind(is_owner)
+        .bind(Utc::now())
+        .fetch_one(&self.db)
+        .await?;
+        Ok(row.into())
+    }
+
+    pub async fn delete_profile(&self, id: i64) -> Result<()> {
+        sqlx::query("DELETE FROM profile WHERE id = ? AND is_owner = 0")
+            .bind(id)
+            .execute(&self.db)
+            .await?;
+        Ok(())
+    }
+
+    pub async fn save_settings(&self, profile: i64, s: &Settings) -> Result<()> {
+        sqlx::query("UPDATE profile SET settings = ? WHERE id = ?")
+            .bind(serde_json::to_string(s)?)
+            .bind(profile)
+            .execute(&self.db)
+            .await?;
+        Ok(())
+    }
+
+    pub async fn touch_profile(&self, id: i64) -> Result<()> {
+        sqlx::query("UPDATE profile SET seen_at = ? WHERE id = ?")
+            .bind(Utc::now())
+            .bind(id)
+            .execute(&self.db)
+            .await?;
+        Ok(())
+    }
+
+    pub async fn follows(&self, profile: i64) -> Result<Follows> {
+        let rows: Vec<(String, String)> =
+            sqlx::query_as("SELECT target_type, target_id FROM follow WHERE profile_id = ?")
+                .bind(profile)
+                .fetch_all(&self.db)
+                .await?;
+        let mut f = Follows::default();
+        for (kind, id) in rows {
+            match (kind.as_str(), id.parse()) {
+                ("artist", Ok(id)) => drop(f.artists.insert(id)),
+                ("venue", _) => drop(f.venues.insert(id)),
+                _ => {}
+            }
+        }
+        Ok(f)
+    }
+
+    pub async fn set_follow(&self, profile: i64, kind: &str, id: &str, on: bool) -> Result<()> {
+        let sql = if on {
+            "INSERT INTO follow (profile_id, target_type, target_id) VALUES (?, ?, ?) ON CONFLICT DO NOTHING"
+        } else {
+            "DELETE FROM follow WHERE profile_id = ? AND target_type = ? AND target_id = ?"
+        };
+        sqlx::query(sql)
+            .bind(profile)
+            .bind(kind)
+            .bind(id)
+            .execute(&self.db)
+            .await?;
+        Ok(())
+    }
+
+    /// Answers to events that have not ended yet.
+    pub async fn answers(&self, profile: i64) -> Result<HashMap<i64, Answer>> {
+        let rows: Vec<(i64, String)> = sqlx::query_as(
+            "SELECT f.event_id, f.answer FROM feedback f JOIN event e ON e.id = f.event_id
+                 WHERE f.profile_id = ? AND coalesce(e.end_date, e.start_date) >= ?",
+        )
+        .bind(profile)
+        .bind(Utc::now() - chrono::Duration::hours(24))
+        .fetch_all(&self.db)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .filter_map(|(id, a)| Some((id, a.parse().ok()?)))
+            .collect())
+    }
+
+    pub async fn answer(
+        &self,
+        profile: i64,
+        event: i64,
+        answer: Answer,
+        channel: &str,
+    ) -> Result<()> {
+        if answer == Answer::Open {
+            sqlx::query("DELETE FROM feedback WHERE profile_id = ? AND event_id = ?")
+                .bind(profile)
+                .bind(event)
+                .execute(&self.db)
+                .await?;
+            return Ok(());
+        }
+        sqlx::query(
+            "INSERT INTO feedback (profile_id, event_id, answer, channel, answered_at)
+             VALUES (?, ?, ?, ?, ?)
+             ON CONFLICT (profile_id, event_id) DO UPDATE SET answer = excluded.answer,
+                channel = excluded.channel, answered_at = excluded.answered_at",
+        )
+        .bind(profile)
+        .bind(event)
+        .bind(answer.as_str())
+        .bind(channel)
+        .bind(Utc::now())
+        .execute(&self.db)
+        .await?;
+        Ok(())
+    }
+
+    /// Yes minus no per kind of event: the simplest thing to learn from answers.
+    pub async fn kind_balance(&self, profile: i64) -> Result<HashMap<String, i64>> {
+        let rows: Vec<(String, i64)> = sqlx::query_as(
+            "SELECT e.schema_type, sum(CASE f.answer WHEN 'yes' THEN 1 WHEN 'no' THEN -1 ELSE 0 END)
+             FROM feedback f JOIN event e ON e.id = f.event_id WHERE f.profile_id = ? GROUP BY 1",
+        )
+        .bind(profile)
+        .fetch_all(&self.db)
+        .await?;
+        Ok(rows.into_iter().collect())
+    }
+
+    pub async fn weights(&self, profile: i64) -> Result<Weights> {
+        let rows: Vec<(String, f64)> =
+            sqlx::query_as("SELECT key, value FROM weight WHERE profile_id = ?")
+                .bind(profile)
+                .fetch_all(&self.db)
+                .await?;
+        Ok(rows.into_iter().collect())
+    }
+
+    pub async fn set_weight(&self, profile: i64, key: &str, value: f64) -> Result<()> {
+        sqlx::query(
+            "INSERT INTO weight (profile_id, key, value) VALUES (?, ?, ?)
+             ON CONFLICT (profile_id, key) DO UPDATE SET value = excluded.value",
+        )
+        .bind(profile)
+        .bind(key)
+        .bind(value)
+        .execute(&self.db)
+        .await?;
+        Ok(())
+    }
+
+    pub async fn invitations(&self, profile: i64) -> Result<HashMap<i64, Invitation>> {
+        let rows: Vec<Invitation> = sqlx::query_as(
+            "SELECT event_id, sequence, suggested, cancelled, sent_at FROM invitation WHERE profile_id = ?",
+        )
+        .bind(profile)
+        .fetch_all(&self.db)
+        .await?;
+        Ok(rows.into_iter().map(|i| (i.event_id, i)).collect())
+    }
+
+    pub async fn record_invitation(
+        &self,
+        profile: i64,
+        event: i64,
+        sequence: i64,
+        suggested: bool,
+        cancelled: bool,
+    ) -> Result<()> {
+        sqlx::query(
+            "INSERT INTO invitation (profile_id, event_id, sequence, suggested, cancelled, sent_at)
+             VALUES (?, ?, ?, ?, ?, ?)
+             ON CONFLICT (profile_id, event_id) DO UPDATE SET sequence = excluded.sequence,
+                cancelled = excluded.cancelled",
+        )
+        .bind(profile)
+        .bind(event)
+        .bind(sequence)
+        .bind(suggested)
+        .bind(cancelled)
+        .bind(Utc::now())
+        .execute(&self.db)
+        .await?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn settings_survive_and_old_ones_get_defaults() {
+        let s = Store::in_memory().await.unwrap();
+        let p = s.create_profile("Ich", true).await.unwrap();
+        assert_eq!(p.secret.len(), 64);
+        let mut settings = p.settings.clone();
+        settings.radius_km = 7.0;
+        s.save_settings(p.id, &settings).await.unwrap();
+        assert_eq!(s.owner().await.unwrap().unwrap().settings.radius_km, 7.0);
+        let old: Settings = serde_json::from_str(r#"{"radius_km": 3, "unknown": 1}"#).unwrap();
+        assert_eq!(old.weekly_cap, 5);
+    }
+
+    #[tokio::test]
+    async fn the_owner_cannot_be_deleted() {
+        let s = Store::in_memory().await.unwrap();
+        let p = s.create_profile("Ich", true).await.unwrap();
+        s.delete_profile(p.id).await.unwrap();
+        assert!(s.owner().await.unwrap().is_some());
+    }
+}

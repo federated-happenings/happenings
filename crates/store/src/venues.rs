@@ -1,0 +1,210 @@
+//! Venues and the channels they are read from.
+
+use crate::{Result, Store};
+use chrono::{DateTime, Duration, Utc};
+use happenings_core::geo::Point;
+use sqlx::FromRow;
+
+#[derive(Debug, Clone, Default, PartialEq, FromRow)]
+pub struct Venue {
+    pub id: String,
+    pub name: String,
+    pub address: String,
+    pub city: String,
+    pub lat: Option<f64>,
+    pub lon: Option<f64>,
+    pub url: Option<String>,
+    pub paper: Option<String>,
+    pub ink: Option<String>,
+}
+
+impl Venue {
+    pub fn point(&self) -> Option<Point> {
+        Some(Point {
+            lat: self.lat?,
+            lon: self.lon?,
+        })
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, FromRow)]
+pub struct Channel {
+    pub id: i64,
+    pub venue_id: String,
+    pub url: String,
+    pub kind: String,
+    pub feed_url: Option<String>,
+    pub interval_hours: i64,
+    pub enabled: bool,
+    pub share: bool,
+    pub extractor: Option<String>,
+    pub raw_hash: Option<String>,
+    pub last_run: Option<DateTime<Utc>>,
+    pub last_success: Option<DateTime<Utc>>,
+    pub last_error: Option<String>,
+}
+
+/// What a run of a channel found out about the channel itself.
+#[derive(Debug, Clone)]
+pub enum RunResult {
+    Read {
+        extractor: String,
+        raw_hash: String,
+        feed_url: Option<String>,
+    },
+    Failed(String),
+}
+
+const VENUE: &str = "SELECT id, name, address, city, lat, lon, url, paper, ink FROM venue";
+
+impl Store {
+    pub async fn venues(&self) -> Result<Vec<Venue>> {
+        let sql = format!("{VENUE} ORDER BY name COLLATE NOCASE");
+        Ok(sqlx::query_as(&sql).fetch_all(&self.db).await?)
+    }
+
+    pub async fn venue(&self, id: &str) -> Result<Option<Venue>> {
+        let sql = format!("{VENUE} WHERE id = ?");
+        Ok(sqlx::query_as(&sql)
+            .bind(id)
+            .fetch_optional(&self.db)
+            .await?)
+    }
+
+    /// Creates the venue or updates its facts. Colours have their own method.
+    pub async fn save_venue(&self, v: &Venue) -> Result<()> {
+        sqlx::query(
+            "INSERT INTO venue (id, name, address, city, lat, lon, url, paper, ink, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             ON CONFLICT (id) DO UPDATE SET name = excluded.name, address = excluded.address,
+                city = excluded.city, lat = coalesce(excluded.lat, lat),
+                lon = coalesce(excluded.lon, lon), url = coalesce(excluded.url, url)",
+        )
+        .bind(&v.id)
+        .bind(&v.name)
+        .bind(&v.address)
+        .bind(&v.city)
+        .bind(v.lat)
+        .bind(v.lon)
+        .bind(&v.url)
+        .bind(&v.paper)
+        .bind(&v.ink)
+        .bind(Utc::now())
+        .execute(&self.db)
+        .await?;
+        Ok(())
+    }
+
+    pub async fn set_look(&self, id: &str, look: Option<(&str, &str)>) -> Result<()> {
+        sqlx::query("UPDATE venue SET paper = ?, ink = ? WHERE id = ?")
+            .bind(look.map(|l| l.0))
+            .bind(look.map(|l| l.1))
+            .bind(id)
+            .execute(&self.db)
+            .await?;
+        Ok(())
+    }
+
+    /// Removes the venue with its channels, events and observations.
+    pub async fn delete_venue(&self, id: &str) -> Result<()> {
+        sqlx::query("DELETE FROM follow WHERE target_type = 'venue' AND target_id = ?")
+            .bind(id)
+            .execute(&self.db)
+            .await?;
+        sqlx::query("DELETE FROM venue WHERE id = ?")
+            .bind(id)
+            .execute(&self.db)
+            .await?;
+        Ok(())
+    }
+
+    pub async fn channels(&self) -> Result<Vec<Channel>> {
+        Ok(
+            sqlx::query_as("SELECT * FROM channel ORDER BY venue_id, id")
+                .fetch_all(&self.db)
+                .await?,
+        )
+    }
+
+    pub async fn channel(&self, id: i64) -> Result<Option<Channel>> {
+        Ok(sqlx::query_as("SELECT * FROM channel WHERE id = ?")
+            .bind(id)
+            .fetch_optional(&self.db)
+            .await?)
+    }
+
+    pub async fn add_channel(&self, venue: &str, url: &str, kind: &str, hours: i64) -> Result<i64> {
+        sqlx::query(
+            "INSERT INTO channel (venue_id, url, kind, interval_hours) VALUES (?, ?, ?, ?)
+             ON CONFLICT (venue_id, url) DO UPDATE SET interval_hours = excluded.interval_hours",
+        )
+        .bind(venue)
+        .bind(url)
+        .bind(kind)
+        .bind(hours)
+        .execute(&self.db)
+        .await?;
+        let id = sqlx::query_scalar("SELECT id FROM channel WHERE venue_id = ? AND url = ?")
+            .bind(venue)
+            .bind(url)
+            .fetch_one(&self.db)
+            .await?;
+        Ok(id)
+    }
+
+    pub async fn configure_channel(&self, id: i64, hours: i64, enabled: bool) -> Result<()> {
+        sqlx::query("UPDATE channel SET interval_hours = ?, enabled = ? WHERE id = ?")
+            .bind(hours)
+            .bind(enabled)
+            .bind(id)
+            .execute(&self.db)
+            .await?;
+        Ok(())
+    }
+
+    /// Channels whose interval has passed. A failed channel is tried again after six hours.
+    pub async fn due_channels(&self, now: DateTime<Utc>) -> Result<Vec<Channel>> {
+        Ok(self
+            .channels()
+            .await?
+            .into_iter()
+            .filter(|c| {
+                let wait = if c.last_error.is_some() {
+                    c.interval_hours.min(6)
+                } else {
+                    c.interval_hours
+                };
+                c.enabled && c.last_run.is_none_or(|t| now - t >= Duration::hours(wait))
+            })
+            .collect())
+    }
+
+    pub async fn finish_run(&self, id: i64, result: &RunResult) -> Result<()> {
+        let now = Utc::now();
+        match result {
+            RunResult::Read {
+                extractor,
+                raw_hash,
+                feed_url,
+            } => sqlx::query(
+                "UPDATE channel SET last_run = ?, last_success = ?, last_error = NULL,
+                        extractor = ?, raw_hash = ?, feed_url = ? WHERE id = ?",
+            )
+            .bind(now)
+            .bind(now)
+            .bind(extractor)
+            .bind(raw_hash)
+            .bind(feed_url)
+            .bind(id),
+            RunResult::Failed(message) => {
+                sqlx::query("UPDATE channel SET last_run = ?, last_error = ? WHERE id = ?")
+                    .bind(now)
+                    .bind(message)
+                    .bind(id)
+            }
+        }
+        .execute(&self.db)
+        .await?;
+        Ok(())
+    }
+}

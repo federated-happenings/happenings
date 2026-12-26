@@ -1,0 +1,25 @@
+From: Ich <Ich@gmail.example>
+To: happenings@mail.example
+Subject: Zugesagt: =?UTF-8?Q?Moir=C3=A9_Moir=C3=A9?=
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="b1"
+
+--b1
+Content-Type: multipart/alternative; boundary="b2"
+
+--b2
+Content-Type: text/plain; charset="UTF-8"
+
+Ich hat zugesagt.
+--b2
+Content-Type: text/calendar; charset="UTF-8"; method=REPLY
+Content-Transfer-Encoding: base64
+
+QkVHSU46VkNBTEVOREFSDQpQUk9ESUQ6LS8vR29vZ2xlIEluYy8vR29vZ2xlIENhbGVuZGFyLy9F
+Tg0KVkVSU0lPTjoyLjANCk1FVEhPRDpSRVBMWQ0KQkVHSU46VkVWRU5UDQpEVFNUQVJUOjIwMjcw
+MTE1VDE5MDAwMFoNClVJRDpldmVudC03LTFAaGFwcGVuaW5ncw0KQVRURU5ERUU7Q1VUWVBFPUlO
+RElWSURVQUw7Uk9MRT1SRVEtUEFSVElDSVBBTlQ7UEFSVFNUQVQ9QUNDRVBURUQ7Q049aWNoQGcN
+CiBtYWlsLmV4YW1wbGU7WC1OVU0tR1VFU1RTPTA6bWFpbHRvOmljaEBnbWFpbC5leGFtcGxlDQpF
+TkQ6VkVWRU5UDQpFTkQ6VkNBTEVOREFSDQo=
+--b2--
+--b1--
