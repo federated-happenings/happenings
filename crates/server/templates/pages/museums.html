@@ -14,6 +14,6 @@
 {% for s in c.shows %}<article class="show{% if s.seen.seen %} done{% endif %}" id="a-{{ s.id }}">
 <h3 lang="de"><a href="/event/{{ s.id }}">{{ s.title }}</a></h3>
 <p class="when">{% if !s.tag.is_empty() && !s.seen.seen %}<i>{{ s.tag }}</i>{% endif %}<span>{{ s.when }}</span></p>
-<div class="flex">{% if !s.over && !s.seen.seen %}<form class="inline" method="post" action="/event/{{ s.id }}/antwort"><button class="hp-btn"{% if s.wants %} data-main aria-pressed="true"{% endif %} name="answer" value="{% if s.wants %}open{% else %}yes{% endif %}">Will ich hin</button></form>{% endif %}{% call ui::seen(s.id, s.seen) %}</div>
+<div class="flex">{% if !s.over && !s.seen.seen %}<form class="inline" method="post" action="/event/{{ s.id }}/antwort"><button class="hp-btn"{% if s.wants %} data-main aria-pressed="true"{% endif %} name="answer" value="{% if s.wants %}open{% else %}yes{% endif %}">Will ich hin</button></form>{% endif %}{% if !s.ahead || s.seen.seen %}{% call ui::seen(s.id, s.seen) %}{% endif %}</div>
 </article>{% endfor %}</section>{% endfor %}</div>{% endif %}
 {% endblock %}

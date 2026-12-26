@@ -173,3 +173,19 @@ async fn rounds_by_hand_and_from_agents() {
     let camp = all.iter().find(|e| e.title == "Camp").unwrap();
     assert!(camp.sales[0].all_day);
 }
+
+#[tokio::test]
+async fn a_festival_that_comes_is_not_said_to_be_on() {
+    let app = app(|_| {}).await;
+    started(&app).await;
+    let channel = meadow(&app).await;
+    let said = festival("https://wiese.example/f", 6);
+    app.store.observe(channel, "wiese", &said).await.unwrap();
+    let first = said.start_date.with_timezone(&app.config.tz);
+    let wall = open(&app, "/").await.body;
+    let day = first.format("%-d.%-m.");
+    assert!(
+        wall.contains(&format!("ab {day}")) || wall.contains(&format!("<small>ab</small>{day}"))
+    );
+    assert!(!wall.contains("Läuft gerade"));
+}

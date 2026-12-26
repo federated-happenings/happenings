@@ -292,7 +292,7 @@ pub struct Poster {
     pub cancelled: bool,
     pub distance: String,
     pub price: String,
-    /// "Sa 26.12.", or "bis 14.2." for a run.
+    /// "Sa 26.12.", or "ab 3.1." and later "bis 14.2." for a run.
     pub date: String,
     pub time: String,
     /// Old date and time, if the event moved.
@@ -356,7 +356,8 @@ impl Poster {
             ));
         }
         let run = e.is_run();
-        let date = labels::date(if run { e.ends() } else { e.start_date }, tz);
+        let open = e.under_way(Utc::now());
+        let date = labels::date(if open { e.ends() } else { e.start_date }, tz);
         let time = |t: DateTime<Utc>| {
             if e.all_day {
                 String::new()
@@ -380,7 +381,8 @@ impl Poster {
             distance: person.km(venue).map(labels::distance).unwrap_or_default(),
             price: e.price.clone().unwrap_or_default(),
             date: match (run, date.split_once(' ')) {
-                (true, Some((_, day))) => format!("bis {day}"),
+                (true, Some((_, day))) if open => format!("bis {day}"),
+                (true, Some((_, day))) => format!("ab {day}"),
                 _ => date,
             },
             time: if run {

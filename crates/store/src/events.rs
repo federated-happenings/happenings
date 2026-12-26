@@ -70,6 +70,11 @@ impl EventRow {
         matching::is_run(self.start_date, self.end_date)
     }
 
+    /// A run that is open now. Before that its first day matters, not its last.
+    pub fn under_way(&self, now: DateTime<Utc>) -> bool {
+        self.is_run() && self.start_date <= now
+    }
+
     pub fn ends(&self) -> DateTime<Utc> {
         self.end_date
             .unwrap_or(self.start_date + Duration::hours(if self.all_day { 24 } else { 3 }))

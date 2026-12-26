@@ -274,7 +274,7 @@ pub async fn wall(
         })
         .collect();
     let (runs, dated): (Vec<&EventRow>, Vec<&EventRow>) =
-        reach.into_iter().partition(|e| e.is_run());
+        reach.into_iter().partition(|e| e.under_way(Utc::now()));
 
     let weekend = Filter {
         wann: "wochenende".into(),

@@ -49,6 +49,8 @@ struct Show {
     tag: String,
     wants: bool,
     over: bool,
+    /// Not open yet, so nobody can have seen it.
+    ahead: bool,
     seen: Seen,
 }
 
@@ -149,6 +151,7 @@ fn show(e: &EventRow, person: &Person, tz: Tz, now: DateTime<Utc>) -> Show {
         },
         wants: matches!(person.answer(e.id), Answer::Yes | Answer::Maybe),
         over,
+        ahead: e.start_date > now,
         seen: Seen::of(person, e.id),
     }
 }

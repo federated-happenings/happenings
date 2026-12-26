@@ -277,7 +277,8 @@ pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
             .collect(),
         been,
         bought: person.ticket(&event),
-        seen: (event.kind() == SchemaType::ExhibitionEvent).then(|| Seen::of(&person, event.id)),
+        seen: (event.kind() == SchemaType::ExhibitionEvent && event.start_date <= now)
+            .then(|| Seen::of(&person, event.id)),
         hidden: person.muted(&event).and_then(|m| {
             let all = mutes::hidden(&world, &person);
             all.into_iter().find(|h| h.id == m.id)

@@ -221,5 +221,7 @@ main.beside>*{grid-column:2}.beside>.crumb{display:none}
 /* Entering events by hand. */
 .entry{border:0;padding:0;margin:0;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:12px}.entry+.entry{border-top:4px solid var(--ink);padding-top:16px;margin-top:8px}
 .entry .under{padding-inline:0}
-.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.fields.three{grid-template-columns:repeat(2,minmax(0,1fr)) minmax(0,1.6fr);gap:8px}.plain{border:0;padding:0;margin:0}.plain legend{font-weight:600;padding:0;margin-bottom:8px}@media(max-width:480px){.fields.three{grid-template-columns:repeat(2,minmax(0,1fr))}.fields.three>:last-child{grid-column:1/-1;margin-bottom:8px}}
+.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.fields.three{grid-template-columns:repeat(2,minmax(0,1fr)) minmax(0,1.6fr);gap:8px}.fields .hp-field,.fields input{min-width:0}.plain{border:0;padding:0;margin:0}.plain legend{font-weight:600;padding:0;margin-bottom:8px}@media(max-width:480px){.fields.three{grid-template-columns:repeat(2,minmax(0,1fr))}.fields.three>:last-child{grid-column:1/-1;margin-bottom:8px}}
 input[type=file]{min-width:0;max-width:100%}
+/* Festivals and other days without a time need no empty column for it */
+.hp-own>span:empty{display:none}.hp-own>span:empty+div{grid-column:1/-1;padding-left:12px}.hp-own small b{font:inherit;font-weight:700}
