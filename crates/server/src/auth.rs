@@ -108,6 +108,13 @@ pub fn feed_key(p: &Profile) -> String {
     digest.iter().take(16).map(|b| format!("{b:02x}")).collect()
 }
 
+/// Installed apps start with this in their address, because some systems give them no
+/// cookies (ADR 0020). It opens the profile, like the personal link.
+pub fn app_key(p: &Profile) -> String {
+    let digest = Sha256::digest(format!("app:{}", p.secret));
+    digest.iter().map(|b| format!("{b:02x}")).collect()
+}
+
 /// Security headers for all pages, and a check that forms come from our own pages.
 pub async fn guard(State(app): State<App>, request: Request, next: Next) -> Response {
     if request.method() == Method::POST {
@@ -124,7 +131,7 @@ pub async fn guard(State(app): State<App>, request: Request, next: Next) -> Resp
     }
     let mut response = next.run(request).await;
     for (name, value) in [
-        ("content-security-policy", "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"),
+        ("content-security-policy", "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"),
         ("x-content-type-options", "nosniff"),
         ("referrer-policy", "same-origin"),
     ] {

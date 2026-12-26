@@ -254,3 +254,11 @@ Categories, their pictogram and the paper they are printed on. Konzert to Markt 
 ### Navigation
 
 Four places, in words. The current one gets a bar in `ink` and `aria-current="page"`. At the bottom on a phone, next to the name on a desktop.
+
+## App icon and shared pictures
+
+- **Icon.** The column, cropped, on yellow. Cropped it fills the square and holds at 16px; whole it would be a stroke. Black cap, three posters, no print on them. Never orange: that stays for own decisions.
+- **Shapes.** Full square for iOS and the Mac's Safari, which cut the corners. Smaller within the square for Android and Chrome on the Mac. A finished tile with rounded corners for Windows and Linux. White shape for tinted icons. All from `scripts/icons.py`; never draw one by hand.
+- **Start image.** The whole column on the wall colour, nothing else.
+- **Shared pictures.** An event as one large sheet in the guest's look: place and kind on top, title as large as it fits, date at the foot, perforation, and below it the wall with our name. No button, no QR code, no slogan.
+- **Window.** In a desktop window without title bar our bar takes its place and leaves room for the window's buttons on either side.

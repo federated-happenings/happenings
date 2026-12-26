@@ -1,6 +1,7 @@
 //! Routes and what all pages share. One file per area; each page is a struct plus a template.
 
 mod agents;
+mod app;
 mod events;
 mod feeds;
 mod me;
@@ -15,13 +16,14 @@ use crate::{assets, auth, App};
 use askama::Template;
 use axum::extract::State;
 use axum::middleware;
-use axum::response::Html;
+use axum::response::{Html, Redirect};
 use axum::routing::{get, post};
 use axum::Router;
 use happenings_core::look::{self, Theme};
 use happenings_core::Answer;
 
 pub fn router(app: App) -> Router {
+    let _ = BASE.set(app.config.public_url.clone());
     Router::new()
         .route("/", get(wall::wall))
         .route("/entdecken", get(wall::discover))
@@ -53,6 +55,15 @@ pub fn router(app: App) -> Router {
             "/betreiben/person/{id}/entfernen",
             post(operate::remove_person),
         )
+        .route("/app.webmanifest", get(app::manifest))
+        .route("/app/{key}", get(app::enter))
+        .route("/sw.js", get(app::worker))
+        .route("/offline", get(app::offline))
+        .route(
+            "/favicon.ico",
+            get(|| async { Redirect::permanent("/static/favicon.ico") }),
+        )
+        .route("/event/{id}/bild.png", get(events::picture))
         .route("/agenten", get(agents::show))
         .route("/agenten/schluessel", post(agents::set_key))
         .route("/mcp", post(agents::mcp))
@@ -92,10 +103,19 @@ pub struct MenuItem {
     pub counts: bool,
 }
 
+static BASE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+/// The same for all pages and known at the start, so no page has to be told.
+fn base() -> &'static str {
+    BASE.get().map_or("", String::as_str)
+}
+
 /// The frame around every page.
 #[derive(Debug, Clone, Default)]
 pub struct Page {
     pub title: String,
+    /// Public address of the instance, for the preview picture.
+    pub base: &'static str,
     /// Which entry of the main menu is current.
     pub nav: &'static str,
     pub theme: String,
@@ -115,6 +135,7 @@ impl Page {
         let s = &person.profile.settings;
         Page {
             title: title.into(),
+            base: base(),
             nav,
             theme: s.theme.clone(),
             text: s.text.clone(),
@@ -130,6 +151,7 @@ impl Page {
     pub fn bare(title: impl Into<String>) -> Page {
         Page {
             title: title.into(),
+            base: base(),
             bare: true,
             ..Page::default()
         }

@@ -26,6 +26,15 @@
 {% if mail %}<div><button class="hp-btn" data-main>Speichern</button></div>{% endif %}
 {% call ui::copy("Dein Kalender-Feed", feed) %}</form>
 {% if !artists.is_empty() %}<h2>Du folgst</h2><div class="tight">{% for (id, name) in artists %}<a class="row" href="/kuenstler/{{ id }}"><b>{{ name }}</b></a>{% endfor %}</div>{% endif %}
+<h2 id="app">Als App</h2>
+<div data-app-hints>
+<p class="p" data-app="installed" hidden>Du benutzt gerade die App. Was du zuletzt gesehen hast, bleibt auch ohne Netz lesbar.</p>
+<p class="p" data-app="ios" hidden>Tippe in Safari auf Teilen und dann auf „Zum Home-Bildschirm“.</p>
+<p class="p" data-app="mac" hidden>In Safari: Ablage, „Zum Dock hinzufügen“. In Chrome oder Edge: das Installieren-Zeichen rechts in der Adresszeile.</p>
+<p class="p" data-app="other" hidden>In Chrome oder Edge: Menü, „App installieren“ oder „Zum Startbildschirm hinzufügen“.</p>
+<p class="p" data-app="insecure" hidden>Installieren geht nur über eine Adresse mit https. Über eine einfache Adresse im Heimnetz kann der Browser nur ein Lesezeichen anlegen.</p>
+<button type="button" class="hp-btn" data-main data-install hidden style="margin-top:12px">App installieren</button>
+<noscript><p class="p">Im Menü des Browsers findest du „App installieren“ oder „Zum Home-Bildschirm“.</p></noscript></div>
 {% if owner %}<h2>Instanz</h2><div class="tight"><a class="row" href="/betreiben"><div><b>Betreiben</b><small>Quellen, Doppelte, Testpersonen</small></div></a></div>{% endif %}
 <p class="sm" style="margin-top:32px">happenings {{ page.version() }}, <a href="https://github.com/strhwste/happenings" rel="noopener noreferrer">Quellcode</a> unter AGPL-3.0</p>
 </div>

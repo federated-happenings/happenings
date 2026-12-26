@@ -4,6 +4,7 @@ members = [
     "crates/core",
     "crates/index",
     "crates/network",
+    "crates/poster",
     "crates/store",
     "crates/plugin-api",
     "crates/extract-ical",
@@ -16,7 +17,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.4.0"
+version = "0.5.0"
 edition = "2021"
 license = "AGPL-3.0-or-later"
 repository = "https://github.com/strhwste/happenings"
@@ -27,6 +28,7 @@ happenings-core = { path = "crates/core" }
 happenings-index = { path = "crates/index" }
 happenings-network = { path = "crates/network" }
 happenings-plugin-api = { path = "crates/plugin-api" }
+happenings-poster = { path = "crates/poster" }
 happenings-store = { path = "crates/store" }
 happenings-extract-ical = { path = "crates/extract-ical" }
 happenings-extract-jsonld = { path = "crates/extract-jsonld" }
@@ -63,6 +65,7 @@ toml = "0.8"
 tower = { version = "0.5", features = ["util"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+ttf-parser = "0.25"
 url = "2"
 webpki-roots = "1"
 

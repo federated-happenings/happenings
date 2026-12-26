@@ -57,6 +57,7 @@ All three must pass before a pull request. CI runs the same.
 | `happenings-extract-llm` | Page to text, model answer to checked candidates; no I/O |
 | `happenings-index` | Index node: keeps signed records of others and hands them on (ADR 0017) |
 | `happenings-network` | Signed records between instances (ADR 0016), no transport |
+| `happenings-poster` | Draws events as pictures; German words and dates shared with the index |
 | `happenings-store` | SQLite storage and migrations; the only crate with SQL, the only writer of events |
 | `happenings-plugin-api` | Traits and manifest types for all plugin kinds |
 | `happenings-extract-ical` | iCal/ICS extractor |
@@ -77,4 +78,4 @@ Conventional style: `feat(extract-ical): parse RRULE`, `fix(store): …`, `docs:
 - HTML comes from askama templates in `crates/server/templates`. A component is a struct in `present.rs` plus a file in `templates/components`; pages and partial answers use the same one.
 - Every page works without JavaScript: links for navigation and filters, forms for changes. `static/app.js` only makes it nicer.
 - `static/happenings.css` and `static/happenings.js` are the design system. Colours only as tokens, small and body text only as `--small` and `--body`.
-- The interface speaks German; its words live in templates and `labels.rs`, never in the core.
+- The interface speaks German; its words live in templates, `labels.rs` and `poster/src/words.rs`, never in the core.

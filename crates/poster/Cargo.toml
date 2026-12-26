@@ -1,0 +1,15 @@
+[package]
+name = "happenings-poster"
+description = "Draws an event's poster as a picture for sharing"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+happenings-core.workspace = true
+chrono.workspace = true
+chrono-tz.workspace = true
+resvg = { workspace = true, features = ["text"] }
+ttf-parser.workspace = true

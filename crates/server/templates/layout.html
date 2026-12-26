@@ -3,11 +3,26 @@
 <head>
 <meta charset="utf-8">
 <title>{{ page.title }} – happenings</title>
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 {% if let Some(g) = page.guest %}<meta name="theme-color" content="{{ g.wall }}">
-{% endif %}<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
-<link rel="manifest" href="/static/app.webmanifest">
+{% else if page.theme == "nacht" %}<meta name="theme-color" content="#161818">
+{% else if page.theme == "tag" %}<meta name="theme-color" content="#d3d7d5">
+{% else %}<meta name="theme-color" content="#d3d7d5" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#161818" media="(prefers-color-scheme: dark)">
+{% endif %}<link rel="icon" href="/static/favicon.ico" sizes="16x16 32x32 48x48">
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<link rel="manifest" href="/app.webmanifest" crossorigin="use-credentials">
+<link rel="apple-touch-icon" href="/static/icons/apple-180.png">
+<meta name="apple-mobile-web-app-title" content="happenings">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+{% include "components/start_images.html" %}
+<meta property="og:site_name" content="happenings">
+<meta property="og:title" content="happenings">
+<meta property="og:description" content="Was um dich herum los ist, auf einer Wand.">
+<meta property="og:image" content="{{ page.base }}/static/icons/share.png">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="preload" href="/static/fonts/Bricolage-Narrow-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/static/happenings.css?v={{ page.version() }}">
 <link rel="stylesheet" href="/static/app.css?v={{ page.version() }}">

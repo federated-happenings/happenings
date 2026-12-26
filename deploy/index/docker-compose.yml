@@ -11,6 +11,7 @@ services:
     restart: unless-stopped
     environment:
       HAPPENINGS_NAME: ${INDEX_NAME:-Index}
+      HAPPENINGS_PUBLIC_URL: https://${INDEX_DOMAIN}
       HAPPENINGS_ADMIN_TOKEN: ${INDEX_TOKEN:?set INDEX_TOKEN in .env}
       HAPPENINGS_INDEX_OPEN: ${INDEX_OPEN:-false}
     volumes: ["index:/data"]

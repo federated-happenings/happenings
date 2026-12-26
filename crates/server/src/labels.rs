@@ -1,29 +1,11 @@
 //! German words and pictograms for things the core only knows by their schema.org name.
 
-use chrono::{DateTime, Datelike, Utc};
-use chrono_tz::Tz;
+use chrono::{DateTime, Utc};
 use happenings_core::look::Face;
 use happenings_core::scoring::Cause;
 use happenings_core::{SchemaType, Stock};
 
-pub const WEEKDAYS: [&str; 7] = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
-
-pub fn kind(t: SchemaType) -> &'static str {
-    match t {
-        SchemaType::Event => "Event",
-        SchemaType::MusicEvent => "Konzert",
-        SchemaType::DanceEvent => "Party",
-        SchemaType::Festival => "Festival",
-        SchemaType::TheaterEvent => "Theater",
-        SchemaType::ComedyEvent => "Comedy",
-        SchemaType::LiteraryEvent => "Lesung",
-        SchemaType::ScreeningEvent => "Film",
-        SchemaType::ExhibitionEvent => "Ausstellung",
-        SchemaType::EducationEvent => "Workshop",
-        SchemaType::SocialEvent => "Treff",
-        SchemaType::SaleEvent => "Markt",
-    }
-}
+pub use happenings_poster::words::{date, kind, time, WEEKDAYS};
 
 /// Path data on a 24 px grid. Empty for events without a category.
 pub fn icon(t: SchemaType) -> &'static str {
@@ -75,21 +57,6 @@ pub fn stock(s: Stock) -> &'static str {
         Stock::Watch => "Schauen",
         Stock::Join => "Machen",
     }
-}
-
-/// "Sa 26.12."
-pub fn date(t: DateTime<Utc>, tz: Tz) -> String {
-    let t = t.with_timezone(&tz);
-    format!(
-        "{} {}.{}.",
-        WEEKDAYS[t.weekday().num_days_from_monday() as usize],
-        t.day(),
-        t.month()
-    )
-}
-
-pub fn time(t: DateTime<Utc>, tz: Tz) -> String {
-    t.with_timezone(&tz).format("%H:%M").to_string()
 }
 
 pub fn distance(km: f64) -> String {

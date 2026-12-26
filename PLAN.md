@@ -30,6 +30,8 @@ All tasks are listed in [docs/roadmap/issues.tsv](docs/roadmap/issues.tsv). `scr
 - docker-compose for one instance
 - Dogfooding: 10 venues for 4 weeks
 
+> Also here: installable app and shared links with preview pictures (ADR 0020).
+
 ## Phase 2 · Agent
 
 > Built (ADR 0019): HTTP API, MCP server, language model with OpenAI-compatible endpoints, cost brake. Open: recipes, reading flyers, matching stage 2, enrichment plugins. The built-in agent has to prove itself with real venues and real models.

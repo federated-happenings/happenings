@@ -71,9 +71,17 @@ document.addEventListener("click",function(e){
   }else if(a.matches("[data-back]")&&history.length>1&&document.referrer.indexOf(location.origin)===0){e.preventDefault();history.back()}
   else if(a.dataset.copy){
     var url=a.dataset.copy;
-    if("share"in a.dataset&&navigator.share){navigator.share({title:document.title,url:url}).catch(function(){});return}
+    if("share"in a.dataset&&navigator.share){navigator.share({title:a.dataset.title,url:url}).catch(function(){});return}
     var done=function(){toast("Adresse kopiert")},show=function(){toast(url)};
     if(navigator.clipboard)navigator.clipboard.writeText(url).then(done,show);else show();
+  }else if("picture"in a.dataset&&navigator.canShare){
+    /* Phones hand the picture to other apps; everybody else downloads it. */
+    var type={type:"image/png"};if(!navigator.canShare({files:[new File([""],"x.png",type)]}))return;
+    e.preventDefault();a.classList.add("wait");
+    fetch(a.href).then(function(r){if(!r.ok)throw r;return r.blob()}).then(function(b){
+      a.classList.remove("wait");
+      return navigator.share({files:[new File([b],a.download,type)]});
+    }).catch(function(x){a.classList.remove("wait");if(!x||x.name!=="AbortError")location.href=a.href});
   }
 });
 document.addEventListener("submit",function(e){
@@ -99,4 +107,22 @@ document.addEventListener("input",function(e){
     $("contrast").textContent="Kontrast "+r.toFixed(1).replace(".",",")+" zu 1. "+(r>=4.5?"Gut lesbar.":"Zu schwach, die Schrift wird "+(used==="#000000"?"schwarz.":"weiß."));
   }
 });
+
+/* The installed app: offline copies, installing, and what to say about it. */
+if("serviceWorker"in navigator)navigator.serviceWorker.register("/sw.js").catch(function(){});
+function offline(){toast("Ohne Netz. Du siehst den letzten Stand")}
+addEventListener("offline",offline);
+if("serviceWorker"in navigator)navigator.serviceWorker.onmessage=function(e){if(e.data==="copy")offline()};
+var asked,button=document.querySelector("[data-install]");
+addEventListener("beforeinstallprompt",function(e){
+  if(!button)return;e.preventDefault();asked=e;button.hidden=false;
+  document.querySelectorAll("[data-app]").forEach(function(p){p.hidden=true});
+});
+if(button){
+  button.onclick=function(){if(asked)asked.prompt().then(function(){button.hidden=true})};
+  var apple=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.maxTouchPoints>1&&/Mac/.test(navigator.userAgent));
+  var installed=navigator.standalone||matchMedia("(display-mode: standalone),(display-mode: window-controls-overlay)").matches;
+  var hint=installed?"installed":apple?"ios":!isSecureContext?"insecure":/Mac/.test(navigator.userAgent)?"mac":"other";
+  document.querySelector('[data-app="'+hint+'"]').hidden=false;
+}
 })();

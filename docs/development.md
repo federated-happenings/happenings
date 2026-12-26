@@ -5,6 +5,7 @@ crates/core            pure rules: matching, scoring, colours, distances. No I/O
 crates/extract-*       text in, event candidates out
 crates/network         signed records instances exchange. No I/O.
 crates/index           index node: store, HTTP, its page. `happenings index`
+crates/poster          events as pictures, German words and dates
 crates/store           all SQL; events.rs holds the matching stage
 crates/output-*        calendars and invitations
 crates/server/src
@@ -13,6 +14,7 @@ crates/server/src
   desk.rs              what agents from outside can do; doors in pages/agents.rs
   network.rs           who we are, and reading those we follow
   publish.rs           what we say, and telling an index
+  share.rs             which link is handed on
   style.rs             a website's colours, typeface and logo
   schedule.rs          when to read, and what happens with what was found
   present.rs           events → tickets, rows, wall
@@ -43,6 +45,8 @@ In debug builds static files are read from disk: reload to see a change in CSS o
 **A personal setting.** A field with a default in `store::Settings` (no migration needed), an input in `settings.html`, a line in `me::apply`.
 
 **A table or column.** A new file in `crates/store/migrations`. Never change an old one.
+
+**A new mark or new pictures.** `scripts/icons.py` draws all icons and start images, `scripts/pictures.py` takes header, share picture and screenshots from a running instance. Results are checked in.
 
 ## Tests
 

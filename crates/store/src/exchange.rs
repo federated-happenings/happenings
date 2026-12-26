@@ -77,6 +77,18 @@ impl Store {
         Ok(rows.into_iter().collect())
     }
 
+    /// Who has read an event: (kind of channel, its address, id at the source), ours first.
+    pub async fn readers(&self, event: i64) -> Result<Vec<(String, String, Option<String>)>> {
+        Ok(sqlx::query_as(
+            "SELECT c.kind, c.url, o.source_uid FROM observation o
+             JOIN channel c ON c.id = o.channel_id
+             WHERE o.event_id = ? ORDER BY c.kind = 'peer', o.id",
+        )
+        .bind(event)
+        .fetch_all(&self.db)
+        .await?)
+    }
+
     /// `None` for a record that is withdrawn.
     pub async fn set_published(
         &self,

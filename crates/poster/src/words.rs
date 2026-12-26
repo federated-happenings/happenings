@@ -1,0 +1,57 @@
+//! German words and dates that the interface, the index and the pictures share.
+
+use chrono::{DateTime, Datelike, Utc};
+use chrono_tz::Tz;
+use happenings_core::SchemaType;
+
+pub const WEEKDAYS: [&str; 7] = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
+
+pub fn kind(t: SchemaType) -> &'static str {
+    match t {
+        SchemaType::Event => "Event",
+        SchemaType::MusicEvent => "Konzert",
+        SchemaType::DanceEvent => "Party",
+        SchemaType::Festival => "Festival",
+        SchemaType::TheaterEvent => "Theater",
+        SchemaType::ComedyEvent => "Comedy",
+        SchemaType::LiteraryEvent => "Lesung",
+        SchemaType::ScreeningEvent => "Film",
+        SchemaType::ExhibitionEvent => "Ausstellung",
+        SchemaType::EducationEvent => "Workshop",
+        SchemaType::SocialEvent => "Treff",
+        SchemaType::SaleEvent => "Markt",
+    }
+}
+
+/// "Sa 26.12."
+pub fn date(t: DateTime<Utc>, tz: Tz) -> String {
+    let t = t.with_timezone(&tz);
+    format!(
+        "{} {}.{}.",
+        WEEKDAYS[t.weekday().num_days_from_monday() as usize],
+        t.day(),
+        t.month()
+    )
+}
+
+pub fn time(t: DateTime<Utc>, tz: Tz) -> String {
+    t.with_timezone(&tz).format("%H:%M").to_string()
+}
+
+/// Date and time as they stand on a poster. Exhibitions and other runs show their last day.
+pub fn when(
+    start: DateTime<Utc>,
+    end: Option<DateTime<Utc>>,
+    all_day: bool,
+    tz: Tz,
+) -> (String, String) {
+    match end.filter(|e| *e - start > chrono::Duration::hours(36)) {
+        Some(end) => {
+            let last = date(end, tz);
+            let day = last.split_once(' ').map_or(last.as_str(), |d| d.1);
+            (format!("bis {day}"), String::new())
+        }
+        None if all_day => (date(start, tz), String::new()),
+        None => (date(start, tz), time(start, tz)),
+    }
+}

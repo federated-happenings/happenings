@@ -7,6 +7,8 @@
 - **Private data stays private.** Circle and private events, RSVPs within circles, and images (flyers, story screenshots) never reach an index node.
 - **Secrets live in `.env`.** API keys, mailbox credentials and tokens are never stored in the database or in recipes, and never logged.
 - **Public instances need an admin token.** Without `HAPPENINGS_ADMIN_TOKEN` everyone who reaches the address is the owner. With it, nobody sees anything without the token or a personal link.
+- **The installed app has a key, too.** Its start address opens the profile. It is only in the manifest of a person who is signed in.
+- **Sharing never shows your address.** Shared links lead to the index or to the venue.
 - **Personal links are keys.** Whoever has a person's link is that person (ADR 0014). Feed addresses carry a separate key that only opens feeds.
 - **The instance does not look around in your network.** Addresses to read are resolved and checked, also after redirects; private ranges need `HAPPENINGS_ALLOW_PRIVATE_ADDRESSES=true`.
 - **Peers are strangers with a key.** Records from other instances must be signed by the followed peer, are cut to size and validated like web content, and cannot change what we read ourselves. The key is pinned at first contact.
