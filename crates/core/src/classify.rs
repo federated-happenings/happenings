@@ -94,6 +94,10 @@ const WORDS: &[(SchemaType, &[&str])] = &[
 
 /// Looks at the title first; the description only decides when the title says nothing.
 pub fn guess(title: &str, description: &str) -> SchemaType {
+    // Only in a title: many a musician has "played at festivals".
+    if title.to_lowercase().contains("festival") {
+        return SchemaType::Festival;
+    }
     find(title)
         .or_else(|| find(description))
         .unwrap_or_default()
@@ -125,6 +129,15 @@ mod tests {
     fn finds_words_inside_compounds() {
         assert_eq!(guess("Kurzfilmabend", ""), SchemaType::ScreeningEvent);
         assert_eq!(guess("Siebdruck-Workshop", ""), SchemaType::EducationEvent);
+    }
+
+    #[test]
+    fn a_festival_is_no_get_together() {
+        assert_eq!(guess("moers festival 2027", ""), SchemaType::Festival);
+        assert_eq!(
+            guess("Ada Umspann", "Spielt auf vielen Festivals, live."),
+            SchemaType::MusicEvent
+        );
     }
 
     #[test]

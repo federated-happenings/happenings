@@ -25,10 +25,10 @@ async fn hall() -> String {
     let site = Router::new()
         .route(
             "/programm",
-            get(|| async { Html(r#"<p>Bald mehr</p><a href="/rechtliches">Impressum</a>"#) }),
+            get(|| async { Html(r#"<p>Bald mehr</p><a href="/en/legal">Legal</a>"#) }),
         )
         .route(
-            "/rechtliches",
+            "/en/legal",
             get(|| async { Html("<h1>Impressum</h1><p>Die Halle e. V.<br>Hauptstr. 7<br>42781 Haan<br>Tel. 02129</p>") }),
         )
         .route("/search", get(map))
@@ -94,4 +94,26 @@ async fn venues_nobody_reads_are_looked_up_too() {
     assert_eq!((&*b.address, &*b.city), ("", "Köln"));
     // Not asked again the same month.
     assert!(app.store.placeless(Utc::now()).await.unwrap().is_none());
+}
+
+#[tokio::test]
+async fn the_office_of_a_festival_is_not_where_it_is() {
+    let site = hall().await;
+    let app = app(|c| c.geocoder_url = format!("{site}/search")).await;
+    let v = Venue {
+        id: "fest".into(),
+        name: "Fest".into(),
+        url: Some(format!("{site}/programm")),
+        ..Venue::default()
+    };
+    app.store.save_venue(&v).await.unwrap();
+    let c = app.store.add_channel("fest", &site, "web", 72);
+    let mut said = happenings_core::EventCandidate::new("Fest", Utc::now() + Duration::days(9));
+    said.schema_type = happenings_core::SchemaType::Festival;
+    app.store
+        .observe(c.await.unwrap(), "fest", &said)
+        .await
+        .unwrap();
+    crate::whereabouts::find(&app, "fest").await.unwrap();
+    assert_eq!(app.store.venue("fest").await.unwrap().unwrap().address, "");
 }

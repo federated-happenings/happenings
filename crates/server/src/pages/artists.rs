@@ -187,6 +187,8 @@ pub async fn entry(app: &App, id: i64, own_links: &str) -> Result<Entry> {
 pub struct Elsewhere {
     pub state: String,
     pub problem: Option<String>,
+    /// Nobody here has said where they live, so no date is near.
+    pub homeless: bool,
     /// (day, place)
     pub dates: Vec<(String, String)>,
 }
@@ -207,6 +209,7 @@ pub async fn elsewhere(app: &App, id: i64, here: &[EventRow]) -> Result<Elsewher
             _ => String::new(),
         },
         problem: tour.last_error.clone(),
+        homeless: crate::tour::homeless(app).await?,
         dates: tour
             .dates()
             .iter()

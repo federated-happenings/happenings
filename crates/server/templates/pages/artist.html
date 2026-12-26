@@ -18,7 +18,7 @@
 <h2 id="links">Website und Profile</h2>
 <form class="stack-form" method="post" action="/kuenstler/{{ id }}/links">{% call ui::addresses(url.as_deref().unwrap_or_default(), links) %}
 <div><button class="hp-btn" data-main>Speichern</button></div></form>
-{% if url.is_some() %}{% if let Some(e) = elsewhere.problem %}<p class="strip" style="margin-top:12px"><span>{{ e }}</span></p>{% endif %}<p class="p" style="margin-top:12px">{{ elsewhere.state }}</p>
+{% if url.is_some() %}{% if elsewhere.homeless %}<p class="strip" style="margin-top:12px"><span>Termine fehlen: Wir wissen nicht, was in deiner Nähe ist</span><a href="/einstellungen/ort">Ort angeben</a></p>{% endif %}{% if let Some(e) = elsewhere.problem %}<p class="strip" style="margin-top:12px"><span>{{ e }}</span></p>{% endif %}<p class="p" style="margin-top:12px">{{ elsewhere.state }}</p>
 <form method="post" action="/kuenstler/{{ id }}/lesen" style="margin-top:8px"><button class="hp-btn">Noch einmal lesen</button></form>{% endif %}
 <h2 id="aussehen">Aussehen</h2>
 <p class="p" style="margin-bottom:12px">Gilt für diese Seite und für alle Plakate, auf denen {{ name }} steht.</p>

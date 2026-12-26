@@ -7,7 +7,7 @@ use crate::{geocode, reader, App};
 use chrono::Utc;
 use happenings_core::address::{self, Address};
 use happenings_core::geo::distance_km;
-use happenings_core::matching;
+use happenings_core::{matching, SchemaType};
 use happenings_store::{Venue, Whereabouts};
 use scraper::{Html, Selector};
 use serde_json::Value;
@@ -22,16 +22,57 @@ const SAME_PLACE_KM: f64 = 30.0;
 /// Where addresses stand, the likeliest first: an imprint may name an office elsewhere.
 const PAGES: [(&[&str], &str); 2] = [
     (&["kontakt", "contact", "anfahrt"], "Kontaktseite"),
-    (&["impressum", "imprint", "legal-notice"], "Impressum"),
+    (
+        &[
+            "impressum",
+            "imprint",
+            "legal-notice",
+            "/legal",
+            "rechtlich",
+        ],
+        "Impressum",
+    ),
 ];
 
 /// One venue after the other, also those that tours and other instances brought.
 pub async fn next(app: &App) -> anyhow::Result<Duration> {
     let Some(venue) = app.store.placeless(Utc::now()).await? else {
-        return Ok(Duration::from_secs(300));
+        // Cheap to ask, and whoever has just added a venue is waiting for its address.
+        return Ok(Duration::from_secs(60));
     };
     find(app, &venue.id).await?;
     Ok(Duration::from_secs(2))
+}
+
+/// People whose place the map did not know when they typed it, perhaps because it did not
+/// answer. Without coordinates nothing at changing places can be near them.
+pub async fn homes(app: &App) -> anyhow::Result<()> {
+    for p in app.store.profiles().await? {
+        let place = p.settings.place;
+        if place.is_empty() || p.settings.lat.is_some() {
+            continue;
+        }
+        let Some(at) = geocode::find(app, &place).await else {
+            continue;
+        };
+        // Asking takes a while, and they may have changed something meanwhile.
+        let now = app.store.profiles().await?;
+        let Some(mut now) = now.into_iter().find(|n| n.id == p.id) else {
+            continue;
+        };
+        if now.settings.place == place && now.settings.lat.is_none() {
+            (now.settings.lat, now.settings.lon) = (Some(at.lat), Some(at.lon));
+            app.store.save_settings(p.id, &now.settings).await?;
+        }
+    }
+    Ok(())
+}
+
+/// The website of a festival names an office, not the field where people meet.
+async fn is_festival(app: &App, id: &str) -> anyhow::Result<bool> {
+    let all = app.store.upcoming(Utc::now()).await?;
+    let mut here = all.iter().filter(|e| e.venue_id == id).peekable();
+    Ok(here.peek().is_some() && here.all(|e| e.kind() == SchemaType::Festival))
 }
 
 /// Looks up whatever is missing about one venue.
@@ -40,7 +81,7 @@ pub async fn find(app: &App, id: &str) -> anyhow::Result<()> {
         return Ok(());
     };
     let mut w = Whereabouts::default();
-    if v.address.is_empty() {
+    if v.address.is_empty() && !is_festival(app, id).await? {
         if let Some(url) = &v.url {
             if let Some((found, source)) = on_website(app, url, &v.city).await {
                 w.address = found.street;
