@@ -6,7 +6,7 @@
 use crate::{labels, App};
 use askama::filters::HtmlSafe;
 use askama::Template;
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Datelike, Days, NaiveDate, Utc};
 use chrono_tz::Tz;
 use happenings_core::billing::billing;
 use happenings_core::geo::{self, Point};
@@ -162,8 +162,8 @@ fn small_size(p: &Poster, head: &[String]) -> f32 {
         .fold(0.0, f32::max)
 }
 
-/// What tickets and timetable rows have in common.
-#[derive(Debug, Clone)]
+/// What tickets, timetable rows and calendar slips have in common.
+#[derive(Debug, Clone, Default)]
 pub struct Poster {
     pub id: i64,
     pub title: String,
@@ -312,6 +312,11 @@ impl Poster {
         }
     }
 
+    /// Letters in the longest word of `head`, so that a narrow slip can fit it.
+    pub fn word(&self) -> usize {
+        look::fit(&self.head()).0
+    }
+
     /// Title and people in one, for labels: a club has many a "Clubnight".
     pub fn label(&self) -> String {
         if self.names.is_empty() {
@@ -431,10 +436,124 @@ pub struct Stack {
     pub piles: Vec<Pile>,
 }
 
+/// One column of the calendar.
+#[derive(Debug, Clone)]
+pub struct Day {
+    pub date: NaiveDate,
+    /// The last day, if this column stands for a long stretch without events.
+    pub until: Option<NaiveDate>,
+    pub today: bool,
+    pub posters: Vec<Poster>,
+}
+
+impl Day {
+    pub fn weekday(&self) -> &'static str {
+        labels::WEEKDAYS[self.date.weekday().num_days_from_monday() as usize]
+    }
+
+    pub fn monday(&self) -> bool {
+        self.date.weekday() == chrono::Weekday::Mon
+    }
+
+    pub fn weekend(&self) -> bool {
+        self.date.weekday().num_days_from_monday() > 4
+    }
+
+    pub fn number(&self) -> u32 {
+        self.date.day()
+    }
+
+    pub fn last(&self) -> Option<u32> {
+        self.until.map(|d| d.day())
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct Month {
+    pub name: &'static str,
+    pub year: i32,
+    pub days: Vec<Day>,
+}
+
+impl Month {
+    /// Address of its first column on the page.
+    pub fn href(&self) -> String {
+        self.days
+            .first()
+            .map(|d| format!("#t-{}", d.date))
+            .unwrap_or_default()
+    }
+}
+
+/// All days side by side, to scroll through sideways.
+#[derive(Debug, Clone, Template)]
+#[template(path = "components/calendar.html")]
+pub struct Calendar {
+    pub months: Vec<Month>,
+    /// Address and number of the events not shown.
+    pub more: Option<(String, usize)>,
+}
+
+/// These days always have a column of their own: the stack above the calendar leads to them.
+pub const NEAR_DAYS: u64 = 14;
+/// So many days in a row without events become one column.
+const LONG_GAP: usize = 10;
+
+impl Calendar {
+    /// Needs posters in order of their days.
+    pub fn new(posters: Vec<(NaiveDate, Poster)>, today: NaiveDate) -> Calendar {
+        let near = today + Days::new(NEAR_DAYS - 1);
+        let end = posters.last().map_or(near, |(d, _)| near.max(*d));
+        let mut posters = posters.into_iter().peekable();
+        let mut months: Vec<Month> = Vec::new();
+        for date in today.iter_days().take_while(|d| *d <= end) {
+            let mut on_day = Vec::new();
+            while let Some((_, p)) = posters.next_if(|(d, _)| *d <= date) {
+                on_day.push(p);
+            }
+            if months.is_empty() || date.day() == 1 {
+                months.push(Month {
+                    name: labels::MONTHS[date.month0() as usize],
+                    year: date.year(),
+                    days: Vec::new(),
+                });
+            }
+            if let Some(month) = months.last_mut() {
+                month.days.push(Day {
+                    date,
+                    until: None,
+                    today: date == today,
+                    posters: on_day,
+                });
+            }
+        }
+        for month in &mut months {
+            month.days = folded(std::mem::take(&mut month.days), near);
+        }
+        Calendar { months, more: None }
+    }
+}
+
+fn folded(days: Vec<Day>, near: NaiveDate) -> Vec<Day> {
+    let empty = |d: &Day| d.posters.is_empty() && d.date > near;
+    let mut out = Vec::new();
+    for run in days.chunk_by(|a, b| empty(a) && empty(b)) {
+        match run {
+            [first, .., last] if run.len() >= LONG_GAP => out.push(Day {
+                until: Some(last.date),
+                ..first.clone()
+            }),
+            _ => out.extend_from_slice(run),
+        }
+    }
+    out
+}
+
 // These render escaped HTML themselves, so templates may print them as they are.
 impl HtmlSafe for Ticket {}
 impl HtmlSafe for Line {}
 impl HtmlSafe for Stack {}
+impl HtmlSafe for Calendar {}
 
 /// Builds components for one person.
 pub struct Presenter<'a> {
@@ -576,6 +695,41 @@ mod tests {
         assert!(t.p.label().ends_with("DJ Nordbahn, Kabelbrand"));
         let t = Ticket::new(poster(&[]), Size::A6, None);
         assert_eq!((t.head, t.sub.as_str()), (vec!["Clubnight".into()], ""));
+    }
+
+    #[test]
+    fn the_calendar_has_every_near_day_and_folds_long_gaps() {
+        let d = |s: &str| s.parse::<NaiveDate>().unwrap();
+        let poster = |title: &str| Poster {
+            title: title.into(),
+            ..Poster::default()
+        };
+        let c = Calendar::new(
+            vec![
+                (d("2026-12-26"), poster("a")),
+                (d("2026-12-26"), poster("b")),
+                (d("2027-02-25"), poster("c")),
+            ],
+            d("2026-12-26"),
+        );
+        let names: Vec<_> = c.months.iter().map(|m| (m.name, m.year)).collect();
+        assert_eq!(
+            names,
+            [("Dezember", 2026), ("Januar", 2027), ("Februar", 2027)]
+        );
+        assert_eq!(c.months[0].days.len(), 6);
+        assert_eq!(c.months[0].days[0].posters.len(), 2);
+        // Eight near days, then one column for the rest of the month.
+        let january = &c.months[1].days;
+        assert_eq!(january.len(), 9);
+        assert_eq!((january[8].number(), january[8].last()), (9, Some(31)));
+        let february = &c.months[2].days;
+        assert_eq!(february.len(), 2);
+        assert_eq!(february[1].posters[0].title, "c");
+
+        let empty = Calendar::new(Vec::new(), d("2026-12-26"));
+        let days: usize = empty.months.iter().map(|m| m.days.len()).sum();
+        assert_eq!(days as u64, NEAR_DAYS);
     }
 
     #[test]

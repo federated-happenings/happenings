@@ -60,12 +60,48 @@ H.wire(document,{answer:function(t,value){
 }});
 H.pull(document);
 
+/* The calendar: the stack shows which days are in view and leads to them, and the place is
+   kept over filters, answers and the way back. */
+function days(){return Array.prototype.slice.call(document.querySelectorAll(".hp-day"))}
+function shift(c,day){return day.getBoundingClientRect().left-c.getBoundingClientRect().left-(parseFloat(getComputedStyle(c).paddingLeft)||0)}
+function place(){
+  var c=$("kalender");if(!c)return "";
+  var d=days().filter(function(d){return shift(c,d)+d.offsetWidth>1})[0];
+  return d?d.id+"|"+Math.round(-shift(c,d)):"";
+}
+function go(to,smooth){
+  var c=$("kalender"),p=to.split("|"),all=days();if(!c||!all.length)return;
+  var d=all.filter(function(d){return d.id<=p[0]}).pop()||all[0];
+  c.scrollTo({left:c.scrollLeft+shift(c,d)+(d.id===p[0]?+p[1]||0:0),behavior:smooth&&!calm()?"smooth":"instant"});
+}
+function seen(){
+  var c=$("kalender");if(!c)return;
+  var width=c.clientWidth,at={};
+  days().forEach(function(d){var x=shift(c,d);if(x+d.offsetWidth/2>0&&x+d.offsetWidth/2<width)at["#"+d.id]=1});
+  document.querySelectorAll(".hp-pile[data-day]").forEach(function(a){a.classList.toggle("seen",!!at[a.getAttribute("href")])});
+}
+function calendar(to){
+  var c=$("kalender"),wait=false;if(!c)return;
+  function fit(){c.style.setProperty("--top",Math.round(c.getBoundingClientRect().top+scrollY)+"px")}
+  fit();if(document.fonts)document.fonts.ready.then(fit);
+  c.addEventListener("scroll",function(){if(!wait){wait=true;requestAnimationFrame(function(){wait=false;seen()})}},{passive:true});
+  if(to)go(to);seen();
+}
+addEventListener("resize",function(){var c=$("kalender");if(c){c.style.setProperty("--top",Math.round(c.getBoundingClientRect().top+scrollY)+"px");seen()}});
+addEventListener("pagehide",function(){if($("kalender"))memory("day",place())});
+(function(){
+  var n=performance.getEntriesByType("navigation")[0];
+  calendar(n&&n.type!=="navigate"?memory("day"):location.hash.slice(1));
+})();
+
 /* Filters: exchange the content, keep the place. */
 function swap(url,push){
   return fetch(url,{headers:{"X-Requested-With":"happenings"}}).then(function(r){if(!r.ok)throw r;return r.text()}).then(function(html){
-    var next=new DOMParser().parseFromString(html,"text/html"),y=scrollY;
+    var next=new DOMParser().parseFromString(html,"text/html"),y=scrollY,day=place();
+    if(day)memory("day",day);
     $("main").innerHTML=next.getElementById("main").innerHTML;
     if(push){history.pushState({swap:1},"",url)}
+    calendar(day||location.hash.slice(1)||(push?"":memory("day")));
     scrollTo(0,y);
   });
 }
@@ -73,7 +109,8 @@ addEventListener("popstate",function(){swap(location.href).catch(function(){loca
 
 document.addEventListener("click",function(e){
   var a=e.target.closest("a,button");if(!a)return;
-  if(a.matches("a[data-swap]")&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey){
+  if(a.matches("a[data-day]")&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey){e.preventDefault();go(a.hash.slice(1),true)}
+  else if(a.matches("a[data-swap]")&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey){
     e.preventDefault();var label=a.getAttribute("aria-label")||a.textContent;
     swap(a.href,true).then(function(){
       Array.prototype.some.call(document.querySelectorAll("a[data-swap]"),function(x){if((x.getAttribute("aria-label")||x.textContent)===label){x.focus({preventScroll:true});return true}});

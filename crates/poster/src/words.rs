@@ -6,6 +6,21 @@ use happenings_core::SchemaType;
 
 pub const WEEKDAYS: [&str; 7] = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 
+pub const MONTHS: [&str; 12] = [
+    "Januar",
+    "Februar",
+    "März",
+    "April",
+    "Mai",
+    "Juni",
+    "Juli",
+    "August",
+    "September",
+    "Oktober",
+    "November",
+    "Dezember",
+];
+
 pub fn kind(t: SchemaType) -> &'static str {
     match t {
         SchemaType::Event => "Event",
