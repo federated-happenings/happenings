@@ -1,23 +1,30 @@
 {% extends "layout.html" %}
 {% import "components/macros.html" as ui %}
 {% block main %}
-<div class="narrow"><h1 class="m">Mehr</h1>
+<div class="narrow"><h1 class="m">{{ page.title }}</h1>
 {% if saved %}<p class="strip" role="status">Gespeichert</p>{% endif %}
-<div class="tight"><a class="row" href="/konto"><div><b>Konto</b><small>{{ name }}. Anmelden, Geräte, mitnehmen.</small></div></a></div>
-<h2 id="ort">Wo du bist</h2>
-<form class="stack-form" method="post"><input type="hidden" name="section" value="ort">
+{% match section.as_str() %}
+{% when "" %}<div class="tight">{% for e in page.sections %}<a class="row" href="{{ e.href }}"><div><b>{{ e.label }}</b><small>{% match e.key %}
+{%- when "konto" %}{{ name }}. Anmelden, Geräte, mitnehmen.
+{%- when "ort" %}{% if s.place.is_empty() %}Noch kein Ort.{% else %}{{ s.place }}.{% endif %} Umkreis {{ s.radius_km }} km.
+{%- when "ansicht" %}Tag oder Nacht, Schriftgröße, ruhige Wand.
+{%- when "kalender" %}{% if mail %}Einladungen und dein Kalender-Feed.{% else %}Dein Kalender-Feed.{% endif %}
+{%- when "folgst" %}{% if artists.is_empty() %}Noch niemandem.{% else %}{{ following }}.{% endif %}
+{%- when "app" %}Auf dem Handy oder Rechner installieren.
+{%- when "betreiben" %}Mitglieder, Quellen, Netzwerk.
+{%- when _ %}{% endmatch %}</small></div></a>{% endfor %}</div>
+<p class="sm" style="margin-top:32px">happenings {{ page.version() }}, <a href="https://github.com/federated-happenings/happenings" rel="noopener noreferrer">Quellcode</a> unter AGPL-3.0{% if about %}<br><a href="/ueber">Impressum, Regeln und Datenschutz</a>{% endif %}</p>
+{% when "ort" %}<form class="stack-form" method="post">
 <label class="hp-field">Stadt oder Adresse<input name="place" value="{{ s.place }}" autocomplete="street-address" placeholder="Wuppertal, Luisenstraße"></label>
 {% if place_unknown %}<p class="strip"><span>Diesen Ort haben wir nicht gefunden. Ohne ihn fehlen Entfernungen.</span></p>{% endif %}
 <label class="hp-field"><span>Umkreis: <output id="rv">{{ s.radius_km }}</output> km</span><input type="range" name="radius_km" min="1" max="50" value="{{ s.radius_km }}" data-output="rv"></label>
 <div><button class="hp-btn" data-main>Speichern</button></div></form>
-<h2 id="ansicht">Darstellung</h2>
-<form class="stack-form" method="post"><input type="hidden" name="section" value="ansicht">
+{% when "ansicht" %}<form class="stack-form" method="post">
 <fieldset class="choice"><legend>Ansicht</legend>{% for (v, l) in [("auto", "Wie Gerät"), ("tag", "Tag"), ("nacht", "Nacht")] %}<label><input type="radio" name="theme" value="{{ v }}"{% if s.theme.as_str() == *v %} checked{% endif %}><span>{{ l }}</span></label>{% endfor %}</fieldset>
 <fieldset class="choice"><legend>Schriftgröße</legend>{% for (v, l) in [("s", "Klein"), ("m", "Mittel"), ("l", "Groß")] %}<label><input type="radio" name="text" value="{{ v }}"{% if s.text.as_str() == *v %} checked{% endif %} data-text-preview><span>{{ l }}</span></label>{% endfor %}</fieldset>
 <label class="check"><input type="checkbox" name="quiet"{% if s.quiet %} checked{% endif %}><span>Ruhige Wand<small>Alle Plakate in unseren Farben, ohne die Farben der Orte</small></span></label>
 <div><button class="hp-btn" data-main>Speichern</button></div></form>
-<h2 id="kalender">Kalender</h2>
-<form class="stack-form" method="post"><input type="hidden" name="section" value="kalender">
+{% when "kalender" %}<form class="stack-form" method="post">
 {% if mail %}
 <label class="hp-field">Kalender-Adresse<input name="invite_to" type="email" value="{{ s.invite_to }}" autocomplete="email" placeholder="du@example.org"></label>
 <p class="hint">Dorthin gehen Einladungen mit Ja, Nein und Vielleicht. Leer lassen, wenn du keine möchtest.</p>
@@ -26,9 +33,9 @@
 {% else %}<p class="p">Abonniere diese Adresse in deinem Kalender. Dort steht dann alles, wo du dabei bist.</p>{% endif %}
 {% if mail %}<div><button class="hp-btn" data-main>Speichern</button></div>{% endif %}
 {% call ui::copy("Dein Kalender-Feed", feed) %}</form>
-{% if !artists.is_empty() %}<h2>Du folgst</h2><div class="tight">{% for (id, name) in artists %}<a class="row" href="/kuenstler/{{ id }}"><b>{{ name }}</b></a>{% endfor %}</div>{% endif %}
-<h2 id="app">Als App</h2>
-<div data-app-hints>
+{% when "folgst" %}{% if artists.is_empty() %}<p class="p">Noch keinen Künstler*innen. Folgen kannst du auf ihrer Seite, die du über ein Event erreichst.</p>{% else %}<div class="tight">{% for (id, name) in artists %}<a class="row" href="/kuenstler/{{ id }}"><b>{{ name }}</b></a>{% endfor %}</div>{% endif %}
+<p class="p" style="margin-top:16px">Orte, denen du folgst, stehen unter <a href="/orte">Orte</a>.</p>
+{% when "app" %}<div data-app-hints>
 <p class="p" data-app="installed" hidden>Du benutzt gerade die App. Was du zuletzt gesehen hast, bleibt auch ohne Netz lesbar.</p>
 <p class="p" data-app="ios" hidden>Tippe in Safari auf Teilen und dann auf „Zum Home-Bildschirm“.</p>
 <p class="p" data-app="mac" hidden>In Safari: Ablage, „Zum Dock hinzufügen“. In Chrome oder Edge: das Installieren-Zeichen rechts in der Adresszeile.</p>
@@ -36,7 +43,6 @@
 <p class="p" data-app="insecure" hidden>Installieren geht nur über eine Adresse mit https. Über eine einfache Adresse im Heimnetz kann der Browser nur ein Lesezeichen anlegen.</p>
 <button type="button" class="hp-btn" data-main data-install hidden style="margin-top:12px">App installieren</button>
 <noscript><p class="p">Im Menü des Browsers findest du „App installieren“ oder „Zum Home-Bildschirm“.</p></noscript></div>
-{% if admin %}<h2>Instanz</h2><div class="tight"><a class="row" href="/betreiben"><div><b>Betreiben</b><small>Mitglieder, Quellen, Netzwerk</small></div></a></div>{% endif %}
-<p class="sm" style="margin-top:32px">happenings {{ page.version() }}, <a href="https://github.com/federated-happenings/happenings" rel="noopener noreferrer">Quellcode</a> unter AGPL-3.0{% if about %}<br><a href="/ueber">Impressum, Regeln und Datenschutz</a>{% endif %}</p>
+{% when _ %}{% endmatch %}
 </div>
 {% endblock %}

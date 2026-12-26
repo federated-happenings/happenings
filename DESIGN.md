@@ -253,7 +253,11 @@ Categories, their pictogram and the paper they are printed on. Konzert to Markt 
 
 ### Navigation
 
-Four places, in words. The current one gets a bar in `ink` and `aria-current="page"`. At the bottom on a phone, next to the name on a desktop.
+Four places and the settings, in words. The current one gets a bar in `ink` and `aria-current="page"`.
+
+- **Desktop:** in a column on the left. The places are at the top, *Einstellungen* stands apart at the bottom left.
+- **Phone:** in one row at the bottom, *Einstellungen* last. The row gets smaller on narrow phones, it never wraps or scrolls.
+- **Settings** have a list of their own. On a phone it is a page that leads to each area and back. On a desktop it also stays beside the open area.
 
 ## App icon and shared pictures
 

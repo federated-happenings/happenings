@@ -68,7 +68,7 @@ document.addEventListener("click",function(e){
     swap(a.href,true).then(function(){
       Array.prototype.some.call(document.querySelectorAll("a[data-swap]"),function(x){if((x.getAttribute("aria-label")||x.textContent)===label){x.focus({preventScroll:true});return true}});
     }).catch(function(){location.href=a.href});
-  }else if(a.matches("[data-back]")&&history.length>1&&document.referrer.indexOf(location.origin)===0){e.preventDefault();history.back()}
+  }else if(a.matches("[data-back]")&&history.length>1&&document.referrer.indexOf(location.origin)===0&&new URL(document.referrer).pathname!==location.pathname){e.preventDefault();history.back()}
   else if(a.dataset.copy){
     var url=a.dataset.copy;
     if("share"in a.dataset&&navigator.share){navigator.share({title:a.dataset.title,url:url}).catch(function(){});return}

@@ -37,11 +37,12 @@
 {% if !page.bare %}
 <nav class="hp-nav tabs" aria-label="Hauptmenü">
   {% for m in page.menu() %}
-  <a href="{{ m.href }}"{% if m.current %} aria-current="page"{% endif %}>{{ m.label }}{% if m.counts %}<sup id="going">{% if page.going > 0 %}{{ page.going }}{% endif %}</sup>{% endif %}</a>
+  <a href="{{ m.href }}"{% if m.apart %} class="apart"{% endif %}{% if m.current %} aria-current="page"{% endif %}>{{ m.label }}{% if m.counts %}<sup id="going">{% if page.going > 0 %}{{ page.going }}{% endif %}</sup>{% endif %}</a>
   {% endfor %}
 </nav>
 {% endif %}
-<main id="main">
+<main id="main"{% if !page.sections.is_empty() && page.back.is_some() %} class="beside"{% endif %}>
+{% if !page.sections.is_empty() && page.back.is_some() %}<nav class="sections" aria-label="Einstellungen">{% for e in page.sections %}<a href="{{ e.href }}"{% if e.current %} aria-current="page"{% endif %}>{{ e.label }}</a>{% endfor %}</nav>{% endif %}
 {% if let Some((href, name)) = page.back %}<a class="crumb" href="{{ href }}" data-back>Zurück zu {{ name }}</a>{% endif %}
 {% block main %}{% endblock %}
 </main>

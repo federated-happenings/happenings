@@ -99,7 +99,7 @@ pub async fn show(State(app): State<App>, Admin(me): Admin) -> Result<Html<Strin
         .collect();
     let person = Person::load(&app, me).await?;
     html(&MembersPage {
-        page: Page::new("Mitglieder", "mehr", &person).back("/betreiben", "Betreiben"),
+        page: Page::settings("Mitglieder", "betreiben", &person).back("/betreiben", "Betreiben"),
         people,
         roles: Role::ALL.map(|r| (r.as_str(), labels::role(r))).into(),
         door: c.door(&app),

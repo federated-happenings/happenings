@@ -291,7 +291,7 @@ async fn a_token_closes_the_door_and_links_open_it() {
 #[tokio::test]
 async fn foreign_pages_cannot_answer_for_you() {
     let app = app(|_| {}).await;
-    let r = Request::post("/mehr")
+    let r = Request::post("/einstellungen/ort")
         .header(header::ORIGIN, "https://evil.example")
         .header(header::HOST, "happenings.test")
         .body(Body::empty())
@@ -601,7 +601,12 @@ async fn every_page_renders_with_sample_data() {
         "/orte",
         "/orte/neu",
         "/ort/hof-12",
-        "/mehr",
+        "/einstellungen",
+        "/einstellungen/ort",
+        "/einstellungen/ansicht",
+        "/einstellungen/kalender",
+        "/einstellungen/folgst",
+        "/einstellungen/app",
         "/betreiben",
         "/agenten",
         "/netzwerk",
@@ -621,10 +626,14 @@ async fn every_page_renders_with_sample_data() {
     ] {
         assert_eq!(open(&app, path).await.status, StatusCode::OK, "{path}");
     }
-    assert_eq!(
-        open(&app, "/event/99999").await.status,
-        StatusCode::NOT_FOUND
-    );
+    assert_eq!(open(&app, "/mehr").await.location, "/einstellungen");
+    for path in ["/event/99999", "/einstellungen/konto", "/einstellungen/nix"] {
+        assert_eq!(
+            open(&app, path).await.status,
+            StatusCode::NOT_FOUND,
+            "{path}"
+        );
+    }
 }
 
 /// Not a test but a measurement: `cargo test --release -p happenings-server -- --ignored many --nocapture`
@@ -1218,13 +1227,14 @@ async fn an_open_door_needs_a_confirmed_address() {
     assert!(open(&app, &l).await.body.contains("Du meldest dich"));
 
     // Invitations only to the confirmed address.
-    let strange = "section=kalender&invite_to=opfer%40mail.example";
+    let calendar = "/einstellungen/kalender";
+    let strange = "invite_to=opfer%40mail.example";
     assert_eq!(
-        kim.post("/mehr", strange).await.status,
+        kim.post(calendar, strange).await.status,
         StatusCode::UNPROCESSABLE_ENTITY
     );
-    let own = "section=kalender&invite_to=kim%40mail.example";
-    assert!(kim.post("/mehr", own).await.location.starts_with("/mehr"));
+    let own = "invite_to=kim%40mail.example";
+    assert!(kim.post(calendar, own).await.location.starts_with(calendar));
 
     // Everywhere means everywhere.
     kim.post("/konto/ueberall-abmelden", "").await;
