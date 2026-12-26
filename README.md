@@ -2,7 +2,7 @@
 
 **Self-hosted, federated event discovery.** Happenings collects events from venues, artists and organizers, enriches them with plugins, filters them for you personally, and – if you want – shares what it found in an open network, so the same page never has to be scraped a thousand times.
 
-> Status: planning / pre-alpha. Nothing runs yet. See [PLAN.md](PLAN.md) for the roadmap and the open issues for what comes next.
+> Status: alpha. Phase 1 runs: read venues, hang events on the wall, answer, get them into your calendar. The interface is in German. See [PLAN.md](PLAN.md) for what comes next.
 
 ## Why
 
@@ -33,20 +33,39 @@ Happenings closes that gap:
 | --- | --- |
 | [PLAN.md](PLAN.md) | Phases, gates and milestones |
 | [AGENTS.md](AGENTS.md) | Instructions for AI coding agents working on this repo |
+| [DESIGN.md](DESIGN.md) | Visual design, components and UI principles |
+| [docs/deployment.md](docs/deployment.md) | Running an instance |
+| [docs/development.md](docs/development.md) | Finding your way in the code, recipes for common changes |
 | [docs/architecture.md](docs/architecture.md) | Components, data model, plugin system, network model |
 | [docs/research.md](docs/research.md) | Existing projects, data sources, APIs and legal notes |
 | [docs/adr/](docs/adr/) | Architecture decision records |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | How to contribute |
 | [SECURITY.md](SECURITY.md) | Security model and reporting |
 
-## Building
+## Try it
 
 ```sh
-cargo build
-cargo test
+git clone https://github.com/strhwste/happenings.git && cd happenings
+cp .env.example .env      # set HAPPENINGS_ADMIN_TOKEN, and HAPPENINGS_DEMO=true to look around
+docker compose up -d --build
 ```
 
-Requires a recent stable Rust toolchain. Docker setup follows in milestone 1.
+Open <http://localhost:8080>, sign in with the token, and the first start asks for the rest. [docs/deployment.md](docs/deployment.md) covers HTTPS, calendar mail, test people, backup and updates.
+
+Will it work with a venue you like? This reads an address once and saves nothing:
+
+```sh
+docker compose exec happenings happenings venue test https://example.org/programm
+```
+
+## Develop
+
+```sh
+HAPPENINGS_DEMO=true cargo run -p happenings-server    # http://localhost:8080
+cargo test --workspace
+```
+
+Requires a recent stable Rust toolchain, nothing else. [docs/development.md](docs/development.md) shows where things are and how to add one.
 
 ## License
 

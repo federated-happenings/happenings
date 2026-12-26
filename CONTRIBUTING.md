@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for your interest in Happenings! The project is in its planning phase, so the most valuable contributions right now are feedback on the plan, venue recipes and small, focused pull requests for open issues.
+Thanks for your interest in Happenings! Phase 1 runs and needs real venues: the most valuable contributions right now are feeds and pages that are read wrongly, with a saved copy as a fixture, and small, focused pull requests for open issues.
 
 ## Before you start
 

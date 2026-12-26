@@ -20,7 +20,8 @@ One Rust service in Docker: source plugins deliver event candidates, a matching 
 6. **Enrichment:** plugins attach annotations in their own namespace (e.g. `sdg`).
 7. **Scoring:** explainable features (artist affinity, genre, followed venue, distance, friends, past answers) plus embedding similarity to your accepted events (local model, stored in sqlite-vec).
 8. **Outputs:** home page, iCal feeds, invitations via iMIP, later the event network and a Fediverse bridge.
-9. **Configuration:** `.env` plus TOML, no user accounts. A public instance protects settings with an admin token.
+9. **Configuration:** `.env` plus TOML for the instance, settings in the database for each person. No user accounts: the owner signs in with the admin token, others with a personal link ([ADR 0014](adr/0014-profiles-by-link.md)).
+10. **Web UI:** server-rendered components ([ADR 0015](adr/0015-server-rendered-components.md)), designed after [DESIGN.md](../DESIGN.md).
 
 ## Code or agent
 
@@ -57,6 +58,7 @@ Invitations are ordinary iMIP emails (`METHOD:REQUEST`) to your calendar address
 | `observation` | id, channel_id, event_id, raw_hash, extract_json, extractor, model, confidence, observed_at |
 | `annotation` | id, event_id, namespace, body_json, plugin, plugin_version, model, created_at |
 | `dedupe_decision` | candidate_a, candidate_b, decision, decided_by, reason |
+| `profile` | name, secret, is_owner, settings; `follow`, `feedback`, `weight` and `invitation` belong to one |
 | `follow` | target_type (venue, artist, tag, area), target_id, priority |
 | `taste` | artist_id, score, plugin, period |
 | `feedback` | event_id, answer, channel, answered_at |

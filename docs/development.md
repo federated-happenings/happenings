@@ -1,0 +1,40 @@
+# Finding your way
+
+```text
+crates/core            pure rules: matching, scoring, colours, distances. No I/O.
+crates/extract-*       text in, event candidates out
+crates/store           all SQL; events.rs holds the matching stage
+crates/output-*        calendars and invitations
+crates/server/src
+  reader.rs            web address → candidates (feed, page, event pages)
+  schedule.rs          when to read, and what happens with what was found
+  present.rs           events → tickets, rows, wall
+  pages/               one file per area: handler + page struct
+  labels.rs            German words, pictograms, dates
+crates/server/templates
+  components/          ticket, row, stack, macros
+  pages/               one file per page
+crates/server/static   design system (happenings.*), page layout (app.*)
+```
+
+The way of an event: `reader` → `Store::observe` (recognise, match or add) → `World` + `Person` → `Presenter` → template.
+
+In debug builds static files are read from disk: reload to see a change in CSS or JavaScript. Templates are compiled in, so they need a rebuild.
+
+## Adding things
+
+**A category.** Add the variant with its paper in `core/src/model.rs`. The compiler then asks for a word and a pictogram in `labels.rs`. Words to recognise it by go into `classify.rs`.
+
+**A way to read sources.** Implement `Extractor` in its own crate, with fixtures. Call it at the right step in `Reader::read` (cheap and precise first) and give it a name in `labels::extractor`.
+
+**A reason for the wall.** Add a `Cause` and its points in `core/src/scoring.rs`, the data it needs in `Person::reasons`, the sentence in `labels::cause`. It appears on tickets and on the event page, and people can turn it up and down.
+
+**A page.** Struct with `#[derive(Template)]` and a handler in `pages/`, a file in `templates/pages` that extends `layout.html`, a line in `pages::router`. Take `Me` for the person or `Owner` if only the owner may.
+
+**A personal setting.** A field with a default in `store::Settings` (no migration needed), an input in `settings.html`, a line in `me::apply`.
+
+**A table or column.** A new file in `crates/store/migrations`. Never change an old one.
+
+## Tests
+
+`crates/server/src/tests.rs` runs the whole way against a small website on this machine. Extractors are tested with saved feeds and pages in `tests/fixtures`. If a real venue is read wrongly, save its page there first, then fix it.
