@@ -27,7 +27,13 @@ What it does on a visit:
 3. Throws away every event whose title or day is not on the page. If only the time is missing there, the event counts as all day.
 4. Remembers the pages that had events. Next time it opens only those, and asks the model only if their text has changed.
 
-A visit takes one to eight questions. The daily limit (100, `HAPPENINGS_LLM_DAILY_LIMIT`) caps them; *Einstellungen → Betreiben → Agenten* shows how many were used. Page texts go to the server you configured, so a cloud service sees which venues you read.
+A visit takes one to eight questions. The daily limit (300, `HAPPENINGS_LLM_DAILY_LIMIT`) caps them; *Einstellungen → Betreiben → Agenten* shows how many were used. Page texts go to the server you configured, so a cloud service sees which venues you read.
+
+### Pages of single events
+
+Every upcoming event with a page of its own is a job: its page is opened once, the soonest event first, and the model picks out a short text and the genres printed there. If an instance you follow or your index knows them already, they are taken over after a look at the page, without a question. *Jobs* shows what runs, waits, is done or went wrong.
+
+That is one question per event. Three quarters of the daily limit may go into it, the rest is kept for programmes. `HAPPENINGS_LLM_PARALLEL` (1) says how many questions the model gets at the same time; raise it only if your server really answers several at once.
 
 Try it on one address without saving anything:
 

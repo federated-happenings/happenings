@@ -157,6 +157,7 @@ impl Store {
             }
             let (mut venue, mut artists, mut place) = (None, None, None);
             let mut target = None;
+            let mut page = None;
             let days = |n: i64| Some((r.at + Duration::days(n)).timestamp_millis());
             let month = |n: i64| Some((r.at + Duration::days(30 * n)).timestamp_millis());
             let ends = match &r.body {
@@ -168,6 +169,7 @@ impl Store {
                     venue = Some(v.as_str());
                     let ids: Vec<String> = event.performers.iter().map(|p| artist_id(p)).collect();
                     artists = Some(ids.join("\n")).filter(|a| !a.is_empty());
+                    page = event.url.as_deref().filter(|_| event.details.is_some());
                     let end = event
                         .end_date
                         .unwrap_or(event.start_date + Duration::hours(24));
@@ -198,8 +200,8 @@ impl Store {
                     .await?;
             }
             sqlx::query(
-                "INSERT OR REPLACE INTO record (author, id, kind, at, ends, venue, artists, lat, lon, payload, sig, target)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT OR REPLACE INTO record (author, id, kind, at, ends, venue, artists, lat, lon, payload, sig, target, page)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             )
             .bind(&r.author)
             .bind(&r.id)
@@ -213,6 +215,7 @@ impl Store {
             .bind(&signed.payload)
             .bind(&signed.sig)
             .bind(target)
+            .bind(page)
             .execute(&mut *tx)
             .await?;
             taken += 1;
@@ -334,6 +337,13 @@ impl Store {
             asker,
         )
         .await
+    }
+
+    /// Events with this page that somebody has found out more about.
+    pub async fn details(&self, page: &str) -> Result<Vec<Passed>> {
+        let mut all = self.passed("r.page = ?2", page).await?;
+        all.truncate(20);
+        Ok(all)
     }
 
     /// `condition` is one of the above, never something that came in.

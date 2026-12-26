@@ -72,6 +72,11 @@ struct EventPage {
     sources: Vec<Source>,
     share: Share,
     bands: Vec<Band>,
+    /// From the event itself or from its own page, whichever says more.
+    text: Option<String>,
+    genres: String,
+    /// How many sources tell of it.
+    merged: usize,
 }
 
 pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Result<Html<String>> {
@@ -104,7 +109,7 @@ pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
             }
         })
         .collect();
-    let sources = app
+    let mut sources: Vec<Source> = app
         .store
         .observations(id)
         .await?
@@ -132,6 +137,37 @@ pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
             }
         })
         .collect();
+    let merged = sources.len();
+    let mut text = event.description.clone();
+    let mut genres = String::new();
+    let found = app.store.research(id).await?;
+    if let Some(r) = found.filter(|r| r.state == "done" && Some(&r.url) == event.url.as_ref()) {
+        let length = |t: &Option<String>| t.as_ref().map_or(0, |t| t.chars().count());
+        let longer = length(&r.description) > length(&text);
+        genres = r.genres.lines().collect::<Vec<_>>().join(", ");
+        if longer || !genres.is_empty() {
+            let mut how = "Eventseite".to_owned();
+            if let Some(model) = &r.model {
+                how.push_str(&format!(", Sprachmodell ({model})"));
+            }
+            if let Some(via) = &r.via {
+                how.push_str(&format!(", über {via}"));
+            }
+            let link = happenings_core::web_url(&r.source);
+            let host = link.as_deref().and_then(|u| url::Url::parse(u).ok());
+            sources.push(Source {
+                name: host
+                    .and_then(|u| u.host_str().map(str::to_owned))
+                    .unwrap_or_else(|| r.source.clone()),
+                href: link,
+                how,
+                when: labels::ago(r.changed_at),
+            });
+        }
+        if longer {
+            text = r.description;
+        }
+    }
     let mut ticket = show.ticket(&event, Size::A4);
     ticket.why = None; // The page below tells the whole story.
     html(&EventPage {
@@ -158,6 +194,9 @@ pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
         sources,
         share: share::link(&app, &event, &venue).await?,
         bands: plugins::bands(&app, id).await?,
+        text,
+        genres,
+        merged,
         venue,
         event,
     })

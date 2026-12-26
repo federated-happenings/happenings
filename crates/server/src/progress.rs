@@ -35,7 +35,7 @@ enum State {
     },
 }
 
-/// By channel.
+/// By channel, or by event.
 #[derive(Debug, Clone, Default)]
 pub struct Progress(Arc<Mutex<HashMap<i64, State>>>);
 
@@ -66,6 +66,20 @@ impl Progress {
             Some(State::Reading(step)) => Some(*step),
             _ => None,
         }
+    }
+
+    /// Everything that is being read right now.
+    pub fn running(&self) -> Vec<(i64, Step)> {
+        let all = self.all();
+        let mut out: Vec<_> = all
+            .iter()
+            .filter_map(|(id, s)| match s {
+                State::Reading(step) => Some((*id, *step)),
+                State::Done { .. } => None,
+            })
+            .collect();
+        out.sort_by_key(|r| r.0);
+        out
     }
 
     /// (found, new) of a reading somebody asked for a moment ago.

@@ -8,7 +8,7 @@
 use chrono::{DateTime, Duration, Utc};
 use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 use happenings_core::geo::Point;
-use happenings_core::{look, web_url, EventCandidate, Visibility};
+use happenings_core::{look, web_url, Details, EventCandidate, Visibility};
 use serde::{Deserialize, Serialize};
 
 /// Raised when old instances could misread new records.
@@ -386,7 +386,22 @@ pub fn accept_event(mut e: EventCandidate, now: DateTime<Utc>) -> Option<EventCa
     e.provenance.extractor = line(&e.provenance.extractor, 40).unwrap_or_default();
     e.provenance.model = e.provenance.model.and_then(|m| line(&m, 80));
     e.provenance.raw_hash = line(&e.provenance.raw_hash, 128).unwrap_or_default();
+    e.details = e.details.and_then(accept_details);
     Some(e)
+}
+
+fn accept_details(d: Details) -> Option<Details> {
+    Some(Details {
+        description: d.description.and_then(|t| text(&t, 2000)),
+        genres: d
+            .genres
+            .iter()
+            .take(4)
+            .filter_map(|g| line(g, 30))
+            .collect(),
+        source: web_url(&line(&d.source, 500)?)?,
+        model: d.model.and_then(|m| line(&m, 80)),
+    })
 }
 
 /// One line without control characters.

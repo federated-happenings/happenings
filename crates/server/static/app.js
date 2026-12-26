@@ -119,6 +119,18 @@ function watch(){
   },2500);
 }
 watch();
+/* Jobs come and go for hours, so the list is only exchanged. */
+function jobs(){
+  var j=$("jobs");if(!j||!("live"in j.dataset))return;
+  setTimeout(function(){
+    if(document.hidden||j.contains(document.activeElement))return jobs();
+    fetch(location.pathname,{headers:{"X-Requested-With":"happenings"}}).then(function(r){if(!r.ok||r.redirected)throw r;return r.text()}).then(function(html){
+      var n=new DOMParser().parseFromString(html,"text/html").getElementById("jobs");
+      if(n&&n.innerHTML!==j.innerHTML)j.replaceWith(document.adoptNode(n));
+    }).catch(function(){}).then(jobs);
+  },4000);
+}
+jobs();
 
 var typing;
 document.addEventListener("input",function(e){

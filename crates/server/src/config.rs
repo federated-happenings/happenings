@@ -43,6 +43,8 @@ pub struct Config {
     pub llm_key: Option<String>,
     pub llm_daily: u32,
     pub llm_window: usize,
+    /// Questions to the model at the same time.
+    pub llm_parallel: usize,
     /// Starting value of the key agents show.
     pub agent_key: Option<String>,
     /// Instances to follow from the start.
@@ -119,8 +121,9 @@ impl Config {
             llm_url: var("LLM_URL"),
             llm_model: var("LLM_MODEL"),
             llm_key: var("LLM_KEY"),
-            llm_daily: parsed("LLM_DAILY_LIMIT")?.unwrap_or(100),
+            llm_daily: parsed("LLM_DAILY_LIMIT")?.unwrap_or(300),
             llm_window: parsed("LLM_WINDOW")?.unwrap_or(16_000),
+            llm_parallel: parsed("LLM_PARALLEL")?.unwrap_or(1),
             agent_key: var("AGENT_KEY"),
             follow: list("FOLLOW"),
             sync_every: std::time::Duration::from_secs(
@@ -160,6 +163,7 @@ impl Config {
             llm_key: None,
             llm_daily: 100,
             llm_window: 16_000,
+            llm_parallel: 1,
             agent_key: None,
             follow: Vec::new(),
             sync_every: std::time::Duration::from_secs(1800),

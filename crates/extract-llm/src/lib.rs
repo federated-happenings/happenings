@@ -6,6 +6,7 @@
 //! only if its title and its day are really on the page.
 
 mod answer;
+pub mod details;
 mod page;
 
 pub use answer::{answer, confirm, tour_answer, when, Answer};

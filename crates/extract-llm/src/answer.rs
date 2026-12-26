@@ -243,7 +243,7 @@ fn recheck(
     Some(c)
 }
 
-fn tokens(text: &str) -> HashSet<String> {
+pub(crate) fn tokens(text: &str) -> HashSet<String> {
     text.to_lowercase()
         .split(|c: char| !c.is_alphanumeric())
         .filter(|w| !w.is_empty())
@@ -252,7 +252,7 @@ fn tokens(text: &str) -> HashSet<String> {
 }
 
 /// Most words of `s` are on the page.
-fn printed(s: &str, words: &HashSet<String>) -> bool {
+pub(crate) fn printed(s: &str, words: &HashSet<String>) -> bool {
     let own = tokens(s);
     let there = own.iter().filter(|w| words.contains(*w)).count();
     !own.is_empty() && there * 10 >= own.len() * 7

@@ -6,6 +6,7 @@ mod app;
 mod artists;
 mod events;
 mod feeds;
+mod jobs;
 mod join;
 mod me;
 mod members;
@@ -104,6 +105,9 @@ pub fn router(app: App) -> Router {
         .route("/ort/{id}/lesen", post(venues::read_now))
         .route("/ort/{id}/angaben", post(venues::save))
         .route("/ort/{id}/entfernen", post(venues::delete))
+        .route("/jobs", get(jobs::show))
+        .route("/jobs/nochmal", post(jobs::again))
+        .route("/jobs/{id}/nochmal", post(jobs::once_more))
         .route("/betreiben", get(operate::show))
         .route("/betreiben/person", post(members::add))
         .route("/betreiben/person/{id}/entfernen", post(members::remove))
@@ -164,6 +168,8 @@ pub struct MenuItem {
     pub counts: bool,
     /// Not a place but about the person: sits apart, at the bottom left on a desktop.
     pub apart: bool,
+    /// Only where there is room: on a phone the way leads over the venues.
+    pub wide: bool,
 }
 
 /// The areas of the settings: key, address, name. A new one is a line here, an icon in
@@ -206,6 +212,8 @@ pub struct Page {
     pub theme: String,
     pub text: String,
     pub going: usize,
+    /// Looks after venues, so the jobs are in the menu.
+    pub curator: bool,
     /// Without menu: login, first start, errors.
     pub bare: bool,
     /// The page belongs to a guest and wears their colours (DESIGN.md, Guests).
@@ -231,6 +239,7 @@ impl Page {
                 .values()
                 .filter(|a| **a == Answer::Yes)
                 .count(),
+            curator: person.profile.role >= Role::Curator,
             ..Page::default()
         }
     }
@@ -299,9 +308,11 @@ impl Page {
             ("entdecken", "/entdecken", "Entdecken"),
             ("dabei", "/dabei", "Dabei"),
             ("orte", "/orte", "Orte"),
+            ("jobs", "/jobs", "Jobs"),
             ("einstellungen", "/einstellungen", "Einstellungen"),
         ]
         .into_iter()
+        .filter(|(key, ..)| self.curator || *key != "jobs")
         .map(|(key, href, label)| MenuItem {
             key,
             href,
@@ -309,6 +320,7 @@ impl Page {
             current: key == self.nav,
             counts: key == "dabei",
             apart: key == "einstellungen",
+            wide: key == "jobs",
         })
         .collect()
     }

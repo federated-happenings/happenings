@@ -24,6 +24,7 @@ mod present;
 mod progress;
 mod publish;
 mod reader;
+mod research;
 mod schedule;
 mod share;
 mod style;
@@ -58,6 +59,8 @@ pub struct Inner {
     pub reading: tokio::sync::Mutex<()>,
     /// Which channels are being read, so that nobody reads one twice.
     pub progress: progress::Progress,
+    /// Which events are being looked into, by event.
+    pub researching: progress::Progress,
     /// Only one round of plugins at a time.
     pub annotating: tokio::sync::Mutex<()>,
     /// Only one delivery to the index at a time.
@@ -87,7 +90,7 @@ impl App {
             bail!("HAPPENINGS_LLM_URL and HAPPENINGS_LLM_MODEL belong together");
         }
         let model = agent::Setup::from_config(&config)
-            .map(|s| agent::Model::new(s, config.llm_window))
+            .map(|s| agent::Model::new(s, config.llm_window, config.llm_parallel))
             .transpose()?
             .map(Arc::new);
         Ok(App(Arc::new(Inner {
@@ -100,6 +103,7 @@ impl App {
             limits: Default::default(),
             reading: tokio::sync::Mutex::new(()),
             progress: Default::default(),
+            researching: Default::default(),
             annotating: tokio::sync::Mutex::new(()),
             publishing: tokio::sync::Mutex::new(()),
         })))
