@@ -1,0 +1,59 @@
+# One instance for several people on a server of its own, with HTTPS. See docs/community.md.
+#
+#   cp .env.example .env   # domain, token, mailbox
+#   docker compose up -d --build
+#
+# With an index next to it (INDEX_DOMAIN and INDEX_TOKEN in .env):
+#   docker compose --profile index up -d --build
+
+services:
+  happenings:
+    build: ../..
+    image: happenings:local
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      HAPPENINGS_DATA_DIR: /data
+      HAPPENINGS_LISTEN: 0.0.0.0:4277
+      HAPPENINGS_PUBLIC_URL: https://${DOMAIN:?set DOMAIN in .env}
+      HAPPENINGS_ADMIN_TOKEN: ${HAPPENINGS_ADMIN_TOKEN:?set HAPPENINGS_ADMIN_TOKEN in .env}
+    volumes: ["instance:/data"]
+    # Not published: only Caddy talks to it.
+    expose: ["4277"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  index:
+    profiles: [index]
+    image: happenings:local
+    command: ["/usr/local/bin/happenings", "index"]
+    restart: unless-stopped
+    depends_on: [happenings]
+    environment:
+      HAPPENINGS_NAME: ${INDEX_NAME:-Index}
+      HAPPENINGS_PUBLIC_URL: https://${INDEX_DOMAIN:-}
+      HAPPENINGS_ADMIN_TOKEN: ${INDEX_TOKEN:-}
+    volumes: ["index:/data"]
+    expose: ["4277"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN}
+      # Without an index this name leads nowhere and needs no certificate.
+      INDEX_DOMAIN: ${INDEX_DOMAIN:-http://index.invalid}
+    ports: ["80:80", "443:443", "443:443/udp"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+    depends_on: [happenings]
+
+volumes:
+  instance:
+  index:
+  certificates:

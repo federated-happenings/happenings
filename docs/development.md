@@ -11,6 +11,9 @@ crates/output-*        calendars and invitations
 crates/server/src
   reader.rs            web address → candidates (feed, page, event pages)
   agent.rs             the built-in agent: opens pages, asks the model
+  auth.rs              who is asking: sessions, roles, cookies
+  community.rs         who may join, limits (ADR 0021)
+  passkey.rs           checks passkeys
   desk.rs              what agents from outside can do; doors in pages/agents.rs
   network.rs           who we are, and reading those we follow
   publish.rs           what we say, and telling an index
@@ -38,7 +41,7 @@ In debug builds static files are read from disk: reload to see a change in CSS o
 
 **A reason for the wall.** Add a `Cause` and its points in `core/src/scoring.rs`, the data it needs in `Person::reasons`, the sentence in `labels::cause`. It appears on tickets and on the event page, and people can turn it up and down.
 
-**A page.** Struct with `#[derive(Template)]` and a handler in `pages/`, a file in `templates/pages` that extends `layout.html`, a line in `pages::router`. Take `Me` for the person or `Owner` if only the owner may.
+**A page.** Struct with `#[derive(Template)]` and a handler in `pages/`, a file in `templates/pages` that extends `layout.html`, a line in `pages::router`. Take `Me` for the person, `Curator` if it changes venues, `Admin` if it is about running the instance.
 
 **A kind of record for the network.** A variant of `Body` in `network/src/lib.rs` with its own `accept`, written in `publish::statements`, taken in `network::absorb`. Old instances cannot read it, so raise `FORMAT` only if they must not ignore it.
 

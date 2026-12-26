@@ -1,0 +1,17 @@
+# No access log on purpose: who opened what and when is nobody's business.
+{$DOMAIN} {
+	encode zstd gzip
+	header Strict-Transport-Security "max-age=31536000"
+	request_body {
+		max_size 4MB
+	}
+	reverse_proxy happenings:4277
+}
+
+{$INDEX_DOMAIN} {
+	encode zstd gzip
+	request_body {
+		max_size 4MB
+	}
+	reverse_proxy index:4277
+}
