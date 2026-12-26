@@ -8,7 +8,7 @@ happenings is a wall of posters. Events are pasted up, news is pasted over, and 
 
 ## Principles
 
-1. **What, then when, then the rest.** The title is the picture and fills the sheet. The date is second and always sits at the foot. Time follows the date at about half its size. Category, distance and price are small.
+1. **What, then when, then the rest.** The headline is the picture and fills the sheet: the people at concerts and club nights, otherwise the title (see Who comes first). The date is second and always sits at the foot. Time follows the date at about half its size. Category, distance and price are small.
 2. **Size says how well it fits you.** Sheets are A-series paper. The best match is A4, good matches are A5, the rest is A6. Two A6 make one A5, two A5 make one A4, so the wall always closes without holes. Every A4 sheet says in one sentence why it is big. Only fit decides the size, never the quality of a venue's design.
 3. **Orange is yours.** `tear` appears with your decision: while you tear the Yes stub, on "Dabei", in the stack and in your evening. Before that every stub is plain paper, so the events stay the loudest thing on the wall.
 4. **Paste over, never erase.** A cancelled event or a new date gets a strip in `paste`. The old date stays readable below it. The interface does what the data model does: annotate, never overwrite.
@@ -38,11 +38,23 @@ One typeface, Bricolage Grotesque, in two cuts. **Narrow shouts, wide speaks.** 
 
 ### Fitting a title
 
-Titles come from other people's websites, so they can be anything. The server sends two numbers with each sheet: `--word`, the length of the longest word, and `--chars`, the length of the title. The stylesheet computes the size.
+Titles come from other people's websites, so they can be anything. The server measures each headline in its typeface and sends how wide it is on one line (`--w1`), on two (`--w2`) and so on, up to twelve. The stylesheet knows the free room between head and date and takes the largest size that fits it. A headline never touches the date.
 
-- Insert soft hyphens into words longer than 14 letters, or the whole title shrinks to fit that word.
+- Words longer than 14 letters may be hyphenated by the browser. Names are never hyphenated.
 - A title longer than 60 characters never goes on A6. Use A5 or the timetable.
+- The longest title above 40 letters gets the A5 sheet.
 - For a run write "bis 14.2." in place of the date and leave out the time.
+
+### Who comes first
+
+Every club has a "Clubnight". What differs are the people, so they are the headline of concerts and parties, one name per line, and the title stands small below them.
+
+- If the title names one of them already ("Lotte Fluss + Band"), it stays the headline. The others follow small: "mit Rasterfeld".
+- At a workshop, a reading or a festival the title stays the headline, too.
+- Whoever you follow comes first, then the order of the venue.
+- A4 shows eight names, A5 six in a row with commas, A6 three. The rest is a number: "Clubnight, 2 mehr".
+- Lists do the same: people, then kind, title and venue.
+- On an artist's own page the title leads. Who plays is clear there.
 
 ## Shape and space
 
@@ -93,7 +105,7 @@ A wall of real posters looks coherent because format, glue and tear strip are th
 - **Quieter when smaller.** A4 may carry a motif, A5 and A6 colours and mark, the timetable only the colours behind the date.
 - **Mark.** One colour, printed in the guest's ink, 36px high on A4 (24px below a motif), 24px on A5, 20px on A6, times `--ms` so that square marks are as present as long ones. It is a mask, never a picture: no boxes, no second colour.
 - **Motif.** Shown whole or cropped at the edges only. No text of ours on it, no tint, no animation.
-- **Type.** The title may speak in one of five faces, the one closest to the guest's own: narrow (ours, Bricolage), wide (Archivo), serif (DM Serif Display), mono (JetBrains Mono), round (Fredoka). Set `data-face`; `--cw` and `--ca` keep titles fitting. Dates, times and facts stay in ours, so the wall can be read at a glance.
+- **Type.** The title may speak in one of five faces, the one closest to the guest's own: narrow (ours, Bricolage), wide (Archivo), serif (DM Serif Display), mono (JetBrains Mono), round (Fredoka). Set `data-face`; the server measures it, so titles keep fitting. Dates, times and facts stay in ours, so the wall can be read at a glance.
 - **Where it comes from.** Colours, face and mark are read from the guest's website as a proposal. Whoever runs the instance can change them.
 - **Orange.** A guest may use orange paper. The stubs stay below the perforation and keep their words.
 - **Rights.** A mark names the venue whose event it is, and is printed only on the instance that chose to. A motif comes only from the venue, the organizer or the artist. Flyers and story images are still deleted after extraction.
@@ -189,7 +201,15 @@ One event as a sheet of A-series paper. Send title, date, time, category, venue,
 - Head: venue as mark or name, and the pictogram. Middle: title. Foot: date and time, then category, distance and price.
 - Use A4 once per phone screen, for the best match, and always with a reason.
 - On a wall put sheets in `hp-wall`. It folds to 2, 4 or 6 columns by its own width.
+- The headline is the title or the people, see Who comes first. Below it, small, whatever of the two is left.
 - Order on the wall is by fit. Offer the timetable below it for order by date.
+
+### Discover
+
+One sheet after the other, the best match first.
+
+- **Desktop:** the sheet as large as the window allows, beside it what there is to know (who plays, with *Folgen*, text, times, price), and the next four sheets as A6.
+- **Phone:** only the sheet. *Rückseite* turns it over and shows the same facts.
 
 ### GuestSheets
 
@@ -229,7 +249,7 @@ All coming days side by side, as one band that scrolls sideways.
 
 - It is a band and not a month grid, because a band glides under a touchpad or a finger and has no page to turn. Scrolling is the browser's own; a script never moves it by itself.
 - A day with events is as wide as a slip, a day without is narrow. Ten and more empty days in a row, beyond the next two weeks, are one narrow column.
-- A slip has time, title, kind and venue in the guest's colours. It has no stubs, the whole slip leads to the event. A given answer lies at its foot, *Dabei* in `tear`.
+- A slip has time, headline, kind and venue in the guest's colours. The headline is the people or the title, as in lists (see Who comes first). It has no stubs, the whole slip leads to the event. A given answer lies at its foot, *Dabei* in `tear`.
 - Month and day stay in view while you scroll. Today is filled with `ink`.
 - The stack above it shows on `paper` which days are in view and leads to them, the months do the same. Days are places here, not filters. On a phone the stack is left out, the band says the same.
 - The band is as high as the room that is left. Only a day with more slips than that scrolls downwards.

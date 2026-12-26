@@ -6,7 +6,15 @@ var S={Konzert:"loud",Party:"loud",Film:"watch",Lesung:"watch",Ausstellung:"watc
 var L={yes:"Ja",maybe:"Vielleicht",no:"Nein",going:"Dabei",back:"Ändern",off:"Abgerissen"};
 function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
 function pic(k){return P[k]?'<svg class="hp-pic" viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="'+P[k]+'"/></svg>':""}
-function fit(t){var w=String(t).split(/[\s\u00ad-]+/).reduce(function(m,x){return Math.max(m,x.length)},4);return"--word:"+w+";--chars:"+Math.max(10,String(t).replace(/\u00ad/g,"").length)}
+/* The server measures the letters (happenings_poster::widths); here an average has to do. */
+function fit(t){
+  var words=String(t).split(/\s+/),out=[],least=Math.max.apply(null,words.map(function(w){return w.length})),last=99;
+  for(var room=least;room<=String(t).length;room++){
+    var n=1,at=-1;words.forEach(function(w){if(at+1+w.length>room){n++;at=w.length}else at+=1+w.length});
+    if(n<last&&n<=12){last=n;out.push("--w"+n+":"+(room*.47).toFixed(2))}
+  }
+  return out.join(";");
+}
 function stubs(a,title){
   var b=function(v){return'<button class="hp-stub" name="answer" value="'+v+'" aria-label="'+L[v]+": "+esc(title)+'">'+L[v]+"</button>"};
   var z='<button class="hp-back" name="answer" value="open">'+L.back+"</button>";
@@ -25,7 +33,7 @@ function ticket(e){
   var when=e.moved?'<p class="hp-was">statt '+esc(e.date)+", "+esc(e.time)+"</p>":'<p class="hp-when"><span>'+esc(e.date)+"</span><span>"+esc(e.time||"")+"</span></p>";
   var art=e.size==="a4"&&e.art||"";
   var head='<p class="hp-head"><span>'+(e.mark?e.mark+'<span class="hp-sr">'+esc(e.venue)+"</span>":esc(e.venue))+"</span>"+pic(e.kind)+"</p>";
-  return'<article class="hp-ticket" data-size="'+(e.size||"a6")+'" data-stock="'+(S[e.kind]||"")+'" data-answer="'+(e.answer||"open")+'" data-title="'+esc(e.title)+'" style="'+fit(e.title)+look(e)+'"><div class="hp-sheet">'+art+head+'<h3 class="hp-title">'+link(e)+"</h3>"+(e.why?'<p class="hp-why">'+esc(e.why)+"</p>":"")+paste+when+'<p class="hp-facts"><span>'+esc(e.kind)+", "+esc(e.km)+"</span><span>"+esc(e.price)+'</span></p></div><form class="hp-stubs" method="post" aria-live="polite">'+(e.off?'<span class="hp-gap"><span>Findet nicht statt</span></span>':stubs(e.answer,e.title))+"</form></article>";
+  return'<article class="hp-ticket" data-size="'+(e.size||"a6")+'" data-stock="'+(S[e.kind]||"")+'" data-answer="'+(e.answer||"open")+'" data-title="'+esc(e.title)+'" style="'+look(e).slice(1)+'"><div class="hp-sheet">'+art+head+'<h3 class="hp-title"><span class="hp-fit" style="'+fit(e.title)+'">'+esc(e.title)+"</span></h3>"+(e.sub?'<p class="hp-sub">'+esc(e.sub)+"</p>":"")+(e.why?'<p class="hp-why">'+esc(e.why)+"</p>":"")+paste+when+'<p class="hp-facts"><span>'+esc(e.kind)+", "+esc(e.km)+"</span><span>"+esc(e.price)+"</span></p>"+(e.href?'<a class="hp-link" href="'+esc(e.href)+'" aria-label="'+esc(e.title)+'"></a>':"")+'</div><form class="hp-stubs" method="post" aria-live="polite">'+(e.off?'<span class="hp-gap"><span>Findet nicht statt</span></span>':stubs(e.answer,e.title))+"</form></article>";
 }
 function line(e){
   var y=e.answer,d=String(e.date).split(" ");

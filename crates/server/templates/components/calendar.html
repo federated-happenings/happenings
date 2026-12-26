@@ -2,11 +2,11 @@
 {% for m in months %}<section class="hp-month" aria-label="{{ m.name }} {{ m.year }}"><h2>{{ m.name }}{% if m.name == "Januar" || loop.first %} {{ m.year }}{% endif %}</h2><ol>
 {% for d in m.days %}<li id="t-{{ d.date }}" class="hp-day{% if d.posters.is_empty() %} hp-free{% endif %}{% if d.monday() %} hp-monday{% endif %}"{% if d.today %} aria-current="date"{% endif %}>
 <h3{% if d.weekend() %} class="hp-end"{% endif %}>{% if let Some(last) = d.last() %}<small>bis</small>{{ last }}.{% else %}<small>{{ d.weekday() }}</small>{{ d.number() }}.{% endif %}</h3>
-{% if !d.posters.is_empty() %}<ul>{% for p in d.posters %}<li class="hp-slip" data-id="{{ p.id }}" data-stock="{{ p.stock }}" data-answer="{{ p.answer }}" data-face="{{ p.face }}" style="{{ p.style }}">
+{% if !d.posters.is_empty() %}<ul>{% for p in d.posters %}<li class="hp-slip" data-id="{{ p.id }}" data-stock="{{ p.stock }}" data-answer="{{ p.answer }}" data-face="{{ p.face }}" style="{{ p.style }};--word:{{ p.word() }}">
 {% if p.cancelled %}<p class="hp-news">Abgesagt</p>{% else if p.was.is_some() %}<p class="hp-news">Neuer Termin</p>{% endif %}
 <p class="hp-slip-when"><b>{{ p.time }}</b>{% if !p.icon.is_empty() %}<svg class="hp-pic" viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="{{ p.icon }}"/></svg>{% endif %}</p>
-<h4 lang="de"><a class="hp-link" href="/event/{{ p.id }}">{{ p.title }}</a></h4>
-<p>{{ p.kind }}, {{ p.venue }}</p>
+<h4{% if p.names.is_empty() %} lang="de"{% endif %}><a class="hp-link" href="/event/{{ p.id }}">{{ p.head() }}</a></h4>
+<p>{{ p.kind }}{% if !p.with.is_empty() %} mit {{ crate::labels::people(p.with, 4) }}{% endif %}, {{ p.place() }}</p>
 {% if p.answer == "yes" || p.answer == "maybe" %}<p class="hp-said">{{ p.answered() }}</p>{% endif %}
 </li>{% endfor %}</ul>{% endif %}
 </li>

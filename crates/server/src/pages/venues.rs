@@ -4,7 +4,7 @@ use super::events::FollowForm;
 use super::{feeds, html, return_path, slug, Page};
 use crate::auth::{Curator, Me};
 use crate::error::{AppError, Result};
-use crate::present::{Line, Person, Poster, Presenter, Ticket, World};
+use crate::present::{Line, Person, Poster, Presenter, Size, Ticket, World};
 use crate::progress::Claim;
 use crate::reader::parse_address;
 use crate::style::{self, Style};
@@ -220,6 +220,7 @@ pub async fn show(
         world: &world,
         person: &person,
         tz: app.config.tz,
+        host: None,
     };
     let events: Vec<&EventRow> = world.events.iter().filter(|e| e.venue_id == id).collect();
     let events_empty = events.is_empty();
@@ -298,15 +299,15 @@ pub async fn show(
             .map(labels::distance)
             .unwrap_or_default(),
         follows: person.follows.venues.contains(&id),
-        sample: events.first().map(|e| Ticket {
-            p: Poster {
+        sample: events.first().map(|e| {
+            let mut t = show.ticket(e, Size::A6);
+            t.p = Poster {
                 id: 0,
                 was: None,
                 cancelled: false,
-                ..show.poster(e)
-            },
-            size: "a6",
-            why: None,
+                ..t.p
+            };
+            t
         }),
         lines: show.lines(events),
         curator: person.profile.role >= Role::Curator,

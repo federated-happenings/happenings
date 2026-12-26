@@ -27,6 +27,6 @@
 {% if let Some((href, n)) = more %}<p style="margin-top:12px"><a class="hp-btn" href="{{ href }}" data-swap>Mehr zeigen, noch {{ n }}</a></p>{% endif %}
 {% if !running.is_empty() %}<h2>Läuft gerade</h2>{% call ui::lines(running) %}{% endif %}
 </div>
-<aside><h2>Dabei</h2>{% if next.is_empty() %}<p class="p">Noch nichts abgerissen.</p>{% else %}<ol class="hp-eve">{% for l in next %}<li><a class="hp-own" href="/event/{{ l.p.id }}"><span style="font-size:23px">{{ l.p.date }}</span><div><b>{{ l.p.title }}</b><small>{{ l.p.time }} {{ l.p.venue }}</small></div></a></li>{% endfor %}</ol>{% endif %}</aside>
+<aside><h2>Dabei</h2>{% if next.is_empty() %}<p class="p">Noch nichts abgerissen.</p>{% else %}<ol class="hp-eve">{% for l in next %}<li><a class="hp-own" href="/event/{{ l.p.id }}"><span style="font-size:23px">{{ l.p.date }}</span><div><b>{{ l.p.first(2) }}</b><small>{{ l.p.time }} {{ l.p.place() }}</small></div></a></li>{% endfor %}</ol>{% endif %}</aside>
 </div>
 {% endblock %}

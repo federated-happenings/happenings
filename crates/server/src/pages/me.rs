@@ -45,6 +45,7 @@ pub async fn going(State(app): State<App>, Me(me): Me) -> Result<Html<String>> {
         world: &world,
         person: &person,
         tz,
+        host: None,
     };
     let mut days: Vec<(String, Vec<Slip>)> = Vec::new();
     let mut before: Option<&EventRow> = None;
@@ -63,9 +64,9 @@ pub async fn going(State(app): State<App>, Me(me): Me) -> Result<Html<String>> {
             event: e.id,
             walk: gap.and_then(|b| walk(world.venue(&b.venue_id)?, world.venue(&e.venue_id)?)),
             clash: gap.and_then(|b| overlap((b.end_date? - e.start_date).num_minutes())),
-            title: p.title,
+            title: p.head(),
+            venue: p.place(),
             time: p.time,
-            venue: p.venue,
             maybe: p.answer == "maybe",
             cancelled: p.cancelled,
         };

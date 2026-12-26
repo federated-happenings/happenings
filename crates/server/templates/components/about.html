@@ -1,0 +1,8 @@
+{# What there is to know about the event on the sheet. Needs `t` (Ticket), `told`, `facts` and `artists`. #}
+<h2 lang="de">{{ t.p.title }}</h2>
+{% if !told.genres.is_empty() %}<p class="b">{{ told.genres }}</p>{% endif %}
+{% if !artists.is_empty() %}<div class="tight">{% for (id, name, on) in artists %}<div class="row"><a href="/kuenstler/{{ id }}"><b>{{ name }}</b></a>{% call ui::follow("kuenstler", id, *on) %}</div>{% endfor %}</div>{% endif %}
+{% if let Some(text) = told.text %}<p class="told">{{ text }}</p>{% endif %}
+{% if !facts.0.is_empty() %}<div class="facts">{% for (label, value) in facts.0 %}<div><small>{{ label }}</small><b>{{ value }}</b></div>{% endfor %}</div>{% endif %}
+<p class="b">{{ t.p.venue }}{% if !t.p.distance.is_empty() %}, {{ t.p.distance }}{% endif %}</p>
+<p><a class="crumb" href="/event/{{ t.p.id }}">Alle Angaben</a></p>

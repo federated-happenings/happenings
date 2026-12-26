@@ -144,6 +144,16 @@ pub fn count(n: usize, one: &str, many: &str) -> String {
     format!("{n} {}", if n == 1 { one } else { many })
 }
 
+/// "Lotte Fluss, Rasterfeld und 3 weitere"
+pub fn people(names: &[String], most: usize) -> String {
+    let more = names.len().saturating_sub(most);
+    let shown = names[..names.len() - more].join(", ");
+    match more {
+        0 => shown,
+        n => format!("{shown} und {n} weitere"),
+    }
+}
+
 pub fn role(r: happenings_store::Role) -> &'static str {
     match r {
         happenings_store::Role::Member => "Mitglied",

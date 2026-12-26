@@ -105,12 +105,12 @@ button{font:inherit;color:inherit;border:0;border-radius:0;background:none;paddi
 @font-face{font-family:"Guest Mono";src:url("/static/fonts/Guest-Mono-latin.woff2") format("woff2");font-weight:800;font-display:swap}
 @font-face{font-family:"Guest Round";src:url("/static/fonts/Guest-Round-latin.woff2") format("woff2");font-weight:650;font-display:swap}
 /* The guest's voice: five faces for titles, everything else stays ours.
-   --cw is the width of a letter, --ca its share of the area; both let the title fit. */
-:root,[data-face=narrow]{--font-guest:var(--font-narrow);--fw:800;--lh:.86;--cw:.4;--ca:.4}
-[data-face=wide]{--font-guest:"Guest Wide","Arial Black",var(--font-text);--lh:.94;--cw:.66;--ca:.8}
-[data-face=serif]{--font-guest:"Guest Serif",Georgia,serif;--fw:400;--lh:.96;--cw:.56;--ca:.68}
-[data-face=mono]{--font-guest:"Guest Mono",ui-monospace,monospace;--lh:.98;--cw:.62;--ca:.8}
-[data-face=round]{--font-guest:"Guest Round",ui-rounded,var(--font-text);--fw:650;--lh:.92;--cw:.57;--ca:.66}
+   --cw is the width of a letter, for headings outside the sheets. */
+:root,[data-face=narrow]{--font-guest:var(--font-narrow);--fw:800;--lh:.86;--cw:.4}
+[data-face=wide]{--font-guest:"Guest Wide","Arial Black",var(--font-text);--lh:.94;--cw:.66}
+[data-face=serif]{--font-guest:"Guest Serif",Georgia,serif;--fw:400;--lh:.96;--cw:.56}
+[data-face=mono]{--font-guest:"Guest Mono",ui-monospace,monospace;--lh:.98;--cw:.62}
+[data-face=round]{--font-guest:"Guest Round",ui-rounded,var(--font-text);--fw:650;--lh:.92;--cw:.57}
 
 /* Ticket: one event, one sheet of A-series paper.
    --gp and --gi are the guest's paper and ink; without them the category paper is used. */
@@ -120,14 +120,11 @@ button{font:inherit;color:inherit;border:0;border-radius:0;background:none;paddi
 [data-stock=loud]{--st:var(--stock-loud);--si:var(--on-stock)}
 [data-stock=watch]{--st:var(--stock-watch);--si:var(--on-stock)}
 [data-stock=join]{--st:var(--stock-join);--si:var(--on-stock)}
-.hp-sheet{--pad:10px;--room:.36;--cap:32cqi;--date:18cqi;flex:1;min-height:0;padding:var(--pad);display:flex;flex-direction:column;background:var(--gp,var(--st));color:var(--gi,var(--si));overflow:hidden;
+.hp-sheet{--pad:10px;--cap:32cqi;--date:18cqi;flex:1;min-height:0;padding:var(--pad);display:flex;flex-direction:column;background:var(--gp,var(--st));color:var(--gi,var(--si));overflow:hidden;
   -webkit-mask:radial-gradient(circle at 50% 100%,#0000 var(--hole),#000 calc(var(--hole) + .5px)) 0 100%/var(--pitch) 100% round no-repeat;
   mask:radial-gradient(circle at 50% 100%,#0000 var(--hole),#000 calc(var(--hole) + .5px)) 0 100%/var(--pitch) 100% round no-repeat}
-/* A venue name on two lines takes room from the title. */
-[data-size=a6][data-long] .hp-sheet{--room:.27}
-[data-size=a5] .hp-sheet{--room:.15;--cap:20cqi;--date:12.5cqi}
-[data-size=a4] .hp-sheet{--pad:14px;--room:.6}
-[data-size=a4]:has(.hp-why) .hp-sheet{--room:.5}
+[data-size=a5] .hp-sheet{--cap:20cqi;--date:12.5cqi}
+[data-size=a4] .hp-sheet{--pad:14px}
 /* Head: who invites, and what kind of event */
 .hp-head{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;min-height:16px;font-size:var(--small);line-height:1.3;font-weight:700}
 .hp-head svg,.hp-pic{width:16px;height:16px;fill:currentColor;flex:none}
@@ -137,9 +134,16 @@ span.hp-mark{background:currentColor;-webkit-mask:var(--mark) 0 0/contain no-rep
 .hp-head:has(.hp-mark){align-items:flex-start}
 [data-size=a5] .hp-mark{height:calc(24px*var(--ms,1));max-width:40cqi}
 [data-size=a4] .hp-head{font-size:var(--body);line-height:1.3}[data-size=a4] .hp-head .hp-pic{width:22px;height:22px}[data-size=a4] .hp-head .hp-mark{height:calc(36px*var(--ms,1));max-width:55cqi}
-/* The title is the picture. --word = longest word, --chars = all characters. */
-.hp-title{flex:1;min-height:0;margin:.12em 0 0 -.02em;font-family:var(--font-guest);font-weight:var(--fw);letter-spacing:-.01em;line-height:var(--lh);hyphens:auto;hyphenate-limit-chars:12 5 4;overflow-wrap:break-word;
-  font-size:max(16px,min(var(--cap),calc((100cqi - 2*var(--pad))/(var(--word)*var(--cw))),calc(100cqi*sqrt(var(--room)/(var(--chars)*var(--ca))))))}
+/* The headline is the picture: the title, or the people. --w1, --w2 … say how wide it is on one
+   line, on two and so on, in units of its size. The largest size that fits the free room wins. */
+.hp-title{flex:1;min-height:0;margin:5px 0 0;padding-bottom:4px;container-type:size;overflow:clip;overflow-clip-margin:6px;font-size:inherit}
+.hp-fit{display:block;margin-left:-.02em;font-family:var(--font-guest);font-weight:var(--fw);letter-spacing:-.01em;line-height:var(--lh);hyphens:auto;hyphenate-limit-chars:12 5 4;overflow-wrap:break-word;
+  font-size:max(12px,min(var(--cap),.98*max(min(100cqw/var(--w1,99),100cqh/(1*var(--lh))),min(100cqw/var(--w2,99),100cqh/(2*var(--lh))),min(100cqw/var(--w3,99),100cqh/(3*var(--lh))),min(100cqw/var(--w4,99),100cqh/(4*var(--lh))),min(100cqw/var(--w5,99),100cqh/(5*var(--lh))),min(100cqw/var(--w6,99),100cqh/(6*var(--lh))),min(100cqw/var(--w7,99),100cqh/(7*var(--lh))),min(100cqw/var(--w8,99),100cqh/(8*var(--lh))),min(100cqw/var(--w9,99),100cqh/(9*var(--lh))),min(100cqw/var(--w10,99),100cqh/(10*var(--lh))),min(100cqw/var(--w11,99),100cqh/(11*var(--lh))),min(100cqw/var(--w12,99),100cqh/(12*var(--lh))))))}
+.hp-fit span{display:block}
+/* Below it, small: the title if the people lead, or who else is there. */
+.hp-sub{font-size:var(--small);line-height:1.25;font-weight:700;margin:2px 0 8px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;flex:none}
+[data-size=a5] .hp-sub{font-size:var(--body);-webkit-line-clamp:1}
+[data-size=a4] .hp-sub{font-size:18px;margin-bottom:10px;-webkit-line-clamp:3}
 .hp-why{font-size:var(--body);line-height:1.3;margin-bottom:14px;font-weight:400}
 /* Facts: date, then time, always at the foot and always in our type */
 .hp-when{position:relative;display:flex;align-items:baseline;gap:.22em;font-family:var(--font-narrow);font-weight:800;font-feature-settings:"tnum";letter-spacing:-.01em;line-height:.8;white-space:nowrap;font-size:var(--date);margin-bottom:.22em}
@@ -149,7 +153,7 @@ span.hp-mark{background:currentColor;-webkit-mask:var(--mark) 0 0/contain no-rep
 [data-size=a4] .hp-facts{font-size:var(--body);line-height:1.3}
 /* A motif from the organizer: untouched, our facts below it */
 .hp-art{flex:1;min-height:0;display:block;width:calc(100% + 2*var(--pad));margin:calc(-1*var(--pad)) calc(-1*var(--pad)) 12px;object-fit:cover}
-.hp-art~.hp-title{flex:none;margin:0 0 14px -.02em;font-size:min(16cqi,calc((100cqi - 2*var(--pad))/(var(--chars)*var(--ca))))}
+.hp-art~.hp-title{flex:0 0 18cqi;margin:0 0 10px}
 .hp-art~.hp-head{margin-bottom:10px}
 [data-size=a4] .hp-art~.hp-head .hp-mark{height:24px}
 
@@ -178,8 +182,6 @@ span.hp-mark{background:currentColor;-webkit-mask:var(--mark) 0 0/contain no-rep
 
 /* Paste strip: news goes on top in date size, the old date stays below it */
 .hp-sheet>.hp-paste{display:flex;align-items:center;justify-content:space-between;margin:0 calc(-1*var(--pad)) 8px;padding:.17em var(--pad);background:var(--paste);color:var(--on-paste);font-family:var(--font-narrow);font-weight:800;font-feature-settings:"tnum";font-size:var(--date);line-height:.9;letter-spacing:-.01em;white-space:nowrap}
-:has(>.hp-paste) .hp-title{--room:.2}
-[data-size=a5] :has(>.hp-paste) .hp-title{--room:.08}
 .hp-paste i{font:600 var(--small)/1.2 var(--font-text);letter-spacing:0}
 .hp-was{font-size:var(--small);line-height:1.3;font-weight:600;margin-bottom:2px}
 .hp-in{animation:hp-paste var(--t-paste) var(--e-paste) both}
@@ -187,11 +189,12 @@ span.hp-mark{background:currentColor;-webkit-mask:var(--mark) 0 0/contain no-rep
 .hp-paste-in{animation:hp-strip var(--t-paste) var(--e-paste) both}
 @keyframes hp-strip{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
 
+/* The whole sheet or row is the link. */
 .hp-link{text-decoration:none}
-.hp-link::after{content:"";position:absolute;inset:0}
+.hp-sheet>.hp-link,.hp-link::after{content:"";position:absolute;inset:0}
 .hp-sheet,.hp-line{position:relative}
 .hp-line form{position:relative}
-@media (hover:hover){.hp-link:hover{text-decoration:underline;text-decoration-thickness:.06em;text-underline-offset:.08em}}
+@media (hover:hover){.hp-line .hp-link:hover,.hp-sheet:has(>.hp-link:hover) .hp-fit span{text-decoration:underline;text-decoration-thickness:.06em;text-underline-offset:.08em}}
 .hp-link:focus-visible{outline:0}
 .hp-link:focus-visible::after{outline:3px solid currentColor;outline-offset:-6px}
 
