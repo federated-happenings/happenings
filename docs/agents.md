@@ -23,7 +23,7 @@ What it does on a visit:
 3. Throws away every event whose title or day is not on the page. If only the time is missing there, the event counts as all day.
 4. Remembers the pages that had events. Next time it opens only those, and asks the model only if their text has changed.
 
-A visit takes one to eight questions. `HAPPENINGS_LLM_DAILY_LIMIT` (100) caps them per day; *Mehr → Betreiben → Agenten* shows how many were used. Page texts go to the server you configured, so a cloud service sees which venues you read.
+A visit takes one to eight questions. `HAPPENINGS_LLM_DAILY_LIMIT` (100) caps them per day; *Einstellungen → Betreiben → Agenten* shows how many were used. Page texts go to the server you configured, so a cloud service sees which venues you read.
 
 Try it on one address without saving anything:
 
@@ -41,14 +41,14 @@ If somebody follows an artist whose website is entered, it is read too, every th
 
 Instances on the same [index](index-node.md) can help each other.
 
-- **You have a model:** *Mehr → Betreiben → Agenten → Anderen helfen*. Set how many questions a day others may cost you (20 to start with). They count towards your daily limit.
+- **You have a model:** *Einstellungen → Betreiben → Agenten → Anderen helfen*. Set how many questions a day others may cost you (20 to start with). They count towards your daily limit.
 - **You have none:** *Hilfe von anderen* lists who offers help. Compare the fingerprint and press *Annehmen*. Venues that wait are asked for at once; answers take up to an hour.
 
 Whoever asks sends only name and address of a venue, never a question, so your model cannot be used for anything else. Whoever is helped checks every event against the page. Details: [ADR 0022](adr/0022-lending-a-model.md).
 
 ## Your own agent
 
-Any agent with a browser can do that. Open the door under *Mehr → Betreiben → Agenten* and copy address and key.
+Any agent with a browser can do that. Open the door under *Einstellungen → Betreiben → Agenten* and copy address and key.
 
 ### MCP
 

@@ -92,7 +92,7 @@ pub async fn show(State(app): State<App>, Admin(me): Admin) -> Result<Html<Strin
         });
     }
     html(&PluginsPage {
-        page: Page::new("Plugins", "mehr", &person).back("/betreiben", "Betreiben"),
+        page: Page::settings("Plugins", "betreiben", &person).back("/betreiben", "Betreiben"),
         installed,
         offers: listed
             .into_iter()

@@ -1,4 +1,4 @@
-<!doctype html>
+{% import "components/macros.html" as ui %}<!doctype html>
 <html lang="de" data-theme-setting="{{ page.theme }}"{% if page.theme == "tag" || page.theme == "nacht" %} data-theme="{{ page.theme }}"{% endif %} data-text="{{ page.text }}"{% if let Some(g) = page.guest %} class="guest" data-face="{{ page.face }}" style="--wall:{{ g.wall }};--paper:{{ g.surface }};--ink:{{ g.ink }};--ink-2:{{ g.ink_2 }};--on-ink:{{ g.wall }};--paste:{{ g.ink }};--on-paste:{{ g.wall }}"{% endif %}>
 <head>
 <meta charset="utf-8">
@@ -24,30 +24,34 @@
 <meta property="og:image" content="{{ page.base }}/static/icons/share.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preload" href="/static/fonts/Bricolage-Narrow-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/static/fonts/Bricolage-Text-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="expect" href="#main" blocking="render">
 <link rel="stylesheet" href="/static/happenings.css?v={{ page.version() }}">
 <link rel="stylesheet" href="/static/app.css?v={{ page.version() }}">
+<script src="/static/happenings.js?v={{ page.version() }}"></script>
 </head>
 <body>
 <a class="skip" href="#main">Zum Inhalt</a>
 <div class="app{% if page.bare %} bare{% endif %}">
 <header class="bar">
   <a class="brand hp-n" href="/"><span id="mark" aria-hidden="true">{% include "components/mark.html" %}</span>happenings</a>
-  {% if !page.bare %}<nav aria-label="Schnellzugriff"><a href="/suche">Suche</a></nav>{% endif %}
+  <script src="/static/early.js?v={{ page.version() }}"></script>
+  {% if !page.bare %}<nav aria-label="Schnellzugriff"><a href="/suche">{% call ui::icon(page.icon("suche")) %}Suche</a></nav>{% endif %}
 </header>
 {% if !page.bare %}
 <nav class="hp-nav tabs" aria-label="Hauptmenü">
-  {% for m in page.menu() %}
-  <a href="{{ m.href }}"{% if m.current %} aria-current="page"{% endif %}>{{ m.label }}{% if m.counts %}<sup id="going">{% if page.going > 0 %}{{ page.going }}{% endif %}</sup>{% endif %}</a>
-  {% endfor %}
+  {% for m in page.menu() %}{% if m.apart %}<div class="foot">{% endif %}
+  <a href="{{ m.href }}"{% if m.current %} aria-current="page"{% endif %}>{% if m.current %}<i class="on"></i>{% endif %}{% call ui::icon(page.icon(m.key)) %}<span>{{ m.label }}</span>{% if m.counts %}<sup id="going">{% if page.going > 0 %}{{ page.going }}{% endif %}</sup>{% endif %}</a>
+  {% if m.apart %}<button type="button" id="fold" aria-expanded="true" aria-label="Seitenleiste" title="Leiste einklappen" hidden>{% call ui::icon(page.icon("leiste")) %}</button></div>{% endif %}{% endfor %}
 </nav>
 {% endif %}
-<main id="main">
+<main id="main"{% if !page.sections.is_empty() && page.back.is_some() %} class="beside"{% endif %}>
+{% if !page.sections.is_empty() && page.back.is_some() %}<nav class="sections" aria-label="Einstellungen">{% for e in page.sections %}<a href="{{ e.href }}"{% if e.current %} aria-current="page"{% endif %}>{% if e.current %}<i class="on"></i>{% endif %}{% call ui::icon(page.icon(e.key)) %}{{ e.label }}</a>{% endfor %}</nav>{% endif %}
 {% if let Some((href, name)) = page.back %}<a class="crumb" href="{{ href }}" data-back>Zurück zu {{ name }}</a>{% endif %}
 {% block main %}{% endblock %}
 </main>
 </div>
 <p class="strip toast" id="toast" role="status" hidden></p>
-<script src="/static/happenings.js?v={{ page.version() }}" defer></script>
 <script src="/static/app.js?v={{ page.version() }}" defer></script>
 </body>
 </html>

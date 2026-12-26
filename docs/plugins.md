@@ -4,7 +4,7 @@ A plugin looks at events and may add a note to them, such as which Sustainable D
 
 ## Install
 
-*Mehr → Betreiben → Plugins* lists what is in the [directory](https://github.com/federated-happenings/plugins) and what each plugin reads. Nothing is installed or updated until you press the button. *Entfernen* takes the plugin's notes along.
+*Einstellungen → Betreiben → Plugins* lists what is in the [directory](https://github.com/federated-happenings/plugins) and what each plugin reads. Nothing is installed or updated until you press the button. *Entfernen* takes the plugin's notes along.
 
 `HAPPENINGS_PLUGINS` names another directory, or `off` hides it.
 
