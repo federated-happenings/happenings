@@ -11,7 +11,8 @@ mod jobs;
 mod join;
 mod me;
 mod members;
-mod mutes;
+mod museums;
+pub mod mutes;
 mod network;
 mod operate;
 mod plugins;
@@ -50,6 +51,8 @@ pub fn router(app: App) -> Router {
         .route("/event/{id}/loeschen", post(entry::delete))
         .route("/event/{id}", get(events::show))
         .route("/event/{id}/antwort", post(events::answer))
+        .route("/museen", get(museums::list))
+        .route("/event/{id}/gesehen", post(museums::seen))
         .route("/event/{id}/ticket", post(events::ticket))
         .route("/event/{id}/ausblenden", post(mutes::hide))
         .route("/staedte", post(me::add_city))
@@ -331,6 +334,7 @@ impl Page {
         [
             ("aktuell", "/", "Aktuell"),
             ("entdecken", "/entdecken", "Entdecken"),
+            ("museen", "/museen", "Museen"),
             ("dabei", "/dabei", "Dabei"),
             ("orte", "/orte", "Orte"),
             ("jobs", "/jobs", "Jobs"),

@@ -434,6 +434,57 @@ impl Store {
         Ok(())
     }
 
+    /// Exhibitions this person has seen, and whether they liked them.
+    pub async fn seen(&self, profile: i64) -> Result<HashMap<i64, Option<bool>>> {
+        let rows: Vec<(i64, Option<bool>)> =
+            sqlx::query_as("SELECT event_id, liked FROM seen WHERE profile_id = ?")
+                .bind(profile)
+                .fetch_all(&self.db)
+                .await?;
+        Ok(rows.into_iter().collect())
+    }
+
+    /// Per venue: exhibitions they liked minus those they did not.
+    pub async fn liked_places(&self, profile: i64) -> Result<HashMap<String, i64>> {
+        let rows: Vec<(String, i64)> = sqlx::query_as(
+            "SELECT e.venue_id, sum(CASE s.liked WHEN 1 THEN 1 ELSE -1 END)
+             FROM seen s JOIN event e ON e.id = s.event_id
+             WHERE s.profile_id = ? AND s.liked IS NOT NULL GROUP BY 1",
+        )
+        .bind(profile)
+        .fetch_all(&self.db)
+        .await?;
+        Ok(rows.into_iter().collect())
+    }
+
+    /// `None`: not seen after all.
+    pub async fn set_seen(
+        &self,
+        profile: i64,
+        event: i64,
+        liked: Option<Option<bool>>,
+    ) -> Result<()> {
+        let Some(liked) = liked else {
+            sqlx::query("DELETE FROM seen WHERE profile_id = ? AND event_id = ?")
+                .bind(profile)
+                .bind(event)
+                .execute(&self.db)
+                .await?;
+            return Ok(());
+        };
+        sqlx::query(
+            "INSERT INTO seen (profile_id, event_id, liked, seen_at) VALUES (?, ?, ?, ?)
+             ON CONFLICT (profile_id, event_id) DO UPDATE SET liked = excluded.liked",
+        )
+        .bind(profile)
+        .bind(event)
+        .bind(liked)
+        .bind(Utc::now())
+        .execute(&self.db)
+        .await?;
+        Ok(())
+    }
+
     /// Yes minus no per kind of event: the simplest thing to learn from answers.
     pub async fn kind_balance(&self, profile: i64) -> Result<HashMap<String, i64>> {
         let rows: Vec<(String, i64)> = sqlx::query_as(

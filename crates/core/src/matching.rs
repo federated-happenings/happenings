@@ -4,7 +4,7 @@
 //! [`Decision::Unclear`]; until then they count as two events, which is the harmless mistake.
 
 use crate::EventCandidate;
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Duration, Utc};
 
 /// What matching needs to know about a stored event.
 #[derive(Debug, Clone)]
@@ -12,6 +12,7 @@ pub struct Known {
     pub id: i64,
     pub title: String,
     pub start_date: DateTime<Utc>,
+    pub end_date: Option<DateTime<Utc>>,
     pub all_day: bool,
 }
 
@@ -27,6 +28,12 @@ const UNCLEAR: f64 = 0.55;
 
 /// `known` holds events of the same venue around the same day.
 pub fn decide(candidate: &EventCandidate, known: &[Known]) -> Decision {
+    if let Some(id) = same_run(candidate, known) {
+        return Decision::Same {
+            id,
+            reason: "same venue and title, days overlap".into(),
+        };
+    }
     let best = known
         .iter()
         .filter(|k| {
@@ -48,6 +55,26 @@ pub fn decide(candidate: &EventCandidate, known: &[Known]) -> Decision {
         },
         _ => Decision::New,
     }
+}
+
+/// Lasts for days, like an exhibition.
+pub fn is_run(start: DateTime<Utc>, end: Option<DateTime<Utc>>) -> bool {
+    end.is_some_and(|e| e - start > Duration::hours(36))
+}
+
+/// An exhibition we know. Pages often print its last day only, so the first says little; and
+/// if it is prolonged, only the title stays.
+fn same_run(c: &EventCandidate, known: &[Known]) -> Option<i64> {
+    let end = c.end_date.filter(|_| is_run(c.start_date, c.end_date))?;
+    let alike = |k: &&Known| {
+        let Some(until) = k.end_date.filter(|_| is_run(k.start_date, k.end_date)) else {
+            return false;
+        };
+        let overlap = k.start_date <= end && c.start_date <= until;
+        let same_end = (until - end).abs() < Duration::hours(26);
+        overlap && similarity(&k.title, &c.title) >= if same_end { SAME } else { 0.95 }
+    };
+    known.iter().find(alike).map(|k| k.id)
 }
 
 /// Two starts, each with "no time known". Such a start is midnight, so an evening on that day is
@@ -127,6 +154,7 @@ mod tests {
             id: 7,
             title: title.into(),
             start_date: at(h),
+            end_date: None,
             all_day: false,
         }]
     }
@@ -139,6 +167,24 @@ mod tests {
         let before = Utc.with_ymd_and_hms(2027, 1, 1, 19, 0, 0).unwrap();
         assert!(!same_day(day, (before, false)));
         assert!(!same_day((before, false), (at(19), false)));
+    }
+
+    #[test]
+    fn an_exhibition_is_known_by_title_and_last_day() {
+        let known = [Known {
+            end_date: Some(at(0) + Duration::days(60)),
+            ..known("Monet. Licht und Wasser", 9).remove(0)
+        }];
+        let read = |title: &str, from: i64, until: i64| {
+            let mut c = EventCandidate::new(title, at(0) + Duration::days(from));
+            c.end_date = Some(at(0) + Duration::days(until));
+            decide(&c, &known)
+        };
+        let same = |d| matches!(d, Decision::Same { id: 7, .. });
+        assert!(same(read("Monet: Licht und Wasser", 20, 60)));
+        assert!(same(read("Monet. Licht und Wasser", 20, 90)), "prolonged");
+        assert!(!same(read("Monets Freunde", 20, 60)));
+        assert!(!same(read("Monet. Licht und Wasser", 70, 90)), "again");
     }
 
     #[test]

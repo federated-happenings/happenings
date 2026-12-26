@@ -72,6 +72,7 @@ pub fn cause(c: &Cause, kind: SchemaType) -> String {
     match c {
         Cause::FollowsArtist(name) => format!("Du folgst {name}."),
         Cause::FollowsVenue(name) => format!("Du folgst {name}."),
+        Cause::LikedHere(name) => format!("Bei {name} hat dir schon eine Ausstellung gefallen."),
         Cause::LikesKind(n) if *n > 0 => format!("Du sagst oft Ja zu: {}.", self::kind(kind)),
         Cause::LikesKind(_) => format!("Du sagst oft Nein zu: {}.", self::kind(kind)),
         Cause::Near(1) => "Zu Fuß ist es eine Minute.".into(),
@@ -184,6 +185,7 @@ pub fn sign(key: &str) -> &'static str {
     match key {
         "aktuell" => "M3 3h8v11H3ZM13 3h8v6h-8ZM13 11h8v10h-8ZM3 16h8v5H3Z",
         "entdecken" => "M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20ZM16.5 7.5l-2.6 6.4l-6.4 2.6l2.6-6.4Z",
+        "museen" => "M12 2l10 5v3H2V7ZM4 11h3v7H4ZM10.5 11h3v7h-3ZM17 11h3v7h-3ZM2 19h20v3H2Z",
         "dabei" => "M2 5h20v4.5a2.5 2.5 0 0 0 0 5V19H2v-4.5a2.5 2.5 0 0 0 0-5ZM14 7.5v2h2v-2ZM14 11v2h2v-2ZM14 14.5v2h2v-2Z",
         "orte" | "ort" => "M12 2a7.5 7.5 0 0 0-7.5 7.5C4.5 15 12 22 12 22s7.5-7 7.5-12.5A7.5 7.5 0 0 0 12 2ZM12 6.5a3 3 0 1 0 0 6a3 3 0 1 0 0-6Z",
         "jobs" => "M2 4h4v4H2ZM8 4h14v4H8ZM2 10h4v4H2ZM8 10h10v4H8ZM2 16h4v4H2ZM8 16h6v4H8Z",

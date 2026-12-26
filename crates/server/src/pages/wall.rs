@@ -144,12 +144,55 @@ impl Filter {
 }
 
 /// A filter chip: address, label, active, colour of its dot.
-struct Chip {
-    href: String,
-    label: String,
-    long: String,
-    on: bool,
-    dot: &'static str,
+pub struct Chip {
+    pub href: String,
+    pub label: String,
+    pub long: String,
+    pub on: bool,
+    pub dot: &'static str,
+}
+
+impl Chip {
+    pub fn new(label: &str, href: String, on: bool) -> Chip {
+        Chip {
+            href,
+            label: label.into(),
+            long: label.into(),
+            on,
+            dot: "",
+        }
+    }
+}
+
+/// Where the person lives, as they would say it.
+fn home(person: &Person) -> &str {
+    let place = person.profile.settings.place.split(',').next();
+    place.unwrap_or_default().trim()
+}
+
+/// Home and the other cities. Empty if there are none.
+pub fn places(
+    person: &Person,
+    current: &str,
+    today: NaiveDate,
+    href: impl Fn(String) -> String,
+) -> Vec<Chip> {
+    let cities = person.profile.settings.elsewhere.iter();
+    let mut all: Vec<Chip> = cities
+        .map(|c| (c, slug(&c.name)))
+        .filter(|(c, slug)| !c.over(today) || slug == current)
+        .map(|(c, slug)| Chip::new(&c.name, href(slug.clone()), slug == current))
+        .collect();
+    if !all.is_empty() {
+        let home = Some(home(person)).filter(|h| !h.is_empty());
+        let chip = Chip::new(
+            home.unwrap_or("Zuhause"),
+            href(String::new()),
+            current.is_empty(),
+        );
+        all.insert(0, chip);
+    }
+    all
 }
 
 #[derive(Template)]
@@ -225,9 +268,7 @@ pub async fn wall(
         .events
         .iter()
         .filter(|e| {
-            person.in_reach(e, world.venue(&e.venue_id))
-                && person.muted(e).is_none()
-                && while_there(e)
+            person.in_reach(e, world.venue(&e.venue_id)) && !person.hides(e) && while_there(e)
         })
         .collect();
     let (runs, dated): (Vec<&EventRow>, Vec<&EventRow>) =
@@ -410,42 +451,14 @@ pub async fn wall(
     let running = runs.into_iter().filter(|e| {
         filter.tag.is_none() && filter.kind_fits(e) && person.answer(e.id) != Answer::No
     });
-    let place = person
-        .profile
-        .settings
-        .place
-        .split(',')
-        .next()
-        .unwrap_or_default()
-        .trim()
-        .to_owned();
-
-    let place = if place.is_empty() {
-        "Zuhause".into()
-    } else {
-        place
-    };
-    let elsewhere = &person.profile.settings.elsewhere;
-    let chip = |name: &str, slug: String| Chip {
-        on: filter.stadt == slug,
-        href: Filter {
-            stadt: slug,
+    let places = places(&person, &filter.stadt, today, |stadt| {
+        Filter {
+            stadt,
             ansicht: filter.ansicht.clone(),
             ..Filter::default()
         }
-        .href(),
-        label: name.into(),
-        long: name.into(),
-        dot: "",
-    };
-    let mut places: Vec<Chip> = elsewhere
-        .iter()
-        .filter(|c| !c.over(today) || city.as_ref() == Some(c))
-        .map(|c| chip(&c.name, slug(&c.name)))
-        .collect();
-    if !places.is_empty() {
-        places.insert(0, chip(&place, String::new()));
-    }
+        .href()
+    });
     let trips = if city.is_some() || filter.any() || filter.calendar() {
         Vec::new()
     } else {
@@ -479,8 +492,8 @@ pub async fn wall(
         page: Page::new("Aktuell", "aktuell", &person),
         heading: match &city {
             Some(c) => c.name.clone(),
-            None if person.profile.settings.place.is_empty() => "Aktuell".into(),
-            None => place,
+            None if home(&person).is_empty() => "Aktuell".into(),
+            None => home(&person).to_owned(),
         },
         places,
         trips,
@@ -563,7 +576,7 @@ pub async fn discover(
             !e.cancelled()
                 && person.answer(e.id) == Answer::Open
                 && person.in_reach(e, world.venue(&e.venue_id))
-                && person.muted(e).is_none()
+                && !person.hides(e)
         })
         .collect();
     let left = count(open.len(), "Plakat", "Plakate");

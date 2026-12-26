@@ -1,6 +1,7 @@
 //! One event, answering it, and artists.
 
 use super::artists::Elsewhere;
+use super::museums::Seen;
 use super::mutes::{self, Hidden};
 use super::venues::Look;
 use super::{html, return_path, Page};
@@ -17,7 +18,7 @@ use axum::http::{header, HeaderMap};
 use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::{Form, Json};
 use chrono_tz::Tz;
-use happenings_core::{look, Answer};
+use happenings_core::{look, Answer, SchemaType};
 use happenings_poster::Format;
 use happenings_store::{EventRow, Role, Venue};
 use serde::{Deserialize, Serialize};
@@ -83,6 +84,8 @@ struct EventPage {
     hidden: Option<Hidden>,
     /// Bought or not. `None` if it does not take a ticket.
     bought: Option<bool>,
+    /// For exhibitions: seen, and liked.
+    seen: Option<Seen>,
 }
 
 /// What there is to read about an event, from itself or from its own page.
@@ -244,6 +247,7 @@ pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
         merged,
         mine: app.store.is_theirs(&event, me.id).await?,
         bought: person.ticket(&event),
+        seen: (event.kind() == SchemaType::ExhibitionEvent).then(|| Seen::of(&person, event.id)),
         hidden: person.muted(&event).and_then(|m| {
             let all = mutes::hidden(&world, &person);
             all.into_iter().find(|h| h.id == m.id)

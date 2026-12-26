@@ -12,7 +12,7 @@ use happenings_core::billing::billing;
 use happenings_core::geo::{self, Point};
 use happenings_core::look::{self, Face};
 use happenings_core::scoring::{self, Reason, Signals, Weights};
-use happenings_core::Answer;
+use happenings_core::{Answer, SchemaType};
 use happenings_store::{City, EventRow, Follows, Mute, Profile, Result, Venue};
 use std::collections::{HashMap, HashSet};
 
@@ -59,6 +59,9 @@ pub struct Person {
     pub mutes: Vec<Mute>,
     /// Events they have a ticket for.
     tickets: HashSet<i64>,
+    /// Exhibitions they have seen, and whether they liked them.
+    pub seen: HashMap<i64, Option<bool>>,
+    liked_places: HashMap<String, i64>,
     /// The city they are looking at, instead of home.
     visiting: Option<City>,
     balance: HashMap<String, i64>,
@@ -73,6 +76,8 @@ impl Person {
             weights: app.store.weights(id).await?,
             mutes: app.store.mutes(id).await?,
             tickets: app.store.purchases(id).await?,
+            seen: app.store.seen(id).await?,
+            liked_places: app.store.liked_places(id).await?,
             visiting: None,
             balance: app.store.kind_balance(id).await?,
             profile,
@@ -109,6 +114,11 @@ impl Person {
         self.mutes.iter().find(|m| m.hides(e))
     }
 
+    /// Has no place on their wall: hidden, or an exhibition they have seen.
+    pub fn hides(&self, e: &EventRow) -> bool {
+        self.muted(e).is_some() || self.seen.contains_key(&e.id)
+    }
+
     /// Who plays: id, name and whether this person follows them. Those come first.
     pub fn artists(&self, e: &EventRow) -> Vec<(i64, String, bool)> {
         let mut all: Vec<_> = e
@@ -140,6 +150,12 @@ impl Person {
         let kind = e.kind().as_str();
         let signals = Signals {
             venue: venue.map(|v| (v.id.clone(), v.name.clone())),
+            liked_here: match e.kind() {
+                SchemaType::ExhibitionEvent => {
+                    self.liked_places.get(&e.venue_id).copied().unwrap_or(0)
+                }
+                _ => 0,
+            },
             follows_venue: self.follows.venues.contains(&e.venue_id),
             artists_followed: e
                 .artists
@@ -683,7 +699,7 @@ impl Presenter<'_> {
         let far = self.world.events.iter().filter(|e| {
             !e.cancelled()
                 && person.answer(e.id) == Answer::Open
-                && person.muted(e).is_none()
+                && !person.hides(e)
                 && !near(e)
                 && !e.artists.iter().any(|a| coming.contains(&a.id))
         });

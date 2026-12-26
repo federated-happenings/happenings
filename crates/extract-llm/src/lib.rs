@@ -23,6 +23,7 @@ Rules:
 - List every upcoming event on the page. Never invent one. If there are none, return an empty list.
 - Copy titles exactly as printed, without date, time or price.
 - start and end: local time as YYYY-MM-DDTHH:MM. If no time is printed: YYYY-MM-DD. If the year is missing, take the next such date after today.
+- Exhibitions and what else is open for weeks: one entry with its first and last day, never one per day. If only the last day is printed, start is an empty text.
 - kind: one of MusicEvent, DanceEvent, Festival, TheaterEvent, ComedyEvent, LiteraryEvent, ScreeningEvent, ExhibitionEvent, EducationEvent, SocialEvent, SaleEvent, Event.
 - price: as printed, short. artists: performers named on the page. description: at most one sentence, from the page.
 - link: the number in [brackets] that leads to the event, if any.

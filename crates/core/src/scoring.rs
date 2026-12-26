@@ -13,6 +13,8 @@ pub enum Cause {
     FollowsVenue(String),
     /// Net number of yes answers to this kind of event.
     LikesKind(i64),
+    /// An exhibition at this venue was good.
+    LikedHere(String),
     /// Minutes on foot.
     Near(i64),
     /// Outside the radius, shown because of the artist.
@@ -32,6 +34,8 @@ pub struct Reason {
 pub struct Signals {
     pub venue: Option<(String, String)>,
     pub follows_venue: bool,
+    /// Exhibitions the person liked at this venue, minus those they did not.
+    pub liked_here: i64,
     /// Organisers the person follows, by the id and name of their entry among the venues.
     pub organisers_followed: Vec<(String, String)>,
     pub artists_followed: Vec<(i64, String)>,
@@ -66,6 +70,13 @@ pub fn reasons(s: &Signals, weights: &Weights) -> Vec<Reason> {
             format!("venue:{id}"),
             24.0,
             Cause::FollowsVenue(name.clone()),
+        );
+    }
+    if let (1.., Some((id, name))) = (s.liked_here, &s.venue) {
+        add(
+            format!("liked:{id}"),
+            6.0 * s.liked_here.min(3) as f64,
+            Cause::LikedHere(name.clone()),
         );
     }
     for (id, name) in &s.organisers_followed {

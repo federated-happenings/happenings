@@ -120,7 +120,8 @@ impl Store {
     pub async fn tidy(&self, now: DateTime<Utc>) -> Result<()> {
         sqlx::query(
             "DELETE FROM event WHERE coalesce(end_date, start_date) < ?
-                AND id NOT IN (SELECT event_id FROM feedback WHERE answer = 'yes')",
+                AND id NOT IN (SELECT event_id FROM feedback WHERE answer = 'yes'
+                    UNION SELECT event_id FROM seen UNION SELECT event_id FROM purchase)",
         )
         .bind(now - Duration::days(90))
         .execute(&self.db)

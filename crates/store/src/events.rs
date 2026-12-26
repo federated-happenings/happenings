@@ -29,6 +29,8 @@ pub struct EventRow {
     pub visibility: String,
     /// Who entered it by hand.
     pub profile_id: Option<i64>,
+    /// When it became known here.
+    pub created_at: DateTime<Utc>,
     #[sqlx(skip)]
     pub artists: Vec<Artist>,
     /// Whoever organises it at this place: id and name of their entry among the venues.
@@ -61,8 +63,7 @@ impl EventRow {
 
     /// Exhibitions and everything else that lasts for days: shown until its end, not on a date.
     pub fn is_run(&self) -> bool {
-        self.end_date
-            .is_some_and(|e| e - self.start_date > Duration::hours(36))
+        matching::is_run(self.start_date, self.end_date)
     }
 
     pub fn ends(&self) -> DateTime<Utc> {
@@ -124,10 +125,19 @@ enum Voice {
     Peer,
 }
 
+#[derive(FromRow)]
+struct KnownRow {
+    id: i64,
+    title: String,
+    start_date: DateTime<Utc>,
+    end_date: Option<DateTime<Utc>>,
+    all_day: bool,
+}
+
 const EVENT: &str =
     "SELECT id, title, schema_type, start_date, end_date, all_day, door_time, status,
     venue_id, description, url, ticket_url, price, previous_start, sequence,
-    visibility, profile_id FROM event";
+    visibility, profile_id, created_at FROM event";
 
 /// Kind of the channel for what people enter themselves. One per venue, never read.
 pub const HAND: &str = "hand";
@@ -217,6 +227,19 @@ impl Store {
             r.organisers = organised.remove(&r.id).unwrap_or_default();
         }
         Ok(rows)
+    }
+
+    /// Exhibitions this person has seen, the last one first.
+    pub async fn seen_events(&self, profile: i64) -> Result<Vec<EventRow>> {
+        let sql = format!(
+            "{EVENT} JOIN (SELECT event_id, seen_at FROM seen WHERE profile_id = ?) s
+                ON s.event_id = event.id ORDER BY s.seen_at DESC"
+        );
+        let rows = sqlx::query_as(&sql)
+            .bind(profile)
+            .fetch_all(&self.db)
+            .await?;
+        self.with_artists(rows).await
     }
 
     /// Those of the names we know already, whoever they belong to.
@@ -333,25 +356,37 @@ impl Store {
             }
         }
         // Two entries of one source are two events, however similar they look.
-        let known: Vec<(i64, String, DateTime<Utc>, bool, bool)> = sqlx::query_as(
-            "SELECT id, title, start_date, all_day,
+        #[derive(FromRow)]
+        struct Row {
+            #[sqlx(flatten)]
+            known: KnownRow,
+            own: bool,
+        }
+        let run = matching::is_run(c.start_date, c.end_date);
+        let known: Vec<Row> = sqlx::query_as(
+            "SELECT id, title, start_date, end_date, all_day,
                 EXISTS (SELECT 1 FROM observation o WHERE o.event_id = event.id AND o.channel_id = ?1) AS own
-             FROM event WHERE venue_id = ?2 AND visibility != 'private' AND start_date BETWEEN ?3 AND ?4",
+             FROM event WHERE venue_id = ?2 AND visibility != 'private' AND (start_date BETWEEN ?3 AND ?4
+                OR (?5 AND start_date <= ?6 AND end_date >= ?7))",
         )
         .bind(channel)
         .bind(venue)
         .bind(c.start_date - Duration::hours(26))
         .bind(c.start_date + Duration::hours(26))
+        .bind(run)
+        .bind(c.end_date)
+        .bind(c.start_date)
         .fetch_all(&self.db)
         .await?;
         let known: Vec<Known> = known
             .into_iter()
-            .filter(|k| !(k.4 && c.source_uid.is_some()))
-            .map(|(id, title, start_date, all_day, _)| Known {
-                id,
-                title,
-                start_date,
-                all_day,
+            .filter(|k| !(k.own && c.source_uid.is_some()))
+            .map(|k| Known {
+                id: k.known.id,
+                title: k.known.title,
+                start_date: k.known.start_date,
+                end_date: k.known.end_date,
+                all_day: k.known.all_day,
             })
             .collect();
         if c.visibility == Visibility::Private {
@@ -526,7 +561,16 @@ impl Store {
         let refined = old.all_day
             && !c.all_day
             && matching::same_day((old.start_date, true), (c.start_date, false));
-        let moved = owner && old.start_date != c.start_date && !refined;
+        // An exhibition that is open has begun, whatever day a page names now.
+        let running = old.is_run()
+            && matching::is_run(c.start_date, c.end_date)
+            && old.start_date.min(c.start_date) <= Utc::now();
+        let start = match owner {
+            true if running => old.start_date.min(c.start_date),
+            true => c.start_date,
+            false => old.start_date,
+        };
+        let moved = owner && old.start_date != c.start_date && !refined && !running;
         let cancelled =
             voice != Voice::Peer && c.status == EventStatus::Cancelled && !old.cancelled();
         let revived = owner && c.status == EventStatus::Scheduled && old.cancelled();
@@ -558,7 +602,7 @@ impl Store {
         )
         .bind(if owner { &c.title } else { &old.title })
         .bind(kind.as_str())
-        .bind(if owner { c.start_date } else { old.start_date })
+        .bind(start)
         .bind(pick(owner, &c.end_date, &old.end_date.filter(|_| !moved)))
         .bind(if owner { c.all_day } else { old.all_day })
         .bind(pick(owner, &c.door_time, &old.door_time.filter(|_| !moved)))

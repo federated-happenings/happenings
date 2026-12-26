@@ -16,6 +16,7 @@ use tower::ServiceExt;
 
 mod cities;
 mod entry;
+mod museums;
 mod mutes;
 mod sources;
 mod tickets;

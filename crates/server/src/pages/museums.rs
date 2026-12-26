@@ -1,0 +1,291 @@
+//! Exhibitions by house. They stay for months, so the wall with its dates is no place for
+//! them: here people see what is new, what ends soon and what they have been to.
+
+use super::venues::{seal, seal_style};
+use super::wall::{places, Chip};
+use super::{html, return_path, Page};
+use crate::auth::Me;
+use crate::error::{AppError, Result};
+use crate::present::{Person, World, ARTIST_RADIUS_KM};
+use crate::{labels, App};
+use askama::Template;
+use axum::extract::{Path, Query, State};
+use axum::http::HeaderMap;
+use axum::response::{Html, Redirect};
+use axum::Form;
+use chrono::{DateTime, Duration, NaiveDate, Utc};
+use chrono_tz::Tz;
+use happenings_core::{Answer, SchemaType};
+use happenings_store::{EventRow, Venue};
+use serde::Deserialize;
+
+/// New for so many days, and ending soon in so many.
+const FRESH: i64 = 30;
+const SOON: i64 = 21;
+
+/// Has the person been there?
+#[derive(Debug, Clone, Copy)]
+pub struct Seen {
+    pub seen: bool,
+    pub liked: Option<bool>,
+}
+
+impl Seen {
+    pub fn of(person: &Person, event: i64) -> Seen {
+        let known = person.seen.get(&event);
+        Seen {
+            seen: known.is_some(),
+            liked: known.copied().flatten(),
+        }
+    }
+}
+
+struct Show {
+    id: i64,
+    title: String,
+    /// "bis 14.2." or "3.1. bis 14.2."
+    when: String,
+    /// "Neu", "Noch 5 Tage"
+    tag: String,
+    wants: bool,
+    over: bool,
+    seen: Seen,
+}
+
+struct Card {
+    venue: Venue,
+    seal: String,
+    style: String,
+    distance: String,
+    shows: Vec<Show>,
+}
+
+#[derive(Template)]
+#[template(path = "pages/museums.html")]
+struct MuseumsPage {
+    page: Page,
+    heading: String,
+    places: Vec<Chip>,
+    what: Vec<Chip>,
+    cards: Vec<Card>,
+    filter: String,
+    /// There are none at all, whatever the filter.
+    none: bool,
+    curator: bool,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct Filter {
+    /// `neu`, `endet`, `will`, `gesehen` or empty for all.
+    zeig: String,
+    stadt: String,
+}
+
+fn href(zeig: &str, stadt: &str) -> String {
+    let pairs = [("zeig", zeig), ("stadt", stadt)];
+    let query: Vec<String> = pairs
+        .iter()
+        .filter(|p| !p.1.is_empty())
+        .map(|(k, v)| format!("{k}={v}"))
+        .collect();
+    match query.is_empty() {
+        true => "/museen".into(),
+        false => format!("/museen?{}", query.join("&")),
+    }
+}
+
+/// Opened within the last weeks, or became known here then.
+fn fresh(e: &EventRow, now: DateTime<Utc>) -> bool {
+    let since = now - Duration::days(FRESH);
+    e.start_date > since && e.start_date <= now
+}
+
+fn soon(e: &EventRow, now: DateTime<Utc>) -> bool {
+    e.start_date <= now && e.ends() < now + Duration::days(SOON)
+}
+
+/// The last day somebody can go. Ends without a time are midnight, either before that day
+/// begins or after it is over, so the day named by the source counts.
+fn last_day(e: &EventRow, tz: Tz) -> NaiveDate {
+    e.ends().with_timezone(&tz).date_naive()
+}
+
+fn show(e: &EventRow, person: &Person, tz: Tz, now: DateTime<Utc>) -> Show {
+    let day = |d: NaiveDate| d.format("%-d.%-m.").to_string();
+    let last = last_day(e, tz);
+    let left = (last - now.with_timezone(&tz).date_naive()).num_days();
+    let until = match left {
+        // The year matters if it is not this winter.
+        200.. => last.format("%-d.%-m.%Y").to_string(),
+        _ => day(last),
+    };
+    let first = e.start_date.with_timezone(&tz).date_naive();
+    let over = e.ends() < now;
+    Show {
+        id: e.id,
+        title: e.title.clone(),
+        when: if over {
+            format!("war bis {}", last.format("%-d.%-m.%Y"))
+        } else if e.start_date > now {
+            format!("{} bis {until}", day(first))
+        } else {
+            format!("bis {until}")
+        },
+        tag: if over {
+            String::new()
+        } else if soon(e, now) {
+            match left {
+                ..=0 => "Letzter Tag".into(),
+                1 => "Noch bis morgen".into(),
+                n => format!("Noch {n} Tage"),
+            }
+        } else if fresh(e, now) {
+            "Neu".into()
+        } else if e.start_date > now {
+            "Bald".into()
+        } else {
+            String::new()
+        },
+        wants: matches!(person.answer(e.id), Answer::Yes | Answer::Maybe),
+        over,
+        seen: Seen::of(person, e.id),
+    }
+}
+
+pub async fn list(
+    State(app): State<App>,
+    Me(me): Me,
+    Query(f): Query<Filter>,
+) -> Result<Html<String>> {
+    let (tz, now) = (app.config.tz, Utc::now());
+    let today = now.with_timezone(&tz).date_naive();
+    let world = World::load(&app, Some(me.id)).await?;
+    let mut person = Person::load(&app, me).await?;
+    let city = person.visit(&f.stadt);
+    let trip = city.as_ref().and_then(|c| c.trip(today));
+    let there = |e: &EventRow| {
+        let venue = world.venue(&e.venue_id);
+        // A museum is worth more of a way than a bar.
+        let near = person.in_reach(e, venue)
+            || person.follows.venues.contains(&e.venue_id) && city.is_none()
+            || city.is_none() && person.km(venue).is_some_and(|km| km <= ARTIST_RADIUS_KM);
+        let first = e.start_date.with_timezone(&tz).date_naive();
+        near && trip.is_none_or(|(from, until)| first <= until && last_day(e, tz) >= from)
+    };
+    let all: Vec<EventRow> = match f.zeig.as_str() {
+        "gesehen" => app.store.seen_events(person.profile.id).await?,
+        _ => {
+            let shows = world.events.iter().filter(|e| {
+                e.kind() == SchemaType::ExhibitionEvent
+                    && e.is_run()
+                    && !e.cancelled()
+                    && person.muted(e).is_none()
+                    && person.answer(e.id) != Answer::No
+                    && there(e)
+            });
+            shows.cloned().collect()
+        }
+    };
+    let none = all.is_empty();
+    let fits = |e: &&EventRow| {
+        let open = !person.seen.contains_key(&e.id);
+        match f.zeig.as_str() {
+            "neu" => open && fresh(e, now),
+            "endet" => open && soon(e, now),
+            "will" => matches!(person.answer(e.id), Answer::Yes | Answer::Maybe),
+            _ => true,
+        }
+    };
+    let mut cards: Vec<(_, Card)> = Vec::new();
+    for e in all.iter().filter(fits) {
+        let i = match cards.iter().position(|(_, c)| c.venue.id == e.venue_id) {
+            Some(i) => i,
+            None => {
+                let venue = world.venue(&e.venue_id).cloned().unwrap_or_default();
+                let km = person.km(Some(&venue));
+                let card = Card {
+                    seal: seal(&venue.name),
+                    style: seal_style(&venue, person.profile.settings.quiet),
+                    distance: km.map(labels::distance).unwrap_or_default(),
+                    shows: Vec::new(),
+                    venue,
+                };
+                cards.push(((true, true, i64::MAX), card));
+                cards.len() - 1
+            }
+        };
+        let seen = person.seen.contains_key(&e.id);
+        let mine = person.follows.venues.contains(&e.venue_id);
+        let km = person.km(world.venue(&e.venue_id)).unwrap_or(1e6);
+        // Houses with something to see come first, those they follow before the others.
+        let rank = (seen, !mine, km as i64);
+        cards[i].0 = cards[i].0.min(rank);
+        cards[i].1.shows.push(show(e, &person, tz, now));
+    }
+    if f.zeig != "gesehen" {
+        cards.sort_by(|a, b| a.0.cmp(&b.0));
+    }
+    let order = |s: &Show| {
+        let tag = match s.tag.as_str() {
+            "Neu" => 0,
+            "" => 2,
+            "Bald" => 3,
+            _ => 1,
+        };
+        (s.seen.seen, tag)
+    };
+    for (_, c) in &mut cards {
+        c.shows.sort_by_key(order);
+    }
+    let what = [
+        ("", "Alle"),
+        ("neu", "Neu"),
+        ("endet", "Endet bald"),
+        ("will", "Will ich hin"),
+        ("gesehen", "Gesehen"),
+    ];
+    html(&MuseumsPage {
+        page: Page::new("Museen", "museen", &person),
+        heading: city.map_or("Museen".into(), |c| format!("Museen in {}", c.name)),
+        places: places(&person, &f.stadt, today, |s| href(&f.zeig, &s)),
+        what: what
+            .iter()
+            .map(|(key, label)| Chip::new(label, href(key, &f.stadt), f.zeig == *key))
+            .collect(),
+        cards: cards.into_iter().map(|c| c.1).collect(),
+        none,
+        filter: f.zeig,
+        curator: person.profile.role >= happenings_store::Role::Curator,
+    })
+}
+
+#[derive(Debug, Deserialize)]
+pub struct SeenForm {
+    /// `ja`, `gefallen`, `nicht` or `weg`
+    value: String,
+}
+
+pub async fn seen(
+    State(app): State<App>,
+    Me(me): Me,
+    Path(id): Path<i64>,
+    headers: HeaderMap,
+    Form(f): Form<SeenForm>,
+) -> Result<Redirect> {
+    let known = app.store.event_for(id, me.id).await?;
+    known.ok_or(AppError::NotFound)?;
+    let liked = match f.value.as_str() {
+        "ja" => Some(None),
+        "gefallen" => Some(Some(true)),
+        "nicht" => Some(Some(false)),
+        "weg" => None,
+        _ => return Err(AppError::NotFound),
+    };
+    app.store.set_seen(me.id, id, liked).await?;
+    let back = return_path(&headers, &format!("/event/{id}"));
+    Ok(Redirect::to(&match back.starts_with("/museen") {
+        true => format!("{back}#a-{id}"),
+        false => back,
+    }))
+}
