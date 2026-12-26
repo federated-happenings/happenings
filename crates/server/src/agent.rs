@@ -28,6 +28,15 @@ const REMEMBER: Wait = Wait::from_secs(600);
 /// How long a person waits for a test. A model at home may have to load first.
 const PATIENCE: Wait = Wait::from_secs(120);
 
+/// Pauses before asking a busy server again.
+const BUSY: [Wait; 3] = if cfg!(test) {
+    [Wait::from_millis(1); 3]
+} else {
+    [Wait::from_secs(5), Wait::from_secs(20), Wait::from_secs(45)]
+};
+/// However long the server would like us to wait.
+const LONGEST: Wait = Wait::from_secs(60);
+
 type Result<T, E = ReadError> = std::result::Result<T, E>;
 
 /// Where the model is. The `.env` gives the starting value, the app can replace it.
@@ -144,6 +153,40 @@ impl Model {
         self.turn.acquire().await.map_err(closed)
     }
 
+    /// Sends one question. A server that is busy for a moment gets a few more chances.
+    async fn send(&self, body: &Value) -> Result<(StatusCode, String)> {
+        let mut pauses = BUSY.into_iter();
+        loop {
+            let mut request = self.http.post(&self.url).json(body);
+            if let Some(key) = &self.key {
+                request = request.bearer_auth(key);
+            }
+            let answer = request.send().await.map_err(|e| {
+                ReadError::Model(if e.is_timeout() {
+                    "Zeit abgelaufen".into()
+                } else {
+                    "keine Verbindung".into()
+                })
+            })?;
+            let status = answer.status();
+            let wished = answer
+                .headers()
+                .get("retry-after")
+                .and_then(|v| v.to_str().ok()?.parse().ok())
+                .map(Wait::from_secs);
+            let unclear = |_| ReadError::Model("unverständliche Antwort".into());
+            let text = answer.text().await.map_err(unclear)?;
+            if !matches!(status.as_u16(), 429 | 502..=504) || is_misformed(&text) {
+                return Ok((status, text));
+            }
+            let Some(pause) = pauses.next() else {
+                return Ok((status, text));
+            };
+            tracing::info!("{}: {status}, asking again", self.name);
+            tokio::time::sleep(pause.max(wished.unwrap_or_default()).min(LONGEST)).await;
+        }
+    }
+
     async fn ask(&self, system: &str, schema: Value, question: &str) -> Result<String> {
         // Strict answers where the server can, plain JSON where it cannot.
         let strict = json!({"type": "json_schema", "json_schema": {
@@ -162,22 +205,11 @@ impl Model {
             if let Some(f) = format {
                 body["response_format"] = f;
             }
-            let mut request = self.http.post(&self.url).json(&body);
-            if let Some(key) = &self.key {
-                request = request.bearer_auth(key);
-            }
-            let answer = request.send().await.map_err(|e| {
-                ReadError::Model(if e.is_timeout() {
-                    "Zeit abgelaufen".into()
-                } else {
-                    "keine Verbindung".into()
-                })
-            })?;
-            let status = answer.status();
+            let (status, answer) = self.send(&body).await?;
             let refused = matches!(
                 status,
                 StatusCode::BAD_REQUEST | StatusCode::UNPROCESSABLE_ENTITY
-            );
+            ) || (!status.is_success() && is_misformed(&answer));
             if refused && !last {
                 continue;
             }
@@ -192,9 +224,7 @@ impl Model {
                     status.as_u16()
                 )));
             }
-            let answer: Value = answer
-                .json()
-                .await
+            let answer: Value = serde_json::from_str(&answer)
                 .map_err(|_| ReadError::Model("unverständliche Antwort".into()))?;
             return answer["choices"][0]["message"]["content"]
                 .as_str()
@@ -203,6 +233,12 @@ impl Model {
         }
         Err(ReadError::Model("lehnt die Frage ab".into()))
     }
+}
+
+/// The model is there, but could not keep to the format. Waiting does not help, asking for
+/// less strict answers may.
+fn is_misformed(error: &str) -> bool {
+    error.contains("structured_output")
 }
 
 /// Questions a day for the pages of single events. The rest is kept for programmes: without

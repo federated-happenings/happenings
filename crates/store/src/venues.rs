@@ -243,6 +243,14 @@ impl Store {
             .collect())
     }
 
+    /// Everything that went wrong is due again.
+    pub async fn hurry_failed(&self) -> Result<()> {
+        sqlx::query("UPDATE channel SET last_run = NULL WHERE last_error IS NOT NULL")
+            .execute(&self.db)
+            .await?;
+        Ok(())
+    }
+
     /// When we asked another instance to read this, if there is no answer yet.
     pub async fn wish(&self, channel: i64) -> Result<Option<DateTime<Utc>>> {
         Ok(
