@@ -691,6 +691,7 @@ async fn handmade(lines: Arc<Mutex<String>>) -> (String, String, Arc<Mutex<u32>>
                 async move { Html(format!("<h1>Termine im Laden an der Ecke, Eintritt frei, einfach kommen</h1><p>{t}</p>")) }
             }),
         )
+        .route("/menue", get(|| async { Html("<nav><a href=/tickets>Tickets</a> <a href=/haus>Das Haus</a> <a href=/kontakt>Kontakt</a></nav><div id=root></div><script>draw()</script><footer>Laden an der Ecke, Luisenstr. 12, 42103 Wuppertal, Impressum, Datenschutz</footer>") }))
         .route("/app", get(|| async { Html("<div id=root></div><script>draw()</script>") }))
         .route(
             "/v1/chat/completions",
@@ -761,6 +762,42 @@ async fn the_agent_finds_the_programme_and_asks_only_about_news() {
     assert!(e.contains("Tageslimit"), "{e}");
     assert_eq!(*asked.lock().unwrap(), 4);
     assert!(open(&app, "/agenten").await.body.contains("test-8b"));
+}
+
+/// The page has text, but its programme comes from a script.
+#[tokio::test]
+async fn a_page_without_visible_events_waits_for_an_agent() {
+    let (site, model, asked) = handmade(Arc::new(Mutex::new("Plattenabend".into()))).await;
+    let app = app(|c| (c.llm_url, c.llm_model) = (Some(model), Some("test-8b".into()))).await;
+    started(&app).await;
+    let found = post(&app, "/orte/neu", &format!("url={site}/menue")).await;
+    assert!(found.body.contains("Trotzdem anlegen"), "{}", found.body);
+    let form = format!("url={site}/menue&name=Laden");
+    post(&app, "/orte/anlegen", &form).await;
+    let channel = || async { app.store.channels().await.unwrap().remove(0) };
+    let waits = || async {
+        let page = open(&app, "/agenten").await.body;
+        page.contains("Im Text der Seite stehen keine kommenden Termine")
+    };
+    assert!(waits().await);
+
+    // The same page again: it still waits, and the model is not asked again.
+    let before = *asked.lock().unwrap();
+    let again = schedule::run(&app, &channel().await).await.unwrap();
+    assert!(again.is_err() && waits().await);
+    assert_eq!(*asked.lock().unwrap(), before);
+    let due = |hours| app.store.due_channels(Utc::now() + Duration::hours(hours));
+    assert!(due(7).await.unwrap().is_empty(), "no hurry");
+    assert_eq!(due(73).await.unwrap().len(), 1);
+
+    // An agent brings the programme, and nobody waits any more.
+    let day = (Utc::now() + Duration::days(3)).format("%Y-%m-%d");
+    let parcel = serde_json::from_value(serde_json::json!({
+        "venue": "laden", "events": [{"title": "Lotte Fluss", "start": format!("{day}T20:00")}]
+    }));
+    let thanks = crate::desk::submit(&app, parcel.unwrap()).await;
+    assert_eq!(thanks.ok().map(|t| t.new), Some(1));
+    assert!(!waits().await);
 }
 
 #[tokio::test]

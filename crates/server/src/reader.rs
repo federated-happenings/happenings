@@ -51,6 +51,8 @@ pub enum ReadError {
     Nothing,
     #[error("Die Seite ist ohne Browser leer. Ein Agent mit Browser kann sie lesen.")]
     Empty,
+    #[error("Im Text der Seite stehen keine kommenden Termine. Vielleicht ist gerade nichts geplant, vielleicht braucht sie einen Agenten mit Browser.")]
+    Unseen,
     #[error("Das Sprachmodell hilft gerade nicht ({0})")]
     Model(String),
     #[error("Das Tageslimit für das Sprachmodell ist erreicht")]

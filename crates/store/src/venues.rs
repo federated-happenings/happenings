@@ -61,6 +61,11 @@ pub enum RunResult {
         pages: Option<String>,
     },
     Failed(String),
+    /// A model read the page and found no event, now or ever. The hash saves asking again.
+    Unseen {
+        message: String,
+        raw_hash: String,
+    },
     /// Somebody else reads it for us. Only a problem while there is nothing yet.
     Asked(String),
 }
@@ -217,7 +222,9 @@ impl Store {
             .await?
             .into_iter()
             .filter(|c| {
-                let wait = if c.last_error.is_some() {
+                // Where the model saw nothing, six hours change little and may cost questions.
+                let unseen = c.extractor.as_deref() == Some("llm") && c.pages.is_none();
+                let wait = if c.last_error.is_some() && !unseen {
                     c.interval_hours.min(6)
                 } else {
                     c.interval_hours
@@ -284,6 +291,13 @@ impl Store {
                     .bind(message)
                     .bind(id)
             }
+            RunResult::Unseen { message, raw_hash } => sqlx::query(
+                "UPDATE channel SET last_run = ?, last_error = ?, extractor = 'llm', raw_hash = ? WHERE id = ?",
+            )
+            .bind(now)
+            .bind(message)
+            .bind(raw_hash)
+            .bind(id),
             RunResult::Asked(message) => sqlx::query(
                 "UPDATE channel SET last_run = ?, last_error = CASE WHEN last_success IS NULL THEN ? END WHERE id = ?",
             )

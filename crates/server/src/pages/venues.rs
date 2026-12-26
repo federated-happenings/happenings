@@ -559,7 +559,7 @@ pub async fn try_address(
         Ok(r) => r,
         Err(e) => {
             // An address we reached but cannot read is a case for an agent.
-            let anyway = matches!(e, ReadError::Nothing | ReadError::Empty);
+            let anyway = matches!(e, ReadError::Nothing | ReadError::Empty | ReadError::Unseen);
             return html(&NewPage {
                 page,
                 name: site_name(&f.url),

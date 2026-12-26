@@ -71,7 +71,7 @@ pub async fn show(State(app): State<App>, Admin(me): Admin) -> Result<Html<Strin
         waiting,
         read_by_model: channels
             .iter()
-            .filter(|c| c.extractor.as_deref() == Some("llm"))
+            .filter(|c| c.extractor.as_deref() == Some("llm") && c.pages.is_some())
             .count(),
         index: publish::index(&app).await?.is_some()
             && matches!(

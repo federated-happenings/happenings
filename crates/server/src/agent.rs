@@ -326,7 +326,7 @@ pub async fn read(app: &App, address: &str, venue: &str) -> Result<Reading> {
         (Err(ReadError::Nothing), Some(model)) => {
             let found = visit(app, model, address, venue, Memory::default()).await?;
             if found.candidates.is_empty() {
-                Err(ReadError::Nothing)
+                Err(ReadError::Unseen)
             } else {
                 Ok(found)
             }
