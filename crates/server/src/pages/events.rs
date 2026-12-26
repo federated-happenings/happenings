@@ -16,9 +16,10 @@ use axum::http::{header, HeaderMap};
 use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::{Form, Json};
 use chrono_tz::Tz;
-use happenings_core::{look, Answer};
+use happenings_core::look::{self, Face};
+use happenings_core::Answer;
 use happenings_poster::Format;
-use happenings_store::{EventRow, Role, Venue};
+use happenings_store::{EventRow, Role, Venue, Wears};
 use serde::{Deserialize, Serialize};
 
 /// Times and price as a row of tiles: (label, value).
@@ -77,6 +78,18 @@ struct EventPage {
     genres: String,
     /// How many sources tell of it.
     merged: usize,
+    /// For curators only.
+    dress: Option<Dress>,
+}
+
+/// The form for a look of its own.
+struct Dress {
+    sample: Ticket,
+    /// Starts with what the sheet wears now.
+    look: Look,
+    /// Whose look that is, in words.
+    state: String,
+    own: bool,
 }
 
 /// What there is to read about an event, from itself or from its own page.
@@ -209,6 +222,28 @@ pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
     }
     let mut ticket = show.ticket(&event, Size::A4);
     ticket.why = None; // The page below tells the whole story.
+    let dress = (person.profile.role >= Role::Curator).then(|| {
+        let mut sample = show.ticket(&event, Size::A6);
+        sample.p.id = 0;
+        let worn = event.look(Some(&venue), None);
+        let own = matches!(worn, Some((Wears::Own, _)));
+        let state = match worn {
+            Some((Wears::Own, _)) => "Dieses Event hat ein eigenes Aussehen.".to_owned(),
+            Some((Wears::Artist(name), _)) => format!("Gerade wie {name}."),
+            Some((Wears::Venue, _)) => format!("Gerade wie {}.", venue.name),
+            None => "Gerade das Hausplakat.".to_owned(),
+        };
+        let look = match worn {
+            Some((_, (paper, ink, face))) => Look::of(Some(paper), ink, face),
+            None => Look::of(None, None, None),
+        };
+        Dress {
+            sample,
+            look,
+            state,
+            own,
+        }
+    });
     html(&EventPage {
         page: Page::new(event.title.clone(), "aktuell", &person).back("/", "Aktuell"),
         ticket,
@@ -232,6 +267,7 @@ pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
         text,
         genres,
         merged,
+        dress,
         venue,
         event,
     })
@@ -442,10 +478,45 @@ pub struct DressForm {
     paper: String,
     ink: String,
     #[serde(default)]
-    face: look::Face,
+    face: Face,
     /// `website`: take the look from there. `reset`: no colours.
     #[serde(default)]
     from: String,
+}
+
+impl DressForm {
+    /// What the form asks for. `website` is where the look can be read from.
+    async fn look(
+        self,
+        app: &App,
+        website: Option<&str>,
+    ) -> Result<Option<(String, String, Face)>> {
+        let look = match self.from.as_str() {
+            "reset" => return Ok(None),
+            "website" => {
+                let website = website.ok_or_else(|| {
+                    AppError::Invalid("Trag zuerst die Adresse der Website ein.".into())
+                })?;
+                let style = crate::style::read(&app.reader, website)
+                    .await
+                    .map_err(|e| AppError::Invalid(e.to_string()))?;
+                let (Some(paper), Some(ink)) = (style.paper, style.ink) else {
+                    return Err(AppError::Invalid(
+                        "Auf der Website ist keine eigene Farbe zu erkennen. Wähl sie von Hand."
+                            .into(),
+                    ));
+                };
+                (paper, ink, style.face)
+            }
+            _ => (self.paper, self.ink, self.face),
+        };
+        if !look::is_colour(&look.0) || !look::is_colour(&look.1) {
+            return Err(AppError::Invalid(
+                "Farben brauchen die Form #rrggbb.".into(),
+            ));
+        }
+        Ok(Some(look))
+    }
 }
 
 pub async fn dress_artist(
@@ -455,40 +526,28 @@ pub async fn dress_artist(
     Form(f): Form<DressForm>,
 ) -> Result<Redirect> {
     let url = app.store.artist(id).await?.ok_or(AppError::NotFound)?.url;
-    let (paper, ink, face) =
-        match (f.from.as_str(), &url) {
-            ("reset", _) => {
-                app.store.dress_artist(id, url.as_deref(), None).await?;
-                return Ok(Redirect::to(&format!("/kuenstler/{id}")));
-            }
-            ("website", None) => {
-                return Err(AppError::Invalid(
-                    "Trag zuerst die Adresse der Website ein.".into(),
-                ))
-            }
-            ("website", Some(u)) => {
-                let style = crate::style::read(&app.reader, u)
-                    .await
-                    .map_err(|e| AppError::Invalid(e.to_string()))?;
-                match (style.paper, style.ink) {
-                    (Some(paper), Some(ink)) => (paper, ink, style.face),
-                    _ => return Err(AppError::Invalid(
-                        "Auf der Website ist keine eigene Farbe zu erkennen. Wähl sie von Hand."
-                            .into(),
-                    )),
-                }
-            }
-            _ => (f.paper, f.ink, f.face),
-        };
-    if !look::is_colour(&paper) || !look::is_colour(&ink) {
-        return Err(AppError::Invalid(
-            "Farben brauchen die Form #rrggbb.".into(),
-        ));
-    }
-    app.store
-        .dress_artist(id, url.as_deref(), Some((&paper, &ink, face.as_str())))
-        .await?;
+    let look = f.look(&app, url.as_deref()).await?;
+    let look = look
+        .as_ref()
+        .map(|(paper, ink, face)| (paper.as_str(), ink.as_str(), face.as_str()));
+    app.store.dress_artist(id, url.as_deref(), look).await?;
     Ok(Redirect::to(&format!("/kuenstler/{id}#aussehen")))
+}
+
+/// A look for this event alone. Artist and venue stay as they are.
+pub async fn dress(
+    State(app): State<App>,
+    _: Curator,
+    Path(id): Path<i64>,
+    Form(f): Form<DressForm>,
+) -> Result<Redirect> {
+    let event = app.store.event(id).await?.ok_or(AppError::NotFound)?;
+    let look = f.look(&app, event.url.as_deref()).await?;
+    let look = look
+        .as_ref()
+        .map(|(paper, ink, face)| (paper.as_str(), Some(ink.as_str()), Some(face.as_str())));
+    app.store.dress_event(id, look).await?;
+    Ok(Redirect::to(&format!("/event/{id}#aussehen")))
 }
 
 #[derive(Deserialize)]

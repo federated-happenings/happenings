@@ -58,6 +58,7 @@ Invitations are ordinary iMIP emails (`METHOD:REQUEST`) to your calendar address
 | `observation` | id, channel_id, event_id, raw_hash, extract_json, extractor, model, confidence, observed_at |
 | `annotation` | id, event_id, namespace, body_json, plugin, plugin_version, model, created_at |
 | `research` | event_id, url, state, description, genres, source, model, raw_hash, via, links (ADR 0025) |
+| `event_look` | event_id, channel_id (the peer who said so), paper, ink, face |
 | `artist_match` | artist_id, state, mbid, how, genres, url, links, options, via (ADR 0026) |
 | `dedupe_decision` | candidate_a, candidate_b, decision, decided_by, reason |
 | `profile` | name, secret, is_owner, settings; `follow`, `feedback`, `weight` and `invitation` belong to one |

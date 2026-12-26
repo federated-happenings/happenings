@@ -67,9 +67,10 @@ async fn find(app: &App, key: &str, id: &str) -> Result<Option<Found>> {
         cancelled: event.status == EventStatus::Cancelled,
         ..Poster::default()
     };
-    let look = match (&artist, &venue.paper) {
-        (Some(a), _) => Some((a.paper.as_str(), Some(a.ink.as_str()), a.face.as_deref())),
-        (None, Some(p)) => Some((p.as_str(), venue.ink.as_deref(), venue.face.as_deref())),
+    let look = match (&event.look, &artist, &venue.paper) {
+        (Some(l), ..) => Some((l.paper.as_str(), Some(l.ink.as_str()), l.face.as_deref())),
+        (None, Some(a), _) => Some((a.paper.as_str(), Some(a.ink.as_str()), a.face.as_deref())),
+        (None, None, Some(p)) => Some((p.as_str(), venue.ink.as_deref(), venue.face.as_deref())),
         _ => None,
     };
     poster.dress(look, event.schema_type.stock());

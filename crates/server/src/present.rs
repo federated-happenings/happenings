@@ -223,15 +223,7 @@ impl Poster {
         if host.is_some() {
             bill.with.append(&mut bill.first);
         }
-        // The artist's colours come before the venue's (DESIGN.md, Guests).
-        let guest = e
-            .artists
-            .iter()
-            .filter(|a| Some(a.id) != host)
-            .find_map(|a| Some((a.paper.as_deref()?, a.ink.as_deref(), a.face.as_deref())))
-            .or_else(|| {
-                venue.and_then(|v| Some((v.paper.as_deref()?, v.ink.as_deref(), v.face.as_deref())))
-            });
+        let guest = e.look(venue, host).map(|l| l.1);
         let mut face = Face::default();
         let quiet = person.profile.settings.quiet;
         // Checked again here, because this goes into a style attribute.

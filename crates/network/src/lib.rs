@@ -410,6 +410,7 @@ pub fn accept_event(mut e: EventCandidate, now: DateTime<Utc>) -> Option<EventCa
     e.provenance.model = e.provenance.model.and_then(|m| line(&m, 80));
     e.provenance.raw_hash = line(&e.provenance.raw_hash, 128).unwrap_or_default();
     e.details = e.details.and_then(accept_details);
+    e.look = e.look.and_then(look::Look::accept);
     Some(e)
 }
 
@@ -552,6 +553,19 @@ mod tests {
         let now = Utc::now();
         let e = |days| EventCandidate::new("x", now + Duration::days(days));
         assert!(accept_event(e(3), now).is_some());
+        let look = |paper: &str, face: &str| {
+            let look = look::Look {
+                paper: paper.into(),
+                ink: "#ffffff".into(),
+                face: Some(face.into()),
+            };
+            let look = Some(look);
+            accept_event(EventCandidate { look, ..e(3) }, now)
+                .unwrap()
+                .look
+        };
+        assert_eq!(look("red;x:url(y)", "mono"), None);
+        assert_eq!(look("#102a72", "comic").unwrap().face, None);
         assert!(accept_event(e(-3), now).is_none());
         assert!(accept_event(e(4000), now).is_none());
         let private = EventCandidate {

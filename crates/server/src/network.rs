@@ -320,8 +320,13 @@ async fn absorb(
         let Some((ours, channel)) = places[&venue].as_ref() else {
             continue;
         };
-        event.source_uid = Some(id);
-        match app.store.observe(*channel, ours, &event).await? {
+        event.source_uid = Some(id.clone());
+        let look = event.look.take();
+        let outcome = app.store.observe(*channel, ours, &event).await?;
+        app.store
+            .suggest_event_look(*channel, &id, look.as_ref())
+            .await?;
+        match outcome {
             Outcome::New => tally.new += 1,
             Outcome::Changed => tally.changed += 1,
             Outcome::Merged | Outcome::Seen => {}

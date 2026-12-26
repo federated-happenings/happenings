@@ -39,6 +39,7 @@ pub fn router(app: App) -> Router {
         .route("/event/{id}", get(events::show))
         .route("/event/{id}/antwort", post(events::answer))
         .route("/event/{id}/gewicht", post(events::weight))
+        .route("/event/{id}/aussehen", post(events::dress))
         .route("/kuenstler/neu", get(artists::new).post(artists::create))
         .route("/kuenstler/{id}/lesen", post(artists::read_now))
         .route("/kuenstler/{id}/wer", post(artists::who))

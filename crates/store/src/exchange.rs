@@ -28,6 +28,14 @@ impl Store {
         .await?;
         for event in events {
             sqlx::query(
+                "DELETE FROM event_look WHERE event_id = ? AND channel_id IN
+                    (SELECT id FROM channel WHERE kind = 'peer' AND url = ?)",
+            )
+            .bind(event)
+            .bind(&peer.url)
+            .execute(&self.db)
+            .await?;
+            sqlx::query(
                 "DELETE FROM event WHERE id = ?1
                     AND NOT EXISTS (SELECT 1 FROM observation WHERE event_id = ?1)",
             )
