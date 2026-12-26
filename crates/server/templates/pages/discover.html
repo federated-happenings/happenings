@@ -1,22 +1,23 @@
 {% extends "layout.html" %}
+{% import "components/macros.html" as ui %}
 {% block main %}
 {% if let Some(t) = ticket %}
-<div class="disc">
-<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
-  <h1 class="hp-n" style="font-size:32px;margin:0">Noch {{ left }}</h1>
-  {% if flipped %}<a class="hp-btn" href="/entdecken" data-swap>Vorderseite</a>{% else %}<a class="hp-btn" href="/entdecken?rueckseite={{ t.p.id }}" data-swap>Rückseite</a>{% endif %}
+<div class="disc" data-next>
+<div class="disc-poster">
+<div class="disc-head">
+  <h1 class="hp-n">Noch {{ left }}</h1>
+  {% if flipped %}<a class="hp-btn flip" href="/entdecken" data-swap>Vorderseite</a>{% else %}<a class="hp-btn flip" href="/entdecken?rueckseite={{ t.p.id }}" data-swap>Rückseite</a>{% endif %}
 </div>
-<div id="one" data-next>
-{% if let Some(facts) = back %}
+{% if flipped %}
 <article class="hp-ticket" data-id="{{ t.p.id }}" data-size="a4" data-answer="open">
-  <div class="back"><h3>{{ t.p.title }}</h3><p>{{ description }}</p>
-  <div class="facts" style="--paper:var(--wall)">{% for (label, value) in facts.0 %}<div><small>{{ label }}</small><b style="font-size:23px">{{ value }}</b></div>{% endfor %}</div>
-  <p class="b">{{ t.p.venue }}{% if !t.p.distance.is_empty() %}, {{ t.p.distance }}{% endif %}</p>
-  <p style="margin-top:auto"><a class="crumb" href="/event/{{ t.p.id }}">Alle Angaben</a></p></div>
+  <div class="back">{% include "components/about.html" %}</div>
   <form class="hp-stubs" method="post" action="/event/{{ t.p.id }}/antwort"><input type="hidden" name="size" value="a4">{% let p = t.p %}{% include "components/stubs.html" %}</form>
 </article>
 {% else %}{{ t }}{% endif %}
-</div></div>
+</div>
+{% if !flipped %}<section class="disc-about" aria-label="Zum Event">{% include "components/about.html" %}</section>{% endif %}
+{% if !next.is_empty() %}<section class="disc-next"><h2>Danach</h2>{% call ui::wall(next) %}</section>{% endif %}
+</div>
 {% else %}
 <h1 class="m">Alles gesehen</h1>
 <p class="lead" style="margin-bottom:16px">Du hast auf jedes Plakat geantwortet. Neue kommen, sobald die Orte wieder gelesen werden.</p>
