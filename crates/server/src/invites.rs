@@ -104,6 +104,7 @@ pub async fn due(app: &App, p: &Profile) -> anyhow::Result<Vec<(EventRow, Method
             .filter(|e| {
                 person.answer(e.id) == Answer::Open
                     && person.muted(e).is_none()
+                    && person.in_reach(e, world.venue(&e.venue_id))
                     && e.start_date > now
                     && e.start_date < now + Duration::days(21)
             })

@@ -16,12 +16,16 @@ use axum::http::{header, HeaderMap};
 use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::Form;
 use chrono::Utc;
+use happenings_core::geo::{distance_km, Point};
 use happenings_core::look::{self, Face};
 use happenings_core::repeats;
-use happenings_store::{Channel, EventRow, Role, Rules, Venue, HAND, PEER, TOUR};
+use happenings_store::{Channel, City, EventRow, Role, Rules, Venue, HAND, PEER, TOUR};
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::time::Duration;
+
+/// Nobody plans a journey for less.
+const FAR_KM: f64 = 60.0;
 
 /// A venue in a list.
 pub struct Row {
@@ -205,6 +209,8 @@ struct VenuePage {
     /// What comes again and again: words, how often.
     often: Vec<(String, usize)>,
     hidden: Vec<Hidden>,
+    /// Too far for the wall at home, and in none of their other cities.
+    far: bool,
     shares: bool,
     sharing: bool,
     sample: Option<Ticket>,
@@ -367,6 +373,20 @@ pub async fn show(
         told_by: told_by.join(", "),
         touring: touring.join(", "),
         own,
+        far: !venue.city.is_empty()
+            && person.km(Some(&venue)).is_some_and(|km| {
+                let s = &person.profile.settings;
+                let there = |c: &City| {
+                    let at = Point {
+                        lat: c.lat,
+                        lon: c.lon,
+                    };
+                    venue
+                        .point()
+                        .is_some_and(|v| distance_km(at, v) <= c.radius_km)
+                };
+                km > s.radius_km.max(FAR_KM) && !s.elsewhere.iter().any(there)
+            }),
         often: mutes::often(&events, &person),
         hidden: mutes::hidden(&world, &person)
             .into_iter()

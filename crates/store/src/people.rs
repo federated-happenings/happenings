@@ -1,7 +1,7 @@
 //! Profiles and everything personal: settings, follows, answers, weights, invitations.
 
 use crate::{EventRow, Result, Store};
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use happenings_core::repeats::names;
 use happenings_core::scoring::Weights;
 use happenings_core::Answer;
@@ -30,6 +30,51 @@ pub struct Settings {
     /// Also invite to the best events nobody answered yet.
     pub suggest: bool,
     pub weekly_cap: i64,
+    /// Cities they look at now and then, for a holiday or because friends live there.
+    pub elsewhere: Vec<City>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct City {
+    pub name: String,
+    pub lat: f64,
+    pub lon: f64,
+    pub radius_km: f64,
+    /// First and last day there. Without them it is always of interest.
+    pub from: Option<NaiveDate>,
+    pub until: Option<NaiveDate>,
+}
+
+impl City {
+    pub const MOST: usize = 12;
+
+    pub fn over(&self, today: NaiveDate) -> bool {
+        self.until.is_some_and(|d| d < today)
+    }
+
+    /// The days they are there, as far as these are still to come.
+    pub fn trip(&self, today: NaiveDate) -> Option<(NaiveDate, NaiveDate)> {
+        let (from, until) = (self.from?, self.until?);
+        (!self.over(today)).then_some((from.max(today), until))
+    }
+
+    /// As careful as if somebody had typed it.
+    pub fn checked(self) -> Option<City> {
+        let name: String = self.name.trim().chars().take(80).collect();
+        if name.is_empty() || self.lat.abs() > 90.0 || self.lon.abs() > 180.0 {
+            return None;
+        }
+        let days = self.from.or(self.until).zip(self.until.or(self.from));
+        let days = days.map(|(a, b)| (a.min(b), a.max(b)));
+        Some(City {
+            name,
+            radius_km: self.radius_km.clamp(1.0, 100.0),
+            from: days.map(|d| d.0),
+            until: days.map(|d| d.1),
+            ..self
+        })
+    }
 }
 
 impl Default for Settings {
@@ -46,6 +91,7 @@ impl Default for Settings {
             invite_to: String::new(),
             suggest: false,
             weekly_cap: 5,
+            elsewhere: Vec::new(),
         }
     }
 }

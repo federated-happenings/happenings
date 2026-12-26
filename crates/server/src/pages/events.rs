@@ -330,7 +330,12 @@ pub async fn answer(
     }
     let mails = app.mailer.is_some() && !me.settings.invite_to.is_empty();
     let world = World::load(&app, Some(me.id)).await?;
-    let person = Person::load(&app, me).await?;
+    let mut person = Person::load(&app, me).await?;
+    // The answer replaces a sheet on the wall of another city, with the distances there.
+    let from = return_path(&headers, "/");
+    if let Some((_, city)) = from.split_once("stadt=") {
+        person.visit(city.split('&').next().unwrap_or_default());
+    }
     let show = Presenter {
         world: &world,
         person: &person,

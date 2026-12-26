@@ -13,11 +13,14 @@ use happenings_core::geo::{self, Point};
 use happenings_core::look::{self, Face};
 use happenings_core::scoring::{self, Reason, Signals, Weights};
 use happenings_core::Answer;
-use happenings_store::{EventRow, Follows, Mute, Profile, Result, Venue};
+use happenings_store::{City, EventRow, Follows, Mute, Profile, Result, Venue};
 use std::collections::{HashMap, HashSet};
 
 /// Followed artists may play further away than the everyday radius.
 pub const ARTIST_RADIUS_KM: f64 = 40.0;
+
+/// Somebody they follow, or a followed venue with a kind they nearly always say yes to.
+const WORTH_IT: f64 = 36.0;
 
 /// All upcoming events and all venues one person may see. Small enough to load for every request.
 pub struct World {
@@ -56,6 +59,8 @@ pub struct Person {
     pub mutes: Vec<Mute>,
     /// Events they have a ticket for.
     tickets: HashSet<i64>,
+    /// The city they are looking at, instead of home.
+    visiting: Option<City>,
     balance: HashMap<String, i64>,
 }
 
@@ -68,6 +73,7 @@ impl Person {
             weights: app.store.weights(id).await?,
             mutes: app.store.mutes(id).await?,
             tickets: app.store.purchases(id).await?,
+            visiting: None,
             balance: app.store.kind_balance(id).await?,
             profile,
         })
@@ -75,6 +81,17 @@ impl Person {
 
     pub fn answer(&self, event: i64) -> Answer {
         self.answers.get(&event).copied().unwrap_or_default()
+    }
+
+    /// The same person in one of their other cities, by its name in an address.
+    pub fn visit(&mut self, slug: &str) -> Option<City> {
+        let s = &self.profile.settings;
+        let city = s
+            .elsewhere
+            .iter()
+            .find(|c| crate::pages::slug(&c.name) == slug)?;
+        self.visiting = Some(city.clone());
+        self.visiting.clone()
     }
 
     /// Do they have a ticket? `None` if it does not take one.
@@ -106,11 +123,17 @@ impl Person {
     /// `None` if either side has no coordinates.
     pub fn km(&self, venue: Option<&Venue>) -> Option<f64> {
         let s = &self.profile.settings;
-        let home = Point {
-            lat: s.lat?,
-            lon: s.lon?,
+        let from = match &self.visiting {
+            Some(c) => Point {
+                lat: c.lat,
+                lon: c.lon,
+            },
+            None => Point {
+                lat: s.lat?,
+                lon: s.lon?,
+            },
         };
-        Some(geo::distance_km(home, venue?.point()?))
+        Some(geo::distance_km(from, venue?.point()?))
     }
 
     pub fn reasons(&self, e: &EventRow, venue: Option<&Venue>) -> Vec<Reason> {
@@ -132,7 +155,8 @@ impl Person {
                 .collect(),
             kind: kind.to_owned(),
             kind_balance: self.balance.get(kind).copied().unwrap_or_default(),
-            km: self.km(venue),
+            // Nobody walks from the middle of a city they visit.
+            km: self.km(venue).filter(|_| self.visiting.is_none()),
             radius_km: self.profile.settings.radius_km,
         };
         scoring::reasons(&signals, &self.weights)
@@ -142,9 +166,19 @@ impl Person {
         scoring::score(&self.reasons(e, venue))
     }
 
-    /// Within the radius, or a followed artist not too far away. Unknown distance counts as near.
+    /// Within the radius, or a followed artist not too far away. Unknown distance counts as
+    /// near, unless the venue says that it is in another of their cities.
     pub fn in_reach(&self, e: &EventRow, venue: Option<&Venue>) -> bool {
-        self.km(venue).is_none_or(|km| {
+        let km = self.km(venue);
+        let in_city =
+            |c: &City| venue.is_some_and(|v| v.city.to_lowercase() == c.name.to_lowercase());
+        if let Some(c) = &self.visiting {
+            return km.map_or_else(|| in_city(c), |km| km <= c.radius_km);
+        }
+        if km.is_none() && self.profile.settings.elsewhere.iter().any(in_city) {
+            return false;
+        }
+        km.is_none_or(|km| {
             km <= self.profile.settings.radius_km
                 || (km <= ARTIST_RADIUS_KM
                     && e.artists
@@ -631,6 +665,39 @@ impl Presenter<'_> {
                 .then(a.1.start_date.cmp(&b.1.start_date))
         });
         scored.into_iter().map(|(_, e)| e).collect()
+    }
+
+    /// Events out of reach that are worth the way: so good that near ones hardly ever get
+    /// there, and nobody in them plays near home as well.
+    pub fn worth_it(&self) -> Vec<(&EventRow, String)> {
+        let person = self.person;
+        let near = |e: &EventRow| person.in_reach(e, self.world.venue(&e.venue_id));
+        let coming: HashSet<i64> = self
+            .world
+            .events
+            .iter()
+            .filter(|e| near(e) && !e.cancelled())
+            .flat_map(|e| e.artists.iter().map(|a| a.id))
+            .collect();
+        let mut seen = HashSet::new();
+        let far = self.world.events.iter().filter(|e| {
+            !e.cancelled()
+                && person.answer(e.id) == Answer::Open
+                && person.muted(e).is_none()
+                && !near(e)
+                && !e.artists.iter().any(|a| coming.contains(&a.id))
+        });
+        self.ranked(far.collect())
+            .into_iter()
+            .filter(|e| seen.insert((&e.title, &e.venue_id)))
+            .filter_map(|e| {
+                let reasons = person.reasons(e, self.world.venue(&e.venue_id));
+                let why = reasons.first()?;
+                (scoring::score(&reasons) >= WORTH_IT)
+                    .then(|| (e, labels::cause(&why.cause, e.kind())))
+            })
+            .take(3)
+            .collect()
     }
 
     /// Hangs the best events. Returns the sheets and what did not get one.

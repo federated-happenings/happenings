@@ -1,7 +1,7 @@
 //! The wall, the list, discovering one by one, and search.
 
 use super::events::{told, Facts, Told};
-use super::{html, Page};
+use super::{html, slug, Page};
 use crate::auth::Me;
 use crate::error::Result;
 use crate::labels::{self, count};
@@ -22,6 +22,8 @@ use serde::Deserialize;
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default)]
 pub struct Filter {
+    /// One of the person's other cities, instead of home.
+    stadt: String,
     /// `heute`, `wochenende`, `naechstes`
     wann: String,
     tag: Option<NaiveDate>,
@@ -69,6 +71,7 @@ impl Filter {
         let rows = self.zeilen.map(|z| z.to_string()).unwrap_or_default();
         let frei = if self.frei.is_some() { "1" } else { "" };
         let pairs = [
+            ("stadt", self.stadt.as_str()),
             ("wann", self.wann.as_str()),
             ("tag", &tag),
             ("was", &self.was),
@@ -143,8 +146,8 @@ impl Filter {
 /// A filter chip: address, label, active, colour of its dot.
 struct Chip {
     href: String,
-    label: &'static str,
-    long: &'static str,
+    label: String,
+    long: String,
     on: bool,
     dot: &'static str,
 }
@@ -155,6 +158,10 @@ struct WallPage {
     page: Page,
     heading: String,
     summary: String,
+    /// Home and other cities.
+    places: Vec<Chip>,
+    /// Far away and worth it: event, date and place, why.
+    trips: Vec<(i64, String, String, String)>,
     list: bool,
     calendar: Option<Calendar>,
     calendar_href: String,
@@ -187,7 +194,15 @@ pub async fn wall(
     }
     let tz = app.config.tz;
     let world = World::load(&app, Some(me.id)).await?;
-    let person = Person::load(&app, me).await?;
+    let mut person = Person::load(&app, me).await?;
+    let city = match filter.stadt.as_str() {
+        "" => None,
+        // Removed meanwhile, or somebody else's address.
+        slug => match person.visit(slug) {
+            None => return Ok(Redirect::to("/").into_response()),
+            c => c,
+        },
+    };
     let show = Presenter {
         world: &world,
         person: &person,
@@ -196,11 +211,24 @@ pub async fn wall(
     };
     let today = Utc::now().with_timezone(&tz).date_naive();
     let day = |e: &EventRow| e.start_date.with_timezone(&tz).date_naive();
+    let trip = city.as_ref().and_then(|c| c.trip(today));
+    let while_there = |e: &EventRow| {
+        let last = if e.is_run() {
+            e.ends().with_timezone(&tz).date_naive()
+        } else {
+            day(e)
+        };
+        trip.is_none_or(|(from, until)| last >= from && day(e) <= until)
+    };
 
     let reach: Vec<&EventRow> = world
         .events
         .iter()
-        .filter(|e| person.in_reach(e, world.venue(&e.venue_id)) && person.muted(e).is_none())
+        .filter(|e| {
+            person.in_reach(e, world.venue(&e.venue_id))
+                && person.muted(e).is_none()
+                && while_there(e)
+        })
         .collect();
     let (runs, dated): (Vec<&EventRow>, Vec<&EventRow>) =
         reach.into_iter().partition(|e| e.is_run());
@@ -215,6 +243,17 @@ pub async fn wall(
         .collect();
     let free = soon.iter().filter(|e| is_free(e)).count();
     let summary = match (soon.len(), free) {
+        _ if trip.is_some() => {
+            let (from, until) = trip.unwrap_or_default();
+            format!(
+                "{} vom {}.{}. bis {}.{}.",
+                count(dated.len(), "Event", "Events"),
+                from.day(),
+                from.month(),
+                until.day(),
+                until.month()
+            )
+        }
         (n, 0) => format!("{} am Wochenende", count(n, "Event", "Events")),
         (n, f) => format!(
             "{} am Wochenende, {f} frei oder mit Hut",
@@ -224,7 +263,9 @@ pub async fn wall(
 
     let piles = (0..NEAR_DAYS)
         .map(|i| {
-            let d = today + Days::new(i);
+            // The calendar has a column for each of the next days, the wall goes along.
+            let first = trip.filter(|_| !filter.calendar()).map_or(today, |t| t.0);
+            let d = first + Days::new(i);
             let mut on_day: Vec<_> = dated
                 .iter()
                 .filter(|e| day(e) == d && !e.cancelled())
@@ -319,8 +360,8 @@ pub async fn wall(
             f.wann = key.into();
             f.tag = None;
         }),
-        label,
-        long,
+        label: label.into(),
+        long: long.into(),
         on: filter.tag.is_none() && filter.wann == key,
         dot: "",
     })
@@ -329,16 +370,16 @@ pub async fn wall(
         .into_iter()
         .map(|s| Chip {
             href: filter.toggled(s),
-            label: labels::stock(s),
-            long: labels::stock(s),
+            label: labels::stock(s).into(),
+            long: labels::stock(s).into(),
             on: filter.has(s),
             dot: s.as_str(),
         })
         .collect();
     what.push(Chip {
         href: filter.with(|f| f.frei = if f.frei.is_some() { None } else { Some(1) }),
-        label: "frei",
-        long: "frei oder mit Hut",
+        label: "frei".into(),
+        long: "frei oder mit Hut".into(),
         on: filter.frei.is_some(),
         dot: "",
     });
@@ -379,6 +420,48 @@ pub async fn wall(
         .trim()
         .to_owned();
 
+    let place = if place.is_empty() {
+        "Zuhause".into()
+    } else {
+        place
+    };
+    let elsewhere = &person.profile.settings.elsewhere;
+    let chip = |name: &str, slug: String| Chip {
+        on: filter.stadt == slug,
+        href: Filter {
+            stadt: slug,
+            ansicht: filter.ansicht.clone(),
+            ..Filter::default()
+        }
+        .href(),
+        label: name.into(),
+        long: name.into(),
+        dot: "",
+    };
+    let mut places: Vec<Chip> = elsewhere
+        .iter()
+        .filter(|c| !c.over(today) || city.as_ref() == Some(c))
+        .map(|c| chip(&c.name, slug(&c.name)))
+        .collect();
+    if !places.is_empty() {
+        places.insert(0, chip(&place, String::new()));
+    }
+    let trips = if city.is_some() || filter.any() || filter.calendar() {
+        Vec::new()
+    } else {
+        show.worth_it()
+            .into_iter()
+            .map(|(e, why)| {
+                let p = show.poster(e);
+                let city = world.venue(&e.venue_id).map_or("", |v| &v.city);
+                let mut at = vec![p.date.clone(), p.place()];
+                at.extend((!city.is_empty()).then(|| city.to_owned()));
+                at.push(p.distance.clone());
+                (e.id, p.head(), at.join(", "), why)
+            })
+            .collect()
+    };
+
     let listed: Vec<&EventRow> = if filter.list() { fits } else { rest };
     let rows = filter.zeilen.unwrap_or(ROWS).clamp(ROWS, 5000);
     let more = (listed.len() > rows).then(|| {
@@ -394,11 +477,13 @@ pub async fn wall(
 
     let page = WallPage {
         page: Page::new("Aktuell", "aktuell", &person),
-        heading: if place.is_empty() {
-            "Aktuell".into()
-        } else {
-            place
+        heading: match &city {
+            Some(c) => c.name.clone(),
+            None if person.profile.settings.place.is_empty() => "Aktuell".into(),
+            None => place,
         },
+        places,
+        trips,
         summary,
         list: filter.list(),
         wall_href: filter.with(|f| f.ansicht.clear()),
@@ -413,10 +498,12 @@ pub async fn wall(
             tickets.is_empty() && lines.is_empty()
         },
         list_href: filter.with(|f| f.ansicht = "liste".into()),
-        when,
+        // The stack shows the days of a trip, "today" says nothing there.
+        when: if trip.is_some() { Vec::new() } else { when },
         what,
         clear: filter.any().then(|| {
             Filter {
+                stadt: filter.stadt.clone(),
                 ansicht: filter.ansicht.clone(),
                 ..Filter::default()
             }

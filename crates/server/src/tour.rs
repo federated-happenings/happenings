@@ -203,6 +203,7 @@ pub async fn settle(
 /// `None`: everybody here, whoever they follow.
 async fn reach(app: &App, artist: Option<i64>) -> anyhow::Result<Vec<Reach>> {
     let mut out = Vec::new();
+    let today = Utc::now().with_timezone(&app.config.tz).date_naive();
     for p in app.store.profiles().await? {
         let (Some(lat), Some(lon)) = (p.settings.lat, p.settings.lon) else {
             continue;
@@ -213,6 +214,14 @@ async fn reach(app: &App, artist: Option<i64>) -> anyhow::Result<Vec<Reach>> {
                 home: Point { lat, lon },
                 km: p.settings.radius_km.max(ARTIST_RADIUS_KM),
             });
+            let cities = p.settings.elsewhere.iter().filter(|c| !c.over(today));
+            out.extend(cities.map(|c| Reach {
+                home: Point {
+                    lat: c.lat,
+                    lon: c.lon,
+                },
+                km: c.radius_km,
+            }));
         }
     }
     Ok(out)

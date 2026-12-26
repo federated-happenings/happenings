@@ -15,7 +15,7 @@ use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::{Form, Json};
 use base64::prelude::{Engine, BASE64_URL_SAFE_NO_PAD as B64};
 use happenings_core::Answer;
-use happenings_store::{Settings, Taken, Venue};
+use happenings_store::{City, Settings, Taken, Venue};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::collections::HashMap;
@@ -458,6 +458,12 @@ pub async fn import(
         invite_to: old.invite_to,
         suggest: new.suggest,
         weekly_cap: new.weekly_cap.clamp(0, 50),
+        elsewhere: new
+            .elsewhere
+            .into_iter()
+            .filter_map(City::checked)
+            .take(City::MOST)
+            .collect(),
     };
     app.store.save_settings(me.id, &me.settings).await?;
 

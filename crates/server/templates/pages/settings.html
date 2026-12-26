@@ -20,6 +20,15 @@
 {% if place_unknown %}<p class="strip"><span>Diesen Ort haben wir nicht gefunden. Ohne ihn fehlen Entfernungen.</span></p>{% endif %}
 <label class="hp-field"><span>Umkreis: <output id="rv">{{ s.radius_km }}</output> km</span><input type="range" name="radius_km" min="1" max="50" value="{{ s.radius_km }}" data-output="rv"></label>
 <div><button class="hp-btn" data-main>Speichern</button></div></form>
+<h2 id="staedte">Andere Städte</h2>
+<p class="p" style="margin-bottom:12px">Für den Urlaub oder weil du oft dort bist. Jede Stadt hat ihre eigene Wand. Zuhause hängt daraus nur, was die Reise wirklich lohnt.</p>
+{% if !cities.is_empty() %}<div class="tight" style="margin-bottom:16px">{% for (name, slug, about) in cities %}<div class="row"><a href="/?stadt={{ slug }}"><b>{{ name }}</b><small>{{ about }}</small></a><form class="inline" method="post" action="/staedte/entfernen"><input type="hidden" name="name" value="{{ name }}"><button class="hp-btn">Entfernen</button></form></div>{% endfor %}</div>{% endif %}
+<form class="stack-form" method="post" action="/staedte">
+<label class="hp-field">Stadt<input name="name" required maxlength="80" placeholder="Berlin"></label>
+<div class="pair"><label class="hp-field">Von<input type="date" name="from"></label><label class="hp-field">Bis<input type="date" name="until"></label></div>
+<p class="hint">Ohne Datum bleibt die Stadt immer da.</p>
+<label class="hp-field"><span>Umkreis: <output id="cv">15</output> km</span><input type="range" name="radius_km" min="1" max="50" value="15" data-output="cv"></label>
+<div><button class="hp-btn" data-main>Hinzufügen</button></div></form>
 {% when "ansicht" %}<form class="stack-form" method="post">
 <fieldset class="choice"><legend>Ansicht</legend>{% for (v, l) in [("auto", "Wie Gerät"), ("tag", "Tag"), ("nacht", "Nacht")] %}<label><input type="radio" name="theme" value="{{ v }}"{% if s.theme.as_str() == *v %} checked{% endif %}><span>{{ l }}</span></label>{% endfor %}</fieldset>
 <fieldset class="choice"><legend>Schriftgröße</legend>{% for (v, l) in [("s", "Klein"), ("m", "Mittel"), ("l", "Groß")] %}<label><input type="radio" name="text" value="{{ v }}"{% if s.text.as_str() == *v %} checked{% endif %} data-text-preview><span>{{ l }}</span></label>{% endfor %}</fieldset>
