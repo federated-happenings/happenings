@@ -634,6 +634,18 @@ mod tests {
             let path = format!("/i/{}/e/{no}", tal.key());
             assert_eq!(read(&r, &path).await.0, StatusCode::NOT_FOUND, "{no}");
         }
+        // An event with a look of its own.
+        let mut own = event("venue/a", "Lotte");
+        if let Body::Event { event, .. } = &mut own {
+            event.look = Some(happenings_core::look::Look {
+                paper: "#102a72".into(),
+                ink: "#ffe34d".into(),
+                face: None,
+            });
+        }
+        send(&r, &tal, vec![say(&tal, "event/8", 2, own)]).await;
+        let html = read(&r, &format!("/i/{}/e/8", tal.key())).await.1;
+        assert!(html.contains("--wall:#102a72"), "{html}");
         store.set_state(&tal.key(), "waiting").await.unwrap();
         assert_eq!(read(&r, &path).await.0, StatusCode::NOT_FOUND);
     }

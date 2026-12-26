@@ -27,5 +27,11 @@
 <h2>Quelle</h2>
 <ul class="steps tight">{% for s in sources %}<li><span>{% if let Some(url) = s.href %}<a href="{{ url }}" rel="noopener noreferrer"><b>{{ s.name }}</b></a>{% else %}<b>{{ s.name }}</b>{% endif %}<br><small>{{ s.how }}</small></span><small>gelesen {{ s.when }}</small></li>{% endfor %}</ul>
 {% if merged > 1 %}<p class="hp-imprint" style="margin-top:8px">Aus {{ merged }} Quellen zusammengeführt.</p>{% endif %}
+{% if let Some(d) = dress %}<h2 id="aussehen">Aussehen</h2>
+<p class="p" style="margin-bottom:12px">{{ d.state }} Was du hier wählst, gilt nur für dieses Event.</p>
+<form method="post" action="/event/{{ event.id }}/aussehen" class="look">
+<div id="look" data-theme="tag">{{ d.sample }}</div>
+<div class="gap" style="align-content:start">{% call ui::looks(d.look) %}
+<div class="flex"><button class="hp-btn" data-main>Speichern</button>{% if event.url.is_some() %}<button class="hp-btn" name="from" value="website" data-wait="Wird gelesen">Von der Eventseite</button>{% endif %}{% if d.own %}<button class="hp-btn" name="from" value="reset">Zurücksetzen</button>{% endif %}</div></div></form>{% endif %}
 </div></div>
 {% endblock %}

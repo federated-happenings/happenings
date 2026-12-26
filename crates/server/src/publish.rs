@@ -110,7 +110,9 @@ async fn statements(app: &App) -> anyhow::Result<Vec<Statement>> {
         .into_iter()
         .map(|r| (r.event_id, r))
         .collect();
+    let mut looks = app.store.own_event_looks().await?;
     for mut e in events {
+        e.candidate.look = looks.remove(&e.event_id);
         e.candidate.details = details
             .remove(&e.event_id)
             .filter(|r| Some(&r.url) == e.candidate.url.as_ref())

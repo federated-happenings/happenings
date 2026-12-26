@@ -527,6 +527,39 @@ async fn through_an_index_without_an_open_port() {
     let hof = open(&berg, "/ort/hof-12").await.body;
     assert!(hof.contains(r#"data-face="round""#) && hof.contains("--wall:#ff9fc6"));
 
+    // A look somebody gave to one event travels along, until it is taken back there or
+    // changed here.
+    let first = |app: &App| {
+        let app = app.clone();
+        async move { app.store.upcoming(Utc::now()).await.unwrap()[0].id }
+    };
+    let dress = |app: &App, form: &'static str| {
+        let app = app.clone();
+        async move {
+            let path = format!("/event/{}/aussehen", first(&app).await);
+            post(&app, &path, form).await;
+        }
+    };
+    let arrives = || async {
+        crate::publish::publish(&tal).await.unwrap();
+        let peer = berg.store.peers().await.unwrap().remove(0);
+        network::sync(&berg, &peer, false).await.unwrap();
+        open(&berg, &format!("/event/{}", first(&berg).await))
+            .await
+            .body
+    };
+    dress(&tal, "paper=%23123456&ink=%23ffffff").await;
+    assert!(arrives().await.contains("--gp:#123456"));
+    dress(&tal, "paper=%23234567&ink=%23ffffff").await;
+    assert!(arrives().await.contains("--gp:#234567"));
+    dress(&tal, "paper=%23000000&ink=%23000000&from=reset").await;
+    assert!(arrives().await.contains("--gp:#ff9fc6"));
+    dress(&berg, "paper=%23345678&ink=%23ffffff").await;
+    dress(&tal, "paper=%23123456&ink=%23ffffff").await;
+    assert!(arrives().await.contains("--gp:#345678"));
+    dress(&berg, "paper=%23000000&ink=%23000000&from=reset").await;
+    assert!(arrives().await.contains("--gp:#ff9fc6"));
+
     // Sharing leads to the index, from the reader and from the follower, never home.
     for (who, app) in [("tal", &tal), ("berg", &berg)] {
         let id = app.store.upcoming(Utc::now()).await.unwrap()[0].id;
@@ -608,6 +641,53 @@ async fn an_artist_dresses_page_and_posters() {
     let form = "paper=%23000000&ink=%23000000&from=website";
     post(&app, &format!("{path}/aussehen"), form).await;
     assert!(open(&app, &path).await.body.contains("--wall:#ff9fc6"));
+}
+
+#[tokio::test]
+async fn one_event_has_a_look_of_its_own() {
+    let app = app(|c| c.demo = true).await;
+    crate::demo::seed(&app).await.unwrap();
+    for c in app.store.channels().await.unwrap() {
+        schedule::run(&app, &c).await.unwrap().unwrap();
+    }
+    started(&app).await;
+    let events = app.store.upcoming(Utc::now()).await.unwrap();
+    let event = events.iter().find(|e| !e.artists.is_empty()).unwrap();
+    let (path, artist) = (format!("/event/{}", event.id), event.artists[0].id);
+    let artist = format!("/kuenstler/{artist}/aussehen");
+    post(&app, &artist, "paper=%23102a72&ink=%23ffe34d").await;
+    let page = open(&app, &path).await.body;
+    assert!(page.contains(&format!("Gerade wie {}.", event.artists[0].name)));
+
+    // It comes before the artist's, on this sheet only, and on its picture too.
+    let form = "paper=%23123456&ink=%23ffffff&face=mono";
+    let saved = post(&app, &format!("{path}/aussehen"), form).await;
+    assert_eq!(saved.location, format!("{path}#aussehen"));
+    let page = open(&app, &path).await.body;
+    assert!(page.contains("--gp:#123456;--gi:#ffffff") && page.contains("eigenes Aussehen"));
+    let dressed = app.store.event(event.id).await.unwrap().unwrap();
+    let venue = app.store.venue(&event.venue_id).await.unwrap().unwrap();
+    let poster = crate::share::poster(&dressed, &venue, app.config.tz);
+    assert_eq!(
+        (poster.paper.as_str(), poster.face.as_str()),
+        ("#123456", "mono")
+    );
+    for other in events.iter().filter(|e| e.id != event.id) {
+        let page = open(&app, &format!("/event/{}", other.id)).await.body;
+        assert!(!page.contains("#123456"));
+    }
+    // Reading the programme again does not touch it.
+    for c in app.store.channels().await.unwrap() {
+        schedule::run(&app, &c).await.unwrap().unwrap();
+    }
+    assert!(open(&app, &path).await.body.contains("--gp:#123456"));
+
+    // Nonsense stays out, and back to the artist's.
+    let bad = post(&app, &format!("{path}/aussehen"), "paper=red&ink=blue").await;
+    assert!(bad.body.contains("#rrggbb"));
+    let form = "paper=%23000000&ink=%23000000&from=reset";
+    post(&app, &format!("{path}/aussehen"), form).await;
+    assert!(open(&app, &path).await.body.contains("--gp:#102a72"));
 }
 
 #[tokio::test]

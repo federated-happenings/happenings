@@ -43,6 +43,24 @@ impl FromStr for Face {
     }
 }
 
+/// How one sheet looks, as it travels between instances.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct Look {
+    pub paper: String,
+    pub ink: String,
+    /// As text, because a newer version may know more faces than we do.
+    #[serde(default)]
+    pub face: Option<String>,
+}
+
+impl Look {
+    /// `None` without two proper colours. A face we do not have is left out.
+    pub fn accept(mut self) -> Option<Look> {
+        self.face = self.face.filter(|f| f.parse::<Face>().is_ok());
+        (is_colour(&self.paper) && is_colour(&self.ink)).then_some(self)
+    }
+}
+
 /// Relative luminance after WCAG 2. `None` if the colour is not `#rrggbb`.
 fn luminance(hex: &str) -> Option<f64> {
     let hex = hex
