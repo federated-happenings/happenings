@@ -222,9 +222,10 @@ pub async fn of(app: &App, world: &World, person: &Person, channels: &[Channel])
             continue;
         };
         // Of a venue on somebody's tour we know that evening only. Its website tells more.
-        let read = channels
-            .iter()
-            .any(|c| c.venue_id == v.id && (c.is_own() || c.kind == happenings_store::PEER));
+        let read = v.part_of.is_some()
+            || channels
+                .iter()
+                .any(|c| c.venue_id == v.id && (c.is_own() || c.kind == happenings_store::PEER));
         let url = v.url.clone().filter(|_| !read);
         let tip = Tip {
             name: v.name.clone(),

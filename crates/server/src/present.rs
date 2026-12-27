@@ -36,7 +36,8 @@ const WORTH_IT: f64 = 36.0;
 pub struct World {
     pub events: Vec<EventRow>,
     pub venues: HashMap<String, Venue>,
-    /// Events of organisers who only say the city: the organiser, but there.
+    /// Events of organisers who only say the city: the organiser, but there. And those in
+    /// several houses of a venue: the venue, with their names.
     places: HashMap<i64, Venue>,
 }
 
@@ -49,7 +50,10 @@ impl World {
         let places = events.iter();
         Ok(World {
             places: places
-                .filter_map(|e| Some((e.id, in_city(e, venues.get(&e.venue_id)?)?)))
+                .filter_map(|e| {
+                    let venue = venues.get(&e.venue_id)?;
+                    Some((e.id, in_city(e, venue).or_else(|| in_houses(e, venue))?))
+                })
                 .collect(),
             events,
             venues,
@@ -108,6 +112,13 @@ fn in_city(e: &EventRow, organiser: &Venue) -> Option<Venue> {
         state: l.state,
         country: l.country,
         ..organiser.clone()
+    })
+}
+
+fn in_houses(e: &EventRow, whole: &Venue) -> Option<Venue> {
+    (!e.houses.is_empty()).then(|| Venue {
+        name: format!("{}, {}", whole.name, e.houses),
+        ..whole.clone()
     })
 }
 
@@ -286,6 +297,11 @@ impl Person {
                 .organisers
                 .iter()
                 .filter(|(id, _)| self.follows.venues.contains(id))
+                // Whoever follows the house and the museum follows one thing.
+                .filter(|(id, _)| {
+                    let whole = venue.and_then(|v| v.part_of.as_ref()) == Some(id);
+                    !(whole && self.follows.venues.contains(&e.venue_id))
+                })
                 .cloned()
                 .collect(),
             kind: kind.to_owned(),
@@ -305,8 +321,10 @@ impl Person {
     }
 
     /// An artist or an organiser. Not a venue: that is always at the same distance.
-    fn follows_somebody(&self, e: &EventRow) -> bool {
+    fn follows_somebody(&self, e: &EventRow, venue: Option<&Venue>) -> bool {
+        let whole = venue.and_then(|v| v.part_of.as_ref());
         let organisers = e.organisers.iter().map(|o| &o.0);
+        let organisers = organisers.filter(|id| Some(*id) != whole);
         let mut organisers = organisers.chain(e.spot().map(|_| &e.venue_id));
         organisers.any(|id| self.follows.venues.contains(id))
             || e.artists
@@ -344,7 +362,7 @@ impl Person {
         }
         km.is_none_or(|km| {
             km <= self.profile.settings.radius_km
-                || (km <= ARTIST_RADIUS_KM && self.follows_somebody(e))
+                || (km <= ARTIST_RADIUS_KM && self.follows_somebody(e, venue))
         })
     }
 }

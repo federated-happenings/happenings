@@ -1,0 +1,14 @@
+{% extends "layout.html" %}
+{% import "components/macros.html" as ui %}
+{% block main %}
+<div class="narrow"><h1 class="m">Häuser</h1>
+<p class="p" style="margin-bottom:16px">Eine Website, mehrere Orte: Jedes Haus bekommt seine eigene Adresse und sein eigenes Herz, und jedes Event kommt in das Haus, das dabeisteht.</p>
+{% if !houses.is_empty() %}<div class="tight" style="margin-bottom:20px">{% for h in houses %}<div class="row"><div><a href="/ort/{{ h.id }}"><b>{{ h.name }}</b></a><small>{% if h.street.is_empty() %}Ohne Adresse{% else %}{{ h.street }}{% endif %}</small></div><form class="inline" method="post" action="/ort/{{ h.id }}/haus-entfernen"><button class="hp-btn">Entfernen</button></form></div>{% endfor %}</div>
+<p class="hint" style="margin-bottom:16px">Entfernst du ein Haus, gehen seine Events zurück zu {{ venue.name }}.</p>{% endif %}
+{% if !open.is_empty() %}<h2>In welchem Haus?</h2><p class="p" style="margin-bottom:12px">Hier steht es auf der Website nicht eindeutig.</p><div class="tight" style="margin-bottom:20px">{% for (id, title, when) in open %}<div class="row"><div><a href="/event/{{ id }}"><b>{{ title }}</b></a><small>{{ when }}</small></div><form class="flex" method="post" action="/event/{{ id }}/haus"><input type="hidden" name="liste" value="true">{% for h in houses %}<button class="hp-btn" name="haus" value="{{ h.id }}">{{ h.name }}</button>{% endfor %}{% if houses.len() > 1 %}<button class="hp-btn" name="haus" value="">{% if houses.len() == 2 %}In beiden{% else %}In mehreren{% endif %}</button>{% endif %}</form></div>{% endfor %}</div>{% endif %}
+{% if searched && lines.is_empty() %}<p class="strip" role="status"><span>Auf der Website stehen keine weiteren Häuser mit Adresse</span></p>{% endif %}
+{% if searched && !lines.is_empty() %}<p class="strip" role="status"><span>Auf der Website gefunden. Lösch, was kein Ort für Events ist</span></p>{% endif %}
+<form class="stack-form" method="post"><label class="hp-field">Haus, Straße, Stadt, eins pro Zeile<textarea name="lines" rows="5" placeholder="Altes Haus, Marktplatz 5, Düsseldorf&#10;Neues Haus, Uferstraße 1, Düsseldorf" required>{{ lines }}</textarea></label>
+<div class="flex"><button class="hp-btn" data-main data-wait="Wird angelegt">Hinzufügen</button>{% if !searched %}<a class="hp-btn" href="/ort/{{ venue.id }}/haeuser?suchen=1">Auf der Website suchen</a>{% endif %}</div></form>
+</div>
+{% endblock %}

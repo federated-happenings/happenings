@@ -19,8 +19,15 @@ pub struct Page {
     pub no_preview: bool,
     /// The first pictures below each main heading, with the heading.
     pub leads: Vec<(String, Url)>,
+    /// Each main heading with the first lines below it.
+    pub titles: Vec<(String, String)>,
+    /// The text without menus and footer.
+    pub body: String,
     /// The main heading just read, and where in the text it ends.
     heading: (String, usize),
+    /// Where main headings end, and from where to where menus and footers go.
+    ends: Vec<(String, usize)>,
+    frames: Vec<(usize, usize)>,
 }
 
 /// So many pictures of one page are looked at.
@@ -101,7 +108,11 @@ impl Page {
             summary: None,
             no_preview: false,
             leads: Vec::new(),
+            titles: Vec::new(),
+            body: String::new(),
             heading: Default::default(),
+            ends: Vec::new(),
+            frames: Vec::new(),
         }
     }
 
@@ -129,6 +140,23 @@ impl Page {
             r.contains("noimageindex") || r.contains("max-image-preview:none")
         });
         p.walk(doc.root_element());
+        for (heading, end) in std::mem::take(&mut p.ends) {
+            // On a short page the footer comes soon.
+            let next = p.frames.iter().map(|f| f.0).filter(|start| *start >= end);
+            let stop = next.min().unwrap_or(p.text.len());
+            let below: String = p.text[end..stop].chars().take(NEAR).collect();
+            p.titles.push((heading, below.trim().to_owned()));
+        }
+        let mut from = 0;
+        for (start, end) in std::mem::take(&mut p.frames) {
+            // One frame within another has gone with it.
+            if start >= from {
+                p.body.push_str(&p.text[from..start]);
+                p.body.push('\n');
+                from = end;
+            }
+        }
+        p.body.push_str(&p.text[from..]);
         let mut out = String::new();
         let mut last = "";
         for line in p.text.lines() {
@@ -154,6 +182,7 @@ impl Page {
         if block {
             self.line();
         }
+        let start = self.text.len();
         for child in e.children() {
             match child.value() {
                 Node::Text(t) => self.words(t),
@@ -186,9 +215,15 @@ impl Page {
             let words = title.into_iter().chain(e.text());
             let words = words.flat_map(str::split_whitespace);
             self.heading = (words.collect::<Vec<_>>().join(" "), self.text.len());
+            self.ends.push(self.heading.clone());
         }
         if block {
             self.line();
+        }
+        if is_frame(e) {
+            // Those within it came first.
+            self.frames.retain(|f| f.0 < start);
+            self.frames.push((start, self.text.len()));
         }
     }
 
@@ -441,6 +476,31 @@ impl Page {
     }
 }
 
+/// A menu or a footer: the same on every page of a website.
+fn is_frame(e: ElementRef) -> bool {
+    let v = e.value();
+    let role = v.attr("role").unwrap_or_default();
+    let named = |w: &str| {
+        let w = w.to_lowercase();
+        ["footer", "navigation", "navbar", "menu"]
+            .iter()
+            .any(|f| w == *f || w.starts_with(&format!("{f}-")) || w.ends_with(&format!("-{f}")))
+    };
+    // The body may say in its classes that a menu is open.
+    let boxed = ["div", "section", "ul", "aside"].contains(&v.name());
+    ["nav", "footer"].contains(&v.name())
+        || ["navigation", "contentinfo"].contains(&role)
+        || boxed && (v.classes().any(named) || v.id().is_some_and(named))
+}
+
+impl Page {
+    /// What stands right below the heading that names `title`.
+    pub fn beside(&self, title: &str) -> Option<&str> {
+        let named = |(heading, _): &&(String, String)| printed(title, &tokens(heading));
+        self.titles.iter().find(named).map(|t| t.1.as_str())
+    }
+}
+
 /// Up to three paragraphs from the first of `lines` on, none shorter than `least`, no captions
 /// and nothing about cookies.
 fn paragraphs(lines: &[String], least: usize) -> String {
@@ -536,6 +596,21 @@ mod tests {
             let text = format!("{short}\n\n{short} Mehr.");
             assert_eq!(p.intro(title).unwrap(), text, "{title}");
         }
+    }
+
+    #[test]
+    fn menus_and_footers_are_no_part_of_the_body() {
+        let p = page(
+            r#"<nav><a href="/x">Mira Lehn</a><div class="menu">H1</div></nav><h1>Mira Lehn</h1><p>H2, bis 4.4.</p>
+            <p>Text</p><div class="site-footer"><ul class="menu"><li>H1</li></ul>H1</div><p>Ende</p>"#,
+        );
+        assert_eq!(
+            p.beside("Mira Lehn").unwrap().lines().next(),
+            Some("H2, bis 4.4.")
+        );
+        assert!(p.beside("Alma Nil").is_none());
+        assert!(p.body.contains("H2") && p.body.contains("Ende") && !p.body.contains("H1"));
+        assert!(p.text.contains("H1"), "a model still sees them");
     }
 
     #[test]

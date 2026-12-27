@@ -393,6 +393,10 @@ impl Store {
             return Ok(());
         };
         let lead: EventCandidate = serde_json::from_str(&json)?;
+        // It is in a house of that venue already.
+        let house = self.venue(&old.venue_id).await?;
+        let housed = house.is_some_and(|h| h.part_of.as_ref() == Some(&venue));
+        let venue = if housed { old.venue_id.clone() } else { venue };
         // Pages of exhibitions often say "from today", so what we knew counts.
         let run = old.is_run() && matching::is_run(lead.start_date, lead.end_date);
         let start = if run {

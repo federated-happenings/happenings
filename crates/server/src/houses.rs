@@ -1,0 +1,199 @@
+//! Websites of several houses (ADR 0038): which houses there are, and which one an event is in.
+//!
+//! No model is asked. The house is printed with an event, on its own page, or a person says it.
+
+use crate::reader::{self, PAUSE};
+use crate::{pages, whereabouts, App};
+use chrono::Utc;
+use happenings_core::address::{self, Address};
+use happenings_core::houses::{self, House, Where};
+use happenings_core::{matching, web_url, EventCandidate};
+use happenings_extract_llm::{details, Page};
+use happenings_store::{EventRow, Venue};
+use std::time::Duration;
+use url::Url;
+
+const IDLE: Duration = Duration::from_secs(15);
+/// So many pages of a website are opened to find its houses.
+const MAX_PAGES: usize = 4;
+/// Where houses stand with their addresses, the likeliest first.
+const PAGES: [&str; 9] = [
+    "besuch",
+    "visit",
+    "anfahrt",
+    "standort",
+    "kontakt",
+    "contact",
+    "museum",
+    "impressum",
+    "imprint",
+];
+
+/// What a source says about the place of an event: with it, or in its title.
+pub fn said(c: &EventCandidate, all: &[House]) -> Where {
+    let place = c.venue_name.as_deref().unwrap_or_default();
+    match houses::printed(place, all) {
+        Where::Unknown => houses::printed(&c.title, all),
+        found => found,
+    }
+}
+
+/// Looks at the page of the next event nobody could place. Returns how long to rest.
+pub async fn next(app: &App) -> anyhow::Result<Duration> {
+    let Some(id) = app.store.unhoused(Utc::now()).await? else {
+        return Ok(IDLE);
+    };
+    // First, so that a page that breaks us is not the next one again.
+    app.store.looked_for_house(id).await?;
+    let Some(event) = app.store.event(id).await? else {
+        return Ok(PAUSE);
+    };
+    let all = app.store.houses(&event.venue_id).await?;
+    let found = look(app, &event, &all).await;
+    let _one_at_a_time = app.reading.lock().await;
+    app.store.put_in(id, &event.venue_id, &found, false).await?;
+    Ok(PAUSE)
+}
+
+async fn look(app: &App, event: &EventRow, all: &[House]) -> Where {
+    let url = event.url.as_deref().and_then(web_url);
+    let Some(url) = url.and_then(|u| Url::parse(&u).ok()) else {
+        return Where::Unknown;
+    };
+    let (url, html) = match app.reader.allowed_page(url).await {
+        Ok(page) => page,
+        Err(e) => {
+            tracing::debug!("house of {}: {e}", event.id);
+            return Where::Unknown;
+        }
+    };
+    let page = Page::of(url, &html);
+    // The start page speaks of all houses, and another page of something else.
+    if page.url.path() == "/" || !details::about(&event.title, &page) {
+        return Where::Unknown;
+    }
+    let declared = app.reader.declared(&page.url, &html);
+    let mut places = declared
+        .iter()
+        .filter(|c| matching::similarity(&c.title, &event.title) >= 0.85)
+        .filter_map(|c| c.venue_name.as_deref())
+        .map(|p| houses::printed(p, all));
+    if let Some(found) = places.find(|w| *w != Where::Unknown) {
+        return found;
+    }
+    houses::on_page(
+        page.beside(&event.title).unwrap_or_default(),
+        page.summary.as_deref().unwrap_or_default(),
+        &page.body,
+        all,
+    )
+}
+
+/// Houses with name and address, as the website prints them. Fewer than two are none.
+pub async fn on_website(app: &App, address: &str) -> Vec<(String, Address)> {
+    let Ok(start) = reader::parse_address(address) else {
+        return Vec::new();
+    };
+    let Ok((url, html)) = app.reader.allowed_page(start).await else {
+        return Vec::new();
+    };
+    let first = Page::of(url, &html);
+    let mut found = address::labelled(&first.text);
+    let mut links = first.links.clone();
+    // The address of a programme may lead nowhere else.
+    if let Some(home) = first.url.join("/").ok().filter(|h| *h != first.url) {
+        tokio::time::sleep(PAUSE).await;
+        if let Ok((url, html)) = app.reader.allowed_page(home).await {
+            links.extend(Page::of(url, &html).links);
+        }
+    }
+    let mut next: Vec<Url> = Vec::new();
+    for word in PAGES {
+        let link = links.iter().find(|l| {
+            l.host() == first.url.host()
+                && l.path().to_lowercase().contains(word)
+                && **l != first.url
+                && !next.contains(l)
+        });
+        next.extend(link.cloned());
+    }
+    for url in next.into_iter().take(MAX_PAGES) {
+        if found.len() > 1 {
+            break;
+        }
+        tokio::time::sleep(PAUSE).await;
+        if let Ok((url, html)) = app.reader.allowed_page(url).await {
+            let there = address::labelled(&Page::of(url, &html).text);
+            if there.len() > found.len() {
+                found = there;
+            }
+        }
+    }
+    match found.len() {
+        2.. => found,
+        _ => Vec::new(),
+    }
+}
+
+/// "K20, Grabbeplatz 5, Düsseldorf": name, street and city. Only the name has to be there.
+pub fn line(text: &str) -> Option<(String, String, String)> {
+    let mut parts = text.splitn(3, ',').map(|p| {
+        let p = p.split_whitespace().collect::<Vec<_>>().join(" ");
+        p.chars().take(120).collect::<String>()
+    });
+    let name = parts.next().filter(|n| !n.is_empty())?;
+    let street = parts.next().unwrap_or_default();
+    Some((name, street, parts.next().unwrap_or_default()))
+}
+
+/// Adds a house to the venue with the website: one we know already, or a new one in the same
+/// colours.
+pub async fn add(
+    app: &App,
+    whole: &Venue,
+    name: &str,
+    street: &str,
+    city: &str,
+) -> anyhow::Result<()> {
+    let city = if city.is_empty() { &whole.city } else { city };
+    let known = app.store.venues().await?;
+    let same = |v: &&Venue| {
+        v.id != whole.id
+            && v.part_of.as_ref().is_none_or(|p| *p == whole.id)
+            && v.name.to_lowercase() == name.to_lowercase()
+            && (v.city.is_empty() || v.city.to_lowercase() == city.to_lowercase())
+    };
+    let id = match known.iter().find(same) {
+        Some(v) => v.id.clone(),
+        None => {
+            let base = pages::slug(name);
+            let taken = |id: &str| known.iter().any(|v| v.id == id);
+            let id = match taken(&base) || base.is_empty() {
+                true => format!("{}-{base}", whole.id),
+                false => base,
+            };
+            let mut free = id.clone();
+            let mut n = 2;
+            while taken(&free) {
+                free = format!("{id}-{n}");
+                n += 1;
+            }
+            app.store
+                .save_venue(&Venue {
+                    id: free.clone(),
+                    name: name.to_owned(),
+                    address: street.to_owned(),
+                    city: city.to_owned(),
+                    paper: whole.paper.clone(),
+                    ink: whole.ink.clone(),
+                    face: whole.face.clone(),
+                    ..Venue::default()
+                })
+                .await?;
+            free
+        }
+    };
+    app.store.add_house(&whole.id, &id).await?;
+    whereabouts::find(app, &id).await?;
+    Ok(())
+}

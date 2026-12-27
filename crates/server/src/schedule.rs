@@ -3,8 +3,8 @@
 use crate::progress::{Claim, Step};
 use crate::reader::ReadError;
 use crate::{
-    agent, demo, doubles, invites, lend, musicbrainz, network, plugins, preview, profile, publish,
-    research, scout, tour, whereabouts, App,
+    agent, demo, doubles, houses, invites, lend, musicbrainz, network, plugins, preview, profile,
+    publish, research, scout, tour, whereabouts, App,
 };
 use chrono::{DateTime, Utc};
 use happenings_core::EventCandidate;
@@ -132,6 +132,19 @@ pub fn start(app: App) {
                 Ok(rest) => rest,
                 Err(e) => {
                     tracing::error!("addresses: {e:#}");
+                    Duration::from_secs(60)
+                }
+            };
+            tokio::time::sleep(rest).await;
+        }
+    });
+    let housing = app.clone();
+    tokio::spawn(async move {
+        loop {
+            let rest = match houses::next(&housing).await {
+                Ok(rest) => rest,
+                Err(e) => {
+                    tracing::error!("houses: {e:#}");
                     Duration::from_secs(60)
                 }
             };
@@ -275,7 +288,9 @@ pub async fn read(
             reading = app.reader.read(&channel.url).await;
         }
         if let (Err(ReadError::Nothing), Some(model)) = (&reading, &app.model()) {
+            let houses = app.store.houses(&channel.venue_id).await?;
             let memory = agent::Memory {
+                houses: houses.into_iter().map(|h| h.name).collect(),
                 pages: channel.pages.as_deref(),
                 hash: channel
                     .raw_hash
@@ -353,6 +368,11 @@ pub async fn settle(
         ..Tally::default()
     };
     // Reading may take minutes with a model at home; only matching has to be alone.
+    // The houses this website speaks for. An organiser on the road has none.
+    let houses = match channel.rules.roams {
+        true => Vec::new(),
+        false => app.store.houses(&channel.venue_id).await?,
+    };
     let mut placed = Vec::new();
     for c in candidates {
         placed.push(match channel.rules.roams {
@@ -363,7 +383,14 @@ pub async fn settle(
     let _one_at_a_time = app.reading.lock().await;
     let since = Utc::now();
     for (id, venue, c) in placed.iter().flatten() {
-        match app.store.observe(*id, venue, c).await? {
+        let outcome = match houses.is_empty() {
+            true => app.store.observe(*id, venue, c).await?,
+            false => {
+                let at = houses::said(c, &houses);
+                app.store.observe_in(*id, venue, &at, c).await?
+            }
+        };
+        match outcome {
             Outcome::New => tally.new += 1,
             Outcome::Changed => tally.changed += 1,
             Outcome::Merged | Outcome::Seen => {}

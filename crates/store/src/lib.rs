@@ -7,6 +7,7 @@
 mod accounts;
 mod events;
 mod exchange;
+mod houses;
 mod matches;
 mod network;
 mod pairs;

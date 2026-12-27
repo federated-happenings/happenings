@@ -127,7 +127,8 @@ pub async fn venue(
     let id = stem(&file)?;
     let v = app.store.venue(id).await?.ok_or(AppError::NotFound)?;
     feed(&app, &p, &v.name, Vec::new(), |e| {
-        (e.venue_id == id).then_some(false)
+        let here = e.venue_id == id || e.organisers.iter().any(|(o, _)| o == id);
+        here.then_some(false)
     })
     .await
 }

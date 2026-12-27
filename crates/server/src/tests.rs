@@ -18,6 +18,7 @@ mod cities;
 mod doubles;
 mod entry;
 mod festivals;
+mod houses;
 mod museums;
 mod mutes;
 mod posters;

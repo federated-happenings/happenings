@@ -9,6 +9,7 @@ mod doubles;
 mod entry;
 mod events;
 pub mod feeds;
+mod houses;
 mod jobs;
 mod join;
 mod me;
@@ -139,6 +140,9 @@ pub fn router(app: App) -> Router {
         .route("/ort/{id}/lesen", post(venues::read_now))
         .route("/ort/{id}/quelle/{channel}", post(venues::rules))
         .route("/ort/{id}/angaben", post(venues::save))
+        .route("/ort/{id}/haeuser", get(houses::show).post(houses::add))
+        .route("/ort/{id}/haus-entfernen", post(houses::remove))
+        .route("/event/{id}/haus", post(houses::choose))
         .route("/ort/{id}/entfernen", post(venues::delete))
         .route("/jobs", get(jobs::show))
         .route("/jobs/nochmal", post(jobs::again))

@@ -1,0 +1,180 @@
+//! Websites that speak for several houses (ADR 0038).
+//!
+//! The channel belongs to the venue with the website, and its events are at the houses. What
+//! nobody could place yet stays with the venue that has the website.
+
+use crate::{Result, Store, Venue};
+use chrono::{DateTime, Duration, Utc};
+use happenings_core::houses::{House, Where};
+
+/// A page is read again after so many days if it did not name a house.
+const AGAIN_DAYS: i64 = 7;
+
+/// Observations of its own channels say that an event belongs to the family of `?1`.
+const TOLD: &str = "SELECT o.event_id FROM observation o JOIN channel c ON c.id = o.channel_id
+    WHERE c.venue_id = ?1";
+
+impl Store {
+    /// The houses that belong to this venue.
+    pub async fn houses(&self, venue: &str) -> Result<Vec<House>> {
+        let all = self.venues().await?;
+        let ours = all
+            .into_iter()
+            .filter(|v| v.part_of.as_deref() == Some(venue));
+        Ok(ours
+            .map(|v| House {
+                id: v.id,
+                name: v.name,
+                street: v.address,
+            })
+            .collect())
+    }
+
+    /// `house` belongs to `venue` from now on. The pages of its events are looked at again, and
+    /// so is the website. One level only: a house has no houses.
+    pub async fn add_house(&self, venue: &str, house: &str) -> Result<()> {
+        let mut tx = self.db.begin().await?;
+        sqlx::query(
+            "UPDATE venue SET part_of = ?1 WHERE id = ?2 AND id != ?1 AND profile_id IS NULL
+                AND NOT EXISTS (SELECT 1 FROM venue v WHERE v.part_of = ?2)
+                AND EXISTS (SELECT 1 FROM venue v WHERE v.id = ?1 AND v.part_of IS NULL)",
+        )
+        .bind(venue)
+        .bind(house)
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query(
+            "UPDATE event SET house_at = NULL, house_from = CASE house_from WHEN 'person' THEN 'person' ELSE '' END,
+                houses = CASE house_from WHEN 'person' THEN houses ELSE '' END WHERE venue_id = ?",
+        )
+        .bind(venue)
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query("UPDATE channel SET raw_hash = NULL WHERE venue_id = ?")
+            .bind(venue)
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    /// Says where an event is, if it belongs to this family. What a person said stays, unless a
+    /// person says something else. `Unknown` changes nothing.
+    pub async fn put_in(&self, event: i64, venue: &str, at: &Where, person: bool) -> Result<()> {
+        let (to, names, from) = match at {
+            Where::In(house) => (house.as_str(), "", "found"),
+            Where::Several(names) => (venue, names.as_str(), "several"),
+            Where::Unknown => return Ok(()),
+        };
+        let from = if person { "person" } else { from };
+        sqlx::query(
+            "UPDATE event SET sequence = sequence + (venue_id != ?1),
+                updated_at = CASE WHEN venue_id != ?1 OR houses != ?2 THEN ?3 ELSE updated_at END,
+                venue_id = ?1, houses = ?2, house_from = ?4
+             WHERE id = ?5 AND (?6 OR house_from != 'person')
+                AND EXISTS (SELECT 1 FROM venue f WHERE f.id = event.venue_id AND ?7 IN (f.id, f.part_of))
+                AND EXISTS (SELECT 1 FROM venue t WHERE t.id = ?1 AND ?7 IN (t.id, t.part_of))",
+        )
+        .bind(to)
+        .bind(names)
+        .bind(Utc::now())
+        .bind(from)
+        .bind(event)
+        .bind(person)
+        .bind(venue)
+        .execute(&self.db)
+        .await?;
+        Ok(())
+    }
+
+    /// An upcoming event whose house nobody knows, and whose own page may name it.
+    pub async fn unhoused(&self, now: DateTime<Utc>) -> Result<Option<i64>> {
+        Ok(sqlx::query_scalar(
+            "SELECT e.id FROM event e WHERE e.house_from = '' AND coalesce(e.url, '') != ''
+                AND e.visibility = 'public' AND (e.start_date >= ?1 OR e.end_date >= ?1)
+                AND (e.house_at IS NULL OR e.house_at < ?2)
+                AND EXISTS (SELECT 1 FROM venue h WHERE h.part_of = e.venue_id)
+             ORDER BY e.house_at IS NOT NULL, e.house_at, e.start_date LIMIT 1",
+        )
+        .bind(now)
+        .bind(now - Duration::days(AGAIN_DAYS))
+        .fetch_optional(&self.db)
+        .await?)
+    }
+
+    pub async fn looked_for_house(&self, event: i64) -> Result<()> {
+        sqlx::query("UPDATE event SET house_at = ? WHERE id = ?")
+            .bind(Utc::now())
+            .bind(event)
+            .execute(&self.db)
+            .await?;
+        Ok(())
+    }
+
+    /// The house no longer belongs to its venue. One that has a website or a reader of its own
+    /// stays with what it says itself, any other goes.
+    pub async fn let_house_go(&self, house: &str) -> Result<()> {
+        let Some(v) = self.venue(house).await?.filter(|v| v.part_of.is_some()) else {
+            return Ok(());
+        };
+        if !self.channels().await?.iter().any(|c| c.venue_id == house) {
+            return self.delete_venue(house).await;
+        }
+        let sql = format!(
+            "UPDATE event SET venue_id = ?1, house_from = '', houses = '', house_at = NULL
+             WHERE venue_id = ?2 AND id IN ({TOLD}) AND NOT EXISTS (SELECT 1 FROM observation p
+                JOIN channel d ON d.id = p.channel_id WHERE p.event_id = event.id AND d.venue_id = ?2)"
+        );
+        sqlx::query(&sql)
+            .bind(&v.part_of)
+            .bind(house)
+            .execute(&self.db)
+            .await?;
+        sqlx::query("UPDATE venue SET part_of = NULL WHERE id = ?")
+            .bind(house)
+            .execute(&self.db)
+            .await?;
+        Ok(())
+    }
+
+    /// Before a venue goes. The events of a house go back to the website they come from. With
+    /// the website its houses go, unless somebody else speaks of them, and no event stays
+    /// without a source.
+    pub(crate) async fn leave_family(&self, v: &Venue) -> Result<()> {
+        if let Some(whole) = &v.part_of {
+            let sql = format!(
+                "UPDATE event SET venue_id = ?1, house_from = '', houses = '', house_at = NULL
+                 WHERE venue_id = ?2 AND id IN ({TOLD})"
+            );
+            sqlx::query(&sql)
+                .bind(whole)
+                .bind(&v.id)
+                .execute(&self.db)
+                .await?;
+            return Ok(());
+        }
+        let sql = format!(
+            "DELETE FROM event WHERE venue_id IN (SELECT id FROM venue WHERE part_of = ?1) AND id IN ({TOLD})
+                AND NOT EXISTS (SELECT 1 FROM observation p JOIN channel d ON d.id = p.channel_id
+                    WHERE p.event_id = event.id AND d.venue_id != ?1)"
+        );
+        sqlx::query(&sql).bind(&v.id).execute(&self.db).await?;
+        sqlx::query(
+            "DELETE FROM follow WHERE target_type = 'venue' AND target_id IN (SELECT id FROM venue h
+                WHERE h.part_of = ?1 AND NOT EXISTS (SELECT 1 FROM channel c WHERE c.venue_id = h.id)
+                    AND NOT EXISTS (SELECT 1 FROM event e WHERE e.venue_id = h.id))",
+        )
+        .bind(&v.id)
+        .execute(&self.db)
+        .await?;
+        sqlx::query(
+            "DELETE FROM venue WHERE part_of = ?1
+                AND NOT EXISTS (SELECT 1 FROM channel c WHERE c.venue_id = venue.id)
+                AND NOT EXISTS (SELECT 1 FROM event e WHERE e.venue_id = venue.id)",
+        )
+        .bind(&v.id)
+        .execute(&self.db)
+        .await?;
+        Ok(())
+    }
+}

@@ -16,6 +16,7 @@ mod doubles;
 mod error;
 mod genres;
 mod geocode;
+mod houses;
 mod invites;
 mod labels;
 mod lend;

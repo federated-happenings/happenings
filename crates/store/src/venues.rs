@@ -30,6 +30,8 @@ pub struct Venue {
     pub address_source: Option<String>,
     /// A private place: only this profile sees it.
     pub profile_id: Option<i64>,
+    /// The venue whose website speaks for this house, too (ADR 0038).
+    pub part_of: Option<String>,
 }
 
 /// What a look at a website and the map told about a venue. Empty: unknown.
@@ -131,7 +133,7 @@ pub enum RunResult {
 }
 
 const VENUE: &str = "SELECT id, name, address, city, lat, lon, url, paper, ink, face,
-    region, state, country, address_source, profile_id, m.hash AS mark, m.ratio AS mark_ratio FROM venue LEFT JOIN mark m ON m.venue_id = venue.id";
+    region, state, country, address_source, profile_id, part_of, m.hash AS mark, m.ratio AS mark_ratio FROM venue LEFT JOIN mark m ON m.venue_id = venue.id";
 
 impl Store {
     /// All venues, without private places.
@@ -347,6 +349,9 @@ impl Store {
 
     /// Removes the venue with its channels, events and observations.
     pub async fn delete_venue(&self, id: &str) -> Result<()> {
+        if let Some(v) = self.venue(id).await? {
+            self.leave_family(&v).await?;
+        }
         sqlx::query("DELETE FROM follow WHERE target_type = 'venue' AND target_id = ?")
             .bind(id)
             .execute(&self.db)
