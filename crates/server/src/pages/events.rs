@@ -655,6 +655,7 @@ pub async fn artist(
                 artist.ink.as_deref(),
                 artist.face.as_deref(),
             )
+            .lit(&person, tickets.first().and_then(|t| t.p.paper()))
             .back("/", "Aktuell"),
         motif: crate::present::emblem(
             &artist.name,

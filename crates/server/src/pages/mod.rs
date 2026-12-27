@@ -328,10 +328,12 @@ impl Page {
         self
     }
 
-    /// The wall takes on the colour of what hangs first on it, unless the person wants it quiet.
+    /// The wall takes on the colour of what hangs first on it, unless the page
+    /// already has colours of its own or the person wants it quiet.
     pub fn lit(mut self, person: &Person, paper: Option<&str>) -> Page {
         self.flood = paper
-            .filter(|p| !person.profile.settings.quiet && look::is_colour(p))
+            .filter(|_| self.guest.is_none() && !person.profile.settings.quiet)
+            .filter(|p| look::is_colour(p))
             .map(|p| {
                 (
                     look::flood(p, "#ffffff", "#524e47", 0.55),

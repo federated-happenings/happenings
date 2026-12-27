@@ -221,7 +221,7 @@ span.hp-mark{background:currentColor;-webkit-mask:var(--mark) 0 0/contain no-rep
 
 /* Timetable: the same event as a strip */
 .hp-lines{display:grid;gap:2px}
-.hp-date{position:sticky;top:calc(var(--bar,0px) + 4px);z-index:3;justify-self:start;margin:10px 0 0 -12px;border-radius:var(--radius);background:color-mix(in srgb,var(--wall) 60%,transparent);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);font-family:var(--font-narrow);font-weight:800;font-size:23px;line-height:1;padding:7px 12px 6px;font-feature-settings:"tnum"}.hp-date:first-child{margin-top:0}
+.hp-date{position:sticky;top:calc(var(--bar,0px) + 4px);z-index:3;justify-self:start;margin:14px 0 2px;border-radius:var(--radius);background:var(--paper);box-shadow:var(--lift);font-family:var(--font-narrow);font-weight:800;font-size:23px;line-height:1;padding:7px 12px 6px;font-feature-settings:"tnum"}.hp-date:first-child{margin-top:0}
 .hp-days .hp-day-of,.hp-days .hp-line-when small>span{display:none}.hp-days .hp-day-of+small{font:inherit}
 .hp-new{background:var(--paste);color:var(--on-paste);font-weight:600;padding:0 5px}
 /* The left end is cut from the poster: the guest's paper, ink and shapes, and what kind it is. */

@@ -343,6 +343,13 @@ pub async fn show(
             (hash.clone(), mark_style(&id, &hash, ratio), on)
         })
         .collect();
+    let mut lines = show.lines(events.iter().copied());
+    for (l, e) in lines.iter_mut().zip(&events) {
+        // An organiser's evenings are somewhere else.
+        if e.venue_id == id {
+            l.at_home();
+        }
+    }
     html(&VenuePage {
         page: Page::new(venue.name.clone(), "orte", &person)
             .of(
@@ -351,6 +358,7 @@ pub async fn show(
                 venue.ink.as_deref(),
                 venue.face.as_deref(),
             )
+            .lit(&person, lines.first().and_then(|l| l.p.paper()))
             .back("/orte", "Orte"),
         motif: emblem(
             &venue.name,
@@ -375,16 +383,7 @@ pub async fn show(
             };
             t
         }),
-        lines: {
-            let mut lines = show.lines(events.iter().copied());
-            for (l, e) in lines.iter_mut().zip(&events) {
-                // An organiser's evenings are somewhere else.
-                if e.venue_id == id {
-                    l.at_home();
-                }
-            }
-            lines
-        },
+        lines,
         curator: person.profile.role >= Role::Curator && venue.profile_id.is_none(),
         look,
         marks,
