@@ -55,6 +55,13 @@ input[type=color]::-webkit-color-swatch-wrapper{padding:0}input[type=color]::-we
 .disc-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px;min-height:var(--hit)}.disc-head h1{font-size:32px;margin:0;flex:none}
 .disc .hp-ticket{width:100%}
 .disc-next{display:none}
+/* What kind of evening: a strip of the poster with the pictogram, the kind and its genres. */
+.kinds{position:relative;isolation:isolate;overflow:hidden;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;min-height:64px;padding:12px;margin-bottom:16px;background:var(--gp,var(--st));color:var(--gi,var(--si));font-family:var(--font-guest);font-weight:var(--fw)}
+.kinds .hp-pic{width:32px;height:32px}.kinds b{font-size:min(32px,13px/var(--cw));line-height:1;font-weight:inherit;margin-right:auto}
+.kinds ul{display:flex;flex-wrap:wrap;gap:6px}.kinds li{padding:5px 10px;border:2px solid;font-size:min(20px,8.5px/var(--cw));line-height:1.1;background:var(--gp,var(--st))}
+.guest .kinds{background:var(--ink);color:var(--wall)}.guest .kinds li{background:var(--ink)}
+.disc-about .kinds{margin:0}
+.act b{font-family:var(--font-guest);font-weight:var(--fw);font-size:min(24px,11px/var(--cw));line-height:1.1}
 /* Its back lies on the sheet, between the count and the stubs. */
 @media(max-width:759px){
 .disc-about{position:absolute;inset:calc(var(--hit) + 12px) 0 52px;z-index:1;background:var(--paper);color:var(--ink);padding:16px;overflow:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:12px}
@@ -66,7 +73,7 @@ input[type=color]::-webkit-color-swatch-wrapper{padding:0}input[type=color]::-we
 }
 .disc-about h2{font-size:32px;line-height:.95;margin:0}
 .disc-about h3{font-family:var(--font-narrow);font-weight:800;font-size:20px;line-height:1;margin:6px 0 -4px}.disc-about>*{flex:none}
-.disc-about .row a{text-decoration:none}.disc-about .row a b{text-decoration:underline;text-underline-offset:3px}
+:is(.disc-about,.two) .row a{text-decoration:none}:is(.disc-about,.two) .row div>a b,:is(.disc-about,.two) .row>a b{text-decoration:underline;text-underline-offset:3px}
 .told{max-width:62ch;white-space:pre-line}
 @media(min-width:760px){
 .disc{max-width:1240px;margin:0;grid-template-columns:min(46%,440px,max(300px,calc((100dvh - var(--bar) - 124px)/1.414))) minmax(0,1fr);align-items:start}

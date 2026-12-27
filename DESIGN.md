@@ -99,7 +99,7 @@ A wall of real posters looks coherent because format, glue and tear strip are th
 | Motif, on A4 only | Date and facts at the foot, in this order |
 | | Stubs, perforation, paste strip, motion |
 
-**On their own page the guest is the host.** The page of a venue or an artist wears their colours: the wall is their paper, text their ink, surfaces lie in between. Frame, type, order and stubs stay ours, so nobody has to find their way again. Posters on an artist's page show the venue's colours, because there the question is where.
+**On their own page the guest is the host.** The page of a venue or an artist wears their colours: the wall is their paper, text their ink, surfaces lie in between. Frame, type, order and stubs stay ours, so nobody has to find their way again. Posters on an artist's page show the venue's colours, because there the question is where. The page of an event wears what its sheet wears.
 
 - **Precedence.** Colours: chosen for the event, then after its own poster (ADR 0031), then artist, then venue, then house poster. The mark is always the venue's, because it says where to go. A curator gives an event its own colours and face on the event's page; it starts with what the sheet wears already and holds for this event only. It travels with the event, but never replaces what was chosen on the receiving instance.
 - **Our motifs.** Every sheet, also a house poster, carries abstract shapes behind its text: after the original poster if a model has seen it, else made from the names. They fill the sheet and are cropped at its edges. Shades take at most 16% of the ink, the second colour is paled until the ink reaches 4.5:1. No gradients, outlines or pictures, no animation. Never from an image AI.
@@ -217,6 +217,8 @@ One sheet after the other, in the order of the wall.
 
 - **Desktop:** the sheet as large as the window allows, beside it what there is to know (who plays, with *Folgen*, text, times, price), and the next four sheets as A6.
 - **Phone:** only the sheet. It turns with the finger, sideways and in perspective, or with a tap, and has the same facts on its back. The stubs stay below it. Without a script a link *Umdrehen* does it; with one the link is only there for keyboards and screen readers.
+
+A strip of the poster says what kind of evening it is: pictogram, kind, and in frames the genres or kinds of art, in the guest's typeface. The same strip stands on the event's page. We show what the event's own page or its text names, never a guess.
 
 What the back says, in the order of the decision: when and what it costs, sales to come, what they already have on that day, the text, tickets and website, who plays (genres, seen before, where else), where and how to get there, what else comes there, why it hangs here, the source. What we do not know is left out, without a gap.
 

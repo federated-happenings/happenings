@@ -1,6 +1,7 @@
 //! One event, answering it, and artists.
 
 use super::artists::Elsewhere;
+use super::back::Back;
 use super::museums::Seen;
 use super::mutes::{self, Hidden};
 use super::venues::Look;
@@ -97,14 +98,15 @@ struct EventPage {
     distance: String,
     follows_venue: bool,
     map: Option<String>,
-    artists: Vec<(i64, String, bool)>,
     reasons: Vec<Why>,
     sources: Vec<Source>,
     share: Share,
     bands: Vec<Band>,
     /// From the event itself or from its own page, whichever says more.
     text: Option<String>,
-    genres: String,
+    genres: Vec<String>,
+    /// Who plays, what else is on that day and at that place.
+    back: Back,
     /// How many sources tell of it.
     merged: usize,
     /// Entered by this person, so they may change it.
@@ -151,23 +153,29 @@ struct Motifs {
 #[derive(Default)]
 pub struct Told {
     pub text: Option<String>,
-    pub genres: String,
+    /// As its page names them, or as the text says in plain words.
+    pub genres: Vec<String>,
     source: Option<Source>,
 }
 
 pub async fn told(app: &App, event: &EventRow) -> Result<Told> {
     let mut told = Told {
         text: event.description.clone(),
-        genres: String::new(),
+        genres: Vec::new(),
         source: None,
+    };
+    let plain = |text: &Option<String>| {
+        let text = text.as_deref().unwrap_or_default();
+        crate::genres::printed(event.kind(), &format!("{}. {text}", event.title))
     };
     let found = app.store.research(event.id).await?;
     let Some(r) = found.filter(|r| r.state == "done" && Some(&r.url) == event.url.as_ref()) else {
+        told.genres = plain(&told.text);
         return Ok(told);
     };
     let length = |t: &Option<String>| t.as_ref().map_or(0, |t| t.chars().count());
     let longer = length(&r.description) > length(&told.text);
-    told.genres = r.genres.lines().collect::<Vec<_>>().join(", ");
+    told.genres = r.genres.lines().map(str::to_owned).collect();
     if longer || !told.genres.is_empty() {
         let mut how = "Eventseite".to_owned();
         if let Some(model) = &r.model {
@@ -190,6 +198,9 @@ pub async fn told(app: &App, event: &EventRow) -> Result<Told> {
     }
     if longer {
         told.text = r.description;
+    }
+    if told.genres.is_empty() {
+        told.genres = plain(&told.text);
     }
     Ok(told)
 }
@@ -273,7 +284,7 @@ pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
             let Some(m) = known.filter(|m| !m.genres.is_empty()) else {
                 continue;
             };
-            genres = m.genres.lines().collect::<Vec<_>>().join(", ");
+            genres = m.genres.lines().map(str::to_owned).collect();
             sources.push(Source {
                 name: "MusicBrainz".into(),
                 href: m.mbid.as_deref().map(super::artists::address_of),
@@ -364,9 +375,16 @@ pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
             motifs,
         }
     });
+    let (paper, ink, face) = match event.look(Some(&venue), None) {
+        Some((_, (paper, ink, face))) => (Some(paper), ink, face),
+        None => (None, None, None),
+    };
     Ok(html(&EventPage {
         twins,
-        page: Page::new(event.title.clone(), "aktuell", &person).back("/", "Aktuell"),
+        page: Page::new(event.title.clone(), "aktuell", &person)
+            .of(&person, paper, ink, face)
+            .back("/", "Aktuell"),
+        back: Back::of(&app, &show, &event).await?,
         ticket,
         facts: Facts::of(&event, app.config.tz).beyond_the_sheet(),
         distance: person
@@ -375,7 +393,6 @@ pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
             .unwrap_or_default(),
         follows_venue: person.follows.venues.contains(&venue.id),
         map: labels::route(&venue),
-        artists: person.artists(&event),
         reasons,
         sources,
         share: share::link(&app, &event, &venue).await?,

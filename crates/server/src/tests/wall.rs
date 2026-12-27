@@ -113,3 +113,27 @@ async fn the_back_of_a_poster_helps_to_decide() {
     let (_, day) = after.split_once("hast du schon was").unwrap();
     assert!(day.contains("Kurzfilme") && day.contains("Dabei"));
 }
+
+#[tokio::test]
+async fn an_event_says_what_kind_of_art_it_is_in_its_own_colours() {
+    let app = app(|_| {}).await;
+    started(&app).await;
+    venue(&app, "hof", &[("Tanztee", 2)]).await;
+    let c = app.store.channels().await.unwrap()[0].id;
+    let mut e = EventCandidate::new("Farbe bekennen", Utc::now() + Duration::days(3));
+    e.schema_type = happenings_core::SchemaType::ExhibitionEvent;
+    e.description = Some("Gemälde und Holzschnitte aus der Sammlung.".into());
+    app.store.observe(c, "hof", &e).await.unwrap();
+    let look = ("#0b3d91", Some("#ffffff"), Some("serif"));
+    app.store.dress_event(2, Some(look), None).await.unwrap();
+    for path in ["/event/2", "/entdecken?rueckseite=2"] {
+        let page = open(&app, path).await.body;
+        assert!(
+            page.contains("<li>Malerei</li><li>Holzschnitt</li>"),
+            "{path}"
+        );
+    }
+    let page = open(&app, "/event/2").await.body;
+    assert!(page.contains("--wall:#0b3d91"));
+    assert!(!open(&app, "/event/1").await.body.contains("<li>Malerei"));
+}

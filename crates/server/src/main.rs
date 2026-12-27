@@ -13,6 +13,7 @@ mod demo;
 mod desk;
 mod doubles;
 mod error;
+mod genres;
 mod geocode;
 mod invites;
 mod labels;

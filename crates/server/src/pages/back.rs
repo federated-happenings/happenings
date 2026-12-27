@@ -32,7 +32,7 @@ pub struct Also {
 
 #[derive(Default)]
 pub struct Back {
-    pub genres: String,
+    pub genres: Vec<String>,
     /// "in 18 Tagen" and the date.
     pub day: (String, String),
     pub facts: Facts,
@@ -90,7 +90,7 @@ impl Back {
             if !crowd {
                 let known = app.store.artist_match(id).await?;
                 let genres = known.map(|m| m.genres.lines().collect::<Vec<_>>().join(", "));
-                about.extend(genres.filter(|g| !g.is_empty() && *g != told.genres));
+                about.extend(genres.filter(|g| !g.is_empty() && *g != told.genres.join(", ")));
                 if person.saw.iter().any(|s| s.1 == id) {
                     about.push("Schon gesehen".into());
                 }
