@@ -1,7 +1,8 @@
 //! Matching stage 1: is this candidate an event we already know? (PLAN.md, phase 1)
 //!
-//! Decides in code, without a model. Stage 2 (phase 2) will take over pairs that end up as
-//! [`Decision::Unclear`]; until then they count as two events, which is the harmless mistake.
+//! Decides in code, without a model. What is not clear counts as two events, which is the
+//! harmless mistake. [`suspicion`] finds such pairs among the stored events for stage 2, where
+//! a model or a person decides (ADR 0032).
 
 use crate::EventCandidate;
 use chrono::{DateTime, Duration, Utc};
@@ -14,17 +15,20 @@ pub struct Known {
     pub start_date: DateTime<Utc>,
     pub end_date: Option<DateTime<Utc>>,
     pub all_day: bool,
+    /// The candidate's own source has told of it.
+    pub own: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Decision {
     New,
     Same { id: i64, reason: String },
-    Unclear { id: i64, reason: String },
 }
 
 const SAME: f64 = 0.8;
 const UNCLEAR: f64 = 0.55;
+/// Hours between two starts. More, and it is the afternoon show and the evening show.
+const SHOW: i64 = 3;
 
 /// `known` holds events of the same venue around the same day.
 pub fn decide(candidate: &EventCandidate, known: &[Known]) -> Decision {
@@ -42,19 +46,85 @@ pub fn decide(candidate: &EventCandidate, known: &[Known]) -> Decision {
                 (candidate.start_date, candidate.all_day),
             )
         })
+        .filter(|k| {
+            let timed = !k.all_day && !candidate.all_day;
+            !timed || (k.start_date - candidate.start_date).abs() <= Duration::hours(SHOW)
+        })
         .map(|k| (similarity(&k.title, &candidate.title), k))
-        .max_by(|a, b| a.0.total_cmp(&b.0));
+        .max_by(|(s, a), (t, b)| {
+            // Alike to the letter, as with two shows a day: the source's own, then the nearer.
+            let far = |k: &Known| (k.start_date - candidate.start_date).abs();
+            let by_title = s.total_cmp(t).then(a.own.cmp(&b.own));
+            by_title.then_with(|| far(b).cmp(&far(a)))
+        });
     match best {
-        Some((s, k)) if s >= SAME => Decision::Same {
-            id: k.id,
-            reason: format!("same venue and day, title similarity {s:.2}"),
-        },
-        Some((s, k)) if s >= UNCLEAR => Decision::Unclear {
-            id: k.id,
-            reason: format!("same venue and day, but title similarity only {s:.2}"),
-        },
+        Some((s, k)) if s >= SAME && !numbered_apart(&k.title, &candidate.title) => {
+            Decision::Same {
+                id: k.id,
+                reason: format!("same venue and day, title similarity {s:.2}"),
+            }
+        }
         _ => Decision::New,
     }
+}
+
+/// One of two stored events that may be the same.
+#[derive(Debug, Clone, Copy)]
+pub struct Side<'a> {
+    pub title: &'a str,
+    pub start_date: DateTime<Utc>,
+    pub end_date: Option<DateTime<Utc>>,
+    pub all_day: bool,
+    pub performers: &'a [String],
+}
+
+/// Is it worth asking whether these two are one? Says why. `same_venue`: if not, they are at
+/// places next to each other, and more has to fit.
+pub fn suspicion(a: Side<'_>, b: Side<'_>, same_venue: bool) -> Option<String> {
+    let alike = similarity(a.title, b.title);
+    let runs = (
+        is_run(a.start_date, a.end_date),
+        is_run(b.start_date, b.end_date),
+    );
+    match runs {
+        (true, true) => {
+            let ends = |s: Side<'_>| s.end_date.unwrap_or(s.start_date);
+            let overlap = a.start_date <= ends(b) && b.start_date <= ends(a);
+            let enough = if same_venue { UNCLEAR } else { SAME };
+            return (overlap && alike >= enough)
+                .then(|| format!("days overlap, title similarity {alike:.2}"));
+        }
+        // An opening is not the exhibition, a concert not the festival.
+        (true, false) | (false, true) => return None,
+        (false, false) => {}
+    }
+    if !same_day((a.start_date, a.all_day), (b.start_date, b.all_day)) {
+        return None;
+    }
+    let timed = !a.all_day && !b.all_day;
+    let apart = (a.start_date - b.start_date).abs();
+    if !same_venue {
+        return (alike >= SAME && (!timed || apart <= Duration::hours(2)))
+            .then(|| format!("next door on the same day, title similarity {alike:.2}"));
+    }
+    if alike >= UNCLEAR {
+        return Some(format!("same venue and day, title similarity {alike:.2}"));
+    }
+    let named = |who: Side<'_>, other: Side<'_>| {
+        let there = [other.title]
+            .into_iter()
+            .chain(other.performers.iter().map(String::as_str))
+            .map(|t| format!(" {} ", normalize(t)))
+            .collect::<String>();
+        who.performers.iter().any(|p| {
+            let p = normalize(p);
+            !p.is_empty() && there.contains(&format!(" {p} "))
+        })
+    };
+    if named(a, b) || named(b, a) {
+        return Some("same venue and day, same people".into());
+    }
+    (timed && apart <= Duration::minutes(30)).then(|| "same venue and time".into())
 }
 
 /// Lasts for days, like an exhibition.
@@ -121,6 +191,17 @@ pub fn similarity(a: &str, b: &str) -> f64 {
     2.0 * hits as f64 / total.max(1) as f64
 }
 
+/// "ab 4" and "ab 8", "Teil 1" and "Teil 2": one letter apart and yet two events.
+fn numbered_apart(a: &str, b: &str) -> bool {
+    let numbers = |s: &str| -> Vec<String> {
+        let words = normalize(s);
+        let words = words.split(' ').filter(|w| w.contains(char::is_numeric));
+        words.map(str::to_owned).collect()
+    };
+    let (a, b) = (numbers(a), numbers(b));
+    !a.is_empty() && !b.is_empty() && a != b
+}
+
 fn normalize(s: &str) -> String {
     let s: String = s
         .to_lowercase()
@@ -156,6 +237,7 @@ mod tests {
             start_date: at(h),
             end_date: None,
             all_day: false,
+            own: false,
         }]
     }
 
@@ -203,11 +285,70 @@ mod tests {
     }
 
     #[test]
-    fn short_overlap_is_unclear_not_same() {
-        let c = EventCandidate::new("Jam für Anfänger", at(18));
-        assert!(!matches!(
-            decide(&c, &known("Jam", 20)),
+    fn other_numbers_are_other_events() {
+        let c = EventCandidate::new("Vorlesen für Kinder ab 8", at(16));
+        assert_eq!(
+            decide(&c, &known("Vorlesen für Kinder ab 4", 16)),
+            Decision::New
+        );
+        assert!(matches!(
+            decide(&c, &known("Vorlesen für Kinder", 16)),
             Decision::Same { .. }
         ));
+    }
+
+    #[test]
+    fn short_overlap_is_not_the_same() {
+        let c = EventCandidate::new("Jam für Anfänger", at(18));
+        assert_eq!(decide(&c, &known("Jam", 20)), Decision::New);
+    }
+
+    #[test]
+    fn of_two_shows_a_day_the_nearer_one_is_meant() {
+        let mut shows = known("Kindertheater", 14);
+        shows.extend(known("Kindertheater", 17));
+        shows[1].id = 8;
+        for (hour, id) in [(14, 7), (17, 8)] {
+            let c = EventCandidate::new("Kindertheater", at(hour));
+            assert!(matches!(decide(&c, &shows), Decision::Same { id: i, .. } if i == id));
+        }
+        let c = EventCandidate::new("Kindertheater", at(10));
+        assert_eq!(decide(&c, &shows), Decision::New, "a third one");
+        // What the source called it itself counts more than the hour.
+        shows[0].own = true;
+        let c = EventCandidate::new("Kindertheater", at(17));
+        assert!(matches!(decide(&c, &shows), Decision::Same { id: 7, .. }));
+    }
+
+    #[test]
+    fn asks_about_what_may_be_one() {
+        let who = ["Lotte Fluss".to_owned()];
+        let side = |title, hour, performers| Side {
+            title,
+            start_date: at(hour),
+            end_date: None,
+            all_day: false,
+            performers,
+        };
+        let asked = |a, b, same_venue| suspicion(a, b, same_venue).is_some();
+        let concert = side("Lieder am Kamin", 20, &who);
+        assert!(asked(
+            concert,
+            side("Konzert mit Lotte Fluss", 19, &[]),
+            true
+        ));
+        assert!(asked(
+            side("Quiz", 20, &[]),
+            side("Rateabend", 20, &[]),
+            true
+        ));
+        assert!(!asked(side("Quiz", 18, &[]), side("Party", 23, &[]), true));
+        // Next door the title has to fit, and the time.
+        assert!(!asked(side("Quiz", 20, &[]), side("Party", 20, &[]), false));
+        assert!(asked(concert, side("Lieder am Kamin", 20, &[]), false));
+        assert!(!asked(concert, side("Lieder am Kamin", 12, &[]), false));
+        let mut festival = concert;
+        festival.end_date = Some(at(20) + Duration::days(3));
+        assert!(!asked(concert, festival, true));
     }
 }

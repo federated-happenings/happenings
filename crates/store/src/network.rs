@@ -175,7 +175,7 @@ impl Store {
              WHERE c.kind != 'peer' AND c.share = 1 AND e.visibility = 'public'
                 AND json_extract(o.extract_json, '$.visibility') = 'public'
                 AND (e.start_date >= ? OR e.end_date >= ?)
-             ORDER BY e.id, o.id",
+             ORDER BY e.id, o.echo, o.id",
         )
         .bind(now - Duration::hours(24))
         .bind(now)

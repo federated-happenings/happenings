@@ -46,6 +46,18 @@ docker compose exec happenings happenings venue test https://example.org/program
 
 It cannot read pages that are empty without JavaScript, pictures of flyers, or Instagram.
 
+## The same event twice
+
+If two sources tell of what may be one event in different words, the model compares them: one question per pair, once. Yes makes one event of both, no keeps them apart, and what it cannot tell waits under *Jobs* for a person. Without a model all such pairs wait there. On the page of an event, curators can take a source out again (*Abtrennen*) or say that another event of that day is the same ([ADR 0032](adr/0032-pairs-are-compared.md)).
+
+See how well your model does this before you trust it. This asks 24 questions and prints every mistake:
+
+```sh
+docker compose exec happenings happenings doubles test
+```
+
+"Wrongly made one" is the number that matters: it should be 0.
+
 ## Artists' websites
 
 If somebody follows an artist whose website is entered, it is read too, every three days. Dates near a follower go on the wall, the others stand on the artist's page. For that, every date needs its city on the page, and the followers have to say where they are. Enter the address of the tour page if there is one. Details: [ADR 0024](adr/0024-tours-bring-their-places.md).

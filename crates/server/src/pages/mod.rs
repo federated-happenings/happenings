@@ -4,6 +4,7 @@ mod account;
 mod agents;
 mod app;
 mod artists;
+mod doubles;
 mod entry;
 mod events;
 pub mod feeds;
@@ -133,6 +134,8 @@ pub fn router(app: App) -> Router {
         .route("/jobs", get(jobs::show))
         .route("/jobs/nochmal", post(jobs::again))
         .route("/jobs/{id}/nochmal", post(jobs::once_more))
+        .route("/doppelt", post(doubles::decide))
+        .route("/event/{id}/trennen", post(doubles::separate))
         .route("/betreiben", get(operate::show))
         .route("/betreiben/person", post(members::add))
         .route("/betreiben/person/{id}/entfernen", post(members::remove))

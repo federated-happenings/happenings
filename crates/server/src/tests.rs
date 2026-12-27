@@ -15,6 +15,7 @@ use std::sync::{Arc, Mutex};
 use tower::ServiceExt;
 
 mod cities;
+mod doubles;
 mod entry;
 mod festivals;
 mod museums;
