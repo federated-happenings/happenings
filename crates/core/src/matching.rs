@@ -185,16 +185,38 @@ pub fn listed_twice(a: Side<'_>, b: Side<'_>) -> Option<String> {
 
 /// Does the address name a day, as in `/schedule/2027-01-16`, that is not the day of the event?
 pub fn links_to_another_day(url: &str, start: DateTime<Utc>) -> bool {
-    let numbers: Vec<&str> = url.split(|c: char| !c.is_ascii_digit()).collect();
-    let days = numbers.windows(3).filter_map(|n| {
-        let long = n[0].len() == 4 && n[1].len() == 2 && n[2].len() == 2;
-        let day = long.then(|| n.join("-"))?.parse::<NaiveDate>().ok()?;
-        Some(day.and_hms_opt(12, 0, 0)?.and_utc())
-    });
     // A day and not less, for time zones and for nights that begin after midnight.
-    let mut off = days.map(|d| (d - start).abs() > Duration::hours(24));
-    off.next()
-        .is_some_and(|first| first && off.all(|other| other))
+    off_by(url, start).is_some_and(|off| off > Duration::hours(24))
+}
+
+/// The days an address names, each with where in it the day begins.
+pub fn days_in(url: &str) -> Vec<(usize, NaiveDate)> {
+    let mut numbers = Vec::new();
+    let mut at = 0;
+    for n in url.split(|c: char| !c.is_ascii_digit()) {
+        numbers.push((at, n));
+        // What parts them may take more than one byte.
+        let end = at + n.len();
+        at = end + url[end..].chars().next().map_or(0, char::len_utf8);
+    }
+    let day = |n: &[(usize, &str)]| {
+        let long = n[0].1.len() == 4 && n[1].1.len() == 2 && n[2].1.len() == 2;
+        let text = long.then(|| format!("{}-{}-{}", n[0].1, n[1].1, n[2].1))?;
+        Some((n[0].0, text.parse().ok()?))
+    };
+    numbers.windows(3).filter_map(day).collect()
+}
+
+/// How far a start is from noon of the day an address names, the nearest if it names several.
+pub fn off_by(url: &str, start: DateTime<Utc>) -> Option<Duration> {
+    let noon = |d: NaiveDate| Some(d.and_hms_opt(12, 0, 0)?.and_utc());
+    let days = days_in(url).into_iter().filter_map(|(_, d)| noon(d));
+    days.map(|d| (d - start).abs()).min()
+}
+
+/// Is it an address of that day, as far as one can say without the time zone?
+pub fn links_to_its_day(url: &str, start: DateTime<Utc>) -> bool {
+    off_by(url, start).is_some_and(|off| off <= Duration::hours(14))
 }
 
 /// Lasts for days, like an exhibition.
@@ -456,6 +478,11 @@ mod tests {
         assert!(wrong(eve) && !links_to_another_day(eve, at(0)));
         assert!(!wrong("https://club.example/e/4711"));
         assert!(!wrong("https://club.example/2027/clubnight"));
+        let url = "https://clüb.example/1/2027-01-02-über-2027/01/03";
+        let days = days_in(url);
+        assert_eq!(days.len(), 2);
+        assert!(url[days[1].0..].starts_with("2027/01/03"));
+        assert!(links_to_its_day(url, at(20)) && !links_to_its_day(eve, at(20)));
     }
 
     #[test]

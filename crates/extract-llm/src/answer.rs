@@ -1,7 +1,7 @@
 //! From a model's answer to candidates that can be trusted.
 
 use crate::Page;
-use chrono::{DateTime, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc};
+use chrono::{DateTime, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Timelike, Utc};
 use chrono_tz::Tz;
 use happenings_core::{classify, matching, EventCandidate, EventStatus, SchemaType};
 use serde::Deserialize;
@@ -86,6 +86,7 @@ fn collect(reply: &str, page: &Page, piece: &str, tz: Tz, host: Host) -> Option<
             None => out.doubtful += 1,
         }
     }
+    straighten(&mut out.events, page, tz, Utc::now());
     // A link of its own is the best sign to recognise an event by when its date moves.
     let own: Vec<Option<String>> = out.events.iter().map(|e| e.url.clone()).collect();
     for (i, e) in out.events.iter_mut().enumerate() {
@@ -104,6 +105,67 @@ fn collect(reply: &str, page: &Page, piece: &str, tz: Tz, host: Host) -> Option<
         .cloned()
         .collect();
     Some(out)
+}
+
+/// Models take the number of the entry above or below. Where addresses name the day of the event,
+/// as in `/schedule/2027-01-16`, code can tell, and mostly find the right one on the page.
+fn straighten(events: &mut [EventCandidate], page: &Page, tz: Tz, now: DateTime<Utc>) {
+    let today = now.with_timezone(&tz).date_naive();
+    let fits = |url: &str, e: &EventCandidate| {
+        let local = e.start_date.with_timezone(&tz);
+        // A night that begins after midnight belongs to the day before, too.
+        let late = !e.all_day && local.hour() < 6;
+        let eve = local.date_naive().pred_opt().filter(|_| late);
+        let named = matching::days_in(url);
+        named
+            .iter()
+            .any(|(_, d)| *d == local.date_naive() || Some(*d) == eve)
+    };
+    let right: Vec<bool> = events
+        .iter()
+        .map(|e| e.url.as_deref().is_some_and(|u| fits(u, e)))
+        .collect();
+    let mut taken: Vec<String> = events
+        .iter()
+        .zip(&right)
+        .filter_map(|(e, right)| e.url.clone().filter(|_| *right))
+        .collect();
+    for i in 0..events.len() {
+        let e = &events[i];
+        // An exhibition is linked by any day, and seldom by its first.
+        if right[i] || matching::is_run(e.start_date, e.end_date) {
+            continue;
+        }
+        let Some(url) = e.url.clone() else { continue };
+        let Some(&(at, _)) = matching::days_in(&url).first() else {
+            continue;
+        };
+        // Blogs have the day of the post in their addresses, which is never to come.
+        let alike: Vec<&str> = page
+            .links
+            .iter()
+            .map(Url::as_str)
+            .filter(|l| l.get(..at) == url.get(..at))
+            .collect();
+        let ahead = |l: &&str| matching::days_in(l).iter().any(|(_, d)| *d > today);
+        // An event that was put off may keep its address. Then nothing else is on that day.
+        let others = events.iter().enumerate();
+        let of_another = others.filter(|(j, _)| *j != i).any(|(_, o)| fits(&url, o));
+        if !of_another || !alike.iter().any(ahead) {
+            continue;
+        }
+        let mut found: Vec<&str> = alike.into_iter().filter(|l| fits(l, e)).collect();
+        if found.len() > 1 {
+            found.retain(|l| !taken.iter().any(|t| t == l));
+        }
+        // No link is better than a wrong one.
+        let better = match found[..] {
+            [one] => Some(one.to_owned()),
+            _ => None,
+        };
+        taken.extend(better.clone());
+        events[i].url = better;
+    }
 }
 
 fn plain_host(h: &str) -> &str {
@@ -228,14 +290,27 @@ fn year_headings(text: &str) -> bool {
 /// Events somebody else's model found, checked against the pages we fetched ourselves. The
 /// same rules as for our own model: what is not printed there does not count.
 pub fn confirm(events: Vec<EventCandidate>, pages: &[Page], tz: Tz) -> Vec<EventCandidate> {
-    let read: Vec<_> = pages.iter().map(|p| (p, tokens(&p.text))).collect();
-    events
-        .into_iter()
-        .filter_map(|e| {
-            read.iter()
-                .find_map(|(page, words)| recheck(&e, page, words, tz))
-        })
-        .collect()
+    let read: Vec<_> = pages.iter().map(|p| tokens(&p.text)).collect();
+    let mut found: Vec<Vec<EventCandidate>> = vec![Vec::new(); pages.len()];
+    for e in events {
+        let on = pages.iter().zip(&read).enumerate();
+        let first = on.filter_map(|(i, (p, words))| Some((i, recheck(&e, p, words, tz)?)));
+        if let Some((i, c)) = first.into_iter().next() {
+            found[i].push(c);
+        }
+    }
+    for (events, page) in found.iter_mut().zip(pages) {
+        let before: Vec<_> = events.iter().map(|e| e.url.clone()).collect();
+        straighten(events, page, tz, Utc::now());
+        let after: Vec<_> = events.iter().map(|e| e.url.clone()).collect();
+        for (i, e) in events.iter_mut().enumerate() {
+            let shared = after.iter().filter(|u| **u == after[i]).count() > 1;
+            if before[i] != after[i] || shared {
+                e.source_uid = after[i].clone().filter(|_| !shared);
+            }
+        }
+    }
+    found.into_iter().flatten().collect()
 }
 
 fn recheck(
@@ -415,6 +490,79 @@ mod tests {
         assert_eq!(first.city.as_deref(), Some("Berlin"));
         assert_eq!(first.venue_name.as_deref(), Some("Columbiahalle"));
         assert_eq!(a.events[1].venue_name, None);
+    }
+
+    /// As Open Ground lists its nights: the link stands alone between day and names.
+    #[test]
+    fn a_link_to_another_day_is_put_right() {
+        let today = Utc::now().with_timezone(&Berlin).date_naive();
+        let day = |n: i64| today + chrono::Duration::days(n);
+        let night = |n: i64, slug: &str| {
+            format!(
+                r#"<p>{}</p><p>22:00</p><a href="/schedule/{}{slug}"></a><h2>Clubnight</h2><a href="https://t.example/{n}{slug}">Tickets</a>"#,
+                day(n).format("%d.%m.%y"),
+                day(n)
+            )
+        };
+        let read = |html: &str, linked: &[(i64, usize)]| {
+            let page = Page::of(Url::parse("https://club.example/").unwrap(), html);
+            let events = linked.iter().map(|(n, link)| {
+                let start = format!("{}T22:00", day(*n));
+                serde_json::json!({"title": "Clubnight", "start": start, "link": link})
+            });
+            let reply = serde_json::json!({"events": events.collect::<Vec<_>>(), "open": []});
+            let events = answer(&reply.to_string(), &page, &page.text, Berlin)
+                .unwrap()
+                .events;
+            assert_eq!(events.len(), linked.len());
+            // What a helper says is put right the same way.
+            let told = events.iter().zip(linked).map(|(e, (_, link))| {
+                let url = Some(page.links[*link].to_string());
+                EventCandidate {
+                    source_uid: url.clone(),
+                    url,
+                    ..e.clone()
+                }
+            });
+            let told = confirm(told.collect(), std::slice::from_ref(&page), Berlin);
+            for (a, b) in events.iter().zip(&told) {
+                assert_eq!((&a.url, &a.source_uid), (&b.url, &b.source_uid));
+            }
+            let path = |u: String| u.trim_start_matches("https://club.example").to_owned();
+            let both = events
+                .into_iter()
+                .map(|e| (e.url.map(path), e.source_uid.map(path)));
+            both.collect::<Vec<_>>()
+        };
+        let own = |n: i64| {
+            let path = Some(format!("/schedule/{}", day(n)));
+            (path.clone(), path)
+        };
+        // Links are 0, 2 and 4, tickets the numbers between. Neighbouring days count as well.
+        let three = [night(9, ""), night(10, ""), night(16, "")].concat();
+        let right = [own(9), own(10), own(16)];
+        assert_eq!(read(&three, &[(9, 0), (10, 2), (16, 4)]), right);
+        assert_eq!(read(&three, &[(9, 2), (10, 4), (16, 4)]), right);
+        // Put off, with its old address: nothing else is on that day.
+        let put_off = three.replace(
+            &day(9).format("%d.%m.%y").to_string(),
+            &day(12).format("%d.%m.%y").to_string(),
+        );
+        assert_eq!(read(&put_off, &[(12, 0), (10, 2)]), [own(9), own(10)]);
+        // Two on one day: the one that is left, or none if nobody can say.
+        let two = [night(9, ""), night(10, "-a"), night(10, "-b")].concat();
+        let got = read(&two, &[(9, 0), (10, 2), (10, 0)]);
+        assert!(got[2].0.as_deref().unwrap().ends_with("-b"));
+        assert_eq!(read(&two, &[(9, 0), (10, 0)])[1], (None, None));
+        // A blog names the day of the post.
+        let post = |n: i64, on: i64| {
+            let on = day(on).format("%Y/%m/%d");
+            let day = day(n).format("%d.%m.%y");
+            format!(r#"<p>{day} 22:00 <a href="/{on}/{n}">Clubnight</a></p>"#)
+        };
+        let blog = [post(0, -9), post(5, 0)].concat();
+        let got = read(&blog, &[(0, 0), (5, 1)]);
+        assert!(got.iter().all(|(url, uid)| url.is_some() && url == uid));
     }
 
     #[test]

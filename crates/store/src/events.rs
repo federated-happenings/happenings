@@ -255,6 +255,30 @@ struct KnownRow {
     listed: bool,
     /// What its sources call it, one per line.
     told: Option<String>,
+    /// How the candidate's source named it last, and where that entry led.
+    uid: Option<String>,
+    link: Option<String>,
+}
+
+impl KnownRow {
+    /// The same title and start, and only now a link that names the day: is it the entry we know?
+    fn relinked(&self, c: &EventCandidate) -> bool {
+        let own = |u: &&str| c.source_uid == c.url && matching::links_to_its_day(u, c.start_date);
+        let Some(url) = c.url.as_deref().filter(own) else {
+            return false;
+        };
+        let title = c.title.to_lowercase();
+        let mut told = self.told.iter().flat_map(|t| t.lines());
+        let same = self.start_date == c.start_date
+            && self.all_day == c.all_day
+            && told.any(|t| t.to_lowercase() == title);
+        same && match self.link.as_deref() {
+            Some(old) if old != url => {
+                matching::off_by(old, c.start_date) > matching::off_by(url, c.start_date)
+            }
+            _ => self.uid.is_none(),
+        }
+    }
 }
 
 const EVENT: &str =
@@ -626,14 +650,25 @@ impl Store {
         by: Option<i64>,
     ) -> Result<(Outcome, i64)> {
         if let Some(uid) = &c.source_uid {
-            let known: Option<(i64, i64, bool)> = sqlx::query_as(
+            let entries: Vec<(i64, i64, bool)> = sqlx::query_as(
                 "SELECT event_id, id, echo FROM observation WHERE channel_id = ? AND source_uid = ?
                  ORDER BY echo",
             )
             .bind(channel)
             .bind(uid)
-            .fetch_optional(&self.db)
+            .fetch_all(&self.db)
             .await?;
+            let mut known = None;
+            for entry in entries {
+                // An event had the link of this one by mistake. It is still another event.
+                let mistaken = c.url.as_ref() == Some(uid)
+                    && matching::links_to_its_day(uid, c.start_date)
+                    && self.strayed(entry.0, uid).await?;
+                if !mistaken {
+                    known = Some(entry);
+                    break;
+                }
+            }
             if let Some((id, observation, true)) = known {
                 self.hear_echo(observation, c).await?;
                 return Ok((Outcome::Seen, id));
@@ -657,7 +692,11 @@ impl Store {
                 EXISTS (SELECT 1 FROM observation o WHERE o.event_id = event.id AND o.channel_id = ?1
                     AND (o.extractor = 'recipe') = ?8) AS listed,
                 (SELECT group_concat(json_extract(o.extract_json, '$.title'), char(10))
-                    FROM observation o WHERE o.event_id = event.id) AS told
+                    FROM observation o WHERE o.event_id = event.id) AS told,
+                (SELECT o.source_uid FROM observation o
+                    WHERE o.event_id = event.id AND o.channel_id = ?1 AND NOT o.echo) AS uid,
+                (SELECT json_extract(o.extract_json, '$.url') FROM observation o
+                    WHERE o.event_id = event.id AND o.channel_id = ?1 AND NOT o.echo) AS link
              FROM event WHERE visibility != 'private'
                 -- The same tour at the same hour in the house next door is another one.
                 AND NOT (house_from = 'found' AND venue_id != ?2 AND EXISTS (SELECT 1 FROM venue a
@@ -676,11 +715,10 @@ impl Store {
         .fetch_all(&self.db)
         .await?;
         let mut known = Vec::new();
-        // Two entries of one source are two events, however similar they look.
-        for k in rows
-            .iter()
-            .filter(|k| !(k.listed && c.source_uid.is_some()))
-        {
+        // Two entries of one source are two events, however similar they look. Unless it is one
+        // entry that had no link of its own, or a wrong one, when it was read before.
+        let another = |k: &&KnownRow| k.listed && c.source_uid.is_some() && !k.relinked(c);
+        for k in rows.iter().filter(|k| !another(k)) {
             let mut names = vec![k.title.as_str()];
             for told in k.told.iter().flat_map(|t| t.lines()) {
                 if !names.contains(&told) {
@@ -942,6 +980,12 @@ impl Store {
         } else {
             old.kind()
         };
+        // A wrong link does not stay only because the source has none now.
+        let stray = match &old.url {
+            Some(url) if c.url.as_ref() != Some(url) => self.strayed(id, url).await?,
+            _ => false,
+        };
+        let old_url = old.url.clone().filter(|_| !stray);
         fn pick<T: Clone>(owner: bool, new: &Option<T>, old: &Option<T>) -> Option<T> {
             if owner {
                 new.clone().or(old.clone())
@@ -969,7 +1013,7 @@ impl Store {
         .bind(pick(owner, &c.door_time, &old.door_time.filter(|_| !moved)))
         .bind(status)
         .bind(pick(owner, &c.description, &old.description))
-        .bind(pick(owner, &c.url, &old.url))
+        .bind(pick(owner, &c.url, &old_url))
         .bind(pick(owner, &c.ticket_url, &old.ticket_url))
         .bind(pick(owner, &c.price, &old.price))
         .bind(if moved { Some(old.start_date) } else { old.previous_start })
@@ -1004,6 +1048,30 @@ impl Store {
                 .await?;
         }
         Ok(changed)
+    }
+
+    /// Does this address belong to another event? It names a day that is not the event's, and
+    /// one of the same source is on that day. If there is none, the event may have been put off
+    /// and kept its address. A day before we knew the event is most likely that of a blog post.
+    async fn strayed(&self, id: i64, url: &str) -> Result<bool> {
+        let Some(e) = self.any_event(id).await? else {
+            return Ok(false);
+        };
+        let known = e.created_at.date_naive();
+        let ahead = matching::days_in(url).iter().any(|(_, d)| *d > known);
+        if !ahead || e.is_run() || matching::links_to_its_day(url, e.start_date) {
+            return Ok(false);
+        }
+        let others: Vec<DateTime<Utc>> = sqlx::query_scalar(
+            "SELECT DISTINCT e.start_date FROM observation o
+             JOIN observation n ON n.channel_id = o.channel_id
+             JOIN event e ON e.id = n.event_id WHERE o.event_id = ?1 AND e.id != ?1",
+        )
+        .bind(id)
+        .fetch_all(&self.db)
+        .await?;
+        let there = |start: &DateTime<Utc>| matching::links_to_its_day(url, *start);
+        Ok(others.iter().any(there))
     }
 
     pub(crate) async fn add_artists(&self, event: i64, names: &[String]) -> Result<()> {
@@ -1198,6 +1266,136 @@ mod tests {
             c.start_date.timestamp()
         );
         assert!(s.answers(owner.id).await.unwrap().is_empty());
+    }
+
+    /// Nights at a club whose addresses name the day, `linked` to that of some day.
+    fn night(day: i64, linked: Option<i64>, shared: bool) -> EventCandidate {
+        let on = |n: i64| (Utc::now() + Duration::days(n)).date_naive();
+        let url = linked.map(|n| format!("https://a.example/schedule/{}", on(n)));
+        EventCandidate {
+            source_uid: url.clone().filter(|_| !shared),
+            url,
+            ..EventCandidate::new(
+                "Clubnight",
+                on(day).and_hms_opt(21, 0, 0).unwrap().and_utc(),
+            )
+        }
+    }
+
+    #[tokio::test]
+    async fn wrong_links_are_put_right_by_the_next_reading() {
+        let shifted = [
+            night(9, Some(14), false),
+            night(14, Some(16), false),
+            night(16, None, false),
+        ];
+        let shared = [
+            night(9, Some(14), true),
+            night(14, Some(14), true),
+            night(16, Some(16), false),
+        ];
+        let right = [9, 14, 16].map(|n| night(n, Some(n), false));
+        for before in [shifted, shared] {
+            for order in [[0, 1, 2], [2, 1, 0], [1, 0, 2]] {
+                let (s, a, _) = store().await;
+                let me = s.create_profile("Ich", true).await.unwrap().id;
+                for c in &before {
+                    s.observe(a, "hof", c).await.unwrap();
+                }
+                for id in 1..=3 {
+                    s.answer(me, id, Answer::Yes, "web").await.unwrap();
+                }
+                for _ in 0..2 {
+                    for i in order {
+                        s.observe(a, "hof", &right[i]).await.unwrap();
+                    }
+                    let events = s.upcoming(Utc::now()).await.unwrap();
+                    assert_eq!(events.len(), 3, "{order:?}");
+                    for (e, c) in events.iter().zip(&right) {
+                        assert_eq!((e.start_date, &e.url), (c.start_date, &c.url));
+                        assert_eq!(e.sequence, 0, "nobody is told of a new date");
+                    }
+                    assert_eq!(s.answers(me).await.unwrap().len(), 3);
+                }
+            }
+        }
+    }
+
+    /// Wrong links from a model, and then a recipe reads the same page (ADR 0040).
+    #[tokio::test]
+    async fn a_recipe_puts_the_links_of_a_model_right_and_doubles_nothing() {
+        let by = |extractor: &str, mut c: EventCandidate| {
+            c.provenance.extractor = extractor.into();
+            c
+        };
+        let models = [
+            [
+                night(9, Some(14), false),
+                night(14, Some(16), false),
+                night(16, None, false),
+            ],
+            [
+                night(9, Some(14), true),
+                night(14, Some(14), true),
+                night(16, Some(16), false),
+            ],
+            [9, 14, 16].map(|n| night(n, Some(n), false)),
+        ];
+        let right = [9, 14, 16].map(|n| night(n, Some(n), false));
+        for before in &models {
+            for order in [[0, 1, 2], [2, 1, 0], [1, 0, 2]] {
+                let (s, a, _) = store().await;
+                for c in before {
+                    s.observe(a, "hof", &by("llm", c.clone())).await.unwrap();
+                }
+                for extractor in ["recipe", "recipe", "llm"] {
+                    for i in order {
+                        let c = by(extractor, right[i].clone());
+                        s.observe(a, "hof", &c).await.unwrap();
+                    }
+                    let events = s.upcoming(Utc::now()).await.unwrap();
+                    assert_eq!(events.len(), 3, "{order:?}, {extractor}");
+                    for (i, (e, c)) in events.iter().zip(&right).enumerate() {
+                        assert_eq!(e.id, i as i64 + 1);
+                        assert_eq!((e.start_date, &e.url), (c.start_date, &c.url));
+                    }
+                }
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn a_wrong_link_goes_even_without_a_better_one() {
+        let (s, a, _) = store().await;
+        s.observe(a, "hof", &night(9, Some(14), false))
+            .await
+            .unwrap();
+        let url = |id| {
+            let s = &s;
+            async move { s.event(id).await.unwrap().unwrap().url }
+        };
+        // Nothing else is on that day: it may have been put off.
+        s.observe(a, "hof", &night(9, None, false)).await.unwrap();
+        assert!(url(1).await.is_some());
+        s.observe(a, "hof", &night(14, Some(14), false))
+            .await
+            .unwrap();
+        s.observe(a, "hof", &night(9, None, false)).await.unwrap();
+        assert_eq!(url(1).await, None);
+        // A right one stays if the source leaves it out once.
+        s.observe(a, "hof", &night(14, None, false)).await.unwrap();
+        assert!(url(2).await.is_some());
+        // And an event that is put off is still the same.
+        let moved = EventCandidate {
+            source_uid: night(14, Some(14), false).source_uid,
+            url: night(14, Some(14), false).url,
+            ..night(20, None, false)
+        };
+        s.observe(a, "hof", &night(14, Some(14), false))
+            .await
+            .unwrap();
+        assert_eq!(s.observe(a, "hof", &moved).await.unwrap(), Outcome::Changed);
+        assert_eq!(s.upcoming(Utc::now()).await.unwrap().len(), 2);
     }
 
     #[tokio::test]
