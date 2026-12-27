@@ -143,6 +143,17 @@ pub fn theme(paper: &str, wanted: Option<&str>) -> Option<Theme> {
     })
 }
 
+/// The wall behind a sheet catches its colour, `most` at the most and only as strongly as
+/// secondary text allows.
+pub fn flood(paper: &str, wall: &str, ink_2: &str, most: f64) -> String {
+    [0.55, 0.45, 0.35, 0.25, 0.15, 0.08]
+        .into_iter()
+        .filter(|t| *t <= most)
+        .filter_map(|t| mix(wall, paper, t))
+        .find(|c| contrast(c, ink_2).is_some_and(|r| r >= 4.5))
+        .unwrap_or_else(|| wall.to_owned())
+}
+
 /// `t` of the way from `a` to `b`.
 fn mix(a: &str, b: &str, t: f64) -> Option<String> {
     let part = |hex: &str, i: usize| u8::from_str_radix(hex.get(1 + i * 2..3 + i * 2)?, 16).ok();
@@ -169,6 +180,19 @@ pub fn fit(title: &str) -> (usize, usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_flooded_wall_stays_readable() {
+        for paper in ["#ffe600", "#111111", "#ffffff", "#0b3d91", "#e30613"] {
+            for (wall, ink) in [("#f4f2ed", "#57534c"), ("#161818", "#b9bebb")] {
+                assert!(
+                    contrast(&flood(paper, wall, ink, 0.55), ink).unwrap() >= 4.5,
+                    "{paper}"
+                );
+            }
+        }
+        assert_ne!(flood("#ffe600", "#f4f2ed", "#57534c", 0.55), "#f4f2ed");
+    }
 
     #[test]
     fn weak_ink_becomes_black_or_white() {

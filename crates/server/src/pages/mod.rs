@@ -253,6 +253,8 @@ pub struct Page {
     /// The page belongs to a guest and wears their colours (DESIGN.md, Guests).
     pub guest: Option<Theme>,
     pub face: &'static str,
+    /// The colour of the first sheet on the wall behind it, by day and by night.
+    pub flood: Option<(String, String)>,
     /// The list of settings, on every page that belongs to them.
     pub sections: Vec<Section>,
     /// Where "Zurück" leads if there is no history: (address, name).
@@ -323,6 +325,19 @@ impl Page {
             .and_then(|f| f.parse::<look::Face>().ok())
             .unwrap_or_default()
             .as_str();
+        self
+    }
+
+    /// The wall takes on the colour of what hangs first on it, unless the person wants it quiet.
+    pub fn lit(mut self, person: &Person, paper: Option<&str>) -> Page {
+        self.flood = paper
+            .filter(|p| !person.profile.settings.quiet && look::is_colour(p))
+            .map(|p| {
+                (
+                    look::flood(p, "#f4f2ed", "#57534c", 0.55),
+                    look::flood(p, "#161818", "#b9bebb", 0.15),
+                )
+            });
         self
     }
 

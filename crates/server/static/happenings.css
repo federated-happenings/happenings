@@ -1,11 +1,11 @@
 /* happenings.css: tokens and components. See DESIGN.md.
    Fonts: Bricolage Grotesque, SIL OFL 1.1, served from /static/fonts/. */
 :root, [data-theme="tag"] {
-  --wall: #d3d7d5;
-  --wall-bare: #c5cac8;
+  --wall: #f4f2ed;
+  --wall-bare: #e6e3dc;
   --paper: #ffffff;
-  --ink: #000000;
-  --ink-2: #454a48;
+  --ink: #141414;
+  --ink-2: #57534c;
   --on-ink: #ffffff;
   --tear: #ff4f00;
   --on-tear: #000000;
@@ -34,14 +34,19 @@
 }
 :root {
   --cut: 2px;
-  --fold: 6px;
+  --fold: 12px;
   --pad: 10px;
   --pad-a4: 12px;
-  --edge: 12px;
+  --edge: 16px;
   --block: 24px;
   --edge-wide: 24px;
   --hit: 44px;
-  --radius-cut: 0;
+  --radius: 18px;
+  --radius-row: 14px;
+  --radius-field: 12px;
+  --round: 999px;
+  --lift: 0 1px 2px rgb(40 30 10/.07), 0 6px 18px rgb(40 30 10/.11);
+  --float: 0 2px 6px rgb(0 0 0/.08), 0 10px 30px rgb(0 0 0/.18);
   --format-ratio: 1.414;
   --perf-hole: 3px;
   --perf-pitch: 10px;
@@ -216,7 +221,7 @@ span.hp-mark{background:currentColor;-webkit-mask:var(--mark) 0 0/contain no-rep
 
 /* Timetable: the same event as a strip */
 .hp-lines{display:grid;gap:2px}
-.hp-date{position:sticky;top:var(--bar,0);z-index:1;background:var(--wall);font-family:var(--font-narrow);font-weight:800;font-size:23px;line-height:1;padding:12px 0 4px;font-feature-settings:"tnum"}.hp-date:first-child{padding-top:4px}
+.hp-date{position:sticky;top:calc(var(--bar,0px) + 4px);z-index:3;justify-self:start;margin:10px 0 0 -12px;border-radius:var(--round);background:color-mix(in srgb,var(--wall) 72%,transparent);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);font-family:var(--font-narrow);font-weight:800;font-size:23px;line-height:1;padding:7px 12px 6px;font-feature-settings:"tnum"}.hp-date:first-child{margin-top:0}
 .hp-days .hp-day-of,.hp-days .hp-line-when small>span{display:none}.hp-days .hp-day-of+small{font:inherit}
 .hp-new{background:var(--paste);color:var(--on-paste);font-weight:600;padding:0 5px}
 /* The left end is cut from the poster: the guest's paper, ink and shapes, and what kind it is. */
@@ -319,3 +324,22 @@ span.hp-mark{background:currentColor;-webkit-mask:var(--mark) 0 0/contain no-rep
 .on{position:absolute;background:var(--ink)}
 
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.hp-stub:hover{transform:none}}
+
+/* Shape: what can be taken in the hand has round corners and lies a little above the wall.
+   A ticket casts its shadow as it is, so a torn stub leaves a torn edge in it, too. */
+.hp-ticket{filter:drop-shadow(0 1px 1px rgb(40 30 10/.08)) drop-shadow(0 5px 9px rgb(40 30 10/.12))}
+.hp-sheet{border-radius:var(--radius) var(--radius) 0 0;--pad:14px}[data-size=a4] .hp-sheet{--pad:18px}[data-size=a6] .hp-sheet{--pad:11px}
+.hp-sheet:last-child,[data-answer=no] .hp-sheet{border-radius:var(--radius)}
+.hp-stubs{gap:0}.hp-stubs>.hp-stub+.hp-stub{border-left:1px solid color-mix(in srgb,var(--ink) 10%,transparent)}.hp-stubs>.hp-stub+.hp-stub::before{display:none}
+.hp-stubs>.hp-stub:first-of-type{border-bottom-left-radius:var(--radius)}.hp-stubs>.hp-stub:last-of-type{border-bottom-right-radius:var(--radius)}
+.hp-gap b,.hp-tag,.hp-new{border-radius:6px}[data-answer=no]{filter:none}
+.hp-line{border-radius:var(--radius-row);overflow:hidden;background:var(--paper);box-shadow:var(--lift)}
+.hp-line .hp-line-main{padding-block:9px}.hp-lines{gap:8px}.hp-swipe{background:var(--wall-bare)}
+.hp-line .hp-stub+.hp-stub{border:0}
+.hp-slip{border-radius:10px;overflow:hidden}.hp-day>ul{gap:4px}.hp-day[aria-current]>h3{border-radius:10px}
+.hp-pile i{border-radius:3px}
+.hp-eve .hp-own{border-radius:0 0 var(--radius-row) var(--radius-row)}.hp-eve .hp-clash{border-radius:var(--radius-row) var(--radius-row) 0 0}
+.hp-band,.hp-field input{border-radius:var(--radius-field)}
+.hp-btn{border-radius:var(--round);box-shadow:var(--lift);padding:0 18px}.hp-btn:active,.hp-tog:active{transform:scale(.97)}
+.hp-tog{border-radius:var(--round)}
+@media(prefers-reduced-motion:no-preference){.hp-btn,.hp-tog{transition:transform .12s}}

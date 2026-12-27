@@ -445,6 +445,17 @@ impl Poster {
     }
 
     /// First and second half of the date: ("Sa", "26.12.")
+    /// The colour the sheet has by day.
+    pub fn paper(&self) -> Option<&str> {
+        let own = self.style.strip_prefix("--gp:");
+        own.and_then(|s| s.split(';').next()).or(match self.stock {
+            "loud" => Some("#ffd43b"),
+            "watch" => Some("#9db8f2"),
+            "join" => Some("#3fb87a"),
+            _ => None,
+        })
+    }
+
     pub fn date_parts(&self) -> (&str, &str) {
         self.date.split_once(' ').unwrap_or(("", &self.date))
     }

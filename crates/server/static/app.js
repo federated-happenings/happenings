@@ -170,6 +170,7 @@ function swap(url,push){
     var next=new DOMParser().parseFromString(html,"text/html"),y=scrollY,day=place();
     if(day)memory("day",day);
     $("main").innerHTML=next.getElementById("main").innerHTML;
+    var root=document.documentElement,lit=next.documentElement;if(!root.classList.contains("guest")){root.classList.toggle("lit",lit.classList.contains("lit"));root.setAttribute("style",lit.getAttribute("style")||"")}
     if(push){history.pushState({swap:1},"",url)}
     calendar(day||location.hash.slice(1)||(push?"":memory("day")));
     scrollTo(0,y);tips();

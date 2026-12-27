@@ -246,7 +246,13 @@ pub async fn list(
         ("gesehen", "Gesehen"),
     ];
     html(&MuseumsPage {
-        page: Page::new("Museen", "museen", &person),
+        page: Page::new("Museen", "museen", &person).lit(
+            &person,
+            cards
+                .first()
+                .and_then(|c| c.1.shows.first())
+                .and_then(|s| s.p.paper()),
+        ),
         heading: city.map_or("Museen".into(), |c| format!("Museen in {}", c.name)),
         places: places(&person, &f.stadt, today, |s| href(&f.zeig, &s)),
         what: what

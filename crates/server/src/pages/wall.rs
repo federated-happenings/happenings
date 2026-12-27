@@ -510,7 +510,14 @@ pub async fn wall(
     };
 
     let page = WallPage {
-        page: Page::new("Aktuell", "aktuell", &person),
+        page: Page::new("Aktuell", "aktuell", &person).lit(
+            &person,
+            tickets
+                .first()
+                .map(|t| &t.p)
+                .or(lines.first().map(|l| &l.p))
+                .and_then(|p| p.paper()),
+        ),
         heading: match &city {
             Some(c) => c.name.clone(),
             None if home(&person).is_empty() => "Aktuell".into(),
@@ -618,10 +625,12 @@ pub async fn discover(
         Some(e) => Back::of(&app, &show, e).await?,
         None => Back::default(),
     };
+    let ticket = event.map(|e| show.ticket(e, Size::A4));
     html(&DiscoverPage {
-        page: Page::new("Entdecken", "entdecken", &person),
+        page: Page::new("Entdecken", "entdecken", &person)
+            .lit(&person, ticket.as_ref().and_then(|t| t.p.paper())),
         left,
-        ticket: event.map(|e| show.ticket(e, Size::A4)),
+        ticket,
         flipped,
         back,
         next,

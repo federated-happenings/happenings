@@ -127,8 +127,12 @@ pub async fn list(State(app): State<App>, Me(me): Me) -> Result<Html<String>> {
             .then_with(|| a.1.venue.name.cmp(&b.1.venue.name))
     });
     let (followed, others) = rows.into_iter().map(|(_, r)| r).partition(|r| r.follows);
+    let followed: Vec<Row> = followed;
+    let others: Vec<Row> = others;
+    let first = followed.first().or(others.first());
     html(&VenuesPage {
-        page: Page::new("Orte", "orte", &person),
+        page: Page::new("Orte", "orte", &person)
+            .lit(&person, first.and_then(|r| r.venue.paper.as_deref())),
         followed,
         others,
         artists: super::artists::followed(&app, &person.follows).await?,
