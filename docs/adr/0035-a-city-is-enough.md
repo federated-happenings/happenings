@@ -1,4 +1,4 @@
-# 33. An event may name only its city, and people choose how far to look
+# 35. An event may name only its city, and people choose how far to look
 
 - Status: accepted
 - Date: 2026-12-27
