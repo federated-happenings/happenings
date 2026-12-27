@@ -42,7 +42,8 @@ pub async fn new(
 ) -> Result<Html<String>> {
     let person = Person::load(&app, me).await?;
     html(&NewPage {
-        page: Page::new("Künstler*in hinzufügen", "orte", &person).back("/orte", "Orte"),
+        page: Page::new("Künstler*in hinzufügen", "szene", &person)
+            .back("/kuenstler", "Künstler*innen"),
         name: q.name.trim().to_owned(),
         curator: person.profile.role >= Role::Curator,
         links: Vec::new(),

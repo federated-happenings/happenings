@@ -1,4 +1,5 @@
-//! For whoever runs the instance: what it is and who answers for it, and its sources.
+//! For whoever runs the instance: what it is and who answers for it, pictures
+//! and duplicates.
 
 use super::me::Saved;
 use super::{html, Page};
@@ -14,14 +15,6 @@ use axum::Form;
 use happenings_network::line;
 use happenings_store::DedupeDecision;
 use serde::Deserialize;
-
-struct SourceRow {
-    venue: String,
-    name: String,
-    how: &'static str,
-    state: String,
-    trouble: bool,
-}
 
 #[derive(Template)]
 #[template(path = "pages/operate.html")]
@@ -98,46 +91,13 @@ pub async fn save(State(app): State<App>, _: Admin, Form(f): Form<AboutForm>) ->
 #[template(path = "pages/sources.html")]
 struct SourcesPage {
     page: Page,
-    sources: Vec<SourceRow>,
     decisions: Vec<(DedupeDecision, String)>,
     /// Exhibitions with a picture from their page (ADR 0035).
     pictures: bool,
     shown: usize,
 }
 
-impl SourcesPage {
-    fn stuck(&self) -> bool {
-        self.sources.iter().any(|s| s.trouble)
-    }
-}
-
 pub async fn sources(State(app): State<App>, Admin(me): Admin) -> Result<Html<String>> {
-    let venues = app.store.venues().await?;
-    let sources = app
-        .store
-        .channels()
-        .await?
-        .into_iter()
-        .filter(|c| c.is_own())
-        .map(|c| SourceRow {
-            name: venues
-                .iter()
-                .find(|v| v.id == c.venue_id)
-                .map(|v| v.name.clone())
-                .unwrap_or_default(),
-            how: c
-                .extractor
-                .as_deref()
-                .map_or("noch nicht gelesen", labels::extractor),
-            trouble: c.last_error.is_some(),
-            state: match (&c.last_error, c.last_success) {
-                (Some(e), _) => e.clone(),
-                (None, Some(t)) => format!("gelesen {}", labels::ago(t)),
-                (None, None) => "wird gleich gelesen".into(),
-            },
-            venue: c.venue_id,
-        })
-        .collect();
     let decisions = app.store.decisions(30).await?.into_iter().map(|d| {
         let when = labels::ago(d.decided_at);
         (d, when)
@@ -145,8 +105,7 @@ pub async fn sources(State(app): State<App>, Admin(me): Admin) -> Result<Html<St
     let person = Person::load(&app, me).await?;
     let previews = app.store.previews(None).await?;
     html(&SourcesPage {
-        page: Page::settings(&app, "Quellen", "quellen", &person).await?,
-        sources,
+        page: Page::settings(&app, "Bilder, Doppelte", "quellen", &person).await?,
         decisions: decisions.collect(),
         pictures: crate::preview::pictures(&app).await?,
         shown: previews

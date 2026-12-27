@@ -52,7 +52,7 @@ pub struct Row {
 }
 
 impl Row {
-    fn of(app: &App, show: &Presenter<'_>, channels: &[Channel], v: &Venue) -> Row {
+    pub fn of(app: &App, show: &Presenter<'_>, channels: &[Channel], v: &Venue) -> Row {
         let person = show.person;
         let quiet = person.profile.settings.quiet;
         let follows = person.follows.venues.contains(&v.id);
@@ -66,10 +66,7 @@ impl Row {
         let next = here.clone().find(|e| follows && !e.is_run());
         let paper = v.paper.as_deref().filter(|p| !quiet && look::is_colour(p));
         Row {
-            style: paper.map_or(String::new(), |p| {
-                let ink = look::readable_ink(p, v.ink.as_deref());
-                format!("--gp:{p};--gi:{ink}")
-            }),
+            style: colours(v, quiet),
             face: paper
                 .and(v.face.as_deref())
                 .and_then(|f| f.parse::<Face>().ok())
@@ -110,6 +107,15 @@ impl Group {
     }
 }
 
+/// Its colours for a style attribute, unless the person wants it quiet.
+pub fn colours(v: &Venue, quiet: bool) -> String {
+    let paper = v.paper.as_deref().filter(|p| !quiet && look::is_colour(p));
+    paper.map_or(String::new(), |p| {
+        let ink = look::readable_ink(p, v.ink.as_deref());
+        format!("--gp:{p};--gi:{ink}")
+    })
+}
+
 /// What to know about reading a venue, in a few words. Empty if all is well.
 pub fn state(app: &App, channels: &[Channel], venue: &str) -> &'static str {
     let mut own = channels.iter().filter(|c| c.venue_id == venue);
@@ -129,10 +135,7 @@ struct VenuesPage {
     followed: Vec<Row>,
     groups: Vec<Group>,
     others: Vec<Row>,
-    /// Those the person follows.
-    artists: Vec<(i64, String)>,
     curator: bool,
-    wishes: usize,
     tips: Tips,
 }
 
@@ -146,9 +149,12 @@ pub async fn list(State(app): State<App>, Me(me): Me) -> Result<Html<String>> {
         tz: app.config.tz,
         host: None,
     };
+    // Series have a page of their own.
+    let roams = |id: &str| channels.iter().any(|c| c.venue_id == id && c.rules.roams);
     let mut rows: Vec<(f64, Row)> = world
         .venues
         .values()
+        .filter(|v| !roams(&v.id))
         .map(|v| {
             let km = person.km(Some(v)).unwrap_or(f64::MAX);
             (km, Row::of(&app, &show, &channels, v))
@@ -189,13 +195,12 @@ pub async fn list(State(app): State<App>, Me(me): Me) -> Result<Html<String>> {
     let first = followed.first().or(others.first());
     html(&VenuesPage {
         tips: tips::of(&app, &world, &person, &channels).await?,
-        page: Page::new("Orte", "orte", &person)
+        page: Page::scene(&app, "Orte", "orte", &person)
+            .await?
             .lit(&person, first.and_then(|r| r.venue.paper.as_deref())),
         followed,
         groups,
         others,
-        artists: super::artists::followed(&app, &person.follows).await?,
-        wishes: app.store.suggestions(None).await?.len(),
         curator: person.profile.role >= Role::Curator,
     })
 }
@@ -429,7 +434,7 @@ pub async fn show(
         }
     }
     html(&VenuePage {
-        page: Page::new(venue.name.clone(), "orte", &person)
+        page: Page::new(venue.name.clone(), "szene", &person)
             .of(
                 &person,
                 venue.paper.as_deref(),
@@ -883,7 +888,7 @@ impl Found {
 impl NewPage {
     fn new(person: &Person, url: String) -> NewPage {
         NewPage {
-            page: Page::new("Link hinzufügen", "orte", person).back("/orte", "Orte"),
+            page: Page::new("Link hinzufügen", "szene", person).back("/orte", "Orte"),
             url,
             problem: String::new(),
             wish: None,

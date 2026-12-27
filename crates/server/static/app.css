@@ -461,3 +461,15 @@ html[data-theme=nacht]{--tint:9%}@media(prefers-color-scheme:dark){html:not([dat
 /* That light lies on the wall, not on the words that follow. */
 :where(#main h2,#main .signs+*){position:relative;z-index:1}
 .ask{display:flex;gap:8px;align-items:end;max-width:560px}.ask .hp-field{flex:1;min-width:0;margin:0}
+/* Szene. On a phone its list is a strip above the page, on a desktop it stands beside it. */
+.sections sup{margin-left:auto;padding-left:8px;font:600 var(--small)/1 var(--font-text);vertical-align:baseline;opacity:.75}
+@media(max-width:899px){
+.strip-list>.sections{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 -16px 12px;padding:4px 16px}.strip-list>.sections h2,.strip-list>.sections .ico{display:none}
+.strip-list>.sections a{flex:none;min-height:var(--hit);padding:0 14px;gap:0;font:600 var(--body)/1 var(--font-text);background:var(--paper);border-radius:var(--radius-key);box-shadow:var(--key)}
+.strip-list>.sections a[aria-current]{background:var(--ink);color:var(--on-ink)}
+}
+@media(min-width:900px){main.strip-list{grid-template-rows:auto}.strip-list>.sections{grid-row:1}}
+.links .row{width:100%;max-width:none;grid-template-columns:24px minmax(0,1.4fr) minmax(0,1fr) auto;gap:4px 14px;padding:10px 0}.links .row+.row{border-top:1px solid color-mix(in srgb,var(--ink) 14%,transparent)}
+.links .ico{width:20px;height:20px}.links p{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin:0}.links p a{padding:5px 8px;font-size:var(--small);font-weight:600;line-height:1.2;text-decoration:none;border-radius:4px;background:var(--gp,var(--paper));color:var(--gi,var(--ink))}.links p a:hover{text-decoration:underline}
+@media(max-width:599px){.links .row{grid-template-columns:24px minmax(0,1fr) auto}.links .row>p{grid-column:2/4;grid-row:2}}
+.scene>.tools.start>:only-child{flex:none;width:174px}.scene>.tools.start:has(>:only-child){grid-template-columns:174px}

@@ -20,6 +20,7 @@ mod network;
 mod operate;
 mod plugins;
 mod profiles;
+mod scene;
 mod suggest;
 mod tips;
 pub mod venues;
@@ -128,6 +129,9 @@ pub fn router(app: App) -> Router {
         )
         .route("/mitglieder/{id}/rolle", post(members::set_role))
         .route("/orte", get(venues::list))
+        .route("/kuenstler", get(scene::artists))
+        .route("/reihen", get(scene::series))
+        .route("/links", get(scene::links))
         .route("/orte/neu", get(venues::new).post(venues::create))
         .route("/orte/nicht-fuer-mich", post(tips::refuse))
         .route("/orte/vorschlagen", post(suggest::suggest))
@@ -231,13 +235,25 @@ const YOURS: [(&str, &str, &str); 4] = [
 const INSTANCE: [(&str, &str, &str); 6] = [
     ("betreiben", "/betreiben", "Instanz"),
     ("mitglieder", "/mitglieder", "Mitglieder"),
-    ("quellen", "/quellen", "Quellen"),
+    ("quellen", "/quellen", "Bilder, Doppelte"),
     ("agenten", "/agenten", "Sprachmodell"),
     ("netzwerk", "/netzwerk", "Netzwerk"),
     ("plugins", "/plugins", "Plugins"),
 ];
 
-/// One entry in the list of settings.
+/// What belongs to *Szene*: (key, address, name). Anybody can look at the first ones, the others
+/// are for curators.
+const SCENE: [(&str, &str, &str); 3] = [
+    ("orte", "/orte", "Orte"),
+    ("kuenstler", "/kuenstler", "Künstler*innen"),
+    ("reihen", "/reihen", "Reihen"),
+];
+const SOURCES: [(&str, &str, &str); 2] = [
+    ("links", "/links", "Links"),
+    ("vorschlaege", "/orte/vorschlaege", "Vorschläge"),
+];
+
+/// One entry in the list beside a page: of the settings, or of *Szene*.
 #[derive(Debug, Clone)]
 pub struct Section {
     pub key: &'static str,
@@ -247,6 +263,8 @@ pub struct Section {
     pub group: Option<&'static str>,
     /// How it stands, for the list on a phone.
     pub about: String,
+    /// How many there are.
+    pub count: Option<usize>,
     pub current: bool,
 }
 
@@ -277,7 +295,7 @@ pub struct Page {
     pub face: &'static str,
     /// The colour of the first sheet on the wall behind it, by day and by night.
     pub flood: Option<(String, String)>,
-    /// The list of settings, on every page that belongs to them.
+    /// The list of settings or of *Szene*, on every page that belongs to them.
     pub sections: Vec<Section>,
     /// Where "Zurück" leads if there is no history: (address, name).
     pub back: Option<(String, String)>,
@@ -315,6 +333,7 @@ impl Page {
                     label,
                     group: (i == 0).then_some(name),
                     about: String::new(),
+                    count: None,
                     current: false,
                 })
         };
@@ -332,7 +351,38 @@ impl Page {
         .back("/einstellungen", "Einstellungen")
     }
 
-    /// The same in the colour of the wall somebody comes from.
+    /// A page of *Szene*. Its list is a strip above the page on a phone.
+    pub async fn scene(app: &App, title: &str, section: &str, person: &Person) -> Result<Page> {
+        let counts = scene::counts(app, person).await?;
+        let curator = person.profile.role >= Role::Curator;
+        let sources = SOURCES.iter().filter(|_| curator);
+        let groups = [
+            ("Szene", SCENE.iter().collect::<Vec<_>>()),
+            ("Woher es kommt", sources.collect()),
+        ];
+        let sections = groups.into_iter().flat_map(|(name, all)| {
+            let first = all.first().map(|s| s.0);
+            all.into_iter().map(move |&(key, href, label)| Section {
+                key,
+                href,
+                label,
+                group: (first == Some(key)).then_some(name),
+                about: String::new(),
+                count: None,
+                current: key == section,
+            })
+        });
+        let sections = sections.map(|s| Section {
+            count: counts.get(s.key).copied(),
+            ..s
+        });
+        Ok(Page {
+            sections: sections.collect(),
+            ..Page::new(title, "szene", person)
+        })
+    }
+
+    /// A page of the settings in the colour of the wall somebody comes from.
     pub async fn settings(
         app: &App,
         title: impl Into<String>,
@@ -403,7 +453,7 @@ impl Page {
             ("entdecken", "/entdecken", "Entdecken"),
             ("museen", "/museen", "Museen"),
             ("dabei", "/dabei", "Dabei"),
-            ("orte", "/orte", "Orte"),
+            ("szene", "/orte", "Szene"),
             ("jobs", "/jobs", "Jobs"),
             ("einstellungen", "/einstellungen", "Einstellungen"),
         ]

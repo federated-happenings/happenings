@@ -250,17 +250,10 @@ async fn standing(app: &App, person: &Person, key: &str) -> Result<String> {
             let n = app.store.profiles().await?.len();
             labels::count(n, "Person", "Personen")
         }
-        "quellen" => {
-            let all = app.store.channels().await?;
-            let own = all.iter().filter(|c| c.is_own());
-            let stuck = own.clone().filter(|c| c.last_error.is_some()).count();
-            let all = labels::count(own.count(), "Quelle", "Quellen");
-            match stuck {
-                0 => all,
-                1 => format!("{all}, eine klemmt"),
-                n => format!("{all}, {n} klemmen"),
-            }
-        }
+        "quellen" => match crate::preview::pictures(app).await? {
+            true => "Bilder an".into(),
+            false => "Bilder aus".into(),
+        },
         "agenten" => app.model().map_or("Aus".into(), |m| m.name.clone()),
         "netzwerk" => {
             let peers = match app.store.peers().await?.len() {
