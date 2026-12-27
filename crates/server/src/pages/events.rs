@@ -592,6 +592,7 @@ struct ArtistPage {
     page: Page,
     id: i64,
     name: String,
+    motif: String,
     follows: bool,
     tickets: Vec<Ticket>,
     rest: Vec<Line>,
@@ -655,6 +656,12 @@ pub async fn artist(
                 artist.face.as_deref(),
             )
             .back("/", "Aktuell"),
+        motif: crate::present::emblem(
+            &artist.name,
+            artist.paper.as_deref(),
+            artist.ink.as_deref(),
+            person.profile.settings.quiet,
+        ),
         curator: person.profile.role >= Role::Curator,
         url: artist.url,
         elsewhere,

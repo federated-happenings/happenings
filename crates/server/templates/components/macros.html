@@ -7,8 +7,6 @@
 
 {% macro copy(label, value) %}<div class="copy"><input readonly value="{{ value }}" aria-label="{{ label }}"><button type="button" class="hp-btn" data-copy="{{ value }}">Kopieren</button></div>{% endmacro %}
 
-{% macro follow(kind, id, on) %}<form class="inline" method="post" action="/{{ kind }}/{{ id }}/folgen"><input type="hidden" name="on" value="{% if on %}0{% else %}1{% endif %}"><button class="hp-btn"{% if on %} aria-pressed="true" title="Nicht mehr folgen"{% endif %}>{% if on %}Gefolgt{% else %}Folgen{% endif %}</button></form>{% endmacro %}
-
 {# The heart is the same as "Du folgst" in a row: outlined to begin, filled once pressed. #}
 {% macro heart(kind, id, on, name) %}<form class="inline" method="post" action="/{{ kind }}/{{ id }}/folgen"><input type="hidden" name="on" value="{% if on %}0{% else %}1{% endif %}"><button class="heart" aria-pressed="{{ on }}" aria-label="{{ name }} folgen" title="{% if on %}Nicht mehr folgen{% else %}Folgen{% endif %}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="{{ crate::labels::sign("folgst") }}"/></svg></button></form>{% endmacro %}
 
@@ -21,7 +19,16 @@
 
 {% macro chips(list, name) %}<div class="hp-togs" role="group" aria-label="{{ name }}">{% for c in list %}<a class="hp-tog" href="{{ c.href }}" data-swap aria-label="{{ c.long }}"{% if c.on %} aria-current="true"{% endif %}>{% if !c.dot.is_empty() %}<i class="dot" style="background:var(--stock-{{ c.dot }})"></i>{% endif %}{{ c.label }}</a>{% endfor %}</div>{% endmacro %}
 
-{% macro row(r) %}<div class="row seal"><span class="hp-seal" style="{{ r.style }}">{{ r.seal }}</span><div><a class="whole" href="/ort/{{ r.venue.id }}"><b>{{ r.venue.name }}</b></a><small>{{ r.venue.city }}{% if !r.venue.city.is_empty() && !r.distance.is_empty() %}, {% endif %}{{ r.distance }}{% if !r.venue.city.is_empty() || !r.distance.is_empty() %}, {% endif %}{% if !r.state.is_empty() %}{{ r.state }}{% else %}{{ r.events }}{% endif %}</small></div>{% if r.venue.profile_id.is_none() %}{% call heart("ort", r.venue.id, r.follows, r.venue.name) %}{% endif %}</div>{% endmacro %}
+{# A venue hangs out its sign: its colours, its shapes, its typeface. #}
+{% macro sign(r) %}<article class="sign{% if r.follows %} mine{% endif %}" data-face="{{ r.face }}" style="{{ r.style }}"><div>{{ r.motif|safe }}<h3 style="--word:{{ r.word }}"><a class="whole" href="/ort/{{ r.venue.id }}">{{ r.venue.name }}</a></h3>{% if !r.next.is_empty() %}<p>{{ r.next }}</p>{% endif %}<small>{{ r.venue.city }}{% if !r.venue.city.is_empty() && !r.distance.is_empty() %}, {% endif %}{{ r.distance }}{% if !r.venue.city.is_empty() || !r.distance.is_empty() %}<br>{% endif %}{% if !r.state.is_empty() %}{{ r.state }}{% else %}{{ r.events }}{% endif %}</small>{% if r.venue.profile_id.is_none() %}{% call heart("ort", r.venue.id, r.follows, r.venue.name) %}{% endif %}</div></article>{% endmacro %}
+
+{# People and places by name only, as large as on a programme. #}
+{% macro names(kind, list) %}<div class="bill">{% for (id, name) in list %}<div><a href="/{{ kind }}/{{ id }}"><b>{{ name }}</b></a>{% call heart(kind, id, true, name) %}</div>{% endfor %}</div>{% endmacro %}
+
+{% macro tool(href, sign, word) %}<a href="{{ href }}">{% call icon(crate::labels::sign(sign)) %}{{ word }}</a>{% endmacro %}
+
+{# The heart among the tools, with its word. #}
+{% macro follow(kind, id, on) %}<form method="post" action="/{{ kind }}/{{ id }}/folgen"><input type="hidden" name="on" value="{% if on %}0{% else %}1{% endif %}"><button class="heart-tool" aria-pressed="{{ on }}"{% if on %} title="Nicht mehr folgen"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="{{ crate::labels::sign("folgst") }}"/></svg>{% if on %}Gefolgt{% else %}Folgen{% endif %}</button></form>{% endmacro %}
 
 {% macro looks(look) %}<label class="hp-field">Papier<input type="color" name="paper" value="{{ look.paper }}"></label><label class="hp-field">Schriftfarbe<input type="color" name="ink" value="{{ look.ink }}"></label><p class="hint" id="contrast">{{ look.contrast }}</p>
 <fieldset class="choice"><legend>Schrift der Titel</legend>{% for (value, name, on) in look.faces %}<label><input type="radio" name="face" value="{{ value }}"{% if *on %} checked{% endif %}><span data-face="{{ value }}" class="voice">{{ name }}</span></label>{% endfor %}</fieldset>{% endmacro %}

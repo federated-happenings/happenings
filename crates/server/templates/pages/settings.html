@@ -44,8 +44,8 @@
 {% if mail %}<div><button class="hp-btn" data-main>Speichern</button></div>{% endif %}
 {% call ui::copy("Dein Kalender-Feed", feed) %}</form>
 {% when "folgst" %}{% if artists.is_empty() && venues.is_empty() %}<p class="p">Noch niemandem. Folgen kannst du auf der Seite von einem <a href="/orte">Ort</a> oder von Künstler*innen, die du über ein Event erreichst.</p>{% endif %}
-{% if !venues.is_empty() %}<h2>Orte</h2><div class="tight">{% for (id, name) in venues %}<div class="row"><a class="whole" href="/ort/{{ id }}"><b>{{ name }}</b></a>{% call ui::follow("ort", id, true) %}</div>{% endfor %}</div>{% endif %}
-{% if !artists.is_empty() %}<h2>Künstler*innen</h2><div class="tight">{% for (id, name) in artists %}<div class="row"><a class="whole" href="/kuenstler/{{ id }}"><b>{{ name }}</b></a>{% call ui::follow("kuenstler", id, true) %}</div>{% endfor %}</div>{% endif %}
+{% if !venues.is_empty() %}<h2>Orte</h2>{% call ui::names("ort", venues) %}{% endif %}
+{% if !artists.is_empty() %}<h2>Künstler*innen</h2>{% call ui::names("kuenstler", artists) %}{% endif %}
 {% when "ausgeblendet" %}<p class="p" style="margin-bottom:12px">Events mit diesen Wörtern im Titel hängen nicht an deiner Wand. Auf der Seite des Ortes und in der Suche findest du sie weiter.</p>
 {% if !hidden.is_empty() %}<div class="tight">{% for m in hidden %}{% call ui::hidden(m, true) %}{% endfor %}</div>{% endif %}
 <form class="stack-form" method="post" action="/ausblenden" style="margin-top:16px"><label class="hp-field">Stichwort<input name="words" required minlength="3" maxlength="120" placeholder="Kinderschminken"></label><div><button class="hp-btn" data-main>Überall ausblenden</button></div></form>

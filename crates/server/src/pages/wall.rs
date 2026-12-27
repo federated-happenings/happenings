@@ -644,7 +644,8 @@ struct SearchPage {
     lines: Vec<Line>,
     found: String,
     /// Kinds of events to start with, while nothing is typed.
-    kinds: Vec<&'static str>,
+    /// Name, stock and pictogram.
+    kinds: Vec<(&'static str, &'static str, &'static str)>,
 }
 
 pub async fn search(
@@ -713,9 +714,13 @@ pub async fn search(
                 .events
                 .iter()
                 .filter(|e| e.kind() != SchemaType::Event)
-                .map(|e| labels::kind(e.kind()))
+                .map(|e| {
+                    let k = e.kind();
+                    let stock = k.stock().map_or("", |s| s.as_str());
+                    (labels::kind(k), stock, labels::icon(k))
+                })
                 .collect();
-            kinds.sort_unstable();
+            kinds.sort_unstable_by_key(|k| (k.1, k.0));
             kinds.dedup();
             kinds
         } else {

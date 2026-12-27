@@ -3,7 +3,7 @@
 {% block main %}
 <div class="narrow"><h1 class="m">Jobs</h1>
 <div id="jobs"{% if live %} data-live{% endif %}>
-{% if idle %}{% else %}<div class="facts" style="grid-template-columns:repeat(4,minmax(0,1fr))">{% for (label, n) in counts %}<div><small>{{ label }}</small><b>{{ n }}</b></div>{% endfor %}</div>
+{% if idle %}{% else %}<div class="facts" style="grid-template-columns:repeat(4,minmax(0,1fr))">{% for (label, n) in counts %}<div{% if *n == 0 %} data-none{% endif %}><small>{{ label }}</small><b>{{ n }}</b></div>{% endfor %}</div>
 <div class="meter" role="img" aria-label="{{ percent }} Prozent erledigt"><i style="width:{{ percent }}%"></i></div>{% endif %}
 <p class="hint" style="margin-top:8px">Zu jedem kommenden Event wird die eigene Seite gelesen, die nächsten zuerst. Weiß eine andere Instanz schon Bescheid, übernehmen wir das.{% if has_model %} Heute {{ used }} von {{ limit }} Fragen ans Sprachmodell.{% endif %}</p>
 {% if !has_model %}<p class="strip" style="margin-top:12px"><span>Ohne Sprachmodell geht nur, was andere Instanzen schon wissen.</span><a href="/agenten">Einrichten</a></p>{% endif %}

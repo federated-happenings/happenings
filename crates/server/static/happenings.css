@@ -42,7 +42,6 @@
   --edge-wide: 24px;
   --hit: 44px;
   --radius-cut: 0;
-  --radius-seal: 50%;
   --format-ratio: 1.414;
   --perf-hole: 3px;
   --perf-pitch: 10px;
@@ -227,11 +226,11 @@ span.hp-mark{background:currentColor;-webkit-mask:var(--mark) 0 0/contain no-rep
 .hp-line-when .hp-pic{margin-top:2px}
 .hp-line-when small{font:600 var(--small)/1.2 var(--font-text)}
 .hp-line-main{padding:5px 12px;display:grid;grid-template-columns:minmax(0,1fr) fit-content(40%);column-gap:12px;align-content:center;align-items:start}
-.hp-line-main>b{font-family:var(--font-guest);font-weight:var(--fw);font-size:min(21px,10px/var(--cw));line-height:1.08;overflow-wrap:anywhere}
+.hp-line-main>b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;font-family:var(--font-guest);font-weight:var(--fw);font-size:min(21px,10px/var(--cw));line-height:1.08;overflow-wrap:anywhere}
 .hp-about{grid-column:1;display:flex;flex-wrap:wrap;gap:1px 12px;margin-top:3px;font-size:var(--small);line-height:1.35;color:var(--ink-2)}
 .hp-where .hp-pic{width:12px;height:12px;margin-right:4px;vertical-align:-1.5px}.hp-where .hp-mark{display:inline-block;vertical-align:-2px;margin-right:2px}
 .hp-where strong,.hp-where .hp-mark{color:var(--ink);font-weight:700}.hp-line .hp-mark{height:calc(13px*var(--ms,1));max-width:110px}
-.hp-line-main .hp-far{grid-column:2;grid-row:1/3;align-self:center;display:grid;gap:3px;justify-items:end;text-align:right;color:var(--ink);line-height:1.3;font-size:var(--small);font-weight:600}
+.hp-line-main .hp-far{text-wrap:balance;grid-column:2;grid-row:1/3;align-self:center;display:grid;gap:3px;justify-items:end;text-align:right;color:var(--ink);line-height:1.3;font-size:var(--small);font-weight:600}
 .hp-line form{margin:0 0 0 -1px;display:flex;gap:2px;min-width:53px;background:none}
 /* A finger swipes for the other two. */
 .hp-line .hp-stub:not([value=yes]){display:none}.hp-line .hp-stub{flex:0 0 52px}
@@ -313,8 +312,6 @@ span.hp-mark{background:currentColor;-webkit-mask:var(--mark) 0 0/contain no-rep
 .hp-field{display:grid;gap:4px;font-size:var(--small);font-weight:600}
 .hp-field input{font:400 16px/24px var(--font-text);color:var(--ink);background:var(--paper);border:0;border-radius:0;padding:6px 12px;min-height:max(40px,var(--hit));width:100%}
 .hp-field input::placeholder{color:var(--ink-2);opacity:1}
-.hp-seal{display:inline-grid;place-items:center;width:36px;height:36px;border-radius:50%;background:var(--paper);color:var(--ink);font-family:var(--font-narrow);font-weight:800;font-size:16px;line-height:1;flex:none}
-.hp-seal[data-own]{background:var(--ink);color:var(--on-ink)}
 .hp-nav{display:grid;grid-auto-flow:column;grid-auto-columns:auto;justify-content:space-between;background:var(--wall)}
 .hp-nav a{position:relative;min-height:var(--hit);display:flex;align-items:center;gap:10px;text-decoration:none;font-family:var(--font-narrow);font-weight:800;font-size:20px;color:var(--ink-2)}
 .hp-nav a[aria-current],.hp-nav a:hover{color:var(--ink)}

@@ -1,10 +1,10 @@
 {% extends "layout.html" %}
 {% import "components/macros.html" as ui %}
 {% block main %}
-<h1 class="m" style="--word:{{ page.word() }}">{{ venue.name }}</h1>
+<header class="masthead" style="--word:{{ page.word() }}">{{ motif|safe }}{% if let Some(m) = crate::present::mark(venue) %}{% if page.guest.is_some() %}<span class="hp-mark" role="img" aria-label="Logo" style="{{ m }}"></span>{% endif %}{% endif %}<h1>{{ venue.name }}</h1>
+<p>{{ venue.address }}{% if !venue.address.is_empty() && !venue.city.is_empty() %}, {% endif %}{{ venue.city }}{% if !distance.is_empty() %}{% if !venue.city.is_empty() || !venue.address.is_empty() %}, {% endif %}{{ distance }}{% endif %}</p>{% if !wider.is_empty() %}<small>{{ wider }}</small>{% endif %}{% if let Some(s) = venue.address_source %}<small>Adresse gefunden: {{ s }}</small>{% endif %}</header>
 <div class="narrow">
-<p class="b" style="display:flex;gap:12px;align-items:center;margin-bottom:16px"><span class="hp-seal" style="{{ seal_style }}">{{ seal }}</span><span>{{ venue.city }}{% if !venue.city.is_empty() && !distance.is_empty() %}, {% endif %}{{ distance }}{% if !venue.address.is_empty() %}<br>{{ venue.address }}{% endif %}{% if !wider.is_empty() %}<br><small>{{ wider }}</small>{% endif %}{% if let Some(s) = venue.address_source %}<br><small>Adresse gefunden: {{ s }}</small>{% endif %}</span></p>
-<div class="flex">{% if venue.profile_id.is_none() %}{% call ui::follow("ort", venue.id, follows) %}{% endif %}{% if let Some(url) = venue.url %}<a class="hp-btn" href="{{ url }}" rel="noopener noreferrer">Website</a>{% endif %}</div>
+<div class="tools">{% if venue.profile_id.is_none() %}{% call ui::follow("ort", venue.id, follows) %}{% endif %}{% if let Some(url) = venue.url %}<a href="{{ url }}" rel="noopener noreferrer">{% call ui::icon(crate::labels::sign("website")) %}Website</a>{% endif %}{% if let Some(url) = map %}<a href="{{ url }}" rel="noopener noreferrer">{% call ui::icon(crate::labels::sign("ort")) %}Route</a>{% endif %}<a href="#abo">{% call ui::icon(crate::labels::sign("kalender")) %}Abonnieren</a></div>
 <div id="stand" role="status" style="margin-top:16px">{% if let Some(step) = reading %}<p class="strip" data-reading><span>{{ step }}</span></p>
 <p class="hint">Mit einem Sprachmodell kann das ein paar Minuten dauern. Du kannst die Seite verlassen, es geht von allein weiter.</p>{% if curator %}<p style="margin-top:12px"><a class="hp-btn" href="/orte/neu">Weiteren Ort hinzufügen</a></p>{% endif %}<noscript><p class="p"><a href="/ort/{{ venue.id }}">Stand neu laden</a></p></noscript>{% else if !note.is_empty() %}<p class="strip"><span>{{ note }}</span></p>{% endif %}</div>
 {% if venue.profile_id.is_some() %}<p class="strip" style="margin-top:12px"><span>Nur du siehst diesen Ort. Er verschwindet mit seinem letzten Event.</span></p>{% endif %}
@@ -23,7 +23,7 @@
 {% if !often.is_empty() || !hidden.is_empty() %}<h2 id="wiederholt">Kommt immer wieder</h2>
 <p class="p" style="margin-bottom:12px">Was du hier ausblendest, hängt nicht mehr an deiner Wand. Alle anderen sehen es weiter.</p>
 <div class="tight">{% for m in hidden %}{% call ui::hidden(m, false) %}{% endfor %}{% for (words, n) in often %}<div class="row"><div><b>{{ words }}</b><small>{{ n }} Events</small></div><form class="inline" method="post" action="/ausblenden"><input type="hidden" name="venue" value="{{ venue.id }}"><input type="hidden" name="words" value="{{ words }}"><button class="hp-btn">Ausblenden</button></form></div>{% endfor %}</div>{% endif %}
-<h2>Im Kalender abonnieren</h2>{% call ui::copy("Kalender-Feed", feed) %}
+<h2 id="abo">Im Kalender abonnieren</h2>{% call ui::copy("Kalender-Feed", feed) %}
 {% if curator %}
 <h2>Verwalten</h2>
 <details class="fold"><summary>Aussehen</summary><div id="aussehen">

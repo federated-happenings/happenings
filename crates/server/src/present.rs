@@ -339,6 +339,19 @@ pub fn mark_style(venue: &str, hash: &str, ratio: f64) -> String {
     format!("--mark:url(/ort/{venue}/zeichen.png?v={hash});--mr:{ratio:.3};--ms:{scale:.2}")
 }
 
+/// The shapes a venue or an artist wears, thrown from the name alone.
+pub fn emblem(name: &str, paper: Option<&str>, ink: Option<&str>, quiet: bool) -> String {
+    if quiet {
+        return String::new();
+    }
+    let pieces = happenings_poster::motif::invent(&[], name, None, 0);
+    match paper.filter(|p| look::is_colour(p)) {
+        Some(p) => happenings_poster::motif::draw(&pieces, p, &look::readable_ink(p, ink), None),
+        None => happenings_poster::motif::draw(&pieces, "#ffffff", "#000000", None)
+            .replace("#000000", "currentColor"),
+    }
+}
+
 impl Poster {
     /// `host` is the artist on whose own page this hangs. Everybody knows there who plays.
     pub fn new(

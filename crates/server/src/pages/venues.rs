@@ -5,7 +5,7 @@ use super::mutes::{self, Hidden};
 use super::{feeds, html, return_path, slug, Page};
 use crate::auth::{Curator, Me};
 use crate::error::{AppError, Result};
-use crate::present::{mark_style, Line, Person, Poster, Presenter, Size, Ticket, World};
+use crate::present::{emblem, mark_style, Line, Person, Poster, Presenter, Size, Ticket, World};
 use crate::progress::Claim;
 use crate::reader::parse_address;
 use crate::style::{self, Style};
@@ -30,39 +30,19 @@ const FAR_KM: f64 = 60.0;
 /// A venue in a list.
 pub struct Row {
     pub venue: Venue,
-    pub seal: String,
+    /// Its colours, for a style attribute, and its typeface.
     pub style: String,
+    pub face: &'static str,
+    pub motif: String,
+    /// The longest word of the name, so that it fits.
+    pub word: usize,
     pub distance: String,
     pub events: String,
+    /// "So 27.12. 19:00 Yuki Arai", for those the person follows.
+    pub next: String,
     pub follows: bool,
     /// "wird gerade gelesen", or that it cannot be read.
     pub state: &'static str,
-}
-
-/// Up to three characters: "Hof 12" → "H12", "Laden an der Ecke" → "LE".
-pub fn seal(name: &str) -> String {
-    let mut out = String::new();
-    for word in name.split_whitespace() {
-        match word.chars().next() {
-            Some(c) if c.is_numeric() => out.push_str(word),
-            Some(c) if c.is_uppercase() => out.push(c),
-            _ => {}
-        }
-    }
-    if out.is_empty() {
-        out = name.to_uppercase();
-    }
-    out.chars().take(3).collect()
-}
-
-pub fn seal_style(v: &Venue, quiet: bool) -> String {
-    match v.paper.as_deref().filter(|p| !quiet && look::is_colour(p)) {
-        Some(p) => format!(
-            "background:{p};color:{}",
-            look::readable_ink(p, v.ink.as_deref())
-        ),
-        None => String::new(),
-    }
 }
 
 /// What to know about reading a venue, in a few words. Empty if all is well.
@@ -93,24 +73,49 @@ pub async fn list(State(app): State<App>, Me(me): Me) -> Result<Html<String>> {
     let world = World::load(&app, Some(me.id)).await?;
     let person = Person::load(&app, me).await?;
     let channels = app.store.channels().await?;
+    let show = Presenter {
+        world: &world,
+        person: &person,
+        tz: app.config.tz,
+        host: None,
+    };
     let mut rows: Vec<(f64, Row)> = world
         .venues
         .values()
         .map(|v| {
             let km = person.km(Some(v));
-            let n = world
+            let quiet = person.profile.settings.quiet;
+            let follows = person.follows.venues.contains(&v.id);
+            let here = world
                 .events
                 .iter()
-                .filter(|e| e.venue_id == v.id && !e.cancelled())
-                .count();
+                .filter(|e| e.venue_id == v.id && !e.cancelled());
+            let n = here.clone().count();
+            let next = here.clone().find(|e| follows && !e.is_run());
+            let paper = v.paper.as_deref().filter(|p| !quiet && look::is_colour(p));
             (
                 km.unwrap_or(f64::MAX),
                 Row {
-                    seal: seal(&v.name),
-                    style: seal_style(v, person.profile.settings.quiet),
+                    style: paper.map_or(String::new(), |p| {
+                        let ink = look::readable_ink(p, v.ink.as_deref());
+                        format!("--gp:{p};--gi:{ink}")
+                    }),
+                    face: paper
+                        .and(v.face.as_deref())
+                        .and_then(|f| f.parse::<Face>().ok())
+                        .unwrap_or_default()
+                        .as_str(),
+                    motif: emblem(&v.name, paper, v.ink.as_deref(), quiet),
+                    word: look::fit(&v.name).0,
+                    next: next
+                        .map(|e| {
+                            let p = show.poster(e);
+                            format!("{} {} {}", p.date, p.time, p.first(2))
+                        })
+                        .unwrap_or_default(),
                     distance: km.map(labels::distance).unwrap_or_default(),
                     events: labels::count(n, "Event", "Events"),
-                    follows: person.follows.venues.contains(&v.id),
+                    follows,
                     state: state(&app, &channels, &v.id),
                     venue: v.clone(),
                 },
@@ -188,8 +193,9 @@ impl Look {
 struct VenuePage {
     page: Page,
     venue: Venue,
-    seal: String,
-    seal_style: String,
+    motif: String,
+    /// The way there, on a map.
+    map: Option<String>,
     distance: String,
     /// Region, state and country.
     wider: String,
@@ -342,8 +348,13 @@ pub async fn show(
                 venue.face.as_deref(),
             )
             .back("/orte", "Orte"),
-        seal: seal(&venue.name),
-        seal_style: seal_style(&venue, person.profile.settings.quiet),
+        motif: emblem(
+            &venue.name,
+            venue.paper.as_deref(),
+            venue.ink.as_deref(),
+            person.profile.settings.quiet,
+        ),
+        map: labels::route(&venue),
         distance: person
             .km(Some(&venue))
             .map(labels::distance)
@@ -965,14 +976,4 @@ async fn settle_in(app: &App, c: &Channel, place: &str) -> Result<()> {
     }
     whereabouts::find(app, &c.venue_id).await?;
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn seals() {
-        assert_eq!(super::seal("Hof 12"), "H12");
-        assert_eq!(super::seal("Buchladen am Ölberg"), "BÖ");
-        assert_eq!(super::seal("die börse"), "DIE");
-    }
 }

@@ -58,7 +58,7 @@ Every club has a "Clubnight". What differs are the people, so they are the headl
 
 ## Shape and space
 
-- Paper is cut straight: `radius-cut` is 0. The only round things are punched holes and the venue seal.
+- Paper is cut straight: `radius-cut` is 0. The only round things are punched holes.
 - No outlines, no shadows, no gradients, no dividers. Separate things by gaps: `cut` (2px) inside one object, `fold` (6px) between sheets.
 - **Perforation means: this can be torn.** Never use it as decoration. A plain 2px gap is a scissor cut.
 - **One row of holes.** The perforation is punched through sheet and stubs at once: whole holes in the colour behind them, never two rows of halves that have to meet.
@@ -192,7 +192,6 @@ The mark is the Litfaßsäule: the place where posters are pasted up, pasted ove
 | `edge-wide` | `24px` | Page margin and column gap on a desktop. |
 | `hit` | `44px`, with a mouse `36px` | Height of everything you press: buttons, toggles, navigation. |
 | `radius-cut` | `0` | All paper is cut straight. No rounded corners. |
-| `radius-seal` | `50%` | Venue seal only. |
 | `format-ratio` | `1.414` | Long side divided by short side, for every sheet. |
 | `perf-hole` | `3px` | Radius of a perforation hole. |
 | `perf-pitch` | `10px` | Distance between holes. |
@@ -293,17 +292,22 @@ Buttons, toggles and fields for everything that is not an answer to an event.
 - What the hand can do without a button is said once in small print, until the person has done it.
 - The rest of a long list comes by itself near its end. *Mehr zeigen* stays for everybody without a script.
 - Toggles filter at once, without a button to confirm. *Darstellung* saves at once, too.
-- *Folgen* is a toggle: plain, and in `ink` with the word *Gefolgt* once pressed. It is never the main button, there are too many of them.
+- *Folgen* is a heart: outlined, and filled once pressed. In rows and on signs it stands alone, among the tools of a page it has its word (*Folgen*, *Gefolgt*).
+- Fields, buttons and choices have a surface. Checkboxes, folded parts and lists of names stand on the wall without one.
 - What is ticked has a tick.
 - Labels stay visible above the field.
 
-### VenueSeal
+### VenueSign
 
-A venue as a round seal with up to three letters.
+In a list a venue hangs out its sign: its colours, typeface and shapes, its name as large as fits, below it place, distance and number of events. Two beside each other on a phone. Those somebody follows take the full width and say what is next. A venue without colours has paper.
 
-- Filled: the venue publishes its own record.
-- Plain: others entered it.
-- Say the difference in words next to it at least once per page.
+### Masthead
+
+The page of a venue or an artist begins with the name as large as on a poster, on shapes thrown from the name. Below it the tools as a row of icons: *Folgen*, *Website*, *Route*, *Abonnieren*.
+
+### Exhibitions
+
+Under *Museen* every exhibition is a flat sheet in its own colours with its last day, and two stubs: *Will ich hin* and *Hab ich gesehen*. Once seen it loses its colour.
 
 ### Pictograms
 

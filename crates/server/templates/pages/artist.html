@@ -1,15 +1,15 @@
 {% extends "layout.html" %}
 {% import "components/macros.html" as ui %}
 {% block main %}
-<h1 class="m" style="--word:{{ page.word() }}">{{ name }}</h1>
-<div class="flex">{% call ui::follow("kuenstler", id, follows) %}{% if let Some(u) = url %}<a class="hp-btn" href="{{ u }}" rel="noopener noreferrer">Website</a>{% endif %}{% for (u, name) in links %}<a class="hp-btn" href="{{ u }}" rel="noopener noreferrer">{{ name }}</a>{% endfor %}{% for (u, name) in entry.links %}<a class="hp-btn" href="{{ u }}" rel="noopener noreferrer">{{ name }}</a>{% endfor %}</div>
-{% if !entry.genres.is_empty() %}<p class="b" style="margin-top:12px">{{ entry.genres }}</p>{% endif %}
+<header class="masthead" style="--word:{{ page.word() }}">{{ motif|safe }}<h1>{{ name }}</h1>{% if !entry.genres.is_empty() %}<p>{{ entry.genres }}</p>{% endif %}</header>
+<div class="tools">{% call ui::follow("kuenstler", id, follows) %}{% if let Some(u) = url %}<a href="{{ u }}" rel="noopener noreferrer">{% call ui::icon(crate::labels::sign("website")) %}Website</a>{% endif %}<a href="#abo">{% call ui::icon(crate::labels::sign("kalender")) %}Abonnieren</a></div>
+{% if !links.is_empty() || !entry.links.is_empty() %}<p class="links">{% for (u, name) in links %}<a href="{{ u }}" rel="noopener noreferrer">{{ name }}</a> {% endfor %}{% for (u, name) in entry.links %}<a href="{{ u }}" rel="noopener noreferrer">{{ name }}</a> {% endfor %}</p>{% endif %}
 {% if !follows %}<p class="p" style="margin-top:12px">Wenn du folgst, hängen auch Termine bis 40 km Entfernung an deiner Wand.</p>{% endif %}
 <h2>Termine</h2>
 {% if tickets.is_empty() %}<p class="p">Gerade nichts angekündigt.</p>{% else %}{% call ui::wall(tickets) %}{% endif %}
 {% if !rest.is_empty() %}<div style="height:16px"></div>{% call ui::lines(rest) %}{% endif %}
 {% if !elsewhere.dates.is_empty() %}<div class="narrow"><h2>Anderswo</h2><div class="tight">{% for (day, place) in elsewhere.dates %}<div class="row"><div><b>{{ place }}</b><small>{{ day }}</small></div></div>{% endfor %}</div></div>{% endif %}
-<div class="narrow"><h2>Im Kalender abonnieren</h2>{% call ui::copy("Kalender-Feed", feed) %}
+<div class="narrow"><h2 id="abo">Im Kalender abonnieren</h2>{% call ui::copy("Kalender-Feed", feed) %}
 {% if let Some(u) = entry.href %}<p class="hint" style="margin-top:16px">Genres und Links von <a href="{{ u }}" rel="noopener noreferrer">MusicBrainz</a>, Genres unter CC BY-NC-SA 3.0.</p>{% endif %}
 {% if curator %}{% if entry.waiting %}<h2 id="wer">Bei MusicBrainz</h2><p class="p">Wird gerade nachgesehen.</p>
 {% else if entry.href.is_some() %}<h2 id="wer">Bei MusicBrainz</h2><div class="row"><div><b>Zugeordnet</b><small>{{ entry.why }}</small></div><form class="inline" method="post" action="/kuenstler/{{ id }}/wer"><button class="hp-btn" name="mbid" value="">Stimmt nicht</button></form></div>
