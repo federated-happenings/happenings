@@ -22,6 +22,8 @@ Two sources call the same evening "Lieder am Kamin" and "Konzert: Lotte Fluss". 
 
 **One source, two entries.** If two entries of the same source are merged, the second becomes an echo: it is recognised, but has no say. If only the second links to a page of the right day (`/schedule/2027-01-16`), the first becomes the echo.
 
+**Links that name another day.** A model sometimes takes the link of the entry above or below. If an address names a day that is not the event's, and another event of the same source is on that day, the link is wrong: the one of the right day takes its place, or none. Without such another event it stays, because an event that was put off may keep its address, and days that are not to come are those of blog posts. An event stored with a wrong link is recognised by the very same title and start when the source comes with the right one, and nobody else's entry is taken for it.
+
 ## Consequences
 
 A decision is logged with who made it and why (*Betreiben*). If two events were both in one person's calendar, one entry stays there and has to be deleted by hand.
