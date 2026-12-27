@@ -87,6 +87,9 @@
   --t-paste:240ms; --t-tear:420ms;
   --e-paste:cubic-bezier(.2,.8,.2,1); --e-tear:cubic-bezier(.6,0,.9,.4);
   --hole:3px; --pitch:10px;
+  /* Two springs: a lively one for small things, a calm one for large. */
+  --spring:linear(0,0.135,0.417,0.708,0.933,1.067,1.122,1.121,1.091,1.053,1.02,0.998,0.987,0.984,0.987,0.991,0.996,0.999,1.001,1.002,1.002,1.001,1.001,1,1);
+  --settle:linear(0,0.11,0.323,0.535,0.706,0.828,0.909,0.957,0.984,0.998,1.003,1.005,1.005,1.004,1.003,1.002,1.001,1.001,1,1,1);
   --small:13px; --body:15px;
 }
 /* A mouse needs less room than a finger. */
@@ -200,6 +203,8 @@ span.hp-mark{background:currentColor;-webkit-mask:var(--mark) 0 0/contain no-rep
 .hp-sheet>.hp-paste{display:flex;align-items:center;justify-content:space-between;margin:0 calc(-1*var(--pad)) 8px;padding:.17em var(--pad);background:var(--paste);color:var(--on-paste);font-family:var(--font-narrow);font-weight:800;font-feature-settings:"tnum";font-size:var(--date);line-height:.9;letter-spacing:-.01em;white-space:nowrap}
 .hp-paste i{font:600 var(--small)/1.2 var(--font-text);letter-spacing:0}
 .hp-was{font-size:var(--small);line-height:1.3;font-weight:600;margin-bottom:2px}
+/* A copy of torn paper on its way. */
+.hp-loose-paper{position:fixed!important;z-index:50;margin:0;aspect-ratio:auto!important;pointer-events:none;will-change:transform}.hp-loose-paper .hp-stubs{-webkit-mask:none;mask:none}
 .hp-in{animation:hp-paste var(--t-paste) var(--e-paste) both}
 @keyframes hp-paste{from{clip-path:inset(0 0 100% 0)}to{clip-path:inset(0 0 0 0)}}
 .hp-paste-in{animation:hp-strip var(--t-paste) var(--e-paste) both}
@@ -264,7 +269,9 @@ span.hp-mark{background:currentColor;-webkit-mask:var(--mark) 0 0/contain no-rep
 .hp-swipe>*{transform:translateX(var(--dx,0));color:var(--ink)}
 .hp-swipe.hp-loose[data-would=yes]{background:var(--tear);color:var(--on-tear)}
 .hp-swipe.hp-loose:is([data-would=maybe],[data-would=no]){background:var(--ink);color:var(--wall)}
-.hp-settle>*{transition:transform .18s ease-out}
+.hp-settle>*{transition:transform .18s ease-out}.hp-settle.hp-home>*{transition:transform .5s var(--spring)}
+/* The word jumps up once letting go would count. */
+@media(prefers-reduced-motion:no-preference){.hp-swipe{--word:.88}.hp-swipe.hp-loose{--word:1.12}.hp-swipe::before{transform:scale(var(--word));transform-origin:0 50%;transition:transform .4s var(--spring)}.hp-swipe[data-side=left]::before{transform-origin:100% 50%}}
 
 /* Calendar: all days side by side in one band that scrolls sideways. A day with events is as
    wide as a slip, a day without is narrow. Month and day stay in view while you scroll. */
@@ -323,7 +330,7 @@ span.hp-mark{background:currentColor;-webkit-mask:var(--mark) 0 0/contain no-rep
 .hp-btn[data-main],.hp-tog[aria-pressed=true]{background:var(--ink);color:var(--on-ink)}
 .hp-btn:hover{text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:2px}
 .hp-togs{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none}
-.hp-tog{flex:none;display:inline-flex;gap:6px;align-items:center;min-height:var(--hit);padding:0 12px;background:var(--paper);font-weight:600;font-size:var(--body)}
+.hp-tog{position:relative;flex:none;display:inline-flex;gap:6px;align-items:center;min-height:var(--hit);padding:0 12px;background:var(--paper);font-weight:600;font-size:var(--body)}
 .hp-field{display:grid;gap:4px;font-size:var(--small);font-weight:600}
 .hp-field input{font:400 16px/24px var(--font-text);color:var(--ink);background:var(--paper);border:0;border-radius:0;padding:6px 12px;min-height:max(40px,var(--hit));width:100%}
 .hp-field input::placeholder{color:var(--ink-2);opacity:1}
@@ -355,4 +362,7 @@ span.hp-mark{background:currentColor;-webkit-mask:var(--mark) 0 0/contain no-rep
 .hp-btn[data-main]{background:var(--ink);box-shadow:none}
 .hp-btn:active,.hp-key:active{transform:scale(.96)}
 .hp-field input,.hp-band{border-radius:var(--radius-key)}.hp-field input{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 16%,transparent)}
-@media(prefers-reduced-motion:no-preference){.hp-btn,.hp-key{transition:transform .25s cubic-bezier(.3,1.7,.5,1)}}
+@media(prefers-reduced-motion:no-preference){.hp-btn,.hp-key{transition:transform .45s var(--spring)}}
+/* Paper gives way a little, too, when it is a link. */
+@media(prefers-reduced-motion:no-preference){.hp-wall>.hp-ticket,.hp-line{transition:transform .45s var(--spring)}.hp-wall>.hp-ticket:has(.hp-link:active),.hp-line:not(.hp-swipe):has(.hp-link:active){transform:scale(.98);transition-duration:.12s}
+.hp-btn:active,.hp-key:active{transition-duration:.08s}}

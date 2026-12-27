@@ -1,7 +1,10 @@
 /* Page layout. Colours, type and components come from happenings.css (DESIGN.md). */
 html{--bar:50px;--tabs:54px;--side:180px;scroll-padding:calc(var(--bar) + 12px) 0 90px;-webkit-text-size-adjust:100%}
 body{overflow-x:clip}
-/* The first sheet throws its colour on the wall. */
+/* The first sheet throws its colour on the wall. The next one's colour flows in. */
+@property --day{syntax:"<color>";inherits:true;initial-value:#f4f2ed}
+@property --night{syntax:"<color>";inherits:true;initial-value:#161818}
+@media(prefers-reduced-motion:no-preference){.lit{transition:--day .6s ease-out,--night .6s ease-out}}
 .lit{--flood:var(--day)}.lit[data-theme=nacht]{--flood:var(--night)}
 @media(prefers-color-scheme:dark){.lit:not([data-theme=tag]){--flood:var(--night)}}
 .lit body{background:linear-gradient(var(--flood),var(--wall) 900px) var(--wall) no-repeat;background-size:100% 900px}
@@ -12,7 +15,7 @@ body{overflow-x:clip}
 .brand svg{height:40px;width:auto;display:block}
 .bar nav{margin-left:auto;display:flex;gap:16px}
 .bar nav a{display:flex;align-items:center;gap:6px;min-height:var(--hit);font-weight:600;text-decoration:none}.bar nav a:hover{text-decoration:underline;text-underline-offset:4px}.bar nav a[aria-current]{text-decoration:underline;text-decoration-thickness:3px;text-underline-offset:6px}.bar .ico{width:18px;height:18px}
-main{padding:6px 16px 92px;min-width:0;outline:0}
+main{padding:6px 16px 92px;min-width:0;outline:0;overflow-x:clip}a,button,label,summary,input{-webkit-tap-highlight-color:transparent}
 h1{font-family:var(--font-narrow);font-weight:800;letter-spacing:-.01em;line-height:.84;font-size:min(17vw,64px);margin:4px 0 10px -.03em;overflow-wrap:break-word;outline:0}
 h1:focus-visible{outline:0}
 h1.m{font-size:40px;line-height:.95;margin-bottom:12px}
@@ -78,7 +81,7 @@ input[type=color]::-webkit-color-swatch-wrapper{padding:0}input[type=color]::-we
 .disc-about .bill{gap:10px}.disc-about .bill b{font-size:min(26px,11px/var(--cw))}.disc-about .bill small{margin-top:2px;font-size:var(--small)}
 @media(hover:hover){.bill a:hover b{text-decoration:underline;text-decoration-thickness:.06em;text-underline-offset:.1em}}
 .heart{display:grid;place-items:center;width:44px;height:44px;margin-right:-8px;position:relative}.heart svg{width:26px;height:26px;overflow:visible}
-.heart path{fill:none;stroke:currentColor;stroke-width:2.4;transition:fill .15s}.heart[aria-pressed=true] path{fill:currentColor}.heart:active svg{transform:scale(1.2)}
+.heart path{fill:none;stroke:currentColor;stroke-width:2.4;transition:fill .15s}.heart[aria-pressed=true] path{fill:currentColor}
 .buy{display:flex;justify-content:space-between;align-items:center;gap:16px;min-height:60px;padding:0 16px;margin-top:20px;background:var(--ink);color:var(--on-ink);font-family:var(--font-narrow);font-weight:800;font-size:26px;line-height:1;text-decoration:none}
 .buy[data-had]{background:var(--paper);color:var(--ink)}.buy span+span{font-size:20px;text-align:right}
 .tools{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);margin:12px 0 4px}.tools form{display:grid}
@@ -278,6 +281,14 @@ main.beside>*{grid-column:2}.beside>.crumb{display:none}
 ::view-transition-group(*){animation-duration:.24s;animation-timing-function:var(--e-paste)}
 ::view-transition-old(root){animation:none}
 ::view-transition-new(root){animation:hp-paste .24s var(--e-paste) both;mix-blend-mode:normal}
+/* A poster grows into the page of its event and goes back to its place. */
+.bleed .hp-ticket{view-transition-name:poster}
+::view-transition-group(poster){animation-duration:.5s;animation-timing-function:var(--settle);z-index:2}
+::view-transition-group(bar),::view-transition-group(tabs){z-index:3}::view-transition-group(mark),::view-transition-group(tab-on){z-index:4}
+::view-transition-old(poster),::view-transition-new(poster){width:100%;height:100%;object-fit:cover;object-position:50% 0;animation-duration:.22s}
+html:active-view-transition-type(open)::view-transition-old(root){animation:vt-out .2s ease-out both}
+html:active-view-transition-type(open)::view-transition-new(root){animation:vt-in .3s ease-out both}
+@keyframes vt-out{to{opacity:0}}@keyframes vt-in{from{opacity:0}}
 ::view-transition-old(mark){display:none}::view-transition-new(mark){animation:none}
 }
 @media(prefers-reduced-motion:no-preference) and (min-width:900px){.sections{view-transition-name:sections}.sections .on{view-transition-name:section-on}}
@@ -310,6 +321,8 @@ input[type=file]{min-width:0;max-width:100%}
 .hp-togs:not(.wrap),.view{background:var(--paper);border-radius:calc(var(--radius-key) + 2px);box-shadow:var(--key);padding:3px;gap:2px;margin-bottom:10px;overflow-x:auto;scrollbar-width:none}
 :is(.hp-togs:not(.wrap),.view) .hp-tog{background:none;min-height:calc(var(--hit) - 6px);border-radius:calc(var(--radius-key) - 1px)}
 :is(.hp-togs,.view) .hp-tog:is([aria-current=true],[aria-pressed=true]){background:var(--ink);color:var(--on-ink)}
+/* The filling is a part of its own, so that it can slide from choice to choice. */
+.hp-togs:not(.wrap),.view{isolation:isolate}:is(.hp-togs:not(.wrap),.view) .hp-tog[aria-current=true]{background:none}:is(.hp-togs:not(.wrap),.view) .hp-tog[aria-current=true]::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;background:var(--ink)}
 :is(.hp-togs,.view) .hp-tog:not([aria-current=true],[aria-pressed=true]):is(:hover,:active){background:color-mix(in srgb,var(--ink) 8%,transparent)}
 .view{margin-bottom:0}.saw .hp-tog{box-shadow:var(--key)}.saw{gap:8px}
 .choice{gap:6px}.choice span{border-radius:var(--radius-key);box-shadow:var(--key);padding:0 16px}
@@ -321,7 +334,7 @@ input[type=file]{min-width:0;max-width:100%}
 .heart{border-radius:var(--radius-key);background:var(--paper);box-shadow:var(--key);margin:0}
 .sign .heart{top:8px;right:8px;width:40px;height:40px;background:color-mix(in srgb,var(--gp,var(--paper)) 86%,var(--gi,var(--ink)));box-shadow:none}.sign h3{padding-right:46px}
 :is(.heart,.buy,.tools a,.tools button,.bar nav a,.choice span):active{transform:scale(.96)}
-@media(prefers-reduced-motion:no-preference){:is(.heart,.buy,.tools a,.tools button,.bar nav a,.choice span){transition:transform .25s cubic-bezier(.3,1.7,.5,1)}}
+@media(prefers-reduced-motion:no-preference){:is(.heart,.buy,.tools a,.tools button,.bar nav a,.choice span){transition:transform .45s var(--spring)}:is(.heart,.buy,.tools a,.tools button,.bar nav a,.choice span):active{transition-duration:.08s}}
 .bill .crumb,p>.crumb{text-decoration:none}
 .check input{border-radius:7px;box-shadow:var(--key)}
 .hp-field :is(textarea,select),select,.copy input{border-radius:var(--radius-key)}input[type=color],input[type=color]::-webkit-color-swatch,#look,.map{border-radius:var(--radius)}.hp-field textarea,.copy input{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 16%,transparent)}
@@ -332,3 +345,6 @@ input[type=file]::file-selector-button{border-radius:7px}.copy{gap:8px}
 .next{position:absolute;z-index:-1;left:0;right:0;top:calc(var(--hit) + 12px);bottom:-9px;--in:12px;--step:57px;filter:drop-shadow(0 2px 4px rgb(0 0 0/.16))}.next+.next{z-index:-2;bottom:-18px;--in:24px;--step:66px}
 .next::before{content:"";position:absolute;inset:0;background:var(--gp,var(--st));clip-path:polygon(0 0,100% 0,100% calc(100% - var(--step)),calc(100% - var(--in)) calc(100% - var(--step)),calc(100% - var(--in)) 100%,var(--in) 100%,var(--in) calc(100% - var(--step)),0 calc(100% - var(--step)))}
 .way{margin-top:14px}
+/* What unfolds does so at its own height. */
+@supports(interpolate-size:allow-keywords){@media(prefers-reduced-motion:no-preference){:root{interpolate-size:allow-keywords}
+details::details-content{height:0;overflow:clip;opacity:0;transition:height .4s var(--settle),opacity .25s,content-visibility .4s allow-discrete}details[open]::details-content{height:auto;opacity:1}.fold>summary::after{transition:transform .4s var(--spring)}}}

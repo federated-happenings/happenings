@@ -2,7 +2,7 @@
    tearing, turning the column, filters without a jump, copying, waiting. */
 (function(){
 "use strict";
-var H=window.Happenings,$=function(id){return document.getElementById(id)},timer;
+var H=window.Happenings,M=window.Motion,$=function(id){return document.getElementById(id)},timer;
 function calm(){return matchMedia("(prefers-reduced-motion: reduce)").matches}
 function memory(key,value){try{if(value===undefined)return sessionStorage.getItem(key);sessionStorage.setItem(key,value)}catch(e){return null}}
 
@@ -37,7 +37,7 @@ function toast(text,undo){
   clearTimeout(timer);var t=$("toast");t.textContent="";
   t.appendChild(document.createElement("span")).textContent=text;
   if(undo){var b=t.appendChild(document.createElement("button"));b.textContent="Rückgängig";b.onclick=function(){t.hidden=true;undo()}}
-  t.hidden=false;t.classList.remove("hp-paste-in");void t.offsetWidth;t.classList.add("hp-paste-in");
+  t.hidden=false;M.run(t,[{transform:"translateY(28px) scale(.95)",opacity:0},{transform:"none",opacity:1}],{duration:480,easing:M.ease.spring});
   timer=setTimeout(function(){t.hidden=true},undo?9000:4000);
 }
 
@@ -48,14 +48,14 @@ function send(id,size,value){
 }
 function element(html){var t=document.createElement("template");t.innerHTML=html.trim();return t.content.firstElementChild}
 function going(n){var g=$("going");if(g)g.textContent=n||""}
-H.wire(document,{answer:function(t,value){
+H.wire(document,{tear:M.tear,answer:function(t,value){
   var id=t.dataset.id,size=t.dataset.size||"line",deck=t.closest("[data-next] .disc-poster,.disc-next");
   return send(id,size,value).then(function(r){
     going(r.going);
     var before=t.dataset.answer||"open",undo=function(){send(id,size,before).then(function(){swap(location.href)})};
     if(r.toast)toast(r.toast,undo);
-    if(deck&&value!=="open")return swap("/entdecken").then(function(){history.replaceState(history.state,"","/entdecken");var n=document.querySelector("[data-next] .hp-ticket");if(n)n.classList.add("hp-in");return n});
-    var n=element(r.html);t.replaceWith(n);return n;
+    if(deck&&value!=="open")return swap("/entdecken").then(function(){history.replaceState(history.state,"","/entdecken");var n=document.querySelector("[data-next] .hp-ticket");M.arrive(n);return n});
+    var n=element(r.html),side=t.classList.contains("hp-swipe")&&t.dataset.side;t.replaceWith(n);if(value!=="open")M.stamp(n,side);if(side&&value==="yes")M.count();return n;
   }).catch(function(e){toast("Das hat nicht geklappt. Bist du online?");throw e});
 }});
 H.pull(document);
@@ -80,18 +80,19 @@ function tilt(d,from,angle){
   var over=Math.abs(angle)>90,back=from!==over;
   d.dataset.side=back?"back":"front";
   face(d,!back).style.transform="";
-  face(d,back).style.transform=angle?"perspective(1100px) rotateY("+(over?angle-(angle<0?-180:180):angle)+"deg)":"";
+  face(d,back).style.transform=angle?"perspective(1100px) rotateY("+(over?angle-(angle<0?-180:180):angle)+"deg) scale("+(1-.05*Math.sin(Math.min(180,Math.abs(angle))*Math.PI/180))+")":"";
+  /* Turned away from the light it is darker. */
+  face(d,!back).style.filter="";face(d,back).style.filter=angle?"brightness("+(1-.22*Math.sin(Math.min(180,Math.abs(angle))*Math.PI/180)).toFixed(3)+")":"";
 }
-function settle(d,from,angle,to){
+function settle(d,from,angle,to,speed){
   var end=function(){
-    tilt(d,from,to);face(d,false).style.transform=face(d,true).style.transform="";d.dataset.turning="";
+    tilt(d,from,to);[false,true].forEach(function(b){face(d,b).style.transform=face(d,b).style.filter=""});d.dataset.turning="";
     var back=d.dataset.side==="back",f=d.querySelector(".flip"),url="/entdecken"+(back?"?rueckseite="+d.dataset.id:"");
     f.href="/entdecken"+(back?"":"?rueckseite="+d.dataset.id);
     if(to){learnt("turn");history.replaceState(history.state,"",url)}
-  },start=0,time=calm()?0:Math.max(120,Math.abs(to-angle)*2.2);
+  };
   d.dataset.turning=1;
-  if(!time)return end();
-  requestAnimationFrame(function f(t){start=start||t;var p=Math.min(1,(t-start)/time);tilt(d,from,angle+(to-angle)*(1-Math.pow(1-p,3)));if(p<1)requestAnimationFrame(f);else end()});
+  M.spring(angle,to,speed||0,function(a){tilt(d,from,a)},end);
 }
 function turn(d,left){settle(d,d.dataset.side==="back",0,left?-180:180)}
 (function(){
@@ -103,12 +104,13 @@ function turn(d,left){settle(d,d.dataset.side==="back",0,left?-180:180)}
   document.addEventListener("pointermove",function(e){
     if(!s||e.pointerId!==s.id)return;var dx=e.clientX-s.x;
     if(!s.on){if(Math.abs(dx)<10)return;if(Math.abs(e.clientY-s.y)>Math.abs(dx)){s=null;return}s.on=true;try{s.d.setPointerCapture(s.id)}catch(x){}}
-    s.a=Math.max(-180,Math.min(180,dx/s.d.offsetWidth*200));tilt(s.d,s.from,s.a);
+    var a=Math.max(-180,Math.min(180,dx/s.d.offsetWidth*200)),dt=e.timeStamp-(s.t||s.at);if(dt>0)s.v=.6*(s.v||0)+.4*(a-(s.a||0))/dt*1000;s.t=e.timeStamp;
+    if(Math.abs(a)>90!==Math.abs(s.a||0)>90)M.buzz(8);s.a=a;tilt(s.d,s.from,s.a);
   });
   function end(e){
     if(!s||e.pointerId!==s.id)return;var q=s;s=null;if(!q.on)return;moved=e.timeStamp;
     var quick=Math.abs(q.a)>20&&e.timeStamp-q.at<300;
-    settle(q.d,q.from,q.a,e.type==="pointerup"&&(quick||Math.abs(q.a)>50)?(q.a<0?-180:180):0);
+    settle(q.d,q.from,q.a,e.type==="pointerup"&&(quick||Math.abs(q.a)>50)?(q.a<0?-180:180):0,e.timeStamp-q.t<80?Math.max(-900,Math.min(900,q.v||0)):0);
   }
   document.addEventListener("pointerup",end);document.addEventListener("pointercancel",end);
   document.addEventListener("dragstart",function(e){if(e.target.closest(".disc"))e.preventDefault()});
@@ -164,16 +166,29 @@ addEventListener("pagehide",function(){if($("kalender"))memory("day",place())});
   calendar(n&&n.type!=="navigate"?memory("day"):location.hash.slice(1));
 })();
 
+/* The heart: filled at once, sent on the side. The page stays as it is. */
+function heart(f){
+  var b=f.querySelector("button"),on=f.elements.on.value==="1",word=b.lastChild;
+  var show=function(on){
+    b.setAttribute("aria-pressed",on);f.elements.on.value=on?"0":"1";b.title=on?"Nicht mehr folgen":"Folgen";
+    if(b.matches(".heart-tool")&&word.nodeType===3)word.textContent=on?"Gefolgt":"Folgen"};
+  var body=new URLSearchParams({on:on?"1":"0"});show(on);M.buzz(on?10:5);
+  M.run(b.querySelector("svg"),on?[{transform:"scale(.4)"},{transform:"none"}]:[{transform:"scale(1.25) rotate(8deg)"},{transform:"none"}],{duration:600,easing:M.ease.spring});
+  f.sent=(f.sent||Promise.resolve()).then(function(){return fetch(f.action,{method:"POST",body:body})}).then(function(r){if(!r.ok||/^\/login/.test(new URL(r.url).pathname))throw r})
+    .catch(function(){show(!on);toast("Das hat nicht geklappt. Bist du online?")});
+}
+document.addEventListener("submit",function(e){if(e.target.querySelector(".heart,.heart-tool")){e.preventDefault();heart(e.target)}});
+
 /* Filters: exchange the content, keep the place. */
 function swap(url,push){
   return fetch(url,{headers:{"X-Requested-With":"happenings"}}).then(function(r){if(!r.ok)throw r;return r.text()}).then(function(html){
-    var next=new DOMParser().parseFromString(html,"text/html"),y=scrollY,day=place();
+    var next=new DOMParser().parseFromString(html,"text/html"),y=scrollY,day=place(),was=M.before();
     if(day)memory("day",day);
     $("main").innerHTML=next.getElementById("main").innerHTML;
     var root=document.documentElement,lit=next.documentElement;if(!root.classList.contains("guest")){root.classList.toggle("lit",lit.classList.contains("lit"));root.setAttribute("style",lit.getAttribute("style")||"")}
     if(push){history.pushState({swap:1},"",url)}
     calendar(day||location.hash.slice(1)||(push?"":memory("day")));
-    scrollTo(0,y);tips();
+    scrollTo(0,y);tips();M.after(was);
   });
 }
 addEventListener("popstate",function(){swap(location.href).catch(function(){location.reload()})});
@@ -182,7 +197,7 @@ document.addEventListener("click",function(e){
   var a=e.target.closest("a,button");if(!a)return;
   if(a.matches("a[data-day]")&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey){e.preventDefault();go(a.hash.slice(1),true)}
   else if(a.matches("a[data-swap]")&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey){
-    e.preventDefault();var label=a.getAttribute("aria-label")||a.textContent;
+    e.preventDefault();M.choose(a);var label=a.getAttribute("aria-label")||a.textContent;
     swap(a.href,true).then(function(){
       Array.prototype.some.call(document.querySelectorAll("a[data-swap]"),function(x){if((x.getAttribute("aria-label")||x.textContent)===label){x.focus({preventScroll:true});return true}});
     }).catch(function(){location.href=a.href});

@@ -1,6 +1,6 @@
 # DESIGN.md
 
-Visual design and UI principles for Happenings. Binding for the web UI and for UI plugins. Styles are in `crates/server/static/happenings.css`, reference markup and the tear interaction in `happenings.js`. Both work without a frontend framework.
+Visual design and UI principles for Happenings. Binding for the web UI and for UI plugins. Styles are in `crates/server/static/happenings.css`, reference markup and the tear interaction in `happenings.js`, movement in `motion.js`. Both work without a frontend framework.
 
 ## Idea
 
@@ -71,17 +71,27 @@ Every club has a "Clubnight". What differs are the people, so they are the headl
 
 ## Motion
 
-Paper does few things. Besides that only the column in the mark turns (see Mark).
+Between hand and screen: paper has weight, the page itself is quick. What a finger throws keeps its speed and falls. What the page does on its own comes to rest like a spring. Code in `motion.js`, the two springs are tokens: `--spring` (lively, small things) and `--settle` (calm, large things).
 
 | Move | When | How |
 | --- | --- | --- |
-| Paste | a sheet or strip arrives | unrolls top to bottom, 240ms, `hp-in`; strips left to right, `hp-paste-in` |
-| Tear | you tap a stub | the stub resists, rotates 9 degrees, then drops, 420ms |
-| Pull | you drag a stub on A4 or A5 | resists for 40px, comes loose with a short vibration, follows the finger, counts when let go |
-| Change page | you follow a link | the new page is pasted over the old, 240ms; the frame stays, the bar in the navigation slides to the new place |
-| Hang | you answer maybe | the stub stops at 7 degrees |
+| Tear | you tap a stub | it gives way at its holes from one side, 170ms, then flies: a yes to "Dabei" in the menu, a no drops |
+| Pull | you drag a stub on A4 or A5 | resists for 40px, comes loose with a short vibration, follows the finger and leaves with its speed; too short, it springs back |
+| Stamp | an answer is in | the word is stamped on, 420ms |
+| Hang | you answer maybe | the stub swings and stops at 7 degrees |
+| Pile | you answer in Discover | the rest of the sheet leaves (yes up, maybe aside, no down), the next one comes up from the pile |
+| Turn | you turn a poster over | it follows the finger, keeps its speed and darkens while it is turned from the light |
+| Swipe | you swipe a row | the word jumps up once letting go would count; the row comes back from that side with its answer |
+| Choose | you change view or filter | the filling slides to the new choice at once, posters move to their new place, new ones come up |
+| Open | you open an event, or go back | its poster grows out of its place and returns to it, 500ms |
+| Change page | you follow another link | the new page is pasted over the old, 240ms; the frame stays |
+| Press | you touch a key or a poster | it gives way (0.96, a poster 0.98) and springs back |
+| Colour | another sheet hangs first | the colour of the wall flows over, 600ms |
 
-Paste in only what is new since the last visit. No hover effects on posters, no loading shimmer: an empty wall says what is being read right now. With reduced motion every state appears at once.
+- **Nothing waits for a movement.** Copies of the paper fly above the page, the page below has moved on already.
+- Only `transform`, `opacity` and `filter` move, so that it stays smooth on an old phone.
+- Movement answers the hand. Nothing moves by itself except the column in the mark (see Mark). No loading shimmer: an empty wall says what is being read right now.
+- With reduced motion every state appears at once and nothing vibrates.
 
 ## Words
 
