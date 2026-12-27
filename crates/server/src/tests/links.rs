@@ -92,6 +92,96 @@ async fn a_model_helps_where_the_website_is_silent() {
     assert_eq!(chosen(&page), ["person"]);
 }
 
+/// A server for one test.
+async fn serve(site: Router) -> String {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, site).await.unwrap() });
+    address
+}
+
+#[tokio::test]
+async fn houses_in_capitals_a_closed_one_and_the_offices() {
+    let page = |html: &'static str| get(move || async move { Html(html) });
+    let contact = "<title>Kontakt</title><p><b>BILDUNG &amp; VERMITTLUNG | INFORMATION &amp;amp; SERVICE</b><br>Ringstr. 1<br>80333 München</p>
+        <p><b>ALTE GALERIE</b><br>Barer Straße 7<br>Eingang Theresienstraße<br>80333 München</p>
+        <p><b>NEUE GALERIE (derzeit in Sanierung)</b><br>Derzeit geschlossen.</p>
+        <p><b>GALERIE DER MODERNE</b><br>Barer Straße 4<br>80333 München</p>
+        <p><b>STAATLICHE SAMMLUNGEN</b><br>(Sitz der Verwaltung)<br>Ringstr. 1<br>80333 München</p>";
+    let site = Router::new()
+        .route("/", page("<title>Staatliche Sammlungen</title><a href=/kontakt>Kontakt</a><footer>© Staatliche Sammlungen</footer>"))
+        .route("/programm", page("<title>Programm</title><h1>Programm</h1>"))
+        .route("/kontakt", page(contact))
+        .fallback(|| async { StatusCode::NOT_FOUND });
+    let site = serve(site).await;
+    let app = app(|_| {}).await;
+    started(&app).await;
+    let page = open(&app, &format!("/orte/neu?url={site}/programm"))
+        .await
+        .body;
+    assert_eq!(chosen(&page), ["haeuser"]);
+    assert!(page.contains("<h2>Staatliche Sammlungen</h2>"));
+    let list = "Alte Galerie, Barer Straße 7, München\nGalerie der Moderne, Barer Straße 4, München\nNeue Galerie, , München</textarea>";
+    assert!(page.contains(list), "{page}");
+}
+
+#[tokio::test]
+async fn nobody_waits_twice_for_a_model_that_is_away() {
+    let site = web().await;
+    let calls = Arc::new(Mutex::new(0));
+    let counted = calls.clone();
+    let model = Router::new().route(
+        "/v1/chat/completions",
+        axum::routing::post(move || async move {
+            *counted.lock().unwrap() += 1;
+            StatusCode::SERVICE_UNAVAILABLE
+        }),
+    );
+    let model = serve(model).await;
+    let app = app(|c| {
+        (c.llm_url, c.llm_model) = (Some(format!("{model}/v1")), Some("test-8b".into()));
+    })
+    .await;
+    started(&app).await;
+    for _ in 0..2 {
+        let page = open(&app, &format!("/orte/neu?url={site}/still"))
+            .await
+            .body;
+        assert!(chosen(&page).is_empty());
+    }
+    assert_eq!(*calls.lock().unwrap(), 1);
+}
+
+#[tokio::test]
+async fn a_profile_is_named_without_opening_it() {
+    let api = Router::new().route(
+        "/url",
+        get(|uri: axum::http::Uri| async move {
+            let asked = uri.query().unwrap_or_default().to_owned();
+            let one = r#"{"relations":[{"type":"bandcamp","artist":{"id":"a","name":"Moiré"}}]}"#;
+            let known = asked.contains("moire.bandcamp.com%2F&") && !asked.contains("album");
+            let urls = if known { one } else { "" };
+            format!(r#"{{"urls":[{urls}]}}"#)
+        }),
+    );
+    let api = serve(api).await;
+    let app = app(|c| c.musicbrainz_url = Some(api)).await;
+    started(&app).await;
+    let page = open(
+        &app,
+        "/orte/neu?url=https://moire.bandcamp.com/album/eins?from=x",
+    )
+    .await
+    .body;
+    assert_eq!(chosen(&page), ["person"]);
+    assert!(page.contains(r#"value="Moiré""#));
+    // Nobody knows: a person types the name.
+    let page = open(&app, "/orte/neu?url=https://niemand.bandcamp.com/")
+        .await
+        .body;
+    assert!(page.contains(r#"<input name="name" maxlength="120" required>"#));
+}
+
 #[tokio::test]
 async fn one_form_adds_them_all() {
     let site = web().await;
