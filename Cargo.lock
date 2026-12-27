@@ -1079,7 +1079,7 @@ dependencies = [
 
 [[package]]
 name = "happenings-core"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "chrono",
  "serde",
@@ -1087,7 +1087,7 @@ dependencies = [
 
 [[package]]
 name = "happenings-extract-ical"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "chrono",
  "chrono-tz",
@@ -1098,7 +1098,7 @@ dependencies = [
 
 [[package]]
 name = "happenings-extract-jsonld"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "chrono",
  "chrono-tz",
@@ -1110,7 +1110,7 @@ dependencies = [
 
 [[package]]
 name = "happenings-extract-llm"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "chrono",
  "chrono-tz",
@@ -1123,7 +1123,7 @@ dependencies = [
 
 [[package]]
 name = "happenings-extract-recipe"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "chrono",
  "chrono-tz",
@@ -1142,7 +1142,7 @@ dependencies = [
 
 [[package]]
 name = "happenings-index"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "anyhow",
  "askama",
@@ -1164,7 +1164,7 @@ dependencies = [
 
 [[package]]
 name = "happenings-network"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "chrono",
  "ed25519-dalek",
@@ -1176,7 +1176,7 @@ dependencies = [
 
 [[package]]
 name = "happenings-output-ical"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "chrono",
  "chrono-tz",
@@ -1186,7 +1186,7 @@ dependencies = [
 
 [[package]]
 name = "happenings-output-imip"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "async-imap",
  "chrono",
@@ -1204,7 +1204,7 @@ dependencies = [
 
 [[package]]
 name = "happenings-plugin-api"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "chrono-tz",
  "happenings-core",
@@ -1215,7 +1215,7 @@ dependencies = [
 
 [[package]]
 name = "happenings-plugin-host"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "happenings-plugin-api",
  "serde",
@@ -1227,7 +1227,7 @@ dependencies = [
 
 [[package]]
 name = "happenings-poster"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "chrono",
  "chrono-tz",
@@ -1238,7 +1238,7 @@ dependencies = [
 
 [[package]]
 name = "happenings-server"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "anyhow",
  "askama",
@@ -1282,7 +1282,7 @@ dependencies = [
 
 [[package]]
 name = "happenings-store"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "chrono",
  "happenings-core",
