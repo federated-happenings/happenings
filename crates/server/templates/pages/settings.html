@@ -1,62 +1,51 @@
 {% extends "layout.html" %}
 {% import "components/macros.html" as ui %}
 {% block main %}
-<div class="narrow"><h1 class="m">{{ page.title }}</h1>
+<div class="area"><h1 class="m">{{ label }}</h1>
 {% if saved %}<p class="strip" role="status">Gespeichert</p>{% endif %}
 {% match section.as_str() %}
-{% when "" %}<div class="tight">{% for e in page.sections %}<a class="row pic" href="{{ e.href }}">{% call ui::icon(page.icon(e.key)) %}<div><b>{{ e.label }}</b><small>{% match e.key %}
-{%- when "konto" %}{{ name }}. Anmelden, Geräte, mitnehmen.
-{%- when "ort" %}{% if s.place.is_empty() %}Noch kein Ort.{% else %}{{ s.place }}.{% endif %} Umkreis {{ s.radius_km }} km.
-{%- when "ansicht" %}Tag oder Nacht, Schriftgröße, ruhige Wand.
-{%- when "kalender" %}{% if mail %}Einladungen und dein Kalender-Feed.{% else %}Dein Kalender-Feed.{% endif %}
-{%- when "folgst" %}{% if artists.is_empty() && venues.is_empty() %}Noch niemandem.{% else %}{{ following }}.{% endif %}
-{%- when "ausgeblendet" %}{% if hidden.is_empty() %}Stichwörter, die du nicht sehen willst.{% else %}{{ hidden.len() }} {% if hidden.len() == 1 %}Stichwort{% else %}Stichwörter{% endif %}.{% endif %}
-{%- when "app" %}Auf dem Handy oder Rechner installieren.
-{%- when "betreiben" %}Mitglieder, Quellen, Netzwerk.
-{%- when _ %}{% endmatch %}</small></div></a>{% endfor %}</div>
-<p class="sm" style="margin-top:32px">happenings {{ page.version() }}, <a href="https://github.com/federated-happenings/happenings" rel="noopener noreferrer">Quellcode</a> unter AGPL-3.0{% if about %}<br><a href="/ueber">Impressum, Regeln und Datenschutz</a>{% endif %}</p>
-{% when "ort" %}<form class="stack-form" method="post">
+{% when "wand" %}<section class="set"><header><h2>Zuhause</h2><p>Von hier aus messen wir Entfernungen. Wie weit du gerade schaust, wählst du auf der Wand.</p></header>
+<form class="stack-form" method="post" action="/einstellungen/wand" data-auto>
 <label class="hp-field">Stadt oder Adresse<input name="place" value="{{ s.place }}" autocomplete="street-address" placeholder="Wuppertal, Luisenstraße"></label>
-{% if place_unknown %}<p class="strip"><span>Diesen Ort haben wir nicht gefunden. Ohne ihn fehlen Entfernungen.</span></p>{% endif %}
+<div id="unbekannt" data-live>{% if place_unknown %}<p class="strip"><span>Diesen Ort haben wir nicht gefunden. Ohne ihn fehlen Entfernungen.</span></p>{% endif %}</div>
 <label class="hp-field"><span>Umkreis: <output id="rv">{{ s.radius_km }}</output> km</span><input type="range" name="radius_km" min="1" max="50" value="{{ s.radius_km }}" data-output="rv"></label>
-<div><button class="hp-btn" data-main>Speichern</button></div></form>
-<h2 id="staedte">Andere Städte</h2>
-<p class="p" style="margin-bottom:12px">Für den Urlaub oder weil du oft dort bist. Jede Stadt hat ihre eigene Wand. Zuhause hängt daraus nur, was die Reise wirklich lohnt.</p>
-{% if !cities.is_empty() %}<div class="tight" style="margin-bottom:16px">{% for (name, slug, about) in cities %}<div class="row"><a href="/?stadt={{ slug }}"><b>{{ name }}</b><small>{{ about }}</small></a><form class="inline" method="post" action="/staedte/entfernen"><input type="hidden" name="name" value="{{ name }}"><button class="hp-btn">Entfernen</button></form></div>{% endfor %}</div>{% endif %}
-<details class="fold"><summary>Stadt hinzufügen</summary><form class="stack-form" method="post" action="/staedte">
+<div data-save><button class="hp-btn" data-main>Speichern</button></div></form></section>
+<section class="set" id="staedte"><header><h2>Andere Städte</h2><p>Für den Urlaub oder weil du oft dort bist. Jede hat ihre eigene Wand. Zuhause hängt daraus nur, was die Reise lohnt.</p></header>
+<div>{% if !cities.is_empty() %}<div class="tight">{% for (name, slug, about) in cities %}<div class="row"><div><a href="/?stadt={{ slug }}"><b>{{ name }}</b></a><small>{{ about }}</small></div><form class="inline" method="post" action="/staedte/entfernen"><input type="hidden" name="name" value="{{ name }}"><button class="hp-btn" aria-label="Entfernen: {{ name }}">Entfernen</button></form></div>{% endfor %}</div>{% endif %}
+<details class="fold"{% if cities.is_empty() %} open{% endif %}><summary>Stadt hinzufügen</summary><form class="stack-form" method="post" action="/staedte">
 <label class="hp-field">Stadt<input name="name" required maxlength="80" placeholder="Berlin"></label>
 <div class="fields"><label class="hp-field">Von<input type="date" name="from"></label><label class="hp-field">Bis<input type="date" name="until"></label></div>
 <p class="hint">Ohne Datum bleibt die Stadt immer da.</p>
 <label class="hp-field"><span>Umkreis: <output id="cv">15</output> km</span><input type="range" name="radius_km" min="1" max="50" value="15" data-output="cv"></label>
-<div><button class="hp-btn" data-main>Hinzufügen</button></div></form></details>
-{% when "ansicht" %}<form class="stack-form" method="post" data-auto>
-<fieldset class="choice"><legend>Helligkeit</legend>{% for (v, l) in [("auto", "Wie Gerät"), ("tag", "Tag"), ("nacht", "Nacht")] %}<label><input type="radio" name="theme" value="{{ v }}"{% if s.theme.as_str() == *v %} checked{% endif %}><span>{{ l }}</span></label>{% endfor %}</fieldset>
-<fieldset class="choice"><legend>Schriftgröße</legend>{% for (v, l) in [("s", "Klein"), ("m", "Mittel"), ("l", "Groß")] %}<label><input type="radio" name="text" value="{{ v }}"{% if s.text.as_str() == *v %} checked{% endif %} data-text-preview><span>{{ l }}</span></label>{% endfor %}</fieldset>
-<label class="check"><input type="checkbox" name="quiet"{% if s.quiet %} checked{% endif %}><span>Ruhige Wand<small>Alle Plakate in unseren Farben, ohne die Farben der Orte</small></span></label>
-<div><button class="hp-btn" data-main>Speichern</button></div></form>
-{% when "kalender" %}<form class="stack-form" method="post">
-{% if mail %}
-<label class="hp-field">Kalender-Adresse<input name="invite_to" type="email" value="{{ s.invite_to }}" autocomplete="email" placeholder="du@example.org"></label>
-<p class="hint">Dorthin gehen Einladungen mit Ja, Nein und Vielleicht. Leer lassen, wenn du keine möchtest.</p>
-<label class="check"><input type="checkbox" name="suggest"{% if s.suggest %} checked{% endif %}><span>Auch zu Vorschlägen einladen<small>Zu den besten Plakaten, auf die du noch nicht geantwortet hast</small></span></label>
-<label class="hp-field">Höchstens Vorschläge pro Woche<input type="number" name="weekly_cap" min="0" max="50" value="{{ s.weekly_cap }}"></label>
-{% else %}<p class="p">Abonniere diese Adresse in deinem Kalender. Dort steht dann alles, wo du dabei bist.</p>{% endif %}
-{% if mail %}<div><button class="hp-btn" data-main>Speichern</button></div>{% endif %}
-{% call ui::copy("Dein Kalender-Feed", feed) %}</form>
-{% when "folgst" %}{% if artists.is_empty() && venues.is_empty() %}<p class="p">Noch niemandem. Folgen kannst du auf der Seite von einem <a href="/orte">Ort</a> oder von Künstler*innen, die du über ein Event erreichst.</p>{% endif %}
-{% if !venues.is_empty() %}<h2>Orte</h2>{% call ui::names("ort", venues) %}{% endif %}
-{% if !artists.is_empty() %}<h2>Künstler*innen</h2>{% call ui::names("kuenstler", artists) %}{% endif %}
-{% when "ausgeblendet" %}<p class="p" style="margin-bottom:12px">Events mit diesen Wörtern im Titel hängen nicht an deiner Wand. Auf der Seite des Ortes und in der Suche findest du sie weiter.</p>
-{% if !hidden.is_empty() %}<div class="tight">{% for m in hidden %}{% call ui::hidden(m, true) %}{% endfor %}</div>{% endif %}
-<form class="stack-form" method="post" action="/ausblenden" style="margin-top:16px"><label class="hp-field">Stichwort<input name="words" required minlength="3" maxlength="120" placeholder="Kinderschminken"></label><div><button class="hp-btn" data-main>Überall ausblenden</button></div></form>
-{% when "app" %}<div data-app-hints>
-<p class="p" data-app="installed" hidden>Du benutzt gerade die App. Was du zuletzt gesehen hast, bleibt auch ohne Netz lesbar.</p>
+<div><button class="hp-btn">Hinzufügen</button></div></form></details></div></section>
+<section class="set" id="ausgeblendet"><header><h2>Ausgeblendet</h2><p>Events mit diesen Wörtern im Titel hängen nicht an deiner Wand. Beim Ort und in der Suche findest du sie weiter.</p></header>
+<div>{% if !hidden.is_empty() %}<div class="tight">{% for m in hidden %}{% call ui::hidden(m, true) %}{% endfor %}</div>{% endif %}
+<form class="put" method="post" action="/ausblenden"><label class="hp-field">Stichwort<input name="words" required minlength="3" maxlength="120" placeholder="Kinderschminken"></label><button class="hp-btn">Ausblenden</button></form></div></section>
+<section class="set"><header><h2>Folgen</h2></header><p class="p">Orten und Künstler*innen folgst du mit dem Herz. Alle zusammen stehen unter <a href="/orte">Orte</a>.</p></section>
+{% when "ansicht" %}<form id="darstellung" method="post" action="/einstellungen/ansicht" data-auto>
+<section class="set"><header><h2>Helligkeit</h2></header>
+<fieldset class="choice" aria-label="Helligkeit">{% for (v, l) in [("auto", "Wie Gerät"), ("tag", "Tag"), ("nacht", "Nacht")] %}<label><input type="radio" name="theme" value="{{ v }}"{% if s.theme.as_str() == *v %} checked{% endif %}><span>{{ l }}</span></label>{% endfor %}</fieldset></section>
+<section class="set"><header><h2>Schriftgröße</h2></header>
+<fieldset class="choice" aria-label="Schriftgröße">{% for (v, l) in [("s", "Klein"), ("m", "Mittel"), ("l", "Groß")] %}<label><input type="radio" name="text" value="{{ v }}"{% if s.text.as_str() == *v %} checked{% endif %} data-text-preview><span>{{ l }}</span></label>{% endfor %}</fieldset></section></form>
+<section class="set"><header><h2>Farben</h2><p>Ruhig heißt: alle Plakate in unseren Farben und eine Wand ohne Licht.</p></header>
+<div><fieldset class="choice" aria-label="Farben"><label><input type="radio" form="darstellung" name="quiet" value=""{% if !s.quiet %} checked{% endif %}><span>Wie die Orte</span></label><label><input type="radio" form="darstellung" name="quiet" value="1"{% if s.quiet %} checked{% endif %}><span>Ruhig</span></label></fieldset>
+<div class="sample" id="probe" data-live inert>{% if !sample.is_empty() %}{% call ui::wall(sample) %}{% endif %}</div></div></section>
+<div data-save><button class="hp-btn" data-main form="darstellung">Speichern</button></div>
+<section class="set" id="app"><header><h2>Als App</h2><p>Mit eigenem Symbol, und was du zuletzt gesehen hast, bleibt ohne Netz lesbar.</p></header><div>
+<p class="p" data-app="installed" hidden>Du benutzt gerade die App.</p>
 <p class="p" data-app="ios" hidden>Tippe in Safari auf Teilen und dann auf „Zum Home-Bildschirm“.</p>
 <p class="p" data-app="mac" hidden>In Safari: Ablage, „Zum Dock hinzufügen“. In Chrome oder Edge: das Installieren-Zeichen rechts in der Adresszeile.</p>
 <p class="p" data-app="other" hidden>In Chrome oder Edge: Menü, „App installieren“ oder „Zum Startbildschirm hinzufügen“.</p>
 <p class="p" data-app="insecure" hidden>Installieren geht nur über eine Adresse mit https. Über eine einfache Adresse im Heimnetz kann der Browser nur ein Lesezeichen anlegen.</p>
-<button type="button" class="hp-btn" data-main data-install hidden style="margin-top:12px">App installieren</button>
-<noscript><p class="p">Im Menü des Browsers findest du „App installieren“ oder „Zum Home-Bildschirm“.</p></noscript></div>
+<button type="button" class="hp-btn" data-install hidden>App installieren</button>
+<noscript><p class="p">Im Menü des Browsers findest du „App installieren“ oder „Zum Home-Bildschirm“.</p></noscript></div></section>
+{% when "kalender" %}{% if mail %}<section class="set"><header><h2>Einladungen</h2><p>Kommen per Mail, mit Ja, Nein und Vielleicht. Was du im Kalender antwortest, gilt auch hier.</p></header>
+<form class="stack-form" method="post" action="/einstellungen/kalender" data-auto>
+<label class="hp-field">Kalender-Adresse<input name="invite_to" type="email" value="{{ s.invite_to }}" autocomplete="email" placeholder="Leer lassen für keine Einladungen"></label>
+<label class="check"><input type="checkbox" name="suggest"{% if s.suggest %} checked{% endif %}><span>Auch zu Vorschlägen einladen<small>Zu den besten Plakaten, auf die du noch nicht geantwortet hast</small></span></label>
+<label class="hp-field">Höchstens Vorschläge pro Woche<input type="number" name="weekly_cap" min="0" max="50" value="{{ s.weekly_cap }}"></label>
+<div data-save><button class="hp-btn" data-main>Speichern</button></div></form></section>{% endif %}
+<section class="set"><header><h2>Abonnieren</h2><p>Trag diese Adresse in deinem Kalender ein. Dort steht dann alles, wo du dabei bist.</p></header>{% call ui::copy("Dein Kalender-Feed", feed) %}</section>
 {% when _ %}{% endmatch %}
 </div>
 {% endblock %}

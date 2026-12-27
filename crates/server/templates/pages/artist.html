@@ -22,7 +22,7 @@
 <details class="fold"{% if elsewhere.homeless || elsewhere.problem.is_some() %} open{% endif %}><summary>Website und Profile</summary><div id="links">
 <form class="stack-form" method="post" action="/kuenstler/{{ id }}/links">{% call ui::addresses(url.as_deref().unwrap_or_default(), links) %}
 <div><button class="hp-btn" data-main>Speichern</button></div></form>
-{% if url.is_some() %}{% if elsewhere.homeless %}<p class="strip" style="margin-top:12px"><span>Termine fehlen: Wir wissen nicht, was in deiner Nähe ist</span><a href="/einstellungen/ort">Ort angeben</a></p>{% endif %}{% if let Some(e) = elsewhere.problem %}<p class="strip" style="margin-top:12px"><span>{{ e }}</span></p>{% endif %}<p class="p" style="margin-top:12px">{{ elsewhere.state }}</p>
+{% if url.is_some() %}{% if elsewhere.homeless %}<p class="strip" style="margin-top:12px"><span>Termine fehlen: Wir wissen nicht, was in deiner Nähe ist</span><a href="/einstellungen/wand">Ort angeben</a></p>{% endif %}{% if let Some(e) = elsewhere.problem %}<p class="strip" style="margin-top:12px"><span>{{ e }}</span></p>{% endif %}<p class="p" style="margin-top:12px">{{ elsewhere.state }}</p>
 <form method="post" action="/kuenstler/{{ id }}/lesen" style="margin-top:8px"><button class="hp-btn">Noch einmal lesen</button></form>{% endif %}
 </div></details>
 <details class="fold"><summary>Aussehen</summary><div id="aussehen">

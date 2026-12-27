@@ -9,13 +9,16 @@
 <p class="hint">Mit einem Sprachmodell kann das ein paar Minuten dauern. Du kannst die Seite verlassen, es geht von allein weiter.</p>{% if curator %}<p style="margin-top:12px"><a class="hp-btn" href="/orte/neu">Weiteren Ort hinzufügen</a></p>{% endif %}<noscript><p class="p"><a href="/ort/{{ venue.id }}">Stand neu laden</a></p></noscript>{% else if !note.is_empty() %}<p class="strip"><span>{{ note }}</span></p>{% endif %}</div>
 {% if venue.profile_id.is_some() %}<p class="strip" style="margin-top:12px"><span>Nur du siehst diesen Ort. Er verschwindet mit seinem letzten Event.</span></p>{% endif %}
 {% if far %}<form class="strip" method="post" action="/staedte" style="margin-top:12px"><input type="hidden" name="name" value="{{ venue.city }}"><span>Zu weit für deine Wand zuhause</span><button>Wand für {{ venue.city }}</button></form>{% endif %}
+{% if let Some(w) = whole %}<p class="p" style="margin-top:12px">Gehört zu <a href="/ort/{{ w.id }}">{{ w.name }}</a>. Die Termine stehen auf deren Website.</p>{% endif %}
+{% if curator && unhoused > 0 %}<p class="strip"><span>{% if unhoused == 1 %}Bei einem Event fehlt das Haus{% else %}Bei {{ unhoused }} Events fehlt das Haus{% endif %}</span><a href="/ort/{{ venue.id }}/haeuser">Zuordnen</a></p>{% endif %}
 {% if roams %}<p class="p" style="margin-top:12px">Das ist kein fester Ort. Die Events finden an wechselnden Orten statt.</p>{% endif %}
-{% if homeless %}<p class="strip"><span>Events fehlen: Wir wissen nicht, was in deiner Nähe ist</span><a href="/einstellungen/ort">Ort angeben</a></p>{% endif %}
+{% if homeless %}<p class="strip"><span>Events fehlen: Wir wissen nicht, was in deiner Nähe ist</span><a href="/einstellungen/wand">Ort angeben</a></p>{% endif %}
 {% if curator && fruitless && filtered %}<p class="p" style="margin-bottom:12px">Gerade passt nichts zu dem, was du unter <a href="#quelle">Quelle</a> ausgewählt hast.</p>{% else if curator && fruitless %}{% for v in channels %}{% if let Some(e) = v.c.last_error %}<p class="strip"><span>{{ e }}</span></p>{% endif %}{% endfor %}
 <p class="p" style="margin-bottom:12px">Oft hilft die Adresse der Programmseite statt der Startseite, oder ein Link namens „Kalender abonnieren“ oder „iCal“. Sonst wartet der Ort auf einen <a href="/agenten">Agenten</a> oder eine Instanz, die hilft.</p>
 <div class="flex"><form class="inline" method="post" action="/ort/{{ venue.id }}/lesen"><button class="hp-btn">Nochmal lesen</button></form>{% if told_by.is_empty() %}<form class="inline" method="post" action="/ort/{{ venue.id }}/entfernen?neu=1"><button class="hp-btn">Entfernen und andere Adresse nehmen</button></form>{% endif %}</div>{% endif %}
 </div>
 <div class="split"><div>
+{% if !houses.is_empty() %}<h2 id="haeuser">Häuser</h2><div class="signs">{% for r in houses %}{% call ui::sign(r) %}{% endfor %}</div>{% endif %}
 <h2>Termine</h2>
 <div id="termine">{% if !lines.is_empty() %}{% call ui::lines(lines) %}{% else if reading.is_some() %}<p class="p">Sie erscheinen hier, sobald alles gelesen ist.</p>{% else %}<p class="p">Gerade nichts angekündigt.</p>{% endif %}</div>
 </div>
@@ -39,6 +42,7 @@
 {% if !own %}{% if let Some(url) = venue.url %}<p style="margin-top:8px"><a class="hp-btn" href="/orte/neu?url={{ url|urlencode_strict }}">Programm von der Website lesen</a></p>{% endif %}{% endif %}
 {% if own && reading.is_none() %}<form method="post" action="/ort/{{ venue.id }}/lesen" style="margin-top:8px"><button class="hp-btn">Jetzt lesen</button></form>{% endif %}
 </div></details>
+{% if whole.is_none() && !roams && own %}<details class="fold"><summary>Häuser</summary><p class="p" style="margin-bottom:12px">Hat die Website mehrere Orte, bekommt jeder seine eigene Adresse.</p><p><a class="hp-btn" href="/ort/{{ venue.id }}/haeuser{% if houses.is_empty() %}?suchen=1{% endif %}">{% if houses.is_empty() %}Häuser hinzufügen{% else %}Häuser bearbeiten{% endif %}</a></p></details>{% endif %}
 <details class="fold"><summary>Angaben</summary><div id="angaben">
 <form class="stack-form" method="post" action="/ort/{{ venue.id }}/angaben">
 <label class="hp-field">Name<input name="name" value="{{ venue.name }}" required></label>

@@ -31,13 +31,71 @@ const AFTER: [&str; 14] = [
 
 /// All addresses, in the order of the page, each once.
 pub fn printed(text: &str) -> Vec<Address> {
+    let mut out: Vec<Address> = Vec::new();
+    for (_, found) in all(text) {
+        if !out.contains(&found) {
+            out.push(found);
+        }
+    }
+    out
+}
+
+/// Words that head an address without naming a house.
+const NO_NAME: [&str; 22] = [
+    "adresse",
+    "address",
+    "anschrift",
+    "kontakt",
+    "contact",
+    "impressum",
+    "imprint",
+    "besuch",
+    "visit",
+    "anfahrt",
+    "verwaltung",
+    "herausgeber",
+    "betreiber",
+    "vertreten",
+    "sitz",
+    "post",
+    "postanschrift",
+    "tel",
+    "telefon",
+    "shop",
+    "presse",
+    "verantwortlich",
+];
+
+/// Addresses with the name printed with them, for websites of several houses. One address is
+/// kept once, with its first name.
+pub fn labelled(text: &str) -> Vec<(String, Address)> {
+    let mut out: Vec<(String, Address)> = Vec::new();
+    for (label, found) in all(text) {
+        let label = label.trim_matches(|c: char| !c.is_alphanumeric() && c != ')');
+        let size = label.chars().count();
+        let first = label.split(|c: char| !c.is_alphanumeric()).next();
+        let first = first.unwrap_or_default().to_lowercase();
+        let named = (2..=60).contains(&size)
+            && label.chars().any(char::is_alphabetic)
+            && !label.contains('@')
+            && !NO_NAME.contains(&first.as_str());
+        let same = |a: &Address| (&a.street, &a.postcode) == (&found.street, &found.postcode);
+        if named && !out.iter().any(|(_, a)| same(a)) {
+            out.push((label.to_owned(), found));
+        }
+    }
+    out
+}
+
+/// Every address with what stands before it: the rest of its line, or the line above.
+fn all(text: &str) -> Vec<(String, Address)> {
     let lines: Vec<&str> = text
         .lines()
         .flat_map(|l| l.split(['|', '•', '·']))
         .map(str::trim)
         .filter(|l| !l.is_empty())
         .collect();
-    let mut out: Vec<Address> = Vec::new();
+    let mut out = Vec::new();
     for (i, line) in lines.iter().enumerate() {
         let words: Vec<&str> = line.split_whitespace().collect();
         for (n, word) in words.iter().enumerate() {
@@ -48,22 +106,25 @@ pub fn printed(text: &str) -> Vec<Address> {
                 continue;
             };
             let before = words[..n].join(" ");
-            let above = || i.checked_sub(1).map(|i| lines[i].to_owned());
-            let street = match street(&before) {
-                Some(s) => Some(s),
-                None if before.is_empty() => above().and_then(|l| street(&l)),
-                None => None,
+            // The line with the street, and which one it is.
+            let (at, line) = match (street(&before), i.checked_sub(1)) {
+                (None, Some(above)) if before.is_empty() => (above, lines[above].to_owned()),
+                _ => (i, before),
             };
-            if let Some(street) = street {
-                let found = Address {
-                    street,
-                    postcode: postcode.to_owned(),
-                    city,
-                };
-                if !out.contains(&found) {
-                    out.push(found);
-                }
-            }
+            let Some(street) = street(&line) else {
+                continue;
+            };
+            let rest = line.rfind(&street).map_or("", |s| line[..s].trim());
+            let label = match rest {
+                "" => at.checked_sub(1).map_or("", |above| lines[above]),
+                rest => rest,
+            };
+            let found = Address {
+                street,
+                postcode: postcode.to_owned(),
+                city,
+            };
+            out.push((label.to_owned(), found));
         }
     }
     out
@@ -183,5 +244,23 @@ mod tests {
         ] {
             assert_eq!(first(text), meant, "{text}");
         }
+    }
+
+    #[test]
+    fn houses_with_their_names() {
+        let text = "Besuch\nH1\nMarktplatz 5\n40213 Düsseldorf\nH2\nUferstraße 1\n40217 Düsseldorf\nKontakt\nUferstraße 1\n40217 Düsseldorf\nAltes Haus, Barer Str. 27, 80333 München";
+        let found = labelled(text);
+        let names: Vec<_> = found
+            .iter()
+            .map(|(n, a)| (n.as_str(), a.street.as_str()))
+            .collect();
+        assert_eq!(
+            names,
+            [
+                ("H1", "Marktplatz 5"),
+                ("H2", "Uferstraße 1"),
+                ("Altes Haus", "Barer Str. 27")
+            ]
+        );
     }
 }

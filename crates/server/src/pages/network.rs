@@ -37,7 +37,6 @@ struct Near {
 struct NetworkPage {
     page: Page,
     sharing: bool,
-    name: String,
     address: String,
     index: String,
     index_state: String,
@@ -110,9 +109,8 @@ pub async fn show(
         .collect();
     let shared = app.store.shared_events(now).await?.len();
     html(&NetworkPage {
-        page: Page::settings("Netzwerk", "betreiben", &person).back("/betreiben", "Betreiben"),
+        page: Page::settings(&app, "Netzwerk", "netzwerk", &person).await?,
         sharing: network::sharing(&app).await?,
-        name: network::name(&app).await?,
         address: publish::own_address(&app).await?,
         index_problem: !matches!(state.as_str(), "" | "open"),
         index_state: labels::index_state(&state, &fingerprint(&my_key)),
@@ -135,6 +133,8 @@ pub async fn show(
 pub struct ShareForm {
     #[serde(default)]
     share: Option<String>,
+    /// Usually set with the rest about the instance.
+    #[serde(default)]
     name: String,
     #[serde(default)]
     index: String,

@@ -236,8 +236,33 @@ unfold();addEventListener("hashchange",unfold);
 document.addEventListener("click",function(e){var d=document.querySelector(".where[open]");if(d&&!d.contains(e.target))d.open=false});
 document.addEventListener("keydown",function(e){var d=document.querySelector(".where[open]");if(d&&e.key==="Escape"){d.open=false;d.firstElementChild.focus()}});
 
-/* Choices that need no button to confirm. */
-document.querySelectorAll("form[data-auto]").forEach(function(f){f.querySelector("[data-main]").hidden=true;f.addEventListener("change",function(){f.requestSubmit()})});
+/* What needs no button to confirm: sent as soon as it is changed. The page stays, only what
+   depends on it (data-live) is exchanged, so nobody loses the field they are in. */
+function dress(next){
+  var from=next.documentElement;
+  ["text","themeSetting"].forEach(function(k){root.dataset[k]=from.dataset[k]||""});
+  if(from.dataset.theme)root.dataset.theme=from.dataset.theme;else theme();
+  if(!root.classList.contains("guest")){root.classList.toggle("lit",from.classList.contains("lit"));root.setAttribute("style",from.getAttribute("style")||"")}
+}
+function keep(f){
+  var body=new FormData(f);
+  f.sent=(f.sent||Promise.resolve()).then(function(){return fetch(f.action,{method:"POST",body:new URLSearchParams(body)})}).then(function(r){
+    return r.text().then(function(html){
+      var next=new DOMParser().parseFromString(html,"text/html"),p=next.querySelector("main .lead");
+      /* What was refused is not chosen; what somebody typed stays, so that they can correct it. */
+      var ticks=Array.prototype.filter.call(f.elements,function(i){return /^(radio|checkbox)$/.test(i.type)});
+      if(!r.ok){ticks.forEach(function(i){i.checked=i.defaultChecked});return toast(p?p.textContent:"Das hat nicht geklappt.")}
+      if(/^\/login/.test(new URL(r.url).pathname)){location.reload();return}
+      ticks.forEach(function(i){i.defaultChecked=new FormData(f).getAll(i.name).indexOf(i.value)>=0});dress(next);
+      document.querySelectorAll("[data-live]").forEach(function(a){var b=next.getElementById(a.id);if(b&&b.innerHTML!==a.innerHTML)a.innerHTML=b.innerHTML});
+      toast("Gespeichert");
+    });
+  }).catch(function(){toast("Das hat nicht geklappt. Bist du online?")});
+}
+document.querySelectorAll("[data-save]").forEach(function(b){b.hidden=true});
+document.addEventListener("change",function(e){var f=e.target.form;if(f&&"auto"in f.dataset&&f.reportValidity())keep(f)});
+/* The return key means the same as leaving the field. */
+document.addEventListener("submit",function(e){if("auto"in e.target.dataset){e.preventDefault();if(document.activeElement)document.activeElement.blur()}});
 
 /* A picture shared with the app waits in the service worker's store. */
 (function(){

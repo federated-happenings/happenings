@@ -1,0 +1,16 @@
+{% extends "layout.html" %}
+{% macro source(s) %}<a class="row" href="/ort/{{ s.venue }}#quelle"><div><b>{{ s.name }}</b><small>{{ s.how }}, {% if s.trouble %}klemmt: {% endif %}{{ s.state }}</small></div></a>{% endmacro %}
+{% block main %}
+<div class="area"><h1 class="m">Quellen</h1>
+<section class="set"><header><h2>Websites</h2><p>Wie eine gelesen wird, stellst du beim Ort ein. Was gerade läuft, steht unter <a href="/jobs">Jobs</a>.</p></header>
+<div>{% if sources.is_empty() %}<p class="p">Noch keine. <a href="/orte/neu">Ort hinzufügen</a></p>{% else %}
+<div class="tight">{% for s in sources %}{% if s.trouble %}{% call source(s) %}{% endif %}{% endfor %}</div>
+<details class="fold"><summary>{% if self.stuck() %}Alle{% else %}Alles wird gelesen,{% endif %} {{ sources.len() }} {% if sources.len() == 1 %}Quelle{% else %}Quellen{% endif %}</summary><div class="tight">{% for s in sources %}{% call source(s) %}{% endfor %}</div></details>{% endif %}</div></section>
+<section class="set" id="bilder"><header><h2>Bilder der Ausstellungen</h2><p>Das Vorschaubild, das die Seite einer Ausstellung zum Teilen anbietet. Fehlt es, das Bild direkt unter der Überschrift. Es steht klein und mit Quelle nur auf dieser Instanz und geht nie an andere.</p></header>
+<form class="stack-form" method="post" action="/quellen/bilder" data-auto><label class="check"><input type="checkbox" name="on" value="1"{% if pictures %} checked{% endif %}><span>Bilder zeigen<small id="bilderzahl" data-live>{% if pictures %}Gerade {{ shown }}. Beim Ausschalten werden alle gelöscht.{% else %}Gerade keine{% endif %}</small></span></label>
+<div data-save><button class="hp-btn" data-main>Speichern</button></div></form></section>
+<section class="set" id="doppelte"><header><h2>Doppelte</h2><p>Was wir zusammengelegt oder getrennt haben. Ändern kannst du es beim Event.</p></header>
+{% if decisions.is_empty() %}<p class="p">Noch nichts zusammengeführt.</p>{% else %}
+<details class="fold"><summary>{% if decisions.len() == 1 %}Die letzte Entscheidung{% else %}Die letzten {{ decisions.len() }} Entscheidungen{% endif %}</summary><ul class="steps tight">{% for (d, when) in decisions %}<li><span><a href="/event/{{ d.event_id }}"><b>{{ d.title }}</b></a><br><small>{% if d.decision == "same" %}zusammengeführt mit „{{ d.candidate }}“{% else if d.decision == "split" %}wieder getrennt von „{{ d.candidate }}“{% else %}ähnlich wie „{{ d.candidate }}“, als zwei Events behalten{% endif %}{% if d.decided_by == "person" %}, von Hand{% else if d.decided_by != "rules" %}, {{ d.decided_by }}{% if !d.reason.is_empty() %}: {{ d.reason }}{% endif %}{% endif %}</small></span><small>{{ when }}</small></li>{% endfor %}</ul></details>{% endif %}</section>
+</div>
+{% endblock %}

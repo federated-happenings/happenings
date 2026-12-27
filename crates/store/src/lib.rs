@@ -8,6 +8,7 @@ mod accounts;
 mod backup;
 mod events;
 mod exchange;
+mod houses;
 mod matches;
 mod network;
 mod pairs;

@@ -9,6 +9,7 @@ pub mod billing;
 pub mod choice;
 pub mod classify;
 pub mod geo;
+pub mod houses;
 pub mod look;
 pub mod matching;
 mod model;

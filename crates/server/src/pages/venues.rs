@@ -24,7 +24,7 @@ use happenings_core::look::{self, Face};
 use happenings_core::repeats;
 use happenings_store::{Channel, City, EventRow, Role, Rules, Venue, HAND, PEER, TOUR};
 use serde::Deserialize;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 /// Nobody plans a journey for less.
@@ -50,6 +50,65 @@ pub struct Row {
     pub state: &'static str,
 }
 
+impl Row {
+    fn of(app: &App, show: &Presenter<'_>, channels: &[Channel], v: &Venue) -> Row {
+        let person = show.person;
+        let quiet = person.profile.settings.quiet;
+        let follows = person.follows.venues.contains(&v.id);
+        let here = show
+            .world
+            .events
+            .iter()
+            .filter(|e| e.venue_id == v.id || e.organisers.iter().any(|(o, _)| *o == v.id))
+            .filter(|e| !e.cancelled());
+        let n = here.clone().count();
+        let next = here.clone().find(|e| follows && !e.is_run());
+        let paper = v.paper.as_deref().filter(|p| !quiet && look::is_colour(p));
+        Row {
+            style: paper.map_or(String::new(), |p| {
+                let ink = look::readable_ink(p, v.ink.as_deref());
+                format!("--gp:{p};--gi:{ink}")
+            }),
+            face: paper
+                .and(v.face.as_deref())
+                .and_then(|f| f.parse::<Face>().ok())
+                .unwrap_or_default()
+                .as_str(),
+            motif: emblem(&v.name, paper, v.ink.as_deref(), quiet),
+            mark: present::mark(v).filter(|_| !quiet),
+            word: look::fit(&v.name).0,
+            next: next
+                .map(|e| {
+                    let p = show.poster(e);
+                    format!("{} {} {}", p.date, p.time, p.first(2))
+                })
+                .unwrap_or_default(),
+            distance: person.km(Some(v)).map(labels::distance).unwrap_or_default(),
+            events: labels::count(n, "Event", "Events"),
+            follows,
+            state: state(app, channels, &v.id),
+            venue: v.clone(),
+        }
+    }
+}
+
+/// A venue whose website speaks for several houses, with their signs.
+struct Group {
+    whole: Row,
+    about: String,
+    houses: Vec<Row>,
+}
+
+impl Group {
+    fn of(whole: Row) -> Group {
+        Group {
+            whole,
+            about: String::new(),
+            houses: Vec::new(),
+        }
+    }
+}
+
 /// What to know about reading a venue, in a few words. Empty if all is well.
 pub fn state(app: &App, channels: &[Channel], venue: &str) -> &'static str {
     let mut own = channels.iter().filter(|c| c.venue_id == venue);
@@ -67,6 +126,7 @@ pub fn state(app: &App, channels: &[Channel], venue: &str) -> &'static str {
 struct VenuesPage {
     page: Page,
     followed: Vec<Row>,
+    groups: Vec<Group>,
     others: Vec<Row>,
     /// Those the person follows.
     artists: Vec<(i64, String)>,
@@ -89,51 +149,39 @@ pub async fn list(State(app): State<App>, Me(me): Me) -> Result<Html<String>> {
         .venues
         .values()
         .map(|v| {
-            let km = person.km(Some(v));
-            let quiet = person.profile.settings.quiet;
-            let follows = person.follows.venues.contains(&v.id);
-            let here = world
-                .events
-                .iter()
-                .filter(|e| e.venue_id == v.id || e.organisers.iter().any(|(o, _)| *o == v.id))
-                .filter(|e| !e.cancelled());
-            let n = here.clone().count();
-            let next = here.clone().find(|e| follows && !e.is_run());
-            let paper = v.paper.as_deref().filter(|p| !quiet && look::is_colour(p));
-            (
-                km.unwrap_or(f64::MAX),
-                Row {
-                    style: paper.map_or(String::new(), |p| {
-                        let ink = look::readable_ink(p, v.ink.as_deref());
-                        format!("--gp:{p};--gi:{ink}")
-                    }),
-                    face: paper
-                        .and(v.face.as_deref())
-                        .and_then(|f| f.parse::<Face>().ok())
-                        .unwrap_or_default()
-                        .as_str(),
-                    motif: emblem(&v.name, paper, v.ink.as_deref(), quiet),
-                    mark: present::mark(v).filter(|_| !quiet),
-                    word: look::fit(&v.name).0,
-                    next: next
-                        .map(|e| {
-                            let p = show.poster(e);
-                            format!("{} {} {}", p.date, p.time, p.first(2))
-                        })
-                        .unwrap_or_default(),
-                    distance: km.map(labels::distance).unwrap_or_default(),
-                    events: labels::count(n, "Event", "Events"),
-                    follows,
-                    state: state(&app, &channels, &v.id),
-                    venue: v.clone(),
-                },
-            )
+            let km = person.km(Some(v)).unwrap_or(f64::MAX);
+            (km, Row::of(&app, &show, &channels, v))
         })
         .collect();
     rows.sort_by(|a, b| {
         a.0.total_cmp(&b.0)
             .then_with(|| a.1.venue.name.cmp(&b.1.venue.name))
     });
+    let whole = |r: &Row| r.venue.part_of.clone();
+    let wholes: HashSet<String> = rows.iter().filter_map(|(_, r)| whole(r)).collect();
+    let (family, rows): (Vec<_>, Vec<_>) = rows
+        .into_iter()
+        .partition(|(_, r)| r.venue.part_of.is_some() || wholes.contains(&r.venue.id));
+    let (houses, family): (Vec<_>, Vec<_>) = family
+        .into_iter()
+        .map(|(_, r)| r)
+        .partition(|r| r.venue.part_of.is_some());
+    let mut groups: Vec<Group> = family.into_iter().map(Group::of).collect();
+    for house in houses {
+        let theirs = groups
+            .iter_mut()
+            .find(|g| Some(&g.whole.venue.id) == house.venue.part_of.as_ref());
+        if let Some(g) = theirs {
+            g.houses.push(house);
+        }
+    }
+    for g in &mut groups {
+        let n = labels::count(g.houses.len(), "Haus", "Häuser");
+        g.about = match g.whole.state {
+            "" => format!("{n}, eine Website"),
+            state => format!("{n}, eine Website, {state}"),
+        };
+    }
     let (followed, others) = rows.into_iter().map(|(_, r)| r).partition(|r| r.follows);
     let followed: Vec<Row> = followed;
     let others: Vec<Row> = others;
@@ -143,6 +191,7 @@ pub async fn list(State(app): State<App>, Me(me): Me) -> Result<Html<String>> {
         page: Page::new("Orte", "orte", &person)
             .lit(&person, first.and_then(|r| r.venue.paper.as_deref())),
         followed,
+        groups,
         others,
         artists: super::artists::followed(&app, &person.follows).await?,
         wishes: app.store.suggestions(None).await?.len(),
@@ -223,6 +272,12 @@ struct VenuePage {
     own: bool,
     /// An organiser rather than a place.
     roams: bool,
+    /// The venue with the website, if this is one of its houses.
+    whole: Option<Venue>,
+    /// The houses its website speaks for.
+    houses: Vec<Row>,
+    /// Events that are in one of them, and nobody knows in which.
+    unhoused: usize,
     /// Its events are left out, because nobody here has said where they live.
     homeless: bool,
     /// Only some of its events are wanted.
@@ -340,6 +395,19 @@ pub async fn show(
             c,
         });
     }
+    let all = app.store.channels().await?;
+    let mut houses: Vec<Row> = world
+        .venues
+        .values()
+        .filter(|v| v.part_of.as_ref() == Some(&id))
+        .map(|v| Row::of(&app, &show, &all, v))
+        .collect();
+    houses.sort_by(|a, b| a.venue.name.cmp(&b.venue.name));
+    let missing = |e: &&&EventRow| e.venue_id == id && e.houses.is_empty();
+    let unhoused = match houses.is_empty() {
+        true => 0,
+        false => events.iter().filter(missing).count(),
+    };
     let look = Look::of(
         venue.paper.as_deref(),
         venue.ink.as_deref(),
@@ -355,7 +423,7 @@ pub async fn show(
     let mut lines = show.lines(events.iter().copied());
     for (l, e) in lines.iter_mut().zip(&events) {
         // An organiser's evenings are somewhere else.
-        if e.venue_id == id && e.spot().is_none() {
+        if e.venue_id == id && e.spot().is_none() && e.houses.is_empty() {
             l.at_home();
         }
     }
@@ -438,6 +506,9 @@ pub async fn show(
             })
             .collect(),
         roams: channels.iter().any(|c| c.c.rules.roams),
+        whole: venue.part_of.as_ref().and_then(|w| world.venue(w)).cloned(),
+        houses,
+        unhoused,
         homeless: channels
             .iter()
             .any(|c| c.c.rules.roams && c.c.rules.cities.is_empty())

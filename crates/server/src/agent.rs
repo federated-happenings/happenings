@@ -469,6 +469,8 @@ pub struct Memory<'a> {
     pub tour: bool,
     /// What people told us about the page.
     pub rules: Option<&'a Rules>,
+    /// The website speaks for these houses, so the place of an event matters (ADR 0038).
+    pub houses: Vec<String>,
 }
 
 impl Memory<'_> {
@@ -505,7 +507,8 @@ pub async fn visit(
     // "hof12.de" and "https://hof12.de/" are the same place.
     // Read for a venue and for an artist, it gives two answers.
     let rules = memory.rules.filter(|r| r.any());
-    let key = format!("{start} {} {rules:?}", if memory.tour { venue } else { "" });
+    let whose = if memory.tour { venue } else { "" };
+    let key = format!("{start} {whose} {rules:?} {:?}", memory.houses);
     if memory.hash.is_none() && memory.pages.is_none() {
         let recent = model.recent.lock().await;
         if let Some((when, reading)) = recent.get(&key) {
@@ -550,11 +553,12 @@ async fn browse(
     memory: &Memory<'_>,
 ) -> Result<Reading> {
     let (lent, claim, tour) = (memory.lent, memory.claim, memory.tour);
-    let roams = memory.rules.is_some_and(|r| r.roams);
-    let remark = memory
-        .rules
-        .map(|r| llm::remark(&r.hint))
-        .unwrap_or_default();
+    let roams = memory.rules.is_some_and(|r| r.roams) || !memory.houses.is_empty();
+    let hint = memory.rules.map_or("", |r| r.hint.as_str());
+    let remark = llm::remark(&match memory.houses.as_slice() {
+        [] => hint.to_owned(),
+        all => format!("The venues are the houses {}. {hint}", all.join(", ")),
+    });
     let now = Utc::now();
     let today = now.with_timezone(&app.config.tz).date_naive();
     let state = |p: &Page| memory.state(p, today);
@@ -691,9 +695,10 @@ async fn browse(
         end >= now && c.start_date < now + Duration::days(400)
     });
     let mut once = std::collections::HashSet::new();
-    reading
-        .candidates
-        .retain(|c| once.insert((c.title.to_lowercase(), c.start_date, c.city.clone())));
+    reading.candidates.retain(|c| {
+        let house = c.venue_name.clone().filter(|_| !memory.houses.is_empty());
+        once.insert((c.title.to_lowercase(), c.start_date, c.city.clone(), house))
+    });
     Ok(reading)
 }
 

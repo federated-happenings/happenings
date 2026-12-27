@@ -4,7 +4,7 @@
 <p class="sm">Schritt {{ step }} von 3</p>
 {% if step == 1 %}
 <h1 class="m">Wo bist du?</h1>
-<form class="stack-form" method="post"><input type="hidden" name="section" value="ort">
+<form class="stack-form" method="post"><input type="hidden" name="section" value="wand">
 <label class="hp-field">Stadt oder Adresse<input name="place" value="{{ s.place }}" autocomplete="street-address" placeholder="Wuppertal, Luisenstraße" required></label>
 {% if place_unknown %}<p class="strip"><span>Diesen Ort haben wir nicht gefunden. Ohne ihn fehlen Entfernungen.</span></p>{% endif %}
 <label class="hp-field"><span>Umkreis: <output id="rv">{{ s.radius_km }}</output> km</span><input type="range" name="radius_km" min="1" max="50" value="{{ s.radius_km }}" data-output="rv"></label>

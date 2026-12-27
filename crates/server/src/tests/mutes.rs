@@ -62,7 +62,7 @@ async fn one_button_hides_the_whole_series() {
     let everywhere = format!("/ausblenden/{}", m.id);
     post(&app, &everywhere, "to=ueberall").await;
     assert_eq!(app.store.mutes(me).await.unwrap()[0].venue_id, None);
-    let page = open(&app, "/einstellungen/ausgeblendet").await.body;
+    let page = open(&app, "/einstellungen/wand").await.body;
     assert!(page.contains("Überall, 3 Events ausgeblendet"));
     post(&app, &everywhere, "to=weg").await;
     assert!(app.store.mutes(me).await.unwrap().is_empty());

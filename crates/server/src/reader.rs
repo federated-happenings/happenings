@@ -259,7 +259,8 @@ impl Reader {
             end >= now && c.start_date < now + Duration::days(400)
         });
         let mut seen = HashSet::new();
-        candidates.retain(|c| seen.insert((c.title.clone(), c.start_date)));
+        // The same tour in two houses of a museum is two (ADR 0038).
+        candidates.retain(|c| seen.insert((c.title.clone(), c.start_date, c.venue_name.clone())));
         candidates.sort_by_key(|c| c.start_date);
         candidates.truncate(500);
         // The week is part of the hash: series grow at their end even if the feed stays the same.

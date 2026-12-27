@@ -6,8 +6,9 @@ use crate::labels;
 use crate::present::{Line, Presenter, World};
 use crate::App;
 use chrono::{DateTime, NaiveDate, Utc};
+use happenings_core::houses::House;
 use happenings_core::Answer;
-use happenings_store::{EventRow, Venue};
+use happenings_store::{EventRow, Role, Venue};
 
 /// More names than this are only listed.
 const PEOPLE: usize = 12;
@@ -43,6 +44,11 @@ pub struct Back {
     pub follows_venue: bool,
     pub map: Option<String>,
     pub organisers: Vec<(String, String)>,
+    /// The museum this house belongs to.
+    pub whole: Option<(String, String)>,
+    /// Houses to choose from, and whether we know which one it is.
+    pub houses: Vec<House>,
+    pub housed: bool,
     /// What they said yes or maybe to on that day.
     pub same_day: Vec<Line>,
     /// What else comes at this venue.
@@ -115,6 +121,14 @@ impl Back {
 
         let read = app.store.observations(e.id).await?.into_iter().next();
         let facts = Facts::of(e, tz);
+        let part_of = |id: &String| venue.part_of.as_ref() == Some(id);
+        let (whole, organisers) = e.organisers.iter().cloned().partition(|o| part_of(&o.0));
+        let whole: Vec<_> = whole;
+        let family = venue.part_of.as_ref().unwrap_or(&venue.id);
+        let mut houses = Vec::new();
+        if person.profile.role >= Role::Curator && !e.private() {
+            houses = app.store.houses(family).await?;
+        }
         Ok(Back {
             genres: told.genres,
             day: (
@@ -140,7 +154,10 @@ impl Back {
             follows_venue: person.follows.venues.contains(&venue.id),
             // The middle of a city is nowhere to go to.
             map: labels::route(&venue).filter(|_| e.spot().is_none()),
-            organisers: e.organisers.clone(),
+            organisers,
+            whole: whole.into_iter().next(),
+            houses,
+            housed: venue.part_of.is_some() || !e.houses.is_empty(),
             same_day,
             there,
             reasons: person

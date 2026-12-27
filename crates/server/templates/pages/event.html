@@ -5,7 +5,7 @@
 <div class="two story"><div class="bleed">{{ ticket }}</div><div>
 {% if event.cancelled() %}<p class="strip">Abgesagt. Eingeladene Kalender werden aktualisiert.</p>{% endif %}
 {% if mine || event.private() %}<p class="strip"><span>{% if event.private() %}Nur du siehst dieses Event{% else if event.visibility == "circle" %}Alle auf dieser Instanz sehen dieses Event{% else %}Von dir eingetragen, für alle{% endif %}</span>{% if mine %}<a href="/event/{{ event.id }}/bearbeiten">Bearbeiten</a>{% endif %}</p>{% endif %}
-{% if let Some(m) = hidden %}<div id="ausgeblendet" style="margin-bottom:16px"><p class="strip"><span>Hängt nicht mehr an deiner Wand</span><a href="/einstellungen/ausgeblendet">Alle Stichwörter</a></p>{% call ui::hidden(m, true) %}</div>{% endif %}
+{% if let Some(m) = hidden %}<div id="ausgeblendet" style="margin-bottom:16px"><p class="strip"><span>Hängt nicht mehr an deiner Wand</span><a href="/einstellungen/wand#ausgeblendet">Alle Stichwörter</a></p>{% call ui::hidden(m, true) %}</div>{% endif %}
 {% call ui::kinds(ticket.p, genres) %}
 {% if let Some(a) = art %}{% call ui::art(a, a.page) %}{% endif %}
 {% if let Some(text) = text %}<p class="lead" style="margin:0 0 20px;white-space:pre-line">{{ text }}</p>{% endif %}
@@ -27,6 +27,7 @@
 {% else if !back.acts.is_empty() %}<h2>{{ back.people }}</h2>{% call ui::acts(back.acts, back.crowd) %}{% endif %}
 <h2>Wo</h2>
 {% call ui::place(back) %}
+{% if !back.houses.is_empty() %}{% if back.housed %}<details class="under" style="padding-inline:0"><summary>Falsches Haus?</summary>{% call ui::houses(event.id, back) %}</details>{% else %}<div id="haus" style="margin-top:16px"><p class="p" style="margin-bottom:8px"><b>In welchem Haus?</b> Auf der Website steht es nicht eindeutig.</p>{% call ui::houses(event.id, back) %}</div>{% endif %}{% endif %}
 {% if !back.same_day.is_empty() %}<h2>An dem Tag hast du schon was</h2>{% call ui::lines(back.same_day) %}{% endif %}
 {% if !back.there.is_empty() %}<h2>Dort kommt auch</h2>{% call ui::lines(back.there) %}{% endif %}
 <div class="fine"><details class="fold"><summary>Warum hängt das hier?</summary><div id="warum">

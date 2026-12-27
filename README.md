@@ -74,7 +74,7 @@ Matching merges what several sources say about the same event and remembers wher
 
 ## Agents
 
-**Built in.** Point Happenings at any server with the OpenAI chat API, such as Ollama at home, in the app on the page *Agenten* or in `.env`:
+**Built in.** Point Happenings at any server with the OpenAI chat API, such as Ollama at home, in the app on the page *Sprachmodell* or in `.env`:
 
 ```sh
 HAPPENINGS_LLM_URL=http://host.docker.internal:11434/v1
@@ -92,7 +92,7 @@ It clicks its way to the programme, remembers the page, and asks the model only 
 | `add_venue` | Add a venue |
 | `search_events` | "What is on this weekend?" |
 
-The key and a ready-made task to copy are in the app under *Einstellungen → Betreiben → Agenten*. Everything else is in [docs/agents.md](docs/agents.md).
+The key and a ready-made task to copy are in the app under *Einstellungen → Sprachmodell*. Everything else is in [docs/agents.md](docs/agents.md).
 
 **No model?** Instances with one can read for those without. They get the address of a venue, never your key or a question. [How that works](docs/agents.md#lend-your-model-or-borrow-one)
 

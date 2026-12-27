@@ -3,6 +3,7 @@
 use crate::{Locality, Result, Store, Venue};
 use chrono::{DateTime, Duration, Utc};
 use happenings_core::geo::Point;
+use happenings_core::houses::Where;
 use happenings_core::look::Look;
 use happenings_core::matching::{self, Decision, Known};
 use happenings_core::motif::Print;
@@ -52,9 +53,12 @@ pub struct EventRow {
     tint: Option<String>,
     #[sqlx(skip)]
     pub artists: Vec<Artist>,
-    /// Whoever organises it at this place: id and name of their entry among the venues.
+    /// Whoever organises it at this place, and the venue its house belongs to: id and name of
+    /// their entry among the venues.
     #[sqlx(skip)]
     pub organisers: Vec<(String, String)>,
+    /// "K20 und K21", if it is in several houses of its venue.
+    pub houses: String,
     /// The city, if that is all its organiser says about the place. Use [`EventRow::spot`].
     city: Option<String>,
     city_lat: Option<f64>,
@@ -254,7 +258,7 @@ struct KnownRow {
 const EVENT: &str =
     "SELECT id, title, schema_type, start_date, end_date, all_day, door_time, status,
     venue_id, description, url, ticket_url, price, previous_start, sequence,
-    visibility, profile_id, created_at, sales AS sales_json, paper, ink, face, motif,
+    visibility, profile_id, created_at, houses, sales AS sales_json, paper, ink, face, motif,
     l.city, l.lat AS city_lat, l.lon AS city_lon, l.state AS city_state, l.country AS city_country
     FROM event LEFT JOIN event_look ON event_look.event_id = event.id
     LEFT JOIN locality l ON l.name = event.locality AND EXISTS
@@ -342,6 +346,20 @@ impl Store {
         let mut organised: HashMap<i64, Vec<(String, String)>> = HashMap::new();
         for (event, id, name) in list {
             organised.entry(event).or_default().push((id, name));
+        }
+        let list: Vec<(i64, String, String)> = sqlx::query_as(
+            "SELECT e.id, v.id, v.name FROM venue h JOIN venue v ON v.id = h.part_of
+             JOIN event e ON e.venue_id = h.id WHERE e.id BETWEEN ? AND ?",
+        )
+        .bind(first)
+        .bind(last)
+        .fetch_all(&self.db)
+        .await?;
+        for (event, id, name) in list {
+            let all = organised.entry(event).or_default();
+            if all.iter().all(|o| o.0 != id) {
+                all.push((id, name));
+            }
         }
         let list: Vec<(i64, String)> = sqlx::query_as(
             "SELECT event_id, sales FROM research
@@ -574,6 +592,23 @@ impl Store {
         Ok(self.take_in(channel, venue, c, None).await?.0)
     }
 
+    /// The same from a website that speaks for several houses.
+    pub async fn observe_in(
+        &self,
+        channel: i64,
+        venue: &str,
+        at: &Where,
+        c: &EventCandidate,
+    ) -> Result<Outcome> {
+        let to = match at {
+            Where::In(house) => house,
+            _ => venue,
+        };
+        let (outcome, id) = self.take_in(channel, to, c, None).await?;
+        self.put_in(id, venue, at, false).await?;
+        Ok(outcome)
+    }
+
     /// Takes in what somebody entered by hand. Returns the event, which may be one we know.
     pub async fn enter(&self, profile: i64, venue: &str, c: &EventCandidate) -> Result<i64> {
         let address = format!("hand:{venue}");
@@ -619,6 +654,9 @@ impl Store {
                 (SELECT group_concat(json_extract(o.extract_json, '$.title'), char(10))
                     FROM observation o WHERE o.event_id = event.id) AS told
              FROM event WHERE visibility != 'private'
+                -- The same tour at the same hour in the house next door is another one.
+                AND NOT (house_from = 'found' AND venue_id != ?2 AND EXISTS (SELECT 1 FROM venue a
+                    JOIN venue b ON b.part_of = a.part_of WHERE a.id = ?2 AND b.id = venue_id))
                 AND (venue_id = ?2 OR id IN (SELECT event_id FROM observation WHERE channel_id = ?1))
                 AND (start_date BETWEEN ?3 AND ?4 OR (?5 AND start_date <= ?6 AND end_date >= ?7))",
         )

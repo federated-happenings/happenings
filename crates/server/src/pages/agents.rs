@@ -109,7 +109,7 @@ async fn page(
         .collect();
     let channels = app.store.channels().await?;
     html(&AgentsPage {
-        page: Page::settings("Agenten", "betreiben", &person).back("/betreiben", "Betreiben"),
+        page: Page::settings(app, "Sprachmodell", "agenten", &person).await?,
         bad: typed.is_some(),
         form: typed.unwrap_or_else(|| ModelForm {
             vision: model

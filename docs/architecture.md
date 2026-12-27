@@ -46,7 +46,7 @@ Invitations are ordinary iMIP emails (`METHOD:REQUEST`) to your calendar address
 
 | Table | Key fields |
 | --- | --- |
-| `venue` | id, name, address, city, region, state, country, address_source, geo, osm_id, wikidata_id, profile_id: a private place (ADR 0027) |
+| `venue` | id, name, address, city, region, state, country, address_source, geo, osm_id, wikidata_id, profile_id: a private place (ADR 0027), part_of: the venue whose website speaks for this house (ADR 0038) |
 | `artist` | id, name, mbid, wikidata_id, aliases, links |
 | `event` | id, title, schema_type, start, end, venue_id, status, short_description, url, ticket_url, offers, door_time, sales (ADR 0030), network_id, visibility, profile_id: who entered it (ADR 0027), created_at |
 | `event_artist` | event_id, artist_id, role |

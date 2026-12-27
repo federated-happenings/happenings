@@ -203,11 +203,15 @@ pub async fn list(
     let mut person = Person::load(&app, me).await?;
     let city = person.visit(&world, &f.stadt);
     let trip = city.as_ref().and_then(|c| c.trip(today));
+    let follows = |e: &EventRow| {
+        let mut whose = e.organisers.iter().map(|o| &o.0).chain([&e.venue_id]);
+        whose.any(|id| person.follows.venues.contains(id))
+    };
     let there = |e: &EventRow| {
         let venue = world.place(e);
         // A museum is worth more of a way than a bar.
         let near = person.in_reach(e, venue)
-            || person.follows.venues.contains(&e.venue_id) && city.is_none()
+            || follows(e) && city.is_none()
             || city.is_none() && person.km(venue).is_some_and(|km| km <= ARTIST_RADIUS_KM);
         let first = e.start_date.with_timezone(&tz).date_naive();
         near && trip.is_none_or(|(from, until)| first <= until && last_day(e, tz) >= from)
@@ -264,7 +268,7 @@ pub async fn list(
             }
         };
         let seen = person.seen.contains_key(&e.id);
-        let mine = person.follows.venues.contains(&e.venue_id);
+        let mine = follows(e);
         let km = person.km(world.place(e)).unwrap_or(1e6);
         // Houses with something to see come first, those they follow before the others.
         let rank = (seen, !mine, km as i64);

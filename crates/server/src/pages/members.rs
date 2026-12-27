@@ -99,7 +99,7 @@ pub async fn show(State(app): State<App>, Admin(me): Admin) -> Result<Html<Strin
         .collect();
     let person = Person::load(&app, me).await?;
     html(&MembersPage {
-        page: Page::settings("Mitglieder", "betreiben", &person).back("/betreiben", "Betreiben"),
+        page: Page::settings(&app, "Mitglieder", "mitglieder", &person).await?,
         people,
         roles: Role::ALL.map(|r| (r.as_str(), labels::role(r))).into(),
         door: c.door(&app),
@@ -176,18 +176,12 @@ pub async fn withdraw(
 #[derive(Deserialize)]
 pub struct DoorForm {
     signup: Signup,
-    operator: String,
-    contact: String,
-    rules: String,
 }
 
 pub async fn door(State(app): State<App>, _: Admin, Form(f): Form<DoorForm>) -> Result<Redirect> {
-    let short = |s: String, n: usize| -> String { s.trim().chars().take(n).collect() };
     let c = Community {
         signup: f.signup,
-        operator: short(f.operator, 500),
-        contact: short(f.contact, 200),
-        rules: short(f.rules, 5000),
+        ..Community::load(&app).await?
     };
     if let Some(m) = c.missing(&app).first() {
         return Err(AppError::Invalid((*m).into()));
