@@ -181,9 +181,8 @@ span.hp-mark{background:currentColor;-webkit-mask:var(--mark) 0 0/contain no-rep
 /* A stub that moves takes its holes along. The script says where in the row they are. */
 .hp-stubs:has(.hp-pull,.hp-torn,.hp-hang){-webkit-mask:none;mask:none}
 .hp-stubs:has(.hp-pull,.hp-torn,.hp-hang) .hp-stub{--row:linear-gradient(#000 0 0) 0 100%/100% calc(100% - 5px) no-repeat,radial-gradient(circle at 50% .5px,var(--punch)) var(--at,0) 0/var(--p,var(--pitch)) 6px repeat-x;-webkit-mask:var(--row);mask:var(--row)}
-/* Paper until you tear it: orange means yours, so it appears with the decision. */
+/* All three answer a pointer alike, see app.css. Orange means yours, so it appears with the decision. */
 .hp-stub[value=yes]:active,.hp-stub[value=yes].hp-pull,.hp-stub[value=yes].hp-torn{background:var(--tear);color:var(--on-tear)}
-@media (hover:hover){.hp-stub[value=yes]:hover{background:var(--tear);color:var(--on-tear)}}
 [data-size=a4] .hp-stub,[data-size=a5] .hp-stub{touch-action:none}
 [data-answer=yes] .hp-gap b{background:var(--tear);color:var(--on-tear);padding:.2em .35em}
 .hp-stub[value=maybe]{flex:1.35 1 0}
@@ -229,11 +228,13 @@ span.hp-mark{background:currentColor;-webkit-mask:var(--mark) 0 0/contain no-rep
 
 /* Timetable: the same event as a strip */
 .hp-lines{display:grid;gap:2px}
-/* A day is a heading on the wall. Only while it sticks and rows pass below it, it is a label. */
-.hp-date{position:sticky;top:calc(var(--bar,0px) + 6px);z-index:3;justify-self:start;margin-top:14px;container-type:scroll-state;pointer-events:none}.hp-date:first-child{margin-top:0}
-.hp-date span{display:block;width:max-content;border-radius:var(--radius);font-family:var(--font-narrow);font-weight:800;font-size:23px;line-height:1;padding:6px 0 5px;font-feature-settings:"tnum"}
-@container scroll-state(stuck:top){.hp-date span{min-width:148px;padding-inline:10px;background:var(--ink);color:var(--on-ink)}}
-@supports not (container-type:scroll-state){.hp-date span{padding-inline:10px;background:var(--ink);color:var(--on-ink)}}
+/* A day is a heading on the wall. While it sticks a clear pane fades in around it; the word does not
+   move, and the next day pushes it away. */
+.hp-dayset+.hp-dayset{margin-top:22px}
+.hp-date{position:sticky;top:calc(var(--bar,0px) + 6px);z-index:3;width:max-content;max-width:100%;margin:0 0 4px -10px;container-type:scroll-state;pointer-events:none}
+.hp-date span{display:block;border-radius:var(--radius-key);font-family:var(--font-narrow);font-weight:800;font-size:23px;line-height:1;padding:7px 10px 6px;font-feature-settings:"tnum";transition:background-color .16s,box-shadow .16s}
+@container scroll-state(stuck:top){.hp-date span{background:color-mix(in srgb,var(--paper) 94%,transparent);box-shadow:var(--key)}}
+@supports not (container-type:scroll-state){.hp-date span{background:color-mix(in srgb,var(--paper) 94%,transparent)}}
 .hp-days .hp-day-of,.hp-days .hp-line-when small>span{display:none}.hp-days .hp-day-of+small{font:inherit}
 .hp-new{background:var(--paste);color:var(--on-paste);font-weight:600;padding:0 5px}
 /* The left end is cut from the poster: the guest's paper, ink and shapes, and what kind it is. */
@@ -308,16 +309,21 @@ span.hp-mark{background:currentColor;-webkit-mask:var(--mark) 0 0/contain no-rep
 .hp-pile i[data-stock=loud]{background:var(--stock-loud)}.hp-pile i[data-stock=watch]{background:var(--stock-watch)}.hp-pile i[data-stock=join]{background:var(--stock-join)}
 .hp-pile i[data-mine]{background:var(--tear);height:14px}
 
-/* Evening: the stubs you tore off */
-.hp-eve{display:grid;gap:0}
-.hp-eve li{display:grid;grid-template-columns:88px minmax(0,1fr);align-items:center}
-.hp-eve .hp-own{grid-column:1/-1;display:grid;grid-template-columns:88px minmax(0,1fr);align-items:center;background:var(--tear);color:var(--on-tear);min-height:52px;padding:6px 12px 6px 0;
-  -webkit-mask:radial-gradient(circle at 50% 0,#0000 var(--hole),#000 calc(var(--hole) + .5px)) 0 0/var(--pitch) 100% round no-repeat;mask:radial-gradient(circle at 50% 0,#0000 var(--hole),#000 calc(var(--hole) + .5px)) 0 0/var(--pitch) 100% round no-repeat}
-.hp-own>span:first-child{font-family:var(--font-narrow);font-weight:800;font-size:32px;line-height:1;padding-left:12px;font-feature-settings:"tnum"}
-.hp-own b{display:block;font-size:var(--body);line-height:1.3}.hp-own small{font-size:var(--small);line-height:1.3}
-.hp-own[data-maybe]{background:var(--paper);color:var(--ink)}
-.hp-eve .hp-walk{font-size:var(--small);line-height:28px;font-weight:600;grid-column:2}
-.hp-eve .hp-clash{background:var(--paste);color:var(--on-paste);font-size:var(--small);line-height:24px;font-weight:600;grid-column:1/-1;padding-left:88px}
+/* Evening: the stubs you tore off, each a pane in the colours of its poster with the holes on top.
+   A maybe is milk glass and keeps only its end in colour. */
+.hp-eve{display:grid;gap:10px}
+.hp-own{position:relative}
+.hp-own>a{position:relative;isolation:isolate;display:grid;grid-template-columns:76px minmax(0,1fr) auto;gap:0 14px;align-items:center;min-height:76px;padding:14px 16px 12px;border-radius:0 0 var(--radius) var(--radius);overflow:hidden;color:var(--gk);text-decoration:none;-webkit-mask:var(--holes-above);mask:var(--holes-above)}
+.hp-own time{font-family:var(--font-narrow);font-weight:800;font-size:30px;line-height:1;font-feature-settings:"tnum"}.hp-own time small{display:block;font:600 var(--small)/1.2 var(--font-text)}
+.hp-own b{display:block;font-family:var(--font-guest);font-weight:var(--fw);font-size:min(26px,12px/var(--cw));line-height:1.04;overflow-wrap:anywhere}
+.hp-own p{display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;margin-top:5px;font-size:var(--small);line-height:1.35;font-weight:600}.hp-own .hp-mark{height:calc(14px*var(--ms,1));max-width:130px}
+.hp-own .hp-pic{width:22px;height:22px;align-self:start}
+.hp-own i{font-style:normal;padding:1px 7px;border-radius:var(--radius);background:var(--gk);color:var(--g)}
+.hp-own[data-maybe]>a{color:var(--ink)}.hp-own[data-maybe] i{background:var(--ink);color:var(--on-ink)}
+.hp-own[data-off] b{text-decoration:line-through;text-decoration-thickness:.08em}
+@media(hover:hover){.hp-own>a:hover b{text-decoration:underline;text-decoration-thickness:.06em;text-underline-offset:.1em}}
+.hp-walk{display:flex;align-items:center;gap:6px;padding-left:106px;font-size:var(--small);line-height:1.3;font-weight:600;color:var(--ink-2)}
+.hp-walk[data-clash]{color:var(--ink)}
 
 /* Band: a plugin's note, wrapped around the event */
 .hp-band{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 12px;align-items:baseline;background:var(--paper);color:var(--ink);padding:8px 12px;font-size:var(--body);line-height:1.3}
@@ -354,7 +360,6 @@ span.hp-mark{background:currentColor;-webkit-mask:var(--mark) 0 0/contain no-rep
 @media(max-width:759px){.hp-line .hp-stub{border-radius:0 var(--radius) var(--radius) 0}}
 .hp-line .hp-line-main{padding-block:9px}.hp-lines{gap:10px}
 .hp-slip{border-radius:var(--radius);overflow:hidden}.hp-day>ul{gap:5px}
-.hp-eve .hp-own{border-radius:0 0 var(--radius) var(--radius)}
 /* Keys: what is pressed is a clear, softly rounded surface and gives way under the finger. Paper
    has straight corners, keys have round ones, so the two are never mixed up. */
 .hp-btn,.hp-key,.hp-tog{border-radius:var(--radius-key)}.hp-btn,.hp-key{background:var(--paper);box-shadow:var(--key)}.hp-btn{padding:0 18px}

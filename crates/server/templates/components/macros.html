@@ -1,7 +1,7 @@
 {% macro lines(list) %}<ul class="hp-lines">{% for l in list %}{{ l }}{% endfor %}</ul>{% endmacro %}
 
 {# By date: a heading per day, so the rows only say the time. #}
-{% macro days(list) %}<ul class="hp-lines hp-days">{% for l in list %}{% if let Some(d) = l.day %}<li class="hp-date"><span>{{ d }}</span></li>{% endif %}{{ l }}{% endfor %}</ul>{% endmacro %}
+{% macro days(list) %}{% for l in list %}{% if let Some(d) = l.day %}{% if !loop.first %}</ul></section>{% endif %}<section class="hp-dayset"><h3 class="hp-date"><span>{{ d }}</span></h3><ul class="hp-lines hp-days">{% endif %}{{ l }}{% if loop.last %}</ul></section>{% endif %}{% endfor %}{% endmacro %}
 
 {% macro wall(tickets) %}<div class="hp-wall-box"><div class="hp-wall">{% for t in tickets %}{{ t }}{% endfor %}</div></div>{% endmacro %}
 
@@ -20,7 +20,7 @@
 {% macro chips(list, name) %}<div class="hp-togs" role="group" aria-label="{{ name }}">{% for c in list %}<a class="hp-tog" href="{{ c.href }}" data-swap aria-label="{{ c.long }}"{% if c.on %} aria-current="true"{% endif %}>{% if !c.dot.is_empty() %}<i class="dot" style="background:var(--stock-{{ c.dot }})"></i>{% endif %}{{ c.label }}</a>{% endfor %}</div>{% endmacro %}
 
 {# A venue hangs out its sign: its colours, its shapes, its typeface. #}
-{% macro sign(r) %}<article class="sign{% if r.follows %} mine{% endif %}" data-face="{{ r.face }}" style="{{ r.style }}"><div>{{ r.motif|safe }}<h3 style="--word:{{ r.word }}"><a class="whole" href="/ort/{{ r.venue.id }}">{{ r.venue.name }}</a></h3>{% if !r.next.is_empty() %}<p>{{ r.next }}</p>{% endif %}<small>{{ r.venue.city }}{% if !r.venue.city.is_empty() && !r.distance.is_empty() %}, {% endif %}{{ r.distance }}{% if !r.venue.city.is_empty() || !r.distance.is_empty() %}<br>{% endif %}{% if !r.state.is_empty() %}{{ r.state }}{% else %}{{ r.events }}{% endif %}</small>{% if r.venue.profile_id.is_none() %}{% call heart("ort", r.venue.id, r.follows, r.venue.name) %}{% endif %}</div></article>{% endmacro %}
+{% macro sign(r) %}<article class="sign{% if r.follows %} mine{% endif %}" data-face="{{ r.face }}" style="{{ r.style }}"><div>{{ r.motif|safe }}<h3 style="--word:{{ r.word }}"><a class="whole" href="/ort/{{ r.venue.id }}">{% if let Some(m) = r.mark %}<span class="hp-mark" role="img" aria-label="{{ r.venue.name }}" style="{{ m }}"></span>{% else %}{{ r.venue.name }}{% endif %}</a></h3>{% if !r.next.is_empty() %}<p>{{ r.next }}</p>{% endif %}<small>{% if r.mark.is_some() %}<b aria-hidden="true">{{ r.venue.name }}</b>{% endif %}{{ r.venue.city }}{% if !r.venue.city.is_empty() && !r.distance.is_empty() %}, {% endif %}{{ r.distance }}{% if !r.venue.city.is_empty() || !r.distance.is_empty() %}<br>{% endif %}{% if !r.state.is_empty() %}{{ r.state }}{% else %}{{ r.events }}{% endif %}</small>{% if r.venue.profile_id.is_none() %}{% call heart("ort", r.venue.id, r.follows, r.venue.name) %}{% endif %}</div></article>{% endmacro %}
 
 {# People and places by name only, as large as on a programme. #}
 {% macro names(kind, list) %}<div class="bill">{% for (id, name) in list %}<div><a href="/{{ kind }}/{{ id }}"><b>{{ name }}</b></a>{% call heart(kind, id, true, name) %}</div>{% endfor %}</div>{% endmacro %}

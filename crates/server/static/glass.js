@@ -8,7 +8,7 @@
    nothing. Without a graphics card the page keeps the look from app.css. */
 (function(){
 "use strict";
-var PANES=".hp-ticket .hp-sheet,.hp-ticket .hp-stub,.hp-line-when,.sign>div,.show-sheet,.show .hp-stub",RAYS=16,POINTS=48;
+var PANES=".hp-own:not([data-maybe])>a,.hp-ticket .hp-sheet,.hp-ticket .hp-stub,.hp-line-when,.sign>div,.show-sheet,.show .hp-stub",RAYS=16,POINTS=48;
 var VERTEX="#version 300 es\nin vec2 a;void main(){gl_Position=vec4(a,0.,1.);}";
 var FRAGMENT=`#version 300 es
 precision highp float;
@@ -59,13 +59,13 @@ vec3 through(vec2 q,float nz){
   vec3 dye=mix(mix(log(beside(base,.52)),log(max(base,.0015)),smoothstep(0.,.5,side)),log(beside(base,-.60)),smoothstep(.5,1.,side));
   return exp(dye*way);
 }
-const float REACH=30.;
+const float REACH=18.;
 /* The sun stands in front of the wall. Its light goes through the pane and falls on the wall in the
    colour of the glass; the sun is a disc, so the edge is soft. */
 vec4 wall(vec2 p){
   vec2 h=pane*.5,e=abs(p-h)-h+10.;float d=-(length(max(e,0.))+min(max(e.x,e.y),0.)-10.);
   vec3 t=through(clamp(p,vec2(0),pane),1.);t+=sqrt(t)*.22*(1.-t)*exp(-abs(d-3.)/7.);
-  float a=smoothstep(-20.,16.,d)*.7;
+  float a=smoothstep(-13.,9.,d)*.55;
   vec3 s=mix(t*12.92,1.055*pow(t,vec3(1./2.4))-.055,step(.0031308,t));return vec4(s*a,a);}
 /* The sun on the rough surface: a broad matt glow (GGX), seen from in front of the window, and a
    glint on the edges that are turned to it. */
@@ -74,7 +74,7 @@ vec4 sheen(vec2 p){
   float a2=.012,g=m.z*m.z*(a2-1.)+1.,glow=a2*a2/(g*g);
   vec2 e=min(p,pane-p);float d=min(e.x,e.y);vec2 out_=e.x<e.y?vec2(sign(p.x-pane.x*.5),0):vec2(0,sign(p.y-pane.y*.5));
   float glint=(1.-smoothstep(.3,1.9,d))*pow(max(dot(out_,normalize(l.xy)),0.),2.)*.5;
-  float most=dark>.5?.24:mix(.06,.17,smoothstep(5.,9.,contrast));
+  float most=dark>.5?.15:mix(.05,.14,smoothstep(5.,9.,contrast));
   float a=glow*most*(.86+.28*noise(p*2.1))+glint;a+=(hash(p+.5)-.5)/255.;a=clamp(a,0.,1.);return vec4(a);}
 void main(){
   vec2 at=gl_FragCoord.xy-corner,p=vec2(at.x,size.y*scale-at.y)/scale;
@@ -91,9 +91,9 @@ void main(){
   vec3 n=normalize(vec3(-rough*.3-lean*bevel*1.1,1.));
   vec3 light=through(q,n.z);
   /* What lies behind, seen through a rough surface. */
-  float depth=min(84.,pane.x*.24),spin=6.2831853*hash(gl_FragCoord.xy),jitter=hash(gl_FragCoord.yx+7.),seen=0.;
+  float depth=min(40.,pane.x*.12),spin=6.2831853*hash(gl_FragCoord.xy),jitter=hash(gl_FragCoord.yx+7.),seen=0.;
   for(int i=0;i<${RAYS};i++){float u=(float(i)+jitter)/${RAYS}.,a=spin+float(i)*2.3999632,t=atan(.36*sqrt(u/(1.001-u)));
-    vec2 o=vec2(cos(a),sin(a))*tan(t*.34)*depth-n.xy*4.;seen+=textureLod(shapes,(q+o)/pane,2.).a;}
+    vec2 o=vec2(cos(a),sin(a))*tan(t*.34)*depth-n.xy*4.;seen+=textureLod(shapes,(q+o)/pane,1.).a;}
   seen*=mix(.7,.88,smoothstep(5.,8.,contrast))/${RAYS}.;
   light=mix(light,ink,dark>.5?1.-pow(1.-seen,2.2):pow(seen,2.2)*1.5);
   /* The print throws some of its colour into the pane. */
@@ -155,11 +155,13 @@ function shapes(svg,w,h){
   }
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,drawing);gl.generateMipmap(gl.TEXTURE_2D);
 }
-/* Orange is the answer: the pane of the Yes changes its dye while it is taken. */
+/* A stub that is pointed at or taken is filled with the ink of its poster, all three alike. Orange
+   is the answer: only a Yes that is taken gets it. */
 var mouse=matchMedia("(hover:hover)");
-function mine(e){return e.matches(".hp-stub[value=yes]:is(:active,.hp-pull,.hp-torn),.hp-stub[aria-pressed=true]")||mouse.matches&&e.matches(".hp-stub[value=yes]:hover")}
+function mine(e){return e.matches(".hp-stub[value=yes]:is(:active,.hp-pull,.hp-torn),.hp-stub[aria-pressed=true]")}
+function filled(e){return e.matches(".hp-stub:not(.hp-hang):is(:active,.hp-pull,.hp-torn)")||mouse.matches&&e.matches(".hp-stub:not(.hp-hang):hover")}
 function measure(e){
-  var host=e.closest(".hp-ticket,.show,.sign,.hp-line"),w=e.offsetWidth,h=e.offsetHeight;
+  var host=e.closest(".hp-ticket,.show,.sign,.hp-line,.hp-own"),w=e.offsetWidth,h=e.offsetHeight;
   if(!host||!w||!h||e.closest("[data-answer=no],.show.done"))return null;
   var css=getComputedStyle(host),stub=e.classList.contains("hp-stub"),row=e.classList.contains("hp-line-when"),whole=host.matches(".hp-ticket,.show"),
     m={e:e,w:w,h:h,x:0,y:0,W:w,H:h,base:css.getPropertyValue("--g"),ink:css.getPropertyValue("--gk"),svg:host.querySelector(".hp-motif"),open:[1,row?0:1,1,1],holes:[0,10,0],clear:stub?1:0,radius:4,small:row};
@@ -169,7 +171,9 @@ function measure(e){
     if(stub){m.x=e.offsetLeft+(form.offsetParent===e.offsetParent?0:form.offsetLeft);if(form.contains(e.offsetParent))m.x=form.offsetLeft+e.offsetLeft;m.y=m.H-h;m.open=[e.classList.contains("hp-hang")?1:0,1,1,1];m.holes=[2,pitch,-m.x]}
     else if(e.nextElementSibling){m.open=[1,1,0,1];m.holes=[1,pitch,0]}
   }
-  if(mine(e)){m.base=css.getPropertyValue("--tear");m.ink=css.getPropertyValue("--on-tear");m.svg=null;m.clear=0;m.x=-m.w*.25;m.y=-m.h*.25;m.W=m.w*1.5;m.H=m.h*1.5}
+  if(e.matches(".hp-own>a"))m.holes=[2,m.W/Math.round(m.W/10),0];
+  var own=mine(e);
+  if(own||filled(e)){var ink=m.ink;m.ink=own?css.getPropertyValue("--on-tear"):m.base;m.base=own?css.getPropertyValue("--tear"):ink;m.svg=null;m.clear=0;m.x=-m.w*.25;m.y=-m.h*.25;m.W=m.w*1.5;m.H=m.h*1.5}
   return m;
 }
 function paint(m){
@@ -191,8 +195,8 @@ function paint(m){
   if(!e.classList.contains("hp-stub")&&!e.classList.contains("hp-line-when"))sunlight(m,base,ink,lum(ink)<lum(base)?1:0);
 }
 /* Two more layers for a sheet or a sign: below it the light it lets through, above it what it
-   reflects. The first is moved, only the second is computed again when the light moves. */
-var REACH=30,lit=new Map(),light={x:0,y:0},due=false;
+   reflects. Only the second is computed again when the light moves. */
+var REACH=18,lit=new Map(),light={x:0,y:0},due=false;
 function layer(host,name,first){var c=host.querySelector(":scope>canvas."+name);if(!c){c=document.createElement("canvas");c.className=name;c.setAttribute("aria-hidden","true");if(first)host.prepend(c);else host.append(c)}return c}
 function room(w,h){if(surface.width<w||surface.height<h){surface.width=Math.max(surface.width,w);surface.height=Math.max(surface.height,h)}}
 function draw(o,w,h,W,H,n,x,y){
@@ -219,23 +223,15 @@ function shine(all){
   });
   if(!seen.length)return;room(wide,y+row);gl.uniform2f(at.sun,light.x,light.y);
   seen.forEach(function(q){gl.uniform2f(at.place,q.left,q.top);draw(q.o,q.o.W,q.o.H,q.W,q.H,2,q.x,q.y)});
-  seen.forEach(function(q){take(q.o.sheen,q.W,q.H,q.x,q.y);q.o.cast.style.transform="translate("+(14-light.x*26).toFixed(1)+"px,"+(22-light.y*26).toFixed(1)+"px)"});
+  seen.forEach(function(q){take(q.o.sheen,q.W,q.H,q.x,q.y)});
 }
-/* Scrolling moves the panes under the light, tilting the phone or moving the mouse moves the light. */
+/* Scrolling moves the panes under the light, the mouse moves the light. */
 function shift(){if(due||broken||!lit.size)return;due=true;requestAnimationFrame(function(){due=false;if(broken)return;var all=[];lit.forEach(function(o,host){if(host.isConnected)all.push([host,o]);else lit.delete(host)});shine(all)})}
-var still=matchMedia("(prefers-reduced-motion: reduce)"),level=null;
+var still=matchMedia("(prefers-reduced-motion: reduce)");
 function toward(x,y,k){
-  /* A hand is never quite still: small tremors cost nothing. */
   if(still.matches||Math.abs(x-light.x)+Math.abs(y-light.y)<.02)return;light.x+=(x-light.x)*k;light.y+=(y-light.y)*k;shift();
 }
 addEventListener("scroll",function(){if(!still.matches)shift()},{passive:true,capture:true});
-/* The way the phone is held is level, so only a change of it counts. Browsers send this only over
-   https. */
-addEventListener("deviceorientation",function(e){
-  if(e.beta===null||e.gamma===null||document.hidden)return;var b=e.beta,g=Math.max(-80,Math.min(80,e.gamma));
-  if(!level||Math.abs(b-level.b)>60){level={b:b,g:g}}level.b+=(b-level.b)*.006;level.g+=(g-level.g)*.006;
-  var c=function(d){return Math.max(-1,Math.min(1,d/28))*.3};toward(c(g-level.g),c(b-level.b),.16);
-});
 if(matchMedia("(hover:hover) and (pointer:fine)").matches)addEventListener("pointermove",function(e){toward((e.clientX/innerWidth-.5)*.34,(e.clientY/innerHeight-.5)*.34,.12)},{passive:true});
 function drop(e){
   var o=lit.get(e.parentNode);if(o&&!e.classList.contains("hp-stub")){o.cast.remove();o.sheen.remove();lit.delete(e.parentNode);e.parentNode.classList.remove("sun")}
@@ -266,7 +262,7 @@ function crack(e,points,open,loose){
   var k=kept.get(e);if(!k||!k.canvas||broken)return false;
   k.crack=points&&{points:points,open:open,loose:loose};paint(measure(e));return true;
 }
-function press(ev){var b=ev.target.closest&&ev.target.closest(".hp-stub[value=yes]");if(b&&kept.has(b)&&!b.closest("[data-busy]"))requestAnimationFrame(function(){if(kept.has(b)&&b.isConnected)paint(measure(b))})}
+function press(ev){var b=ev.target.closest&&ev.target.closest(".hp-stub");if(b&&kept.has(b)&&!b.closest("[data-busy]"))requestAnimationFrame(function(){if(kept.has(b)&&b.isConnected)paint(measure(b))})}
 ["pointerdown","pointerup","pointercancel","pointerover","pointerout"].forEach(function(n){addEventListener(n,press,true)});
 function begin(){
   if(!document.body)return;fill(document.body);
