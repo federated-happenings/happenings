@@ -81,7 +81,8 @@ function tilt(d,from,angle){
   d.dataset.side=back?"back":"front";
   face(d,!back).style.transform="";
   face(d,back).style.transform=angle?"perspective(1100px) rotateY("+(over?angle-(angle<0?-180:180):angle)+"deg) scale("+(1-.05*Math.sin(Math.min(180,Math.abs(angle))*Math.PI/180))+")":"";
-  /* Turned away from the light it is darker. */
+  /* Turned away from the light it is darker, and the light wanders over the glass. */
+  if(window.Glass&&!back)Glass.turn(face(d,false),over?angle-(angle<0?-180:180):angle);
   face(d,!back).style.filter="";face(d,back).style.filter=angle?"brightness("+(1-.22*Math.sin(Math.min(180,Math.abs(angle))*Math.PI/180)).toFixed(3)+")":"";
 }
 function settle(d,from,angle,to,speed){

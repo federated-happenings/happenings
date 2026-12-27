@@ -81,7 +81,7 @@ function wire(root,opts){
     ev.preventDefault();
     var a=b.value,f=b.closest("form"),isLine=t.classList.contains("hp-line");
     var done=function(){
-      if(opts.answer){opts.answer(t,a).then(function(n){var g=n&&!b.dataset.pulled&&n.querySelector("form button");if(g)g.focus({preventScroll:true})},function(){delete t.dataset.busy;t.classList.remove("hp-swipe","hp-settle","hp-loose");b.style.transform=b.style.clipPath=b.style.visibility=t.style.visibility="";b.classList.remove("hp-torn");delete b.dataset.pulled});return}
+      if(opts.answer){opts.answer(t,a).then(function(n){var g=n&&!b.dataset.pulled&&n.querySelector("form button");if(g)g.focus({preventScroll:true})},function(){delete t.dataset.busy;t.classList.remove("hp-swipe","hp-settle","hp-loose");b.style.transform=b.style.clipPath=b.style.visibility=t.style.visibility="";b.classList.remove("hp-torn");if(window.Glass)Glass.crack(b,null);delete b.dataset.pulled});return}
       delete t.dataset.busy;t.dataset.answer=a;f.innerHTML=isLine?lineStub(a,t.dataset.title):stubs(a,t.dataset.title);var n=f.querySelector("button");if(n)n.focus({preventScroll:true});
       t.dispatchEvent(new CustomEvent("happenings:answer",{bubbles:true,detail:{answer:a}}))};
     if(opts.tear&&a!=="open"&&!calm()&&b.animate&&(b.speed||!b.dataset.pulled)&&(a!=="maybe"||t.closest(".disc-poster"))){t.dataset.busy=1;punch(b);opts.tear(t,b,a).then(function(){t.style.zIndex="";done()});return}
@@ -103,11 +103,11 @@ function pull(root){
     if(!s.free&&!s.crack&&M&&!M.calm())s.crack=M.crack(s.b);
     if(s.crack)s.crack.to(d/28);
     if(!s.free&&d>28){s.free=true;if(navigator.vibrate)navigator.vibrate(20);
-      if(s.crack){s.b.style.clipPath=s.crack.edge;M.splinter(s.crack.box,s.b);s.crack.end();s.crack=null}}
-    if(s.free&&d<14){s.free=false;s.b.style.clipPath=""}
+      if(s.crack){s.b.style.clipPath=s.crack.edge;s.crack.off();M.splinter(s.crack.box,s.b);s.off=s.crack;s.crack=null}}
+    if(s.free&&d<14){s.free=false;s.b.style.clipPath="";if(s.off){s.off.end();s.off=null}}
     var k=s.free?1:0;s.b.style.transform="translate("+dx*k+"px,"+Math.max(-10,dy*k)+"px) rotate("+Math.max(-24,Math.min(24,dx*.08*k+(s.free?4:0)))+"deg)"});
   function end(ev){
-    if(!s||ev.pointerId!==s.id)return;var q=s;s=null;if(q.crack)q.crack.end();if(!q.moved)return;
+    if(!s||ev.pointerId!==s.id)return;var q=s;s=null;if(q.crack)q.crack.end();if(!q.moved)return;if(q.off&&!(q.free&&ev.type==="pointerup"))q.off.end();
     var stop=function(e){if(e.isTrusted){e.stopPropagation();e.preventDefault()}};q.b.addEventListener("click",stop,true);setTimeout(function(){q.b.removeEventListener("click",stop,true)},60);
     if(q.free&&ev.type==="pointerup"){
       /* It keeps the speed of the hand, in pixels a second. */

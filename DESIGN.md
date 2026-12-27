@@ -10,7 +10,7 @@ happenings is a wall of posters. Events are pasted up, news is pasted over, and 
 
 1. **What, then when, then the rest.** The headline is the picture and fills the sheet: the people at concerts and club nights, otherwise the title (see Who comes first). The date is second and always sits at the foot. Time follows the date at about half its size. Category, distance and price are small.
 2. **Size says how well it fits you.** Sheets are A-series paper. The best match is A4, good matches are A5, the rest is A6. Two A6 make one A5, two A5 make one A4, so the wall always closes without holes. Every A4 sheet says in one sentence why it is big. Only fit decides the size, never the quality of a venue's design.
-3. **Orange is yours.** `tear` appears with your decision: while you tear the Yes stub, on "Dabei", in the stack and in your evening. Before that every stub is plain paper, so the events stay the loudest thing on the wall.
+3. **Orange is yours.** `tear` appears with your decision: while you tear the Yes stub, on "Dabei", in the stack and in your evening. Before that every stub is glass in the colour of its poster, so the events stay the loudest thing on the wall.
 4. **Paste over, never erase.** A cancelled event or a new date gets a strip in `paste`. The old date stays readable below it. The interface does what the data model does: annotate, never overwrite.
 5. **The wall is ours, the posters are theirs.** Venues, organizers and artists bring their own colours, mark and motif. Format, type, the place of the date and the stubs never change. See Guests.
 6. **Every poster has an imprint.** Source and age are always one line at the foot of the detail view, in words.
@@ -58,7 +58,9 @@ Every club has a "Clubnight". What differs are the people, so they are the headl
 
 ## Shape and space
 
-- **A sheet is sandblasted, tinted glass** (`radius`, 4px, cut straight). Its colour runs from one neighbouring hue to the other at the same lightness, so text keeps its contrast (4.5:1 at every stop where the guest's own colours reach it). It has a fine matt grain, an edge that catches the light, and a shadow in its own colour. Shapes on it lie behind the glass and are out of focus. No reflections, no shine: matt is what keeps it readable. The stubs are the same pane, only clearer. Where this file says paper, it means the colour and the size of a sheet.
+- **A sheet is one pane of sandblasted, dyed glass** (`radius`, 4px, cut straight), from the top edge to the stubs. Two dyes lie next to its colour, one on each side of the hue circle, at the same lightness. The stubs are cut from the same pane and carry its colour on; they are never white. Matt, without reflections. Where this file says paper, it means the colour and the size of a sheet.
+- **The glass is computed, not painted on.** `glass.js` works it out for every pixel on the graphics card (WebGL 2): absorption by the length of the way through the dye, sixteen scattered rays to the shapes behind, light on the cut edges, holes and breaks. The dye only gets thicker towards the side on which the print stays readable. A pane is computed once and then only moved, and again while it is turned, pressed or breaks. Without a graphics card or without a script `app.css` draws a simpler pane in the same colours.
+- **A row is milk glass:** `paper` with a breath of the poster's colour.
 - **Keys have round corners** (`radius-key`, 10px). Buttons, choices, tools, hearts and fields are clear surfaces with a hairline and a small shadow (`key`). They give way under the finger (scale 0.97). Straight is paper, round is a key, so the two are never mixed up. No circles.
 - **Choices share one strip**, the chosen one is filled with `ink`.
 - No outlines. Separate things by gaps: `fold` (12px) between sheets, 10px between rows.
