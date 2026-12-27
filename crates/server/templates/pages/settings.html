@@ -21,7 +21,7 @@
 <section class="set" id="ausgeblendet"><header><h2>Ausgeblendet</h2><p>Events mit diesen Wörtern im Titel hängen nicht an deiner Wand. Beim Ort und in der Suche findest du sie weiter.</p></header>
 <div>{% if !hidden.is_empty() %}<div class="tight">{% for m in hidden %}{% call ui::hidden(m, true) %}{% endfor %}</div>{% endif %}
 <form class="put" method="post" action="/ausblenden"><label class="hp-field">Stichwort<input name="words" required minlength="3" maxlength="120" placeholder="Kinderschminken"></label><button class="hp-btn">Ausblenden</button></form></div></section>
-<section class="set"><header><h2>Folgen</h2></header><p class="p">Orten und Künstler*innen folgst du mit dem Herz. Alle zusammen stehen unter <a href="/orte">Orte</a>.</p></section>
+<section class="set"><header><h2>Folgen</h2></header><p class="p">Orten und Künstler*innen folgst du mit dem Herz. Alle zusammen stehen unter <a href="/orte">Szene</a>.</p></section>
 {% when "ansicht" %}<form id="darstellung" method="post" action="/einstellungen/ansicht" data-auto>
 <section class="set"><header><h2>Helligkeit</h2></header>
 <fieldset class="choice" aria-label="Helligkeit">{% for (v, l) in [("auto", "Wie Gerät"), ("tag", "Tag"), ("nacht", "Nacht")] %}<label><input type="radio" name="theme" value="{{ v }}"{% if s.theme.as_str() == *v %} checked{% endif %}><span>{{ l }}</span></label>{% endfor %}</fieldset></section>

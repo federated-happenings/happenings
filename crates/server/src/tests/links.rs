@@ -133,3 +133,50 @@ async fn one_form_adds_them_all() {
         "/ort/still/haeuser?suchen=1"
     );
 }
+
+#[tokio::test]
+async fn the_scene_has_a_page_for_each_kind() {
+    let site = web().await;
+    let app = app(|_| {}).await;
+    started(&app).await;
+    let houses = "H1,+Marktplatz+5,+Haan%0AH2,+Uferstra%C3%9Fe+1,+Haan";
+    let form = format!("url={site}/museum&art=haeuser&name=Fluss&haeuser={houses}");
+    add(&app, &form).await;
+    let form = format!("url={site}/tour&art=unterwegs&name=Reihe");
+    add(&app, &form).await;
+    let form = format!("url={site}/band&art=person&name=Die+Probe");
+    add(&app, &form).await;
+
+    let places = open(&app, "/orte").await.body;
+    assert!(places.contains("/ort/h1") && !places.contains(r#"href="/ort/reihe""#));
+    // Two houses, one artist, one series, three links. The main menu comes before the list.
+    let list = &places[places.find(r#"<nav class="sections""#).unwrap()..];
+    for (href, n) in [
+        ("/orte", 2),
+        ("/kuenstler", 1),
+        ("/reihen", 1),
+        ("/links", 3),
+    ] {
+        let entry = &list[list.find(&format!(r#"href="{href}""#)).unwrap()..];
+        let entry = &entry[..entry.find("</a>").unwrap()];
+        assert!(
+            entry.contains(&format!("<sup>{n}</sup>")),
+            "{href}: {entry}"
+        );
+    }
+    assert!(open(&app, "/reihen")
+        .await
+        .body
+        .contains(r#"href="/ort/reihe""#));
+    assert!(open(&app, "/kuenstler").await.body.contains("Die Probe"));
+    let links = open(&app, "/links").await.body;
+    for part in [
+        "/museum</b>",
+        ">H1</a>",
+        ">H2</a>",
+        "an wechselnden Orten",
+        ">Die Probe</a>",
+    ] {
+        assert!(links.contains(part), "{part}: {links}");
+    }
+}

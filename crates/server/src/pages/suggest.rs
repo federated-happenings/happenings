@@ -57,7 +57,7 @@ pub async fn form(app: &App, me: Profile, url: String) -> Result<Html<String>> {
     let mine = app.store.suggestions(Some(me.id)).await?;
     let person = Person::load(app, me).await?;
     html(&SuggestPage {
-        page: Page::new("Ort vorschlagen", "orte", &person).back("/orte", "Orte"),
+        page: Page::new("Ort vorschlagen", "szene", &person).back("/orte", "Orte"),
         url,
         mine: mine.into_iter().map(Wish::from).collect(),
     })
@@ -112,7 +112,7 @@ pub async fn list(State(app): State<App>, Curator(me): Curator) -> Result<Html<S
     let open = app.store.suggestions(None).await?;
     let person = Person::load(&app, me).await?;
     html(&SuggestionsPage {
-        page: Page::new("Vorschläge", "orte", &person).back("/orte", "Orte"),
+        page: Page::scene(&app, "Vorschläge", "vorschlaege", &person).await?,
         wishes: open.into_iter().map(Wish::from).collect(),
     })
 }

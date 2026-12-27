@@ -730,7 +730,7 @@ async fn artists_are_added_by_hand() {
     }
     // Without a single date they are listed, found, and survive tidying.
     app.store.tidy(Utc::now()).await.unwrap();
-    for path in ["/orte", "/suche?q=probe"] {
+    for path in ["/kuenstler", "/suche?q=probe"] {
         assert!(open(&app, path).await.body.contains(&added.location));
     }
     // The same name again is the same artist and keeps what is known.
@@ -774,6 +774,9 @@ async fn every_page_renders_with_sample_data() {
         "/dabei",
         "/orte",
         "/orte/neu",
+        "/kuenstler",
+        "/reihen",
+        "/links",
         "/jobs",
         "/kuenstler/neu",
         "/ort/hof-12",
@@ -1458,6 +1461,7 @@ async fn invited_people_get_a_role_and_suggest_venues() {
         "/agenten",
         "/netzwerk",
         "/orte/vorschlaege",
+        "/links",
     ] {
         assert_eq!(kim.open(path).await.status, StatusCode::FORBIDDEN, "{path}");
     }

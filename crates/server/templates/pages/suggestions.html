@@ -1,7 +1,7 @@
 {% extends "layout.html" %}
 {% block main %}
-<div class="narrow"><h1 class="m">Vorschläge</h1>
-{% if wishes.is_empty() %}<p class="lead">Gerade keine. Mitglieder können unter Orte welche machen.</p>{% endif %}
+<div class="scene"><h1 class="m">Vorschläge</h1>
+{% if wishes.is_empty() %}<p class="lead">Gerade keine. Mitglieder können unter Szene welche machen.</p>{% endif %}
 <div class="tight">{% for w in wishes %}<div class="row tall"><div><b>{{ w.site }}</b><small>{{ w.s.name }}, {{ w.when }}{% if !w.s.note.is_empty() %}: {{ w.s.note }}{% endif %}</small></div><div class="flex"><a class="hp-btn" data-main href="{{ w.check }}">Prüfen</a><form class="inline" method="post" action="/orte/vorschlaege/{{ w.s.id }}/ablehnen"><button class="hp-btn">Ablehnen</button></form></div></div>{% endfor %}</div>
 </div>
 {% endblock %}

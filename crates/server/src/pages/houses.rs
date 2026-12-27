@@ -68,7 +68,7 @@ pub async fn show(
     }
     let person = Person::load(&app, me).await?;
     html(&HousesPage {
-        page: Page::new("Häuser", "orte", &person).back(format!("/ort/{id}"), venue.name.clone()),
+        page: Page::new("Häuser", "szene", &person).back(format!("/ort/{id}"), venue.name.clone()),
         open,
         houses: known,
         lines: houses::lines(&offered),

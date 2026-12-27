@@ -1,0 +1,10 @@
+{% extends "layout.html" %}
+{% import "components/macros.html" as ui %}
+{% macro acts(list) %}<div class="tight">{% for a in list %}<div class="row"><div><a class="whole" href="/kuenstler/{{ a.id }}"><b>{{ a.name }}</b></a>{% if !a.next.is_empty() %}<small>{{ a.next }}</small>{% endif %}</div>{% call ui::heart("kuenstler", a.id, a.follows, a.name) %}</div>{% endfor %}</div>{% endmacro %}
+{% block main %}
+<div class="scene"><h1 class="m">Künstler*innen</h1>
+<nav class="tools start" aria-label="Hinzufügen">{% if page.curator %}{% call ui::tool("/orte/neu", "neu", "Link hinzufügen") %}{% endif %}{% call ui::tool("/kuenstler/neu", "konto", "Mit Namen hinzufügen") %}</nav>
+{% if !followed.is_empty() %}<h2>Du folgst {{ followed.len() }}</h2>{% call acts(followed) %}{% endif %}
+{% if !soon.is_empty() %}<h2>Bald in deiner Nähe</h2>{% call acts(soon) %}{% endif %}
+{% if followed.is_empty() && soon.is_empty() %}<p class="lead" style="margin-top:16px">Noch niemand. Füge jemanden hinzu, den du gern siehst.</p>{% endif %}</div>
+{% endblock %}

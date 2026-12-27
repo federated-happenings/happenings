@@ -375,3 +375,5 @@ document.addEventListener("click",function(e){
       else if(x.name!=="NotAllowedError"&&x.name!=="AbortError")toast(x.message)});
 });
 })();
+/* The strip of Szene begins with the page that is open. */
+(function(){var on=document.querySelector(".strip-list>.sections [aria-current]");if(on)on.parentNode.scrollLeft=on.offsetLeft-on.parentNode.clientWidth/2+on.offsetWidth/2})();
