@@ -2,6 +2,8 @@
 
 A plugin looks at events and may add a note to them, such as which Sustainable Development Goals an event is about. The note hangs below the event as a band with the plugin's name. It never changes the event.
 
+*Aktuell* can be narrowed to what a plugin says, in all three views: to everything it has a note about, or to single tags. The choice is part of the address (`/?hinweis=sdg:4,sdg:12`). Tags of one plugin add up; of several plugins each has to agree. A tag below an event leads to all others that have it.
+
 ## Install
 
 *Einstellungen → Plugins* lists what is in the [directory](https://github.com/federated-happenings/plugins) and what each plugin reads. Nothing is installed or updated until you press the button. *Entfernen* takes the plugin's notes along.
@@ -38,6 +40,8 @@ Out, as `address << 32 | size`: `null`, or
 ```json
 {"text": "One sentence for people.", "tags": [{"id": "sdg:12", "label": "12 Nachhaltiger Konsum"}]}
 ```
+
+Tags are what people filter by, so use few and give the same `id` the same `label` every time. An `id` with a comma cannot be chosen. Labels that begin with a number are sorted by it.
 
 The manifest is TOML in a custom section named `happenings`, so that a plugin is one file:
 
