@@ -6,6 +6,7 @@
 
 use crate::EventCandidate;
 use chrono::{DateTime, Duration, Utc};
+use std::collections::HashSet;
 
 /// What matching needs to know about a stored event.
 #[derive(Debug, Clone)]
@@ -91,8 +92,12 @@ pub fn suspicion(a: Side<'_>, b: Side<'_>, same_venue: bool) -> Option<String> {
             let ends = |s: Side<'_>| s.end_date.unwrap_or(s.start_date);
             let overlap = a.start_date <= ends(b) && b.start_date <= ends(a);
             let enough = if same_venue { UNCLEAR } else { SAME };
-            return (overlap && alike >= enough)
-                .then(|| format!("days overlap, title similarity {alike:.2}"));
+            if overlap && alike >= enough {
+                return Some(format!("days overlap, title similarity {alike:.2}"));
+            }
+            let same_end = (ends(a) - ends(b)).abs() < Duration::hours(26);
+            return (overlap && same_venue && (same_end || named(a, b)))
+                .then(|| "same venue, same people or last day".into());
         }
         // An opening is not the exhibition, a concert not the festival.
         (true, false) | (false, true) => return None,
@@ -110,7 +115,15 @@ pub fn suspicion(a: Side<'_>, b: Side<'_>, same_venue: bool) -> Option<String> {
     if alike >= UNCLEAR {
         return Some(format!("same venue and day, title similarity {alike:.2}"));
     }
-    let named = |who: Side<'_>, other: Side<'_>| {
+    if named(a, b) {
+        return Some("same venue and day, same people".into());
+    }
+    (timed && apart <= Duration::minutes(30)).then(|| "same venue and time".into())
+}
+
+/// Does one of them name somebody who plays at the other?
+fn named(a: Side<'_>, b: Side<'_>) -> bool {
+    let one_way = |who: Side<'_>, other: Side<'_>| {
         let there = [other.title]
             .into_iter()
             .chain(other.performers.iter().map(String::as_str))
@@ -121,10 +134,27 @@ pub fn suspicion(a: Side<'_>, b: Side<'_>, same_venue: bool) -> Option<String> {
             !p.is_empty() && there.contains(&format!(" {p} "))
         })
     };
-    if named(a, b) || named(b, a) {
-        return Some("same venue and day, same people".into());
+    one_way(a, b) || one_way(b, a)
+}
+
+/// The same for two entries of one source. It tells its events apart, so much has to fit: the
+/// same start, and at least two people and half of the shorter line-up at both.
+pub fn listed_twice(a: Side<'_>, b: Side<'_>) -> Option<String> {
+    let run = |s: Side<'_>| is_run(s.start_date, s.end_date);
+    if run(a) || run(b) || a.all_day || b.all_day {
+        return None;
     }
-    (timed && apart <= Duration::minutes(30)).then(|| "same venue and time".into())
+    if (a.start_date - b.start_date).abs() > Duration::minutes(30) {
+        return None;
+    }
+    let names = |s: Side<'_>| -> HashSet<String> {
+        let names = s.performers.iter().map(|p| normalize(p));
+        names.filter(|p| !p.is_empty()).collect()
+    };
+    let (a, b) = (names(a), names(b));
+    let both = a.intersection(&b).count();
+    (both >= 2 && both * 2 >= a.len().min(b.len()))
+        .then(|| format!("one source, same start, {both} people at both"))
 }
 
 /// Lasts for days, like an exhibition.
@@ -321,6 +351,24 @@ mod tests {
     }
 
     #[test]
+    fn a_source_may_list_a_night_twice() {
+        let night = ["Moiré", "DJ Kork", "Rasterfeld"].map(str::to_owned);
+        let longer = ["moiré", "Pia", "DJ Kork", "Jo", "Mira"].map(str::to_owned);
+        let side = |hour, performers| Side {
+            title: "Clubnight",
+            start_date: at(hour),
+            end_date: None,
+            all_day: false,
+            performers,
+        };
+        let twice = |a, b| listed_twice(a, b).is_some();
+        assert!(twice(side(20, &night), side(20, &longer)));
+        assert!(!twice(side(18, &night), side(20, &longer)));
+        assert!(!twice(side(20, &night[..1]), side(20, &longer)));
+        assert!(!twice(side(20, &[]), side(20, &[])));
+    }
+
+    #[test]
     fn asks_about_what_may_be_one() {
         let who = ["Lotte Fluss".to_owned()];
         let side = |title, hour, performers| Side {
@@ -350,5 +398,20 @@ mod tests {
         let mut festival = concert;
         festival.end_date = Some(at(20) + Duration::days(3));
         assert!(!asked(concert, festival, true));
+        // Exhibitions: a title in another language, but the same last day.
+        let run = |title, days| Side {
+            end_date: Some(at(20) + Duration::days(days)),
+            ..side(title, 10, &[])
+        };
+        assert!(asked(
+            run("Recent Works", 60),
+            run("Neue Arbeiten", 60),
+            true
+        ));
+        assert!(!asked(
+            run("Recent Works", 60),
+            run("Neue Arbeiten", 90),
+            true
+        ));
     }
 }

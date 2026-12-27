@@ -641,14 +641,16 @@ impl Store {
         c: &EventCandidate,
         by: Option<i64>,
     ) -> Result<i64> {
-        let id = self.create(venue, c, by).await?;
+        let id = self.create(None, venue, c, by).await?;
         self.record(channel, id, c).await?;
         Ok(id)
     }
 
     /// The event alone. Whoever calls this gives it an observation.
+    /// `number`: it had this one before.
     pub(crate) async fn create(
         &self,
+        number: Option<i64>,
         venue: &str,
         c: &EventCandidate,
         by: Option<i64>,
@@ -659,10 +661,11 @@ impl Store {
         let id = sqlx::query(
             "INSERT INTO event (id, title, schema_type, start_date, end_date, all_day, door_time, status,
                 venue_id, description, url, ticket_url, price, visibility, profile_id, sales, created_at, updated_at)
-             VALUES ((SELECT max(coalesce((SELECT max(id) FROM event), 0),
-                coalesce((SELECT max(old_id) FROM merged), 0)) + 1),
+             VALUES (coalesce(?, (SELECT max(coalesce((SELECT max(id) FROM event), 0),
+                coalesce((SELECT max(old_id) FROM merged), 0)) + 1)),
                 ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
+        .bind(number)
         .bind(&c.title)
         .bind(c.schema_type.as_str())
         .bind(c.start_date)

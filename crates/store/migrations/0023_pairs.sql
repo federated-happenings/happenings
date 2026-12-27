@@ -33,7 +33,8 @@ CREATE TABLE observation_new (
     raw_hash        TEXT NOT NULL,
     extract_json    TEXT NOT NULL,
     observed_at     TEXT NOT NULL,
-    echo            INTEGER NOT NULL DEFAULT 0
+    echo            INTEGER NOT NULL DEFAULT 0,
+    was             INTEGER                 -- number of the event it belonged to before a merger
 );
 INSERT INTO observation_new (id, channel_id, event_id, source_uid, source, extractor, model,
         raw_hash, extract_json, observed_at)
