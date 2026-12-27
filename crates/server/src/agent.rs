@@ -337,6 +337,19 @@ pub async fn ask_same(
         .await
 }
 
+/// One question with a schema of its own, for whatever is not worth a function here.
+pub async fn ask_json(
+    app: &App,
+    model: &Model,
+    system: &str,
+    schema: Value,
+    question: &str,
+) -> Result<String> {
+    let _my_turn = model.my_turn(None).await?;
+    spend(app, model, None).await?;
+    model.ask(system, schema, question).await
+}
+
 /// The words on a picture (picture.rs).
 pub async fn look(app: &App, model: &Model, picture: &str) -> Result<String> {
     let _my_turn = model.my_turn(None).await?;

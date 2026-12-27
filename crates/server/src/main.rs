@@ -25,11 +25,13 @@ mod passkey;
 mod picture;
 mod plugins;
 mod present;
+mod profile;
 mod progress;
 mod publish;
 mod reader;
 mod research;
 mod schedule;
+mod search;
 mod share;
 mod style;
 #[cfg(test)]

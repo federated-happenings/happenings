@@ -18,9 +18,11 @@ pub mod mutes;
 mod network;
 mod operate;
 mod plugins;
+mod profiles;
 mod suggest;
 pub mod venues;
 mod wall;
+mod websearch;
 
 use crate::error::Result;
 use crate::present::Person;
@@ -68,6 +70,8 @@ pub fn router(app: App) -> Router {
         .route("/kuenstler/{id}/lesen", post(artists::read_now))
         .route("/kuenstler/{id}/wer", post(artists::who))
         .route("/kuenstler/{id}/links", post(artists::links))
+        .route("/kuenstler/{id}/recherche", post(profiles::ask))
+        .route("/kuenstler/{id}/profil", post(profiles::judge))
         .route("/kuenstler/{id}", get(events::artist))
         .route("/kuenstler/{id}/folgen", post(events::follow_artist))
         .route("/kuenstler/{id}/aussehen", post(events::dress_artist))
@@ -156,6 +160,7 @@ pub fn router(app: App) -> Router {
         .route("/agenten", get(agents::show))
         .route("/agenten/modell", post(agents::set_model))
         .route("/agenten/modell/testen", post(agents::test_model))
+        .route("/agenten/suche", post(websearch::set))
         .route("/agenten/schluessel", post(agents::set_key))
         .route("/agenten/verleihen", post(agents::lend))
         .route("/agenten/helfer", post(agents::helper))
