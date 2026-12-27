@@ -397,3 +397,5 @@ html[data-theme=nacht]{--tint:9%}@media(prefers-color-scheme:dark){html:not([dat
 /* The sun: its light through the pane on the wall, and what the matt surface reflects. */
 .sun{position:relative;isolation:isolate;filter:none}.cast,.sheen{position:absolute;pointer-events:none}.cast{z-index:-1}.sheen{z-index:1;border-radius:var(--radius)}
 .hp-ticket:has(.hp-pull,.hp-torn)>.sheen,.disc[data-turning="1"] .sheen,.hp-loose-paper>.cast{visibility:hidden}
+/* That light lies on the wall, not on the words that follow. */
+:where(#main h2,#main .signs+*){position:relative;z-index:1}
