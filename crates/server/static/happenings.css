@@ -120,9 +120,7 @@ button{font:inherit;color:inherit;border:0;border-radius:0;background:none;paddi
 [data-stock=loud]{--st:var(--stock-loud);--si:var(--on-stock)}
 [data-stock=watch]{--st:var(--stock-watch);--si:var(--on-stock)}
 [data-stock=join]{--st:var(--stock-join);--si:var(--on-stock)}
-.hp-sheet{--pad:10px;--cap:32cqi;--date:18cqi;flex:1;min-height:0;padding:var(--pad);display:flex;flex-direction:column;background:var(--gp,var(--st));color:var(--gi,var(--si));overflow:hidden;
-  -webkit-mask:radial-gradient(circle at 50% 100%,#0000 var(--hole),#000 calc(var(--hole) + .5px)) 0 100%/var(--pitch) 100% round no-repeat;
-  mask:radial-gradient(circle at 50% 100%,#0000 var(--hole),#000 calc(var(--hole) + .5px)) 0 100%/var(--pitch) 100% round no-repeat}
+.hp-sheet{--pad:10px;--cap:32cqi;--date:18cqi;flex:1;min-height:0;padding:var(--pad);display:flex;flex-direction:column;background:var(--gp,var(--st));color:var(--gi,var(--si));overflow:hidden}
 [data-size=a5] .hp-sheet{--cap:20cqi;--date:12.5cqi}
 [data-size=a4] .hp-sheet{--pad:14px}
 /* Shapes behind the text, pale enough to read on */
@@ -163,9 +161,15 @@ span.hp-mark{background:currentColor;-webkit-mask:var(--mark) 0 0/contain no-rep
 
 /* Stubs: scissor cuts between them, perforation above them */
 .hp-stubs{display:flex;gap:2px;margin:0;height:44px;flex:none;align-items:stretch;position:relative}
-.hp-stub{flex:1 1 0;min-width:44px;padding:3px 4px 0;background:var(--paper);color:var(--ink);font-family:var(--font-narrow);font-weight:800;font-size:min(16px,9.6cqi);line-height:1;transform-origin:0 0;
-  -webkit-mask:radial-gradient(circle at 50% 0,#0000 var(--hole),#000 calc(var(--hole) + .5px)) 0 0/var(--pitch) 100% round no-repeat;
-  mask:radial-gradient(circle at 50% 0,#0000 var(--hole),#000 calc(var(--hole) + .5px)) 0 0/var(--pitch) 100% round no-repeat}
+.hp-stub{flex:1 1 0;min-width:44px;padding:3px 4px 0;background:var(--paper);color:var(--ink);font-family:var(--font-narrow);font-weight:800;font-size:min(16px,9.6cqi);line-height:1;transform-origin:0 0}
+/* Holes: whole ones, punched through sheet and stubs at once, in the colour that lies behind.
+   The stubs overlap the sheet by a pixel, so nothing shines through between them. */
+.hp-stubs{margin-top:-1px}
+.hp-stubs::before,.hp-line form::before,.hp-line .hp-stub+.hp-stub::before{content:"";position:absolute;z-index:2;pointer-events:none;--dot:radial-gradient(circle closest-side,var(--behind,var(--wall)) calc(100% - .4px),#0000)}
+.hp-stubs::before{inset:calc(-1*var(--hole)) 0 auto;height:calc(2*var(--hole));background:var(--dot) 0 0/var(--pitch) 100% round no-repeat}
+[data-answer=no]>.hp-stubs::before{display:none}
+.hp-stubs>.hp-stub+.hp-stub::before{content:"";position:absolute;left:-2px;top:0;width:2px;height:1px;background:var(--behind,var(--wall))}.hp-stubs>.hp-stub{position:relative}
+.hp-stub:is(.hp-pull,.hp-torn,.hp-hang){-webkit-mask:radial-gradient(circle at 50% 0,#0000 var(--hole),#000 calc(var(--hole) + .5px)) 0 0/var(--pitch) 100% round no-repeat;mask:radial-gradient(circle at 50% 0,#0000 var(--hole),#000 calc(var(--hole) + .5px)) 0 0/var(--pitch) 100% round no-repeat}
 /* Paper until you tear it: orange means yours, so it appears with the decision. */
 .hp-stub[value=yes]:active,.hp-stub[value=yes].hp-pull,.hp-stub[value=yes].hp-torn{background:var(--tear);color:var(--on-tear)}
 @media (hover:hover){.hp-stub[value=yes]:hover{background:var(--tear);color:var(--on-tear)}}
@@ -222,30 +226,30 @@ span.hp-mark{background:currentColor;-webkit-mask:var(--mark) 0 0/contain no-rep
 .hp-line .hp-line-when{display:grid;align-content:center;justify-items:center;gap:2px;font-family:var(--font-narrow);font-weight:800;font-size:20px;line-height:.9;font-feature-settings:"tnum";background:var(--gp,var(--st));color:var(--gi,var(--si));position:relative;isolation:isolate;overflow:hidden;padding:5px 2px}
 .hp-line-when .hp-pic{margin-top:2px}
 .hp-line-when small{font:600 var(--small)/1.2 var(--font-text)}
-.hp-line-main{padding:5px 12px;display:grid;grid-template-columns:minmax(0,1fr) fit-content(40%);column-gap:12px;align-content:center;align-items:start;
-  -webkit-mask:radial-gradient(circle at 100% 50%,#0000 var(--hole),#000 calc(var(--hole) + .5px)) 100% 0/100% var(--pitch) no-repeat round;
-  mask:radial-gradient(circle at 100% 50%,#0000 var(--hole),#000 calc(var(--hole) + .5px)) 100% 0/100% var(--pitch) no-repeat round}
+.hp-line-main{padding:5px 12px;display:grid;grid-template-columns:minmax(0,1fr) fit-content(40%);column-gap:12px;align-content:center;align-items:start}
 .hp-line-main>b{font-family:var(--font-guest);font-weight:var(--fw);font-size:min(21px,10px/var(--cw));line-height:1.08;overflow-wrap:anywhere}
 .hp-about{grid-column:1;display:flex;flex-wrap:wrap;gap:1px 12px;margin-top:3px;font-size:var(--small);line-height:1.35;color:var(--ink-2)}
 .hp-where .hp-pic{width:12px;height:12px;margin-right:4px;vertical-align:-1.5px}.hp-where .hp-mark{display:inline-block;vertical-align:-2px;margin-right:2px}
 .hp-where strong,.hp-where .hp-mark{color:var(--ink);font-weight:700}.hp-line .hp-mark{height:calc(13px*var(--ms,1));max-width:110px}
 .hp-line-main .hp-far{grid-column:2;grid-row:1/3;align-self:center;display:grid;gap:3px;justify-items:end;text-align:right;color:var(--ink);line-height:1.3;font-size:var(--small);font-weight:600}
-.hp-line form{margin:0;display:flex;gap:2px;min-width:52px;background:none}
+.hp-line form{margin:0 0 0 -1px;display:flex;gap:2px;min-width:53px;background:none}
 /* A finger swipes for the other two. */
 .hp-line .hp-stub:not([value=yes]){display:none}.hp-line .hp-stub{flex:0 0 52px}
 @media(min-width:760px){.hp-line .hp-stub:not([value=yes]){display:block}.hp-line .hp-stub[value=maybe]{flex-basis:78px}}
-.hp-line .hp-stub{min-width:0;font-size:16px;padding:0 0 0 3px;-webkit-mask:radial-gradient(circle at 0 50%,#0000 var(--hole),#000 calc(var(--hole) + .5px)) 0 0/100% var(--pitch) no-repeat round;
-  mask:radial-gradient(circle at 0 50%,#0000 var(--hole),#000 calc(var(--hole) + .5px)) 0 0/100% var(--pitch) no-repeat round}
+.hp-line .hp-stub{position:relative;min-width:0;font-size:16px;padding:0 0 0 3px}
+.hp-line form::before,.hp-line .hp-stub+.hp-stub::before{inset:0 auto 0 calc(-1*var(--hole));width:calc(2*var(--hole));background:var(--dot) 0 0/100% var(--pitch) no-repeat round}
+.hp-line .hp-stub+.hp-stub::before{left:calc(-1*var(--hole) - 1px)}
+.hp-line .hp-stub:is(.hp-pull,.hp-torn){-webkit-mask:none;mask:none}
 .hp-line .hp-gap{flex-direction:column;justify-content:center;font-size:var(--small)}.hp-line .hp-gap b{font-size:var(--body)}.hp-line .hp-back{min-height:24px}
 .hp-line .hp-tag{margin-top:2px;justify-self:stretch;height:16px;background:var(--paste);color:var(--on-paste);font:600 var(--small)/16px var(--font-text);text-align:center}
 
 /* Swiping: the strip follows the finger, below it lies the answer it would be. */
 .hp-line::before{content:attr(data-say);position:absolute;inset:0;display:none;align-items:center;padding:0 16px;font-family:var(--font-narrow);font-weight:800;font-size:23px}
-.hp-swipe{overflow:hidden;background:var(--wall-bare);color:var(--ink-2);user-select:none;-webkit-user-select:none}.hp-swipe::before{display:flex}
+.hp-swipe{--behind:var(--wall-bare);overflow:hidden;background:var(--wall-bare);color:var(--ink-2);user-select:none;-webkit-user-select:none}.hp-swipe::before{display:flex}
 .hp-swipe[data-side=left]::before{justify-content:flex-end}
 .hp-swipe>*{transform:translateX(var(--dx,0));color:var(--ink)}
-.hp-swipe.hp-loose[data-would=yes]{background:var(--tear);color:var(--on-tear)}
-.hp-swipe.hp-loose:is([data-would=maybe],[data-would=no]){background:var(--ink);color:var(--wall)}
+.hp-swipe.hp-loose[data-would=yes]{--behind:var(--tear);background:var(--tear);color:var(--on-tear)}
+.hp-swipe.hp-loose:is([data-would=maybe],[data-would=no]){--behind:var(--ink);background:var(--ink);color:var(--wall)}
 .hp-settle>*{transition:transform .18s ease-out}
 
 /* Calendar: all days side by side in one band that scrolls sideways. A day with events is as

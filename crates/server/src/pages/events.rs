@@ -22,7 +22,7 @@ use chrono_tz::Tz;
 use happenings_core::look::{self, Face};
 use happenings_core::{matching, Answer, SchemaType};
 use happenings_poster::Format;
-use happenings_store::{EventRow, Role, Venue, Wears};
+use happenings_store::{EventRow, Role, Wears};
 use serde::{Deserialize, Serialize};
 
 /// Events offered as the same, at most.
@@ -94,10 +94,6 @@ struct EventPage {
     ticket: Ticket,
     event: EventRow,
     facts: Facts,
-    venue: Venue,
-    distance: String,
-    follows_venue: bool,
-    map: Option<String>,
     reasons: Vec<Why>,
     sources: Vec<Source>,
     share: Share,
@@ -387,12 +383,6 @@ pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
         back: Back::of(&app, &show, &event).await?,
         ticket,
         facts: Facts::of(&event, app.config.tz).beyond_the_sheet(),
-        distance: person
-            .km(Some(&venue))
-            .map(labels::distance)
-            .unwrap_or_default(),
-        follows_venue: person.follows.venues.contains(&venue.id),
-        map: labels::route(&venue),
         reasons,
         sources,
         share: share::link(&app, &event, &venue).await?,
@@ -426,7 +416,6 @@ pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
             all.into_iter().find(|h| h.id == m.id)
         }),
         dress,
-        venue,
         event,
     })?
     .into_response())

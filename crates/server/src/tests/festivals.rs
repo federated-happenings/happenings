@@ -141,7 +141,9 @@ async fn whom_you_saw_counts_not_everybody() {
     }
     let page = open(&app, "/event/2").await.body;
     assert!(page.contains("Du hast Ada Umspann schon gesehen."));
-    assert!(!open(&app, "/event/3").await.body.contains("schon gesehen"));
+    // Its neighbour's row may say so, its own reasons do not.
+    let page = open(&app, "/event/3").await.body;
+    assert!(!page.contains("schon gesehen."));
 }
 
 #[tokio::test]

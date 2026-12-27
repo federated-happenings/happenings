@@ -55,25 +55,44 @@ input[type=color]::-webkit-color-swatch-wrapper{padding:0}input[type=color]::-we
 .disc-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px;min-height:var(--hit)}.disc-head h1{font-size:32px;margin:0;flex:none}
 .disc .hp-ticket{width:100%}
 .disc-next{display:none}
-/* What kind of evening: a strip of the poster with the pictogram, the kind and its genres. */
-.kinds{position:relative;isolation:isolate;overflow:hidden;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;min-height:64px;padding:12px;margin-bottom:16px;background:var(--gp,var(--st));color:var(--gi,var(--si));font-family:var(--font-guest);font-weight:var(--fw)}
-.kinds .hp-pic{width:32px;height:32px}.kinds b{font-size:min(32px,13px/var(--cw));line-height:1;font-weight:inherit;margin-right:auto}
-.kinds ul{display:flex;flex-wrap:wrap;gap:6px}.kinds li{padding:5px 10px;border:2px solid;font-size:min(20px,8.5px/var(--cw));line-height:1.1;background:var(--gp,var(--st))}
-.guest .kinds{background:var(--ink);color:var(--wall)}.guest .kinds li{background:var(--ink)}
-.disc-about .kinds{margin:0}
-.act b{font-family:var(--font-guest);font-weight:var(--fw);font-size:min(24px,11px/var(--cw));line-height:1.1}
+/* What kind of evening: a strip of the poster, the genres as large as a headline. */
+.kinds{position:relative;isolation:isolate;overflow:hidden;padding:14px 14px 16px;margin-bottom:20px;background:var(--gp,var(--st));color:var(--gi,var(--si))}
+.kinds p{display:flex;align-items:center;gap:8px;font-weight:700}.kinds .hp-pic{width:20px;height:20px}
+.kinds ul{margin-top:8px;font-family:var(--font-guest);font-weight:var(--fw);font-size:min(44px,17px/var(--cw));line-height:var(--lh);letter-spacing:-.01em}
+.kinds:not(:has(ul)) p{font-family:var(--font-guest);font-weight:var(--fw);font-size:min(32px,13px/var(--cw));line-height:1}.kinds:not(:has(ul)) .hp-pic{width:28px;height:28px}.kinds li{display:inline}.kinds li:not(:last-child)::after{content:", "}
+.guest .kinds{background:var(--ink);color:var(--wall)}
+.disc-about .kinds{margin:0;padding:10px 12px 12px}.disc-about .kinds:has(ul) ul,.disc-about .kinds p{font-size:min(30px,12px/var(--cw))}.disc-about .kinds:has(ul) p{font-size:var(--body)}.disc-about .kinds ul{margin-top:4px}
+
+/* The page of one event is set like a programme: size and room instead of boxes. Only what
+   can be pressed or torn has a surface. */
+.story h2,.disc-about h3{font:700 var(--body)/1.3 var(--font-text);color:var(--ink-2);margin:36px 0 8px}
+.disc-about h3{margin:8px 0 -6px}
+.bill{display:grid;gap:14px;max-width:520px}.bill>div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center}
+.bill a{text-decoration:none}.bill b{display:block;font-family:var(--font-guest);font-weight:var(--fw);font-size:min(34px,14px/var(--cw));line-height:1;letter-spacing:-.01em;overflow-wrap:anywhere}
+.bill small{display:block;margin-top:4px;font-size:var(--body);line-height:1.3;color:var(--ink-2)}
+.disc-about .bill{gap:10px}.disc-about .bill b{font-size:min(26px,11px/var(--cw))}.disc-about .bill small{margin-top:2px;font-size:var(--small)}
+@media(hover:hover){.bill a:hover b{text-decoration:underline;text-decoration-thickness:.06em;text-underline-offset:.1em}}
+.heart{display:grid;place-items:center;width:44px;height:44px;margin-right:-8px;position:relative}.heart svg{width:26px;height:26px;overflow:visible}
+.heart path{fill:none;stroke:currentColor;stroke-width:2.4;transition:fill .15s}.heart[aria-pressed=true] path{fill:currentColor}.heart:active svg{transform:scale(1.2)}
+.buy{display:flex;justify-content:space-between;align-items:center;gap:16px;min-height:60px;padding:0 16px;margin-top:20px;background:var(--ink);color:var(--on-ink);font-family:var(--font-narrow);font-weight:800;font-size:26px;line-height:1;text-decoration:none}
+.buy[data-had]{background:var(--paper);color:var(--ink)}.buy span+span{font-size:20px;text-align:right}
+.tools{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);margin:12px 0 4px}.tools form{display:grid}
+.tools a,.tools button{display:grid;justify-items:center;align-content:center;gap:6px;min-height:60px;font-size:var(--small);font-weight:600;line-height:1.2;color:var(--ink);text-decoration:none}.tools svg{width:24px;height:24px;fill:currentColor}
+.story .lead{font-size:19px;line-height:1.45}
+.fine{margin-top:44px}.fine .fold{margin:0}.fine .fold>summary{background:none;padding:0;min-height:44px;font-weight:600;color:var(--ink-2)}
+@media(max-width:759px){.bleed{margin:0 -12px}.story .kinds{margin-inline:-12px;margin-top:-16px}.guest .bleed .hp-sheet{padding-inline:12px}.bleed [data-answer=no]>.hp-stubs{padding-inline:12px}}
+@media(min-width:760px){.story{grid-template-columns:minmax(0,400px) minmax(0,680px);gap:40px}.bleed{position:sticky;top:calc(var(--bar) + 8px)}.disc-about .hp-line .hp-stub:not([value=yes]){display:none}}
 /* Its back lies on the sheet, between the count and the stubs. */
 @media(max-width:759px){
 .disc-about{position:absolute;inset:calc(var(--hit) + 12px) 0 52px;z-index:1;background:var(--paper);color:var(--ink);padding:16px;overflow:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:12px}
-.disc-about .row{background:var(--wall);flex:none}.disc-about .row .hp-btn{background:var(--paper)}.disc-about .flex .hp-btn,.disc-about .strip{background:var(--wall);color:var(--ink)}.disc-about .facts{--paper:var(--wall);flex:none}
+.disc-about .row{background:var(--wall);flex:none}.disc-about .row .hp-btn{background:var(--paper)}.disc-about .flex .hp-btn,.disc-about .strip{background:var(--wall);color:var(--ink)}.disc-about .facts,.disc-about .hp-lines{--paper:var(--wall);flex:none}.disc-about{--behind:var(--paper)}
 .disc[data-side=front] .disc-about,.disc[data-side=back] .hp-sheet{visibility:hidden}
 .disc .hp-sheet,.disc-about{touch-action:pan-y;user-select:none;-webkit-user-select:none;backface-visibility:hidden}
 /* With a script the hand turns it; the link stays for keyboards and readers. */
 .turns .flip:not(:focus-visible){position:absolute;width:1px;height:1px;min-height:0;padding:0;overflow:hidden;clip-path:inset(50%)}
 }
 .disc-about h2{font-size:32px;line-height:.95;margin:0}
-.disc-about h3{font-family:var(--font-narrow);font-weight:800;font-size:20px;line-height:1;margin:6px 0 -4px}.disc-about>*{flex:none}
-:is(.disc-about,.two) .row a{text-decoration:none}:is(.disc-about,.two) .row div>a b,:is(.disc-about,.two) .row>a b{text-decoration:underline;text-underline-offset:3px}
+.disc-about>*{flex:none}
 .told{max-width:62ch;white-space:pre-line}
 @media(min-width:760px){
 .disc{max-width:1240px;margin:0;grid-template-columns:min(46%,440px,max(300px,calc((100dvh - var(--bar) - 124px)/1.414))) minmax(0,1fr);align-items:start}

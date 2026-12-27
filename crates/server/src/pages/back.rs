@@ -3,7 +3,7 @@
 use super::events::{told, Facts};
 use crate::error::Result;
 use crate::labels;
-use crate::present::{Presenter, World};
+use crate::present::{Line, Presenter, World};
 use crate::App;
 use chrono::{DateTime, NaiveDate, Utc};
 use happenings_core::Answer;
@@ -21,13 +21,6 @@ pub struct Act {
     pub follows: bool,
     /// Genres, whether they saw them, and where else they play.
     pub about: Vec<String>,
-}
-
-/// Another event, as a link with small print.
-pub struct Also {
-    pub id: i64,
-    pub title: String,
-    pub when: String,
 }
 
 #[derive(Default)]
@@ -49,9 +42,9 @@ pub struct Back {
     pub map: Option<String>,
     pub organisers: Vec<(String, String)>,
     /// What they said yes or maybe to on that day.
-    pub same_day: Vec<Also>,
+    pub same_day: Vec<Line>,
     /// What else comes at this venue.
-    pub there: Vec<Also>,
+    pub there: Vec<Line>,
     pub reasons: Vec<String>,
     pub tickets: Option<String>,
     pub website: Option<String>,
@@ -108,39 +101,15 @@ impl Back {
             });
         }
 
-        let also = |o: &EventRow, small: String| Also {
-            id: o.id,
-            title: show.poster(o).first(3),
-            when: small,
-        };
         let same_day = others()
             .filter(|o| {
                 !e.is_run() && !o.is_run() && day(o.start_date, tz) == day(e.start_date, tz)
             })
-            .filter_map(|o| {
-                let said = match person.answer(o.id) {
-                    Answer::Yes => "Dabei",
-                    Answer::Maybe => "Vielleicht",
-                    _ => return None,
-                };
-                let parts = [
-                    Some(said.to_owned()),
-                    (!o.all_day)
-                        .then_some(o.start_date)
-                        .map(|t| labels::time(t, tz)),
-                    place(o),
-                ];
-                Some(also(
-                    o,
-                    parts.into_iter().flatten().collect::<Vec<_>>().join(", "),
-                ))
-            })
-            .collect();
-        let there = others()
-            .filter(|o| o.venue_id == e.venue_id && !person.hides(o))
-            .take(THERE)
-            .map(|o| also(o, when(o)))
-            .collect();
+            .filter(|o| matches!(person.answer(o.id), Answer::Yes | Answer::Maybe));
+        let same_day = show.lines(same_day);
+        let there = others().filter(|o| o.venue_id == e.venue_id && !person.hides(o));
+        let mut there = show.lines(there.take(THERE));
+        there.iter_mut().for_each(Line::at_home);
 
         let read = app.store.observations(e.id).await?.into_iter().next();
         let facts = Facts::of(e, tz);

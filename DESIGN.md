@@ -61,6 +61,8 @@ Every club has a "Clubnight". What differs are the people, so they are the headl
 - Paper is cut straight: `radius-cut` is 0. The only round things are punched holes and the venue seal.
 - No outlines, no shadows, no gradients, no dividers. Separate things by gaps: `cut` (2px) inside one object, `fold` (6px) between sheets.
 - **Perforation means: this can be torn.** Never use it as decoration. A plain 2px gap is a scissor cut.
+- **One row of holes.** The perforation is punched through sheet and stubs at once: whole holes in the colour behind them, never two rows of halves that have to meet.
+- **A surface means you can press or tear it.** What is only read (who plays, where, the text) stands on the wall without a box and gets its rank by size and room. A page of grey boxes of the same size looks unfinished, because nothing in it is more important than the rest.
 - **Close, not cramped.** A tool for every day shows much at once: page titles 40 to 64px, headings 23px, rows 48px. Only posters are loud. Room goes between groups, not inside them.
 - Nothing is tilted, except a stub that still hangs on (answer: maybe).
 
@@ -123,7 +125,7 @@ mark = "kellerclub.svg"
 
 Eight solid pictograms on a 24px grid, single colour. The word is always on the same sheet or row. Do not use emoji or an icon font.
 
-The navigation has solid icons on the same grid (`labels::sign`), 20px, always with their word: beside it on a desktop, below it on a phone, as a label on pointing when the side bar is folded. Icons are for finding the way only, not for buttons with words.
+The navigation has solid icons on the same grid (`labels::sign`), 20px, always with their word: beside it on a desktop, below it on a phone, as a label on pointing when the side bar is folded. Icons are for finding the way, not for buttons with words. Two exceptions: the heart in a row (*Folgen*, outlined to begin, filled once pressed), and the row of small tools at an event, icon above word as in the navigation.
 
 ## Plugins
 
@@ -218,7 +220,11 @@ One sheet after the other, in the order of the wall.
 - **Desktop:** the sheet as large as the window allows, beside it what there is to know (who plays, with *Folgen*, text, times, price), and the next four sheets as A6.
 - **Phone:** only the sheet. It turns with the finger, sideways and in perspective, or with a tap, and has the same facts on its back. The stubs stay below it. Without a script a link *Umdrehen* does it; with one the link is only there for keyboards and screen readers.
 
-A strip of the poster says what kind of evening it is: pictogram, kind, and in frames the genres or kinds of art, in the guest's typeface. The same strip stands on the event's page. We show what the event's own page or its text names, never a guess.
+### Event page
+
+Set like a programme. On a phone the sheet runs from edge to edge, below it the strip with kind and genres, the text, one large button for tickets, then the small tools. Names and place are the size of headlines, their headings are small. Other events are timetable rows. Why it hangs here, the source and the tools for curators are folded at the foot; the line of the source is readable without opening it. On a desktop the sheet stays in view beside it.
+
+A strip of the poster says what kind of evening it is: pictogram and kind, and as large as a headline the genres or kinds of art, in the guest's typeface. The same strip stands on the event's page. We show what the event's own page or its text names, never a guess.
 
 What the back says, in the order of the decision: when and what it costs, sales to come, what they already have on that day, the text, tickets and website, who plays (genres, seen before, where else), where and how to get there, what else comes there, why it hangs here, the source. What we do not know is left out, without a gap.
 

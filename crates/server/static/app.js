@@ -49,7 +49,7 @@ function send(id,size,value){
 function element(html){var t=document.createElement("template");t.innerHTML=html.trim();return t.content.firstElementChild}
 function going(n){var g=$("going");if(g)g.textContent=n||""}
 H.wire(document,{answer:function(t,value){
-  var id=t.dataset.id,size=t.dataset.size||"line",deck=t.closest("[data-next]");
+  var id=t.dataset.id,size=t.dataset.size||"line",deck=t.closest("[data-next] .disc-poster,.disc-next");
   return send(id,size,value).then(function(r){
     going(r.going);
     var before=t.dataset.answer||"open",undo=function(){send(id,size,before).then(function(){swap(location.href)})};
@@ -67,7 +67,7 @@ function knows(what){try{return localStorage.getItem("knows-"+what)}catch(e){ret
 function learnt(what){try{localStorage.setItem("knows-"+what,1)}catch(e){}}
 function tip(what,before,words){if(!touch||!before||knows(what)||document.querySelector("[data-tip="+what+"]"))return;var p=document.createElement("p");p.className="hint";p.dataset.tip=what;p.textContent=words;before.before(p)}
 function tips(){
-  var l=document.querySelector(".hp-line button[value=yes]");tip("swipe",l&&l.closest(".hp-lines"),"Wisch eine Zeile nach rechts für Vielleicht, weiter für Ja, nach links für Nein.");
+  var l=document.querySelector("main>.hp-lines .hp-line button[value=yes]");tip("swipe",l&&l.closest(".hp-lines"),"Wisch eine Zeile nach rechts für Vielleicht, weiter für Ja, nach links für Nein.");
   if(narrow.matches)tip("turn",document.querySelector(".disc .flip"),"Tipp das Plakat an oder dreh es mit dem Finger um.");
   var d=document.querySelector(".disc");if(d)d.classList.add("turns");
   later();
@@ -97,7 +97,7 @@ function turn(d,left){settle(d,d.dataset.side==="back",0,left?-180:180)}
 (function(){
   var s=null,moved=0;
   document.addEventListener("pointerdown",function(e){
-    var f=narrow.matches&&e.isPrimary&&!e.button&&e.target.closest(".disc .hp-sheet,.disc-about"),d=f&&f.closest(".disc");
+    var f=narrow.matches&&e.isPrimary&&!e.button&&!e.target.closest(".hp-line")&&e.target.closest(".disc .hp-sheet,.disc-about"),d=f&&f.closest(".disc");
     if(d&&!d.dataset.turning)s={d:d,x:e.clientX,y:e.clientY,id:e.pointerId,from:d.dataset.side==="back",at:e.timeStamp};
   });
   document.addEventListener("pointermove",function(e){
@@ -118,7 +118,7 @@ function turn(d,left){settle(d,d.dataset.side==="back",0,left?-180:180)}
     if(e.timeStamp-moved<60){e.preventDefault();e.stopPropagation();return}
     var flip=e.target.closest(".flip");
     if(e.metaKey||e.ctrlKey||e.shiftKey||d.dataset.turning)return;
-    if(flip||narrow.matches&&(e.target.closest(".hp-sheet")&&e.target.closest(".disc-poster")||e.target.closest(".disc-about")&&!e.target.closest("a,button,.row"))){e.preventDefault();e.stopPropagation();turn(d)}
+    if(flip||narrow.matches&&(e.target.closest(".hp-sheet")&&e.target.closest(".disc-poster")||e.target.closest(".disc-about")&&!e.target.closest("a,button,.row,.hp-line"))){e.preventDefault();e.stopPropagation();turn(d)}
   },true);
 })();
 
