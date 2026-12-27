@@ -4,8 +4,9 @@
 //! instance brought it. What others have found out is taken first, after a look at the page.
 //! Only then our own model is asked.
 
+use crate::agent::Share;
 use crate::progress::{Claim, Step};
-use crate::reader::{ReadError, PAUSE};
+use crate::reader::{Period, ReadError, PAUSE};
 use crate::{agent, network, picture, publish, tour, App};
 use chrono::{DateTime, Duration, Utc};
 use happenings_core::{web_url, Details, SchemaType};
@@ -198,11 +199,13 @@ async fn look_into(
         offers = ask_index(app, &address, &event.title).await?;
     }
     let tomorrow = Utc::now() + Duration::days(1);
-    let mut room = false;
+    // What is used up, if there is nothing left for this.
+    let mut spent = None;
     let model = app.model();
     if let Some(model) = &model {
-        room = agent::used_today(app).await? < agent::for_details(model);
+        spent = agent::used_up(app, model, Share::Details).await?;
     }
+    let room = model.is_some() && spent.is_none();
     if offers.is_empty() {
         let readers = app.store.readers(event.id).await?;
         if before.is_none() && readers.iter().all(|(kind, ..)| kind == PEER) {
@@ -214,8 +217,8 @@ async fn look_into(
             let why = "Wartet auf ein Sprachmodell oder eine Instanz, die es schon weiß";
             return Ok(End::Later(tomorrow, why.into()));
         }
-        if !room {
-            return Ok(End::Later(midnight(app), ReadError::Budget.to_string()));
+        if let Some(period) = spent {
+            return Ok(out_of_questions(app, period));
         }
     }
 
@@ -268,8 +271,8 @@ async fn look_into(
         let why = "Was andere Instanzen wissen, steht nicht auf der Seite";
         return Ok(End::Later(tomorrow, why.into()));
     };
-    if !room {
-        return Ok(End::Later(midnight(app), ReadError::Budget.to_string()));
+    if let Some(period) = spent {
+        return Ok(out_of_questions(app, period));
     }
     let venue = app.store.venue(&event.venue_id).await?.unwrap_or_default();
     let text = page.pieces(model.window).into_iter().next();
@@ -280,12 +283,12 @@ async fn look_into(
         page.url.as_str(),
         &text.unwrap_or_default(),
     );
-    let reply = match agent::ask_details(app, model, &question, claim).await {
+    let reply = match agent::ask_details(app, model, &question, &event.venue_id, claim).await {
         Ok(reply) => {
             app.misses.store(0, Relaxed);
             reply
         }
-        Err(e @ ReadError::Budget) => return Ok(End::Later(midnight(app), e.to_string())),
+        Err(ReadError::Budget(period)) => return Ok(out_of_questions(app, period)),
         // The first failure may be about this event. If the next one fails, too, it is the model.
         Err(e) if app.misses.fetch_add(1, Relaxed) == 0 => return Ok(End::Again(e.to_string())),
         Err(e) => return Ok(End::Outage(e.to_string())),
@@ -321,7 +324,7 @@ async fn with_poster(
         let Ok(Some(picture)) = picture::fetch(app, url).await else {
             continue;
         };
-        return match agent::ask_poster(app, &model, &picture, claim).await {
+        return match agent::ask_poster(app, &model, &picture, &event.venue_id, claim).await {
             Ok(print) => {
                 d.poster = print;
                 (d, true)
@@ -335,15 +338,8 @@ async fn with_poster(
     (d, true)
 }
 
-/// The day's questions are counted anew after midnight here.
-pub fn midnight(app: &App) -> DateTime<Utc> {
-    let now = Utc::now();
-    let today = now.with_timezone(&app.config.tz).date_naive();
-    today
-        .succ_opt()
-        .and_then(|d| d.and_hms_opt(0, 1, 0))
-        .and_then(|t| t.and_local_timezone(app.config.tz).earliest())
-        .map_or(now + Duration::days(1), |t| t.with_timezone(&Utc))
+fn out_of_questions(app: &App, period: Period) -> End {
+    End::Later(agent::renewed(app, period), period.used_up().into())
 }
 
 /// Has anybody on our index read this page? Only its public address is told.

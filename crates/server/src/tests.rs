@@ -14,10 +14,12 @@ use happenings_store::Store;
 use std::sync::{Arc, Mutex};
 use tower::ServiceExt;
 
+mod budget;
 mod cities;
 mod doubles;
 mod entry;
 mod festivals;
+mod hints;
 mod houses;
 mod links;
 mod museums;

@@ -1,8 +1,8 @@
 //! Events that may be there twice (ADR 0032): finds pairs, lets the model compare them, and
 //! merges or keeps apart. What it cannot tell waits for a person on the page *Jobs*.
 
+use crate::agent::Share;
 use crate::reader::{ReadError, PAUSE};
-use crate::research::midnight;
 use crate::{agent, publish, App};
 use chrono::{Duration, Utc};
 use happenings_extract_llm::doubles::{self, Entry, Verdict};
@@ -29,8 +29,8 @@ pub async fn next(app: &App) -> anyhow::Result<Wait> {
         if p.state != "open" || p.next_at > Utc::now() {
             continue;
         }
-        if agent::used_today(app).await? >= agent::for_details(&model) {
-            let next_at = midnight(app);
+        if let Some(period) = agent::used_up(app, &model, Share::Details).await? {
+            let next_at = agent::renewed(app, period);
             app.store.save_pair(&Pair { next_at, ..p }).await?;
             continue;
         }
@@ -62,7 +62,7 @@ async fn compare(app: &App, model: &agent::Model, mut p: Pair) -> anyhow::Result
         Ok(reply) => reply,
         Err(e) => {
             p.next_at = match e {
-                ReadError::Budget => midnight(app),
+                ReadError::Budget(period) => agent::renewed(app, period),
                 _ => Utc::now() + Duration::hours(1),
             };
             tracing::info!("pair {} and {}: {e}", p.a, p.b);

@@ -182,6 +182,24 @@ pub fn detail_step(s: Step) -> &'static str {
     }
 }
 
+/// What a question to the model was for.
+pub fn question(what: &str) -> &'static str {
+    match what {
+        "programme" => "Programm",
+        "event" => "Eventseiten",
+        "poster" => "Plakate",
+        "tour" => "Tourdaten",
+        "profile" => "Wer ist das",
+        "double" => "Doppelte Events",
+        "note" => "Eingetragene Texte und Bilder",
+        "link" => "Neue Links erkennen",
+        "lent" => "Für andere Instanzen",
+        "test" => "Verbindung testen",
+        // Before anybody wrote down what for.
+        _ => "Vor dem Update",
+    }
+}
+
 /// How far reading a venue is.
 pub fn step(s: Step) -> String {
     match s {

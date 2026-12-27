@@ -16,7 +16,10 @@
   <div class="stackbox{% if calendar.is_some() %} jump{% endif %}">{{ stack }}</div>
   <div class="filters">{% if let Some(c) = calendar %}<nav class="hp-togs" id="monate" aria-label="Monate">{% for m in c.months %}<a class="hp-tog" href="{{ m.href() }}" data-day>{% if loop.first %}Heute{% else %}{{ m.name }}{% endif %}</a>{% endfor %}</nav>{% else if !when.is_empty() %}{% call ui::chips(when, "Wann") %}{% endif %}
   {% call ui::chips(what, "Was") %}
-  {% if let Some(href) = clear %}<a class="crumb" href="{{ href }}" data-swap>Filter löschen</a>{% endif %}</div>
+  {% for m in hints %}{% if m.tags.is_empty() %}<div class="hp-togs own" role="group" aria-label="{{ m.title }}"><a class="hp-tog" href="{{ m.all.href }}" data-swap{% if m.all.on %} aria-current="true"{% endif %}>{{ m.title }}</a></div>
+  {% else %}<details class="says" data-says="{{ m.space }}"><summary{% if m.all.on || !m.chosen.is_empty() %} data-on{% endif %}><span>{{ m.title }}{% if !m.chosen.is_empty() %}: {{ m.chosen }}{% endif %}</span></summary>
+    <nav class="reach" aria-label="{{ m.title }}">{% call ui::hint(m.all, m.title) %}{% for t in m.tags %}{% call ui::hint(t, m.title) %}{% endfor %}</nav></details>{% endif %}
+  {% endfor %}{% if let Some(href) = clear %}<a class="crumb" href="{{ href }}" data-swap>Filter löschen</a>{% endif %}</div>
 </div>
 {% if nothing %}
   {% if empty_house %}

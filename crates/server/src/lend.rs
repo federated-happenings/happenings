@@ -430,8 +430,15 @@ async fn help(app: &App, index: &str, l: &Lending) -> anyhow::Result<()> {
     wishes.sort_by_key(|(n, _)| *n);
     for (_, (p, r)) in wishes {
         // A visit that runs out of questions half-way helps nobody.
-        let (lent, all) = (agent::lent_today(app).await?, agent::used_today(app).await?);
-        let room = (l.per_day.saturating_sub(lent)).min(model.limit.saturating_sub(all));
+        let asked = agent::asked(app).await?;
+        let lent = asked.lent;
+        let room = (l.per_day.saturating_sub(lent))
+            .min(model.limit.saturating_sub(asked.today))
+            .min(
+                model
+                    .week
+                    .map_or(u32::MAX, |w| w.saturating_sub(asked.week)),
+            );
         if room == 0 || (lent > 0 && (room as usize) < MAX_QUESTIONS) {
             break;
         }
@@ -456,6 +463,7 @@ async fn help(app: &App, index: &str, l: &Lending) -> anyhow::Result<()> {
             pages: Some(&known).filter(|k| !k.is_empty()).map(String::as_str),
             hash: None,
             lent: Some(l.per_day),
+            cause: agent::Cause::lent(),
             ..Memory::default()
         };
         let venue = line(&venue, 80).unwrap_or_default();
@@ -474,7 +482,7 @@ async fn help(app: &App, index: &str, l: &Lending) -> anyhow::Result<()> {
             }
             Ok(found) => (answer.events, answer.pages) = (found.candidates, found.pages),
             // Our problem, not theirs: somebody else may answer, or we do later.
-            Err(ReadError::Budget | ReadError::Model(_)) => break,
+            Err(ReadError::Budget(_) | ReadError::Model(_)) => break,
             Err(e) => answer.problem = Some(e.to_string()),
         }
         while serde_json::to_string(&answer)?.len() > happenings_index::MAX_ANSWER - 4096 {
