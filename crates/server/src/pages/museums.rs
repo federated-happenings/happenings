@@ -8,6 +8,7 @@ use crate::auth::Me;
 use crate::error::{AppError, Result};
 use crate::present::{Person, Poster, World, ARTIST_RADIUS_KM};
 use crate::preview::Art;
+use crate::reminders::last_day;
 use crate::{labels, App};
 use askama::Template;
 use axum::extract::{Path, Query, State};
@@ -132,12 +133,6 @@ fn fresh(e: &EventRow, now: DateTime<Utc>) -> bool {
 
 fn soon(e: &EventRow, now: DateTime<Utc>) -> bool {
     e.start_date <= now && e.ends() < now + Duration::days(SOON)
-}
-
-/// The last day somebody can go. Ends without a time are midnight, either before that day
-/// begins or after it is over, so the day named by the source counts.
-fn last_day(e: &EventRow, tz: Tz) -> NaiveDate {
-    e.ends().with_timezone(&tz).date_naive()
 }
 
 fn show(e: &EventRow, venue: Option<&Venue>, person: &Person, tz: Tz, now: DateTime<Utc>) -> Show {

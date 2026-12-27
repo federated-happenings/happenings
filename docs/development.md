@@ -28,6 +28,7 @@ crates/server/src
   musicbrainz.rs       who an artist is, for genres and links (ADR 0026)
   profile.rs           who an artist is, from pages on the web (ADR 0034)
   search.rs            asks a search engine and Wikipedia, for whoever needs it
+  reminders.rs         what somebody would be sorry to miss: strips, calendar days, one mail a day
   research.rs          one job per event: what its own page says (ADR 0025)
   preview.rs           picture and first sentences an exhibition's page offers for links (ADR 0035, 0037)
   progress.rs          what is being read right now, so nobody reads it twice

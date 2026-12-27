@@ -33,6 +33,7 @@ mod progress;
 mod publish;
 mod reader;
 mod recognise;
+mod reminders;
 mod research;
 mod schedule;
 mod scout;

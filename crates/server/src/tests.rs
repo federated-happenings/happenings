@@ -28,6 +28,7 @@ mod mutes;
 mod posters;
 mod profiles;
 mod recipes;
+mod reminders;
 mod sources;
 mod tickets;
 mod tips;

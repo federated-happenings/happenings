@@ -381,6 +381,7 @@ pub struct SettingsForm {
     quiet: String,
     invite_to: String,
     suggest: Option<String>,
+    remind: Option<String>,
     weekly_cap: Option<i64>,
 }
 
@@ -427,6 +428,8 @@ async fn apply(app: &App, me: &mut Profile, f: SettingsForm) -> Result<()> {
             }
             s.invite_to = mail;
             s.suggest = f.suggest.is_some();
+            // The first start does not ask about it.
+            s.remind = f.remind.is_some() || !s.started;
             s.weekly_cap = f.weekly_cap.unwrap_or(s.weekly_cap).clamp(0, 50);
             let door = Community::load(app).await?.door(app);
             if !me.settings.invite_to.is_empty() && community::invite_to(door, me).is_none() {
