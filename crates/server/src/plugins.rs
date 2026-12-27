@@ -241,10 +241,32 @@ pub async fn round(app: &App) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Plugin → what people call it.
+async fn titles(app: &App) -> anyhow::Result<HashMap<String, String>> {
+    let known = || app.plugin_titles.lock().unwrap_or_else(|e| e.into_inner());
+    let all = app.store.plugin_digests().await?;
+    if all.iter().any(|(_, digest)| !known().contains_key(digest)) {
+        for p in app.store.plugins().await? {
+            let title = match Plugin::load(&p.module) {
+                Ok(m) => m.manifest.title().to_owned(),
+                Err(_) => p.name,
+            };
+            known().insert(p.digest, title);
+        }
+    }
+    let known = known();
+    Ok(all
+        .into_iter()
+        .filter_map(|(name, digest)| Some((name, known.get(&digest)?.clone())))
+        .collect())
+}
+
 /// A strip on the event's page (DESIGN.md, Plugins).
 pub struct Band {
     pub name: String,
     pub text: String,
+    /// Address of everything with the same tag, and its label.
+    pub tags: Vec<(String, String)>,
 }
 
 pub async fn bands(app: &App, event: i64) -> anyhow::Result<Vec<Band>> {
@@ -252,18 +274,7 @@ pub async fn bands(app: &App, event: i64) -> anyhow::Result<Vec<Band>> {
     if notes.is_empty() {
         return Ok(Vec::new());
     }
-    let titles: HashMap<String, String> = app
-        .store
-        .plugins()
-        .await?
-        .into_iter()
-        .filter_map(|p| {
-            Some((
-                p.name,
-                Plugin::load(&p.module).ok()?.manifest.title().into(),
-            ))
-        })
-        .collect();
+    let titles = titles(app).await?;
     Ok(notes
         .into_iter()
         .filter_map(|(plugin, body)| {
@@ -271,7 +282,74 @@ pub async fn bands(app: &App, event: i64) -> anyhow::Result<Vec<Band>> {
             Some(Band {
                 name: titles.get(&plugin).cloned().unwrap_or(plugin),
                 text: note.text,
+                tags: note
+                    .tags
+                    .into_iter()
+                    .filter(|t| can_be_chosen(&t.id))
+                    .map(|t| (format!("/?hinweis={}", in_address(&t.id)), t.label))
+                    .collect(),
             })
         })
         .collect())
+}
+
+/// A comma separates tags in the address.
+fn can_be_chosen(tag: &str) -> bool {
+    !tag.contains(',')
+}
+
+/// Tags come from plugins, so they can be anything.
+pub fn in_address(tag: &str) -> String {
+    let safe: String = url::form_urlencoded::byte_serialize(tag.as_bytes()).collect();
+    safe.replace("%3A", ":")
+}
+
+/// What plugins say about the events, for choosing by it. A choice is a tag (`sdg:12`) or a
+/// whole namespace (`sdg`): everything the plugin has a note about.
+#[derive(Default)]
+pub struct Hints {
+    /// Namespace and title of each plugin.
+    pub plugins: Vec<(String, String)>,
+    labels: HashMap<String, String>,
+    /// Event → its choices.
+    events: HashMap<i64, Vec<String>>,
+}
+
+impl Hints {
+    pub async fn load(app: &App) -> anyhow::Result<Hints> {
+        let notes = app.store.all_notes(chrono::Utc::now()).await?;
+        let mut all = Hints::default();
+        if notes.is_empty() {
+            return Ok(all);
+        }
+        let titles = titles(app).await?;
+        for n in notes {
+            let Ok(note) = serde_json::from_str::<Note>(&n.body_json) else {
+                continue;
+            };
+            if !all.plugins.iter().any(|(space, _)| *space == n.namespace) {
+                let title = titles.get(&n.plugin).unwrap_or(&n.plugin);
+                all.plugins.push((n.namespace.clone(), title.clone()));
+            }
+            let own = all.events.entry(n.event_id).or_default();
+            own.push(n.namespace);
+            for t in note.tags.into_iter().filter(|t| can_be_chosen(&t.id)) {
+                if !own.contains(&t.id) {
+                    own.push(t.id.clone());
+                }
+                all.labels.entry(t.id).or_insert(t.label);
+            }
+        }
+        Ok(all)
+    }
+
+    pub fn of(&self, event: i64) -> &[String] {
+        self.events.get(&event).map_or(&[], Vec::as_slice)
+    }
+
+    /// What people read. A tag nobody has any more keeps the end of its name.
+    pub fn label<'a>(&'a self, tag: &'a str) -> &'a str {
+        let end = || tag.split_once(':').map_or(tag, |(_, value)| value);
+        self.labels.get(tag).map_or_else(end, String::as_str)
+    }
 }

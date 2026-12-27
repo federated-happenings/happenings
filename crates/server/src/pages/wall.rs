@@ -6,6 +6,7 @@ use crate::area::Area;
 use crate::auth::Me;
 use crate::error::Result;
 use crate::labels::{self, count};
+use crate::plugins::{in_address, Hints};
 use crate::present::{
     is_free, lies_in, Calendar, Line, Person, Pile, Presenter, Size, Stack, Ticket, World,
     NEAR_DAYS,
@@ -34,6 +35,8 @@ pub struct Filter {
     /// `loud,watch,join`
     was: String,
     frei: Option<u8>,
+    /// What plugins say: `sdg:4,sdg:12`, or `sdg` for everything with a note.
+    hinweis: String,
     ansicht: String,
     /// How many rows of a list; more on request.
     zeilen: Option<usize>,
@@ -50,7 +53,11 @@ impl Filter {
     }
 
     fn any(&self) -> bool {
-        !self.wann.is_empty() || self.tag.is_some() || !self.was.is_empty() || self.frei.is_some()
+        !self.wann.is_empty()
+            || self.tag.is_some()
+            || !self.was.is_empty()
+            || self.frei.is_some()
+            || !self.hinweis.is_empty()
     }
 
     fn list(&self) -> bool {
@@ -73,6 +80,7 @@ impl Filter {
     fn href(&self) -> String {
         let tag = self.tag.map(|d| d.to_string()).unwrap_or_default();
         let rows = self.zeilen.map(|z| z.to_string()).unwrap_or_default();
+        let hints: Vec<String> = self.hints().map(in_address).collect();
         let frei = if self.frei.is_some() { "1" } else { "" };
         let pairs = [
             ("stadt", self.stadt.as_str()),
@@ -80,6 +88,7 @@ impl Filter {
             ("tag", &tag),
             ("was", &self.was),
             ("frei", frei),
+            ("hinweis", &hints.join(",")),
             ("ansicht", &self.ansicht),
             ("zeilen", &rows),
         ];
@@ -118,6 +127,33 @@ impl Filter {
                 .map(Stock::as_str)
                 .collect::<Vec<_>>()
                 .join(",");
+        })
+    }
+
+    fn hints(&self) -> impl Iterator<Item = &str> {
+        self.hinweis.split(',').filter(|h| !h.is_empty())
+    }
+
+    /// Everything of a plugin and single tags of it exclude each other.
+    fn with_hint(&self, hint: &str) -> String {
+        self.with(|f| {
+            let mut all: Vec<&str> = self
+                .hints()
+                .filter(|h| *h != hint && (space(h) != space(hint) || is_tag(h) == is_tag(hint)))
+                .collect();
+            if !self.hints().any(|h| h == hint) {
+                all.push(hint);
+            }
+            f.hinweis = all.join(",");
+        })
+    }
+
+    /// One of the chosen tags of a plugin is enough, but every plugin has to agree.
+    /// `but` leaves out one of them.
+    fn hints_fit(&self, own: &[String], but: Option<&str>) -> bool {
+        self.hints().filter(|h| Some(space(h)) != but).all(|h| {
+            self.hints()
+                .any(|x| space(x) == space(h) && own.iter().any(|o| o == x))
         })
     }
 
@@ -166,6 +202,96 @@ impl Chip {
             dot: "",
         }
     }
+}
+
+/// The plugin's part of a tag.
+fn space(hint: &str) -> &str {
+    hint.split(':').next().unwrap_or_default()
+}
+
+fn is_tag(hint: &str) -> bool {
+    hint.contains(':')
+}
+
+/// What one plugin says, to choose from.
+struct HintMenu {
+    space: String,
+    title: String,
+    /// What is chosen, on the key.
+    chosen: String,
+    /// Everything it has a note about. The first choice, and the only one without tags.
+    all: HintChoice,
+    tags: Vec<HintChoice>,
+}
+
+struct HintChoice {
+    href: String,
+    label: String,
+    events: String,
+    on: bool,
+}
+
+/// One menu for each plugin that says something about these events. `near` is all that could
+/// hang here, `fits` what is left of it by the other filters.
+fn hint_menus(
+    filter: &Filter,
+    hints: &Hints,
+    near: &[&EventRow],
+    fits: &[&EventRow],
+) -> Vec<HintMenu> {
+    let mut there: Vec<&str> = near
+        .iter()
+        .flat_map(|e| hints.of(e.id))
+        .map(String::as_str)
+        // Chosen elsewhere and not here: it has to be possible to take it back.
+        .chain(filter.hints())
+        .collect();
+    // 2 comes before 12.
+    there.sort_by_cached_key(|t| {
+        let label = hints.label(t).to_lowercase();
+        let digits = label.bytes().take_while(u8::is_ascii_digit).count();
+        (label[..digits].parse().unwrap_or(u64::MAX), label, *t)
+    });
+    there.dedup();
+    hints
+        .plugins
+        .iter()
+        .filter(|(own, _)| there.iter().any(|t| space(t) == own))
+        .map(|(own, title)| {
+            let others: Vec<_> = fits
+                .iter()
+                .map(|e| hints.of(e.id))
+                .filter(|h| filter.hints_fit(h, Some(own)))
+                .collect();
+            let choice = |tag: &str, label: &str| HintChoice {
+                href: filter.with_hint(tag),
+                label: label.into(),
+                events: count(
+                    others.iter().filter(|h| h.iter().any(|x| x == tag)).count(),
+                    "Event",
+                    "Events",
+                ),
+                on: filter.hints().any(|h| h == tag),
+            };
+            let tags: Vec<HintChoice> = there
+                .iter()
+                .filter(|t| is_tag(t) && space(t) == own)
+                .map(|t| choice(t, hints.label(t)))
+                .collect();
+            let chosen: Vec<&str> = tags.iter().filter(|t| t.on).map(|t| &*t.label).collect();
+            HintMenu {
+                chosen: match chosen[..] {
+                    [] => String::new(),
+                    [one] => one.into(),
+                    _ => format!("{} gewählt", chosen.len()),
+                },
+                space: own.clone(),
+                title: title.clone(),
+                all: choice(own, "Alle mit Hinweis"),
+                tags,
+            }
+        })
+        .collect()
 }
 
 /// Where the person lives, as they would say it.
@@ -312,6 +438,7 @@ struct WallPage {
     list_href: String,
     when: Vec<Chip>,
     what: Vec<Chip>,
+    hints: Vec<HintMenu>,
     clear: Option<String>,
     stack: Stack,
     tickets: Vec<Ticket>,
@@ -369,8 +496,9 @@ pub async fn wall(
         .iter()
         .filter(|e| person.in_reach(e, world.place(e)) && !person.hides(e) && while_there(e))
         .collect();
-    let (runs, dated): (Vec<&EventRow>, Vec<&EventRow>) =
-        reach.into_iter().partition(|e| e.under_way(Utc::now()));
+    let hints = Hints::load(&app).await?;
+    let (mut runs, dated): (Vec<&EventRow>, Vec<&EventRow>) =
+        reach.iter().partition(|e| e.under_way(Utc::now()));
 
     let weekend = Filter {
         wann: "wochenende".into(),
@@ -451,7 +579,7 @@ pub async fn wall(
         })
         .collect();
 
-    let fits: Vec<&EventRow> = dated
+    let mut fits: Vec<&EventRow> = dated
         .into_iter()
         .filter(|e| {
             filter.day_fits(day(e), today)
@@ -464,6 +592,13 @@ pub async fn wall(
                 }
         })
         .collect();
+    runs.retain(|e| {
+        filter.tag.is_none() && filter.kind_fits(e) && person.answer(e.id) == Answer::Open
+    });
+    let menus = hint_menus(&filter, &hints, &reach, &[&fits[..], &runs[..]].concat());
+    for list in [&mut fits, &mut runs] {
+        list.retain(|e| filter.hints_fit(hints.of(e.id), None));
+    }
     let none_fits = fits.is_empty();
     let calendar = filter.calendar().then(|| {
         let mut slips: Vec<_> = fits.iter().map(|e| (day(e), *e)).collect();
@@ -551,9 +686,6 @@ pub async fn wall(
     } else {
         Vec::new()
     };
-    let running = runs.into_iter().filter(|e| {
-        filter.tag.is_none() && filter.kind_fits(e) && person.answer(e.id) == Answer::Open
-    });
     let settings = &person.profile.settings;
     let area = Area::of(settings);
     let steps: Vec<Step> = Area::ALL
@@ -688,6 +820,7 @@ pub async fn wall(
         // The stack shows the days of a trip, "today" says nothing there.
         when: if trip.is_some() { Vec::new() } else { when },
         what,
+        hints: menus,
         clear: filter.any().then(|| {
             Filter {
                 stadt: filter.stadt.clone(),
@@ -701,7 +834,7 @@ pub async fn wall(
         lines,
         rest,
         more,
-        running: show.lines(running.take(ROWS)),
+        running: show.lines(runs.into_iter().take(ROWS)),
         trouble,
         empty_house: world.events.is_empty(),
     };
@@ -941,5 +1074,27 @@ mod tests {
         assert_eq!(f.toggled(Stock::Join), "/?was=loud,join");
         assert_eq!(f.toggled(Stock::Loud), "/");
         assert_eq!(f.with(|f| f.frei = Some(1)), "/?was=loud&frei=1");
+    }
+
+    #[test]
+    fn hints_of_one_plugin_add_up_and_plugins_have_to_agree() {
+        let f = |h: &str| Filter {
+            hinweis: h.into(),
+            ..Filter::default()
+        };
+        assert_eq!(f("").with_hint("sdg:4"), "/?hinweis=sdg:4");
+        assert_eq!(f("sdg:4").with_hint("sdg:12"), "/?hinweis=sdg:4,sdg:12");
+        assert_eq!(f("sdg:4").with_hint("sdg:4"), "/");
+        assert_eq!(f("sdg:4,rad").with_hint("sdg"), "/?hinweis=rad,sdg");
+        assert_eq!(f("sdg").with_hint("sdg:4"), "/?hinweis=sdg:4");
+        assert_eq!(f("").with_hint("t:a&b=ü"), "/?hinweis=t:a%26b%3D%C3%BC");
+
+        let own = ["sdg", "sdg:4", "rad"].map(String::from);
+        assert!(f("").hints_fit(&own, None) && f("").hints_fit(&[], None));
+        assert!(f("sdg").hints_fit(&own, None) && !f("sdg").hints_fit(&[], None));
+        assert!(f("sdg:4,sdg:12").hints_fit(&own, None));
+        assert!(f("sdg:4,rad").hints_fit(&own, None));
+        assert!(!f("sdg:12,rad").hints_fit(&own, None));
+        assert!(f("sdg:12,rad").hints_fit(&own, Some("sdg")));
     }
 }

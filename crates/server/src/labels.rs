@@ -212,6 +212,7 @@ pub fn extractor(e: &str) -> &'static str {
     match e {
         "ical" => "Kalender-Feed",
         "jsonld" => "Daten auf der Website",
+        "recipe" => "Rezept für diese Website",
         "llm" => "Sprachmodell auf der Website",
         "agent" => "Agent",
         "hand" => "Von Hand eingetragen",
@@ -227,6 +228,24 @@ pub fn detail_step(s: Step) -> &'static str {
         Step::Queued => "Wartet, bis das Sprachmodell frei ist",
         Step::Model { .. } => "Das Sprachmodell liest die Eventseite",
         Step::Poster => "Das Sprachmodell sieht sich das Plakat an",
+    }
+}
+
+/// What a question to the model was for.
+pub fn question(what: &str) -> &'static str {
+    match what {
+        "programme" => "Programm",
+        "event" => "Eventseiten",
+        "poster" => "Plakate",
+        "tour" => "Tourdaten",
+        "profile" => "Wer ist das",
+        "double" => "Doppelte Events",
+        "note" => "Eingetragene Texte und Bilder",
+        "link" => "Neue Links erkennen",
+        "lent" => "Für andere Instanzen",
+        "test" => "Verbindung testen",
+        // Before anybody wrote down what for.
+        _ => "Vor dem Update",
     }
 }
 

@@ -34,7 +34,7 @@ All tasks are listed in [docs/roadmap/issues.tsv](docs/roadmap/issues.tsv). `scr
 
 ## Phase 2 · Agent
 
-> Built (ADR 0019): HTTP API, MCP server, language model with OpenAI-compatible endpoints, cost brake. Matching stage 2 (ADR 0032) and enrichment plugins (ADR 0023) followed. Open: recipes, reading flyers, filtering by what plugins say, weekly budget. The built-in agent has to prove itself with real venues and real models.
+> Built (ADR 0019): HTTP API, MCP server, language model with OpenAI-compatible endpoints, cost brake with a daily limit and a weekly budget. Matching stage 2 (ADR 0032), enrichment plugins (ADR 0023) and declarative recipes (ADR 0040) followed. Open: recipes proposed by an agent, reading flyers, local before cloud. The built-in agent has to prove itself with real venues and real models.
 
 - HTTP API `submit_candidates` for external agents
 - MCP server: search events, follow venues, submit candidates, answer invitations

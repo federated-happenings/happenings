@@ -19,4 +19,4 @@ address = ""
 url = "https://…"
 interval = "3d"      # or hours: "12h"
 enabled = false      # set to true once url is filled in
-# extractor = "ical" # found out automatically; "recipe" and "llm" follow in phase 2
+# extractor = "ical" # found out automatically

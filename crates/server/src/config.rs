@@ -43,6 +43,8 @@ pub struct Config {
     pub llm_key: Option<String>,
     pub llm_vision: Option<String>,
     pub llm_daily: u32,
+    /// From Monday to Sunday. `None`: only the day counts.
+    pub llm_weekly: Option<u32>,
     pub llm_window: usize,
     /// Questions to the model at the same time.
     pub llm_parallel: usize,
@@ -133,6 +135,7 @@ impl Config {
             llm_key: var("LLM_KEY"),
             llm_vision: var("LLM_VISION_MODEL"),
             llm_daily: parsed("LLM_DAILY_LIMIT")?.unwrap_or(300),
+            llm_weekly: parsed("LLM_WEEKLY_LIMIT")?,
             llm_window: parsed("LLM_WINDOW")?.unwrap_or(16_000),
             llm_parallel: parsed("LLM_PARALLEL")?.unwrap_or(1),
             agent_key: var("AGENT_KEY"),
@@ -189,6 +192,7 @@ impl Config {
             llm_key: None,
             llm_vision: None,
             llm_daily: 100,
+            llm_weekly: None,
             llm_window: 16_000,
             llm_parallel: 1,
             agent_key: None,
@@ -309,7 +313,7 @@ pub async fn load_venues(app: &App) -> anyhow::Result<()> {
             };
             if let Some(other) = c
                 .extractor
-                .filter(|e| !matches!(e.as_str(), "ical" | "jsonld"))
+                .filter(|e| !matches!(e.as_str(), "ical" | "jsonld" | "recipe"))
             {
                 tracing::warn!("{name}: extractor {other} is not built yet, channel skipped");
                 continue;

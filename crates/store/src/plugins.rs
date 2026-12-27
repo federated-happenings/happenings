@@ -1,7 +1,7 @@
 //! Installed plugins and what they say about events (ADR 0007, 0023).
 
 use crate::{Result, Store};
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Duration, Utc};
 use sqlx::FromRow;
 use std::collections::HashMap;
 
@@ -15,6 +15,14 @@ pub struct PluginRow {
     pub enabled: bool,
     pub last_error: Option<String>,
     pub installed_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, FromRow)]
+pub struct NoteRow {
+    pub event_id: i64,
+    pub namespace: String,
+    pub plugin: String,
+    pub body_json: String,
 }
 
 impl Store {
@@ -124,6 +132,29 @@ impl Store {
         .bind(event)
         .fetch_all(&self.db)
         .await?)
+    }
+
+    /// Notes about everything that is not over, by plugins that are switched on.
+    pub async fn all_notes(&self, now: DateTime<Utc>) -> Result<Vec<NoteRow>> {
+        Ok(sqlx::query_as(
+            "SELECT a.event_id, a.namespace, a.plugin, a.body_json FROM annotation a
+             JOIN plugin p ON p.name = a.plugin JOIN event e ON e.id = a.event_id
+             WHERE p.enabled = 1 AND a.body_json != 'null'
+                AND (e.start_date >= ?1 OR e.end_date >= ?2) ORDER BY a.plugin, a.event_id",
+        )
+        .bind(now - Duration::hours(24))
+        .bind(now)
+        .fetch_all(&self.db)
+        .await?)
+    }
+
+    /// Name and digest of what is installed, without the modules.
+    pub async fn plugin_digests(&self) -> Result<Vec<(String, String)>> {
+        Ok(
+            sqlx::query_as("SELECT name, digest FROM plugin ORDER BY name")
+                .fetch_all(&self.db)
+                .await?,
+        )
     }
 
     /// Plugin → upcoming events it has a note about.

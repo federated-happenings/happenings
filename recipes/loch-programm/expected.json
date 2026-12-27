@@ -1,0 +1,190 @@
+[
+  {
+    "schema_type": "ScreeningEvent",
+    "start_date": "2026-12-07T18:00:00+01:00",
+    "status": "cancelled",
+    "title": "Film Club",
+    "url": "https://loch-wuppertal.de/programm/kalender/film-club-3183",
+    "venue_name": "LOCH"
+  },
+  {
+    "schema_type": "DanceEvent",
+    "start_date": "2026-12-19T20:00:00+01:00",
+    "status": "scheduled",
+    "title": "27 Jahre 45rpm",
+    "url": "https://loch-wuppertal.de/programm/kalender/27-jahre-45rpm-2975",
+    "venue_name": "LOCH"
+  },
+  {
+    "schema_type": "MusicEvent",
+    "start_date": "2026-12-22T19:30:00+01:00",
+    "status": "scheduled",
+    "title": "chorprobe",
+    "url": "https://loch-wuppertal.de/programm/kalender/chorprobe-3138",
+    "venue_name": "LOCH"
+  },
+  {
+    "description": "Jazz Club",
+    "schema_type": "MusicEvent",
+    "start_date": "2026-12-27T20:00:00+01:00",
+    "status": "scheduled",
+    "ticket_url": "https://www.wuppertal-live.de/650829",
+    "title": "Mitchmaikwolf-Gang feat. Werner Dickel",
+    "url": "https://loch-wuppertal.de/programm/kalender/mitchmaikwolf-gang-feat-werner-dickel-3140",
+    "venue_name": "LOCH"
+  },
+  {
+    "description": "OFFEN:BAR",
+    "schema_type": "MusicEvent",
+    "start_date": "2027-01-08T20:00:00+01:00",
+    "status": "scheduled",
+    "title": "auriline + Mexem",
+    "url": "https://loch-wuppertal.de/programm/kalender/auriline-mexem-3228",
+    "venue_name": "LOCH"
+  },
+  {
+    "description": "OFFEN:BAR",
+    "schema_type": "MusicEvent",
+    "start_date": "2027-01-09T20:00:00+01:00",
+    "status": "scheduled",
+    "title": "Vibin feat. Rubimental",
+    "url": "https://loch-wuppertal.de/programm/kalender/vibin-3295",
+    "venue_name": "LOCH"
+  },
+  {
+    "schema_type": "SaleEvent",
+    "start_date": "2027-01-10T12:00:00+01:00",
+    "status": "scheduled",
+    "title": "F(L)OCHMARKT",
+    "url": "https://loch-wuppertal.de/programm/kalender/f-l-ochmarkt-3214",
+    "venue_name": "LOCH"
+  },
+  {
+    "description": "Chor im LOCH",
+    "schema_type": "MusicEvent",
+    "start_date": "2027-01-12T19:30:00+01:00",
+    "status": "scheduled",
+    "title": "Chorprobe",
+    "url": "https://loch-wuppertal.de/programm/kalender/chorprobe-3299",
+    "venue_name": "LOCH"
+  },
+  {
+    "description": "OFFEN:BAR",
+    "schema_type": "MusicEvent",
+    "start_date": "2027-01-15T20:00:00+01:00",
+    "status": "scheduled",
+    "title": "Melrebelle + Superflix",
+    "url": "https://loch-wuppertal.de/programm/kalender/melrebelle-superflix-3300",
+    "venue_name": "LOCH"
+  },
+  {
+    "description": "OFFEN:BAR",
+    "schema_type": "MusicEvent",
+    "start_date": "2027-01-16T20:00:00+01:00",
+    "status": "scheduled",
+    "title": "Listen (t)here feat. Lars Dorsch",
+    "url": "https://loch-wuppertal.de/programm/kalender/listen-t-here-feat-lars-dorsch-3240",
+    "venue_name": "LOCH"
+  },
+  {
+    "description": "OFFEN:BAR",
+    "schema_type": "Event",
+    "start_date": "2027-01-22T20:00:00+01:00",
+    "status": "scheduled",
+    "title": "MA1",
+    "url": "https://loch-wuppertal.de/programm/kalender/christian-s-shamey-oliver-kotting-kuswolf-maik-ollhoff-3160",
+    "venue_name": "LOCH"
+  },
+  {
+    "description": "OFFEN:BAR",
+    "schema_type": "MusicEvent",
+    "start_date": "2027-01-23T20:00:00+01:00",
+    "status": "scheduled",
+    "title": "GroovHer + Lumatraxx + Kiosk Force",
+    "url": "https://loch-wuppertal.de/programm/kalender/groovher-lumatraxx-kiosk-force-3290",
+    "venue_name": "LOCH"
+  },
+  {
+    "description": "Talsounds",
+    "schema_type": "SaleEvent",
+    "start_date": "2027-01-24T11:00:00+01:00",
+    "status": "scheduled",
+    "ticket_url": "https://www.wuppertal-live.de/675239",
+    "title": "SCHALL & LOCH Plattenbörse",
+    "url": "https://loch-wuppertal.de/programm/kalender/schall-loch-plattenboerse-3224",
+    "venue_name": "LOCH"
+  },
+  {
+    "description": "Chor im LOCH",
+    "schema_type": "MusicEvent",
+    "start_date": "2027-01-26T19:30:00+01:00",
+    "status": "scheduled",
+    "title": "chorprobe",
+    "url": "https://loch-wuppertal.de/programm/kalender/chorprobe-3291",
+    "venue_name": "LOCH"
+  },
+  {
+    "description": "Jazz Club",
+    "schema_type": "MusicEvent",
+    "start_date": "2027-01-27T20:00:00+01:00",
+    "status": "scheduled",
+    "ticket_url": "https://www.wuppertal-live.de/677222",
+    "title": "WIO - Wuppertaler Improvisationsorchester",
+    "url": "https://loch-wuppertal.de/programm/kalender/wio-3216",
+    "venue_name": "LOCH"
+  },
+  {
+    "schema_type": "MusicEvent",
+    "start_date": "2027-01-29T20:00:00+01:00",
+    "status": "scheduled",
+    "title": "Pop Podium",
+    "url": "https://loch-wuppertal.de/programm/kalender/pop-podium-3198",
+    "venue_name": "LOCH"
+  },
+  {
+    "description": "OFFEN:BAR",
+    "schema_type": "MusicEvent",
+    "start_date": "2027-01-29T21:30:00+01:00",
+    "status": "scheduled",
+    "title": "ooase",
+    "url": "https://loch-wuppertal.de/programm/kalender/ooase-3292",
+    "venue_name": "LOCH"
+  },
+  {
+    "schema_type": "MusicEvent",
+    "start_date": "2027-01-30T20:00:00+01:00",
+    "status": "scheduled",
+    "ticket_url": "https://www.wuppertal-live.de/674420",
+    "title": "Skaboum",
+    "url": "https://loch-wuppertal.de/programm/kalender/skaboum-3223",
+    "venue_name": "LOCH"
+  },
+  {
+    "description": "OFFEN:BAR",
+    "schema_type": "MusicEvent",
+    "start_date": "2027-01-30T21:30:00+01:00",
+    "status": "scheduled",
+    "title": "JVX",
+    "url": "https://loch-wuppertal.de/programm/kalender/jvx-3293",
+    "venue_name": "LOCH"
+  },
+  {
+    "description": "Chor im LOCH",
+    "schema_type": "MusicEvent",
+    "start_date": "2027-02-02T19:30:00+01:00",
+    "status": "scheduled",
+    "title": "Chorprobe",
+    "url": "https://loch-wuppertal.de/programm/kalender/chorprobe-3301",
+    "venue_name": "LOCH"
+  },
+  {
+    "description": "Jazz Club",
+    "schema_type": "MusicEvent",
+    "start_date": "2027-02-05T20:00:00+01:00",
+    "status": "scheduled",
+    "ticket_url": "https://www.wuppertal-live.de/653774",
+    "title": "Mirna Bogdanović Group",
+    "url": "https://loch-wuppertal.de/programm/kalender/mirna-bogdanovic-group-3128",
+    "venue_name": "LOCH"
+  }
+]

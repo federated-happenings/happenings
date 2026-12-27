@@ -1,5 +1,6 @@
 {% extends "layout.html" %}
 {% import "components/macros.html" as ui %}
+{% macro cost(c) %}<div class="row"><div>{% if let Some(h) = c.href %}<a href="{{ h }}"><b>{{ c.name }}</b></a>{% else %}<b>{{ c.name }}</b>{% endif %}{% if !c.parts.is_empty() %}<small>{{ c.parts }}</small>{% endif %}</div><div style="text-align:right"><b>{{ c.week }}</b>{% if c.week_before > 0 %}<small>letzte Woche {{ c.week_before }}</small>{% endif %}</div></div>{% endmacro %}
 {% block main %}
 <div class="area"><h1 class="m">Sprachmodell</h1>
 <p class="p">Viele Orte haben keinen Kalender-Feed. Dann liest diese Instanz die Website selbst mit einem Sprachmodell, eine andere tut es für sie, oder ein Agent von dir bringt die Events.</p>
@@ -7,7 +8,8 @@
 {% if !note.is_empty() %}<p class="strip" role="status">{{ note }}</p>{% endif %}
 {% if let Some(name) = model %}
 <p class="big-name">{{ name }}</p>
-<div class="facts"><div><small>Orte</small><b>{{ read_by_model }}</b></div><div><small>Fragen heute</small><b>{{ used }}</b></div><div><small>Höchstens</small><b>{{ limit }}</b></div></div>
+<div class="facts"><div><small>Orte</small><b>{{ read_by_model }}</b></div><div><small>Fragen heute, höchstens {{ limit }}</small><b>{{ asked.today }}</b></div><div><small>Diese Woche{% if let Some(w) = week %}, höchstens {{ w }}{% endif %}</small><b>{{ asked.week }}</b></div></div>
+{% if let Some(w) = week %}<div class="meter" role="img" aria-label="{{ asked.week }} von {{ w }} Fragen der Woche gestellt" style="margin-top:8px"><i style="width:{{ percent }}%"></i></div>{% endif %}
 <form method="post" action="/agenten/modell/testen" style="margin-top:12px"><button class="hp-btn" data-wait="Wird gefragt">Verbindung testen</button></form>
 {% else %}<p class="p">Aus. Du brauchst einen Dienst mit OpenAI-Schnittstelle, zum Beispiel Ollama oder Melli bei dir zu Hause.</p>{% endif %}
 <details class="fold"{% if model.is_none() || bad %} open{% endif %}><summary>{% if model.is_some() %}Ändern{% else %}Einrichten{% endif %}</summary>
@@ -21,13 +23,19 @@
 {% if has_key %}<label class="check"><input type="checkbox" name="no_key" value="1"><span>Ohne Schlüssel<small>Der gespeicherte wird gelöscht</small></span></label>{% endif %}
 <label class="hp-field">Fragen am Tag, höchstens<input type="number" name="limit" min="1" max="10000" value="{{ form.limit }}" required></label>
 <p class="hint">Ein Ort braucht eine bis acht, und nur wenn sich seine Website geändert hat.</p>
+<label class="hp-field">Fragen in der Woche, höchstens<input type="number" name="week" min="1" max="100000" value="{{ form.week }}" placeholder="Leer lassen für kein Wochenbudget"></label>
+<p class="hint">Von Montag bis Sonntag. Ist es aufgebraucht, wartet alles bis Montag. Eventseiten lassen ein Viertel davon für die Programme der Orte übrig.</p>
 <div><button class="hp-btn" data-main data-wait="Moment">Speichern</button></div></form>
 {% if model.is_some() || (chosen && env) %}<form class="flex" method="post" action="/agenten/modell" style="margin-top:12px">{% if model.is_some() %}<button class="hp-btn" name="set" value="off">Ausschalten</button>{% endif %}{% if chosen && env %}<button class="hp-btn" name="set" value="env">Aus der .env nehmen</button>{% endif %}</form>{% endif %}
 </details></div></section>
+{% if !usage[0].is_empty() %}<section class="set" id="verbrauch"><header><h2>Verbrauch</h2><p>So viele Fragen hat jede Quelle seit Montag gekostet.</p></header><div>
+<div class="tight">{% for c in usage[0] %}{% call cost(c) %}{% endfor %}</div>
+{% if !usage[1].is_empty() %}<details class="fold"><summary>Alle anderen, {{ usage[1].len() }}</summary><div class="tight">{% for c in usage[1] %}{% call cost(c) %}{% endfor %}</div></details>{% endif %}
+</div></section>{% endif %}
 {% include "components/websearch.html" %}
 {% if model.is_some() %}<section class="set" id="helfen"><header><h2>Anderen helfen</h2><p>Nicht jede Instanz hat ein Sprachmodell. Deins kann für andere Websites von Orten lesen. Sie nennen nur die Adresse, die Frage stellt immer deine Instanz. Für etwas anderes lässt sich dein Modell so nicht benutzen.</p></header>
-{% if index %}<form class="stack-form" method="post" action="/agenten/verleihen" data-auto><label class="check"><input type="checkbox" name="on" value="1"{% if lending.on %} checked{% endif %}><span>Für andere lesen<small id="verliehen" data-live>{% if lending.on %}Heute {{ lent }} von {{ lending.per_day }} Fragen{% else %}Gerade aus{% endif %}</small></span></label>
-<label class="hp-field">Fragen am Tag für andere<input type="number" name="per_day" min="1" max="1000" value="{{ lending.per_day }}"></label><p class="hint">Eine Website braucht eine bis acht. Sie zählen zu deinem Tageslimit von {{ limit }} dazu.</p>
+{% if index %}<form class="stack-form" method="post" action="/agenten/verleihen" data-auto><label class="check"><input type="checkbox" name="on" value="1"{% if lending.on %} checked{% endif %}><span>Für andere lesen<small id="verliehen" data-live>{% if lending.on %}Heute {{ asked.lent }} von {{ lending.per_day }} Fragen{% else %}Gerade aus{% endif %}</small></span></label>
+<label class="hp-field">Fragen am Tag für andere<input type="number" name="per_day" min="1" max="1000" value="{{ lending.per_day }}"></label><p class="hint">Eine Website braucht eine bis acht. Sie zählen zu deinen eigenen {{ limit }} am Tag{% if let Some(w) = week %} und {{ w }} in der Woche{% endif %} dazu.</p>
 <div data-save><button class="hp-btn" data-main data-wait="Moment">Speichern</button></div></form>
 {% else %}<p class="p">Dafür braucht deine Instanz einen <a href="/netzwerk">Index</a>, der sie eingelassen hat.</p>{% endif %}
 </section>{% else %}<section class="set" id="hilfe"><header><h2>Hilfe von anderen</h2><p>Instanzen mit Sprachmodell können Websites für dich lesen. Sie erfahren Name und Adresse der Orte, sonst nichts. Was sie finden, prüft deine Instanz auf der Website nach.</p></header><div>

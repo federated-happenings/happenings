@@ -37,7 +37,7 @@ Whatever runs the same way every week is code. Whatever looks different every ti
 | Unclear duplicates, genres of unknown artists | LLM |
 | Setting up a new venue, finding a feed, login pages | Agent |
 
-**Recipe instead of a permanent agent:** when a venue is set up, an agent works out once how to read it and stores a declarative recipe. Code runs the recipe on schedule without an LLM. The agent returns only when the recipe breaks.
+**Recipe instead of a permanent agent:** a page is worked out once and written down as a declarative recipe. Code runs the recipe on schedule without an LLM. The agent returns only when the recipe breaks ([ADR 0040](adr/0040-recipes-come-first.md)). Today people write [recipes](../recipes/README.md) and they come with the program; later an agent proposes them when a venue is set up.
 
 ## Calendar output
 
