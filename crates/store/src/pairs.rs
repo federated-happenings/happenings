@@ -278,8 +278,13 @@ impl Store {
             let names: Vec<String> = r.lineup.lines().map(str::to_owned).collect();
             self.learn_lineup(keep.id, &names).await?;
         }
-        self.log_decision(keep.id, &gone.title, "same", who, why)
-            .await?;
+        // The log shows the title it has now, so this is the other one.
+        let now = self.any_event(keep.id).await?.map(|e| e.title);
+        let other = [&gone.title, &keep.title]
+            .into_iter()
+            .find(|t| Some(*t) != now.as_ref());
+        let other = other.unwrap_or(&gone.title);
+        self.log_decision(keep.id, other, "same", who, why).await?;
         self.tidy_places().await?;
         Ok(Some(keep.id))
     }
@@ -717,6 +722,8 @@ mod tests {
                 assert_eq!(s.observe(a, "hof", c).await.unwrap(), Outcome::Seen);
             }
         }
+        let log = &s.decisions(9).await.unwrap()[0];
+        assert_eq!((&*log.title, &*log.candidate), ("Clubnight", "Kellerfloor"));
         // The first one keeps its number, and the other gets its own back.
         let echo = s.observations(1).await.unwrap()[1].id;
         assert_eq!(s.split(1, echo, PERSON).await.unwrap(), Some(1));
