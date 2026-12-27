@@ -365,7 +365,7 @@ pub async fn show(
             for (l, e) in lines.iter_mut().zip(&events) {
                 // An organiser's evenings are somewhere else.
                 if e.venue_id == id {
-                    l.p.at_home();
+                    l.at_home();
                 }
             }
             lines

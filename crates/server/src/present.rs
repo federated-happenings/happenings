@@ -12,7 +12,7 @@ use happenings_core::billing::billing;
 use happenings_core::geo::{self, Point};
 use happenings_core::look::{self, Face};
 use happenings_core::motif::Piece;
-use happenings_core::scoring::{self, Reason, Signals, Weights};
+use happenings_core::scoring::{self, Cause, Reason, Signals, Weights};
 use happenings_core::{Answer, Sale, SchemaType};
 use happenings_store::{City, EventRow, Follows, Mute, Profile, Result, Venue};
 use std::collections::{HashMap, HashSet};
@@ -465,6 +465,15 @@ impl Poster {
     pub fn at_home(&mut self) {
         self.venue.clear();
         self.distance.clear();
+        self.mark = None;
+    }
+
+    /// The title, if the headline of a row does not say it.
+    pub fn other_title(&self) -> &str {
+        match self.names.is_empty() {
+            true => "",
+            false => &self.title,
+        }
     }
 
     /// Letters in the longest word of `head`, so that a narrow slip can fit it.
@@ -571,8 +580,20 @@ impl Ticket {
 #[template(path = "components/line.html")]
 pub struct Line {
     pub p: Poster,
+    /// Why this one matters to the person: whom they follow or saw before.
+    pub why: Option<String>,
     /// Heads the rows of a new day in a list by date: "Heute, So 27.12."
     pub day: Option<String>,
+}
+
+impl Line {
+    /// On the venue's own page: neither where it is nor that they follow it.
+    pub fn at_home(&mut self) {
+        if self.why == Some(format!("Du folgst {}", self.p.venue)) {
+            self.why = None;
+        }
+        self.p.at_home();
+    }
 }
 
 /// One day in the stack at the top of the wall.
@@ -736,22 +757,44 @@ impl Presenter<'_> {
     }
 
     pub fn line(&self, e: &EventRow) -> Line {
+        let known = |c: &Cause| match c {
+            Cause::FollowsArtist(_) | Cause::SawArtist(_) => self.host.is_none(),
+            Cause::FollowsVenue(_) => true,
+            _ => false,
+        };
+        let reasons = self.person.reasons(e, self.world.venue(&e.venue_id));
+        let why = reasons.iter().find(|r| r.points > 0.0 && known(&r.cause));
         Line {
             p: self.poster(e),
+            why: why.map(|r| match &r.cause {
+                Cause::SawArtist(name) => format!("Du hast {name} schon gesehen"),
+                Cause::FollowsArtist(name) | Cause::FollowsVenue(name) => {
+                    format!("Du folgst {name}")
+                }
+                other => labels::cause(other, e.kind()),
+            }),
             day: None,
         }
     }
 
     pub fn lines<'e>(&self, events: impl IntoIterator<Item = &'e EventRow>) -> Vec<Line> {
-        events.into_iter().map(|e| self.line(e)).collect()
+        let fresh = self.fresh();
+        let line = |e: &EventRow| {
+            let mut line = self.line(e);
+            line.p.fresh = fresh.contains(&e.id);
+            line
+        };
+        events.into_iter().map(line).collect()
     }
 
     /// The same in order of their days, with a heading for each.
     pub fn by_day<'e>(&self, events: impl IntoIterator<Item = &'e EventRow>) -> Vec<Line> {
         let today = labels::date(Utc::now(), self.tz);
+        let fresh = self.fresh();
         let mut before = String::new();
         let line = |e: &EventRow| {
             let mut line = self.line(e);
+            line.p.fresh = fresh.contains(&e.id);
             let day = labels::date(e.start_date, self.tz);
             if day != before {
                 line.day = Some(match day == today {

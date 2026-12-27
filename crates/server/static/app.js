@@ -52,13 +52,83 @@ H.wire(document,{answer:function(t,value){
   var id=t.dataset.id,size=t.dataset.size||"line",deck=t.closest("[data-next]");
   return send(id,size,value).then(function(r){
     going(r.going);
-    var undo=function(){send(id,size,"open").then(function(){swap(location.href)})};
+    var before=t.dataset.answer||"open",undo=function(){send(id,size,before).then(function(){swap(location.href)})};
     if(r.toast)toast(r.toast,undo);
-    if(deck&&value!=="open")return swap("/entdecken").then(function(){var n=document.querySelector("[data-next] .hp-ticket");if(n)n.classList.add("hp-in");return n});
+    if(deck&&value!=="open")return swap("/entdecken").then(function(){history.replaceState(history.state,"","/entdecken");var n=document.querySelector("[data-next] .hp-ticket");if(n)n.classList.add("hp-in");return n});
     var n=element(r.html);t.replaceWith(n);return n;
   }).catch(function(e){toast("Das hat nicht geklappt. Bist du online?");throw e});
 }});
 H.pull(document);
+H.swipe(document,function(){learnt("swipe")});
+
+/* What the hand can do is said once, until the person has done it. */
+var touch=matchMedia("(pointer:coarse)").matches;
+function knows(what){try{return localStorage.getItem("knows-"+what)}catch(e){return 1}}
+function learnt(what){try{localStorage.setItem("knows-"+what,1)}catch(e){}}
+function tip(what,before,words){if(!touch||!before||knows(what)||document.querySelector("[data-tip="+what+"]"))return;var p=document.createElement("p");p.className="hint";p.dataset.tip=what;p.textContent=words;before.before(p)}
+function tips(){
+  var l=document.querySelector(".hp-line button[value=yes]");tip("swipe",l&&l.closest(".hp-lines"),"Wisch eine Zeile nach rechts für Vielleicht, weiter für Ja, nach links für Nein.");
+  if(narrow.matches)tip("turn",document.querySelector(".disc .flip"),"Tipp das Plakat an oder dreh es mit dem Finger um.");
+  var d=document.querySelector(".disc");if(d)d.classList.add("turns");
+  later();
+}
+var narrow=matchMedia("(max-width:759px)");
+
+/* Discover on a phone: the poster turns with the finger. Past the edge the other side shows. */
+function face(d,back){return back?d.querySelector(".disc-about"):d.querySelector(".hp-sheet")}
+function tilt(d,from,angle){
+  var over=Math.abs(angle)>90,back=from!==over;
+  d.dataset.side=back?"back":"front";
+  face(d,!back).style.transform="";
+  face(d,back).style.transform=angle?"perspective(1100px) rotateY("+(over?angle-(angle<0?-180:180):angle)+"deg)":"";
+}
+function settle(d,from,angle,to){
+  var end=function(){
+    tilt(d,from,to);face(d,false).style.transform=face(d,true).style.transform="";d.dataset.turning="";
+    var back=d.dataset.side==="back",f=d.querySelector(".flip"),url="/entdecken"+(back?"?rueckseite="+d.dataset.id:"");
+    f.href="/entdecken"+(back?"":"?rueckseite="+d.dataset.id);
+    if(to){learnt("turn");history.replaceState(history.state,"",url)}
+  },start=0,time=calm()?0:Math.max(120,Math.abs(to-angle)*2.2);
+  d.dataset.turning=1;
+  if(!time)return end();
+  requestAnimationFrame(function f(t){start=start||t;var p=Math.min(1,(t-start)/time);tilt(d,from,angle+(to-angle)*(1-Math.pow(1-p,3)));if(p<1)requestAnimationFrame(f);else end()});
+}
+function turn(d,left){settle(d,d.dataset.side==="back",0,left?-180:180)}
+(function(){
+  var s=null,moved=0;
+  document.addEventListener("pointerdown",function(e){
+    var f=narrow.matches&&e.isPrimary&&!e.button&&e.target.closest(".disc .hp-sheet,.disc-about"),d=f&&f.closest(".disc");
+    if(d&&!d.dataset.turning)s={d:d,x:e.clientX,y:e.clientY,id:e.pointerId,from:d.dataset.side==="back",at:e.timeStamp};
+  });
+  document.addEventListener("pointermove",function(e){
+    if(!s||e.pointerId!==s.id)return;var dx=e.clientX-s.x;
+    if(!s.on){if(Math.abs(dx)<10)return;if(Math.abs(e.clientY-s.y)>Math.abs(dx)){s=null;return}s.on=true;try{s.d.setPointerCapture(s.id)}catch(x){}}
+    s.a=Math.max(-180,Math.min(180,dx/s.d.offsetWidth*200));tilt(s.d,s.from,s.a);
+  });
+  function end(e){
+    if(!s||e.pointerId!==s.id)return;var q=s;s=null;if(!q.on)return;moved=e.timeStamp;
+    var quick=Math.abs(q.a)>20&&e.timeStamp-q.at<300;
+    settle(q.d,q.from,q.a,e.type==="pointerup"&&(quick||Math.abs(q.a)>50)?(q.a<0?-180:180):0);
+  }
+  document.addEventListener("pointerup",end);document.addEventListener("pointercancel",end);
+  document.addEventListener("dragstart",function(e){if(e.target.closest(".disc"))e.preventDefault()});
+  /* A tap turns it as well. Links and buttons on the back stay what they are. */
+  document.addEventListener("click",function(e){
+    var d=e.target.closest(".disc");if(!d)return;
+    if(e.timeStamp-moved<60){e.preventDefault();e.stopPropagation();return}
+    var flip=e.target.closest(".flip");
+    if(e.metaKey||e.ctrlKey||e.shiftKey||d.dataset.turning)return;
+    if(flip||narrow.matches&&(e.target.closest(".hp-sheet")&&e.target.closest(".disc-poster")||e.target.closest(".disc-about")&&!e.target.closest("a,button,.row"))){e.preventDefault();e.stopPropagation();turn(d)}
+  },true);
+})();
+
+/* The rest of a list comes by itself as soon as its end is near. */
+var ahead=window.IntersectionObserver&&new IntersectionObserver(function(all){all.forEach(function(x){
+  if(!x.isIntersecting)return;ahead.unobserve(x.target);
+  var url=x.target.href;x.target.classList.add("wait");
+  swap(url).then(function(){history.replaceState(history.state,"",url)}).catch(function(){x.target.classList.remove("wait")});
+})},{rootMargin:"600px"});
+function later(){var a=document.querySelector("a[data-more]");if(a&&ahead)ahead.observe(a)}
 
 /* The calendar: the stack shows which days are in view and leads to them, and the place is
    kept over filters, answers and the way back. */
@@ -102,7 +172,7 @@ function swap(url,push){
     $("main").innerHTML=next.getElementById("main").innerHTML;
     if(push){history.pushState({swap:1},"",url)}
     calendar(day||location.hash.slice(1)||(push?"":memory("day")));
-    scrollTo(0,y);
+    scrollTo(0,y);tips();
   });
 }
 addEventListener("popstate",function(){swap(location.href).catch(function(){location.reload()})});
@@ -138,6 +208,8 @@ document.addEventListener("submit",function(e){
   if(e.target.method==="post")memory("scroll",location.pathname+location.search+"|"+scrollY);
 });
 var kept=memory("scroll");if(kept&&location.hash)memory("scroll","");else if(kept){memory("scroll","");kept=kept.split("|");if(kept[0]===location.pathname+location.search)scrollTo(0,+kept[1])}
+
+tips();
 
 /* A link into something folded opens it. */
 function unfold(){var t=location.hash.length>1&&$(decodeURIComponent(location.hash.slice(1))),d=t&&t.closest("details:not([open])");if(d){d.open=true;d.scrollIntoView()}}

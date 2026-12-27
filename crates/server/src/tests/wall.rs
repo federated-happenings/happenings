@@ -73,3 +73,23 @@ async fn no_venue_papers_over_the_others_and_soon_comes_first() {
     assert!(!wall.contains("Matinee") && rest.contains("Matinee"));
     assert!(!wall.contains("hp-new"), "at first everything is new");
 }
+
+#[tokio::test]
+async fn a_row_takes_every_answer_and_says_where_and_why() {
+    let app = app(|_| {}).await;
+    let me = started(&app).await;
+    venue(&app, "hof", &[("Chorprobe", 1), ("Tanztee", 3)]).await;
+    app.store
+        .set_follow(me, "venue", "hof", true)
+        .await
+        .unwrap();
+    let list = open(&app, "/?ansicht=liste").await.body;
+    for answer in ["yes", "maybe", "no"] {
+        assert!(list.contains(&format!(r#"name="answer" value="{answer}""#)));
+    }
+    assert!(list.contains("<strong>HOF</strong>") && list.contains("Du folgst HOF"));
+    // On its own page both would be said in every row.
+    let own = open(&app, "/ort/hof").await.body;
+    assert!(own.contains("Tanztee"));
+    assert!(!own.contains("<strong>HOF</strong>") && !own.contains("Du folgst HOF"));
+}

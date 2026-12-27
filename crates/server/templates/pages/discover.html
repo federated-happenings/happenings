@@ -2,20 +2,15 @@
 {% import "components/macros.html" as ui %}
 {% block main %}
 {% if let Some(t) = ticket %}
-<div class="disc" data-next>
+<div class="disc" data-next data-side="{% if flipped %}back{% else %}front{% endif %}" data-id="{{ t.p.id }}">
 <div class="disc-poster">
 <div class="disc-head">
   <h1 class="hp-n">Noch {{ left }}</h1>
-  {% if flipped %}<a class="hp-btn flip" href="/entdecken" data-swap>Vorderseite</a>{% else %}<a class="hp-btn flip" href="/entdecken?rueckseite={{ t.p.id }}" data-swap>Rückseite</a>{% endif %}
+  <a class="hp-btn flip" href="/entdecken{% if !flipped %}?rueckseite={{ t.p.id }}{% endif %}">Umdrehen</a>
 </div>
-{% if flipped %}
-<article class="hp-ticket" data-id="{{ t.p.id }}" data-size="a4" data-answer="open">
-  <div class="back">{% include "components/about.html" %}</div>
-  <form class="hp-stubs" method="post" action="/event/{{ t.p.id }}/antwort"><input type="hidden" name="size" value="a4">{% let p = t.p %}{% include "components/stubs.html" %}</form>
-</article>
-{% else %}{{ t }}{% endif %}
+{{ t }}
 </div>
-{% if !flipped %}<section class="disc-about" aria-label="Zum Event">{% include "components/about.html" %}</section>{% endif %}
+<section class="disc-about" aria-label="Zum Event">{% include "components/about.html" %}</section>
 {% if !next.is_empty() %}<section class="disc-next"><h2>Danach</h2>{% call ui::wall(next) %}</section>{% endif %}
 </div>
 {% else %}

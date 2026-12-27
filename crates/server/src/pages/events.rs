@@ -507,7 +507,7 @@ pub async fn answer(
         "line" => {
             let mut line = show.line(&event);
             if from == format!("/ort/{}", event.venue_id) {
-                line.p.at_home();
+                line.at_home();
             }
             line.render()?
         }

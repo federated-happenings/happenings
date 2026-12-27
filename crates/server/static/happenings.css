@@ -216,21 +216,37 @@ span.hp-mark{background:currentColor;-webkit-mask:var(--mark) 0 0/contain no-rep
 .hp-date{position:sticky;top:var(--bar,0);z-index:1;background:var(--wall);font-family:var(--font-narrow);font-weight:800;font-size:23px;line-height:1;padding:12px 0 4px;font-feature-settings:"tnum"}.hp-date:first-child{padding-top:4px}
 .hp-days .hp-day-of,.hp-days .hp-line-when small>span{display:none}.hp-days .hp-day-of+small{font:inherit}
 .hp-new{background:var(--paste);color:var(--on-paste);font-weight:600;padding:0 5px}
-.hp-line{display:grid;grid-template-columns:64px minmax(0,1fr) 52px;min-height:48px}
+/* The left end is cut from the poster: the guest's paper, ink and shapes, and what kind it is. */
+.hp-line{display:grid;grid-template-columns:72px minmax(0,1fr) auto;min-height:56px;touch-action:pan-y}
 .hp-line>*{background:var(--paper)}
-.hp-line .hp-line-when{display:grid;align-content:center;justify-items:center;gap:2px;font-family:var(--font-narrow);font-weight:800;font-size:20px;line-height:.9;font-feature-settings:"tnum";background:var(--gp,var(--st));color:var(--gi,var(--si));position:relative}
+.hp-line .hp-line-when{display:grid;align-content:center;justify-items:center;gap:2px;font-family:var(--font-narrow);font-weight:800;font-size:20px;line-height:.9;font-feature-settings:"tnum";background:var(--gp,var(--st));color:var(--gi,var(--si));position:relative;isolation:isolate;overflow:hidden;padding:5px 2px}
+.hp-line-when .hp-pic{margin-top:2px}
 .hp-line-when small{font:600 var(--small)/1.2 var(--font-text)}
-.hp-line-main{padding:5px 12px;display:grid;grid-template-columns:minmax(0,1fr) fit-content(40%);column-gap:12px;align-items:center;
+.hp-line-main{padding:5px 12px;display:grid;grid-template-columns:minmax(0,1fr) fit-content(40%);column-gap:12px;align-content:center;align-items:start;
   -webkit-mask:radial-gradient(circle at 100% 50%,#0000 var(--hole),#000 calc(var(--hole) + .5px)) 100% 0/100% var(--pitch) no-repeat round;
   mask:radial-gradient(circle at 100% 50%,#0000 var(--hole),#000 calc(var(--hole) + .5px)) 100% 0/100% var(--pitch) no-repeat round}
-.hp-line-main b{font-family:var(--font-narrow);font-weight:800;font-size:20px;line-height:21px;overflow-wrap:anywhere}
-.hp-line-main small{font-size:var(--small);line-height:1.3;color:var(--ink-2);grid-column:1}
-.hp-line-main .hp-far{grid-column:2;grid-row:1/3;text-align:right;color:var(--ink);line-height:1.3;font-size:var(--small);font-weight:600}
-.hp-line form{margin:0;display:flex;background:none}
+.hp-line-main>b{font-family:var(--font-guest);font-weight:var(--fw);font-size:min(21px,10px/var(--cw));line-height:1.08;overflow-wrap:anywhere}
+.hp-about{grid-column:1;display:flex;flex-wrap:wrap;gap:1px 12px;margin-top:3px;font-size:var(--small);line-height:1.35;color:var(--ink-2)}
+.hp-where .hp-pic{width:12px;height:12px;margin-right:4px;vertical-align:-1.5px}.hp-where .hp-mark{display:inline-block;vertical-align:-2px;margin-right:2px}
+.hp-where strong,.hp-where .hp-mark{color:var(--ink);font-weight:700}.hp-line .hp-mark{height:calc(13px*var(--ms,1));max-width:110px}
+.hp-line-main .hp-far{grid-column:2;grid-row:1/3;align-self:center;display:grid;gap:3px;justify-items:end;text-align:right;color:var(--ink);line-height:1.3;font-size:var(--small);font-weight:600}
+.hp-line form{margin:0;display:flex;gap:2px;min-width:52px;background:none}
+/* A finger swipes for the other two. */
+.hp-line .hp-stub:not([value=yes]){display:none}.hp-line .hp-stub{flex:0 0 52px}
+@media(min-width:760px){.hp-line .hp-stub:not([value=yes]){display:block}.hp-line .hp-stub[value=maybe]{flex-basis:78px}}
 .hp-line .hp-stub{min-width:0;font-size:16px;padding:0 0 0 3px;-webkit-mask:radial-gradient(circle at 0 50%,#0000 var(--hole),#000 calc(var(--hole) + .5px)) 0 0/100% var(--pitch) no-repeat round;
   mask:radial-gradient(circle at 0 50%,#0000 var(--hole),#000 calc(var(--hole) + .5px)) 0 0/100% var(--pitch) no-repeat round}
 .hp-line .hp-gap{flex-direction:column;justify-content:center;font-size:var(--small)}.hp-line .hp-gap b{font-size:var(--body)}.hp-line .hp-back{min-height:24px}
 .hp-line .hp-tag{margin-top:2px;justify-self:stretch;height:16px;background:var(--paste);color:var(--on-paste);font:600 var(--small)/16px var(--font-text);text-align:center}
+
+/* Swiping: the strip follows the finger, below it lies the answer it would be. */
+.hp-line::before{content:attr(data-say);position:absolute;inset:0;display:none;align-items:center;padding:0 16px;font-family:var(--font-narrow);font-weight:800;font-size:23px}
+.hp-swipe{overflow:hidden;background:var(--wall-bare);color:var(--ink-2);user-select:none;-webkit-user-select:none}.hp-swipe::before{display:flex}
+.hp-swipe[data-side=left]::before{justify-content:flex-end}
+.hp-swipe>*{transform:translateX(var(--dx,0));color:var(--ink)}
+.hp-swipe.hp-loose[data-would=yes]{background:var(--tear);color:var(--on-tear)}
+.hp-swipe.hp-loose:is([data-would=maybe],[data-would=no]){background:var(--ink);color:var(--wall)}
+.hp-settle>*{transition:transform .18s ease-out}
 
 /* Calendar: all days side by side in one band that scrolls sideways. A day with events is as
    wide as a slip, a day without is narrow. Month and day stay in view while you scroll. */

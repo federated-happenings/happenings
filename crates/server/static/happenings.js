@@ -76,7 +76,7 @@ function wire(root,opts){
     ev.preventDefault();
     var a=b.value,f=b.closest("form"),isLine=t.classList.contains("hp-line");
     var done=function(){
-      if(opts.answer){opts.answer(t,a).then(function(n){var g=n&&n.querySelector("form button");if(g)g.focus({preventScroll:true})},function(){delete t.dataset.busy;b.style.transform=b.style.visibility="";b.classList.remove("hp-torn");delete b.dataset.pulled});return}
+      if(opts.answer){opts.answer(t,a).then(function(n){var g=n&&!b.dataset.pulled&&n.querySelector("form button");if(g)g.focus({preventScroll:true})},function(){delete t.dataset.busy;t.classList.remove("hp-swipe","hp-settle","hp-loose");b.style.transform=b.style.visibility="";b.classList.remove("hp-torn");delete b.dataset.pulled});return}
       delete t.dataset.busy;t.dataset.answer=a;f.innerHTML=isLine?lineStub(a,t.dataset.title):stubs(a,t.dataset.title);var n=f.querySelector("button");if(n)n.focus({preventScroll:true});
       t.dispatchEvent(new CustomEvent("happenings:answer",{bubbles:true,detail:{answer:a}}))};
     if(a==="open"||calm()||!b.animate||b.dataset.pulled){t.dataset.busy=1;t.style.zIndex="";done();return}
@@ -102,5 +102,38 @@ function pull(root){
     if(q.free&&ev.type==="pointerup"){q.b.dataset.pulled=1;setTimeout(function(){q.b.click()},70)}else{q.b.style.transform="";q.t.style.zIndex=""}}
   root.addEventListener("pointerup",end);root.addEventListener("pointercancel",end);
 }
-window.Happenings={pull:pull,column:column,ink:ink,contrast:ratio,ticket:ticket,line:line,stubs:stubs,pictogram:pic,fit:fit,stocks:S,pictograms:P,wire:wire};
+/* Rows are answered by swiping. To the right: maybe, further: yes. To the left: no. The buttons
+   in the row do the same, so nobody has to know this. */
+function swipe(root,done){
+  var s=null;
+  function would(dx,w){return dx>w*.42?"yes":dx>w*.17?"maybe":dx<-w*.25?"no":""}
+  root.addEventListener("pointerdown",function(ev){
+    var t=ev.target.closest(".hp-line");if(!t||ev.pointerType==="mouse"||!ev.isPrimary||t.dataset.busy||!t.querySelector("button[value=yes]"))return;
+    s={t:t,x:ev.clientX,y:ev.clientY,id:ev.pointerId,w:Math.min(t.offsetWidth,420)};
+  });
+  root.addEventListener("pointermove",function(ev){
+    if(!s||ev.pointerId!==s.id)return;
+    var dx=ev.clientX-s.x,dy=ev.clientY-s.y,t=s.t;
+    if(!s.on){
+      if(Math.abs(dx)<10)return;if(Math.abs(dy)>Math.abs(dx)){s=null;return}
+      s.on=true;try{t.setPointerCapture(s.id)}catch(e){}t.classList.remove("hp-settle");t.classList.add("hp-swipe");
+    }
+    var a=would(dx,s.w);
+    if(a!==s.a){s.a=a;t.classList.toggle("hp-loose",!!a);t.dataset.would=a;if(a&&navigator.vibrate)navigator.vibrate(12)}
+    t.dataset.side=dx<0?"left":"right";t.dataset.say=L[a||(dx<0?"no":"maybe")];
+    t.style.setProperty("--dx",dx+"px");
+  });
+  function end(ev){
+    if(!s||ev.pointerId!==s.id)return;var q=s,t=s.t;s=null;if(!q.on)return;
+    var stop=function(e){if(e.isTrusted){e.stopPropagation();e.preventDefault()}};t.addEventListener("click",stop,true);setTimeout(function(){t.removeEventListener("click",stop,true)},60);
+    var a=ev.type==="pointerup"&&q.a;t.classList.add("hp-settle");
+    t.style.setProperty("--dx",a?(a==="no"?"-":"")+"100%":"0px");
+    setTimeout(function(){
+      if(!a){t.classList.remove("hp-swipe","hp-settle","hp-loose");return}
+      var b=t.querySelector("button[value="+a+"]");if(b){b.dataset.pulled=1;b.click();if(done)done()}
+    },calm()?0:180);
+  }
+  root.addEventListener("pointerup",end);root.addEventListener("pointercancel",end);
+}
+window.Happenings={pull:pull,swipe:swipe,column:column,ink:ink,contrast:ratio,ticket:ticket,line:line,stubs:stubs,pictogram:pic,fit:fit,stocks:S,pictograms:P,wire:wire};
 })();

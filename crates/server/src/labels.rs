@@ -91,10 +91,18 @@ pub fn sale(s: &Sale, now: DateTime<Utc>, tz: Tz) -> String {
     }
 }
 
+/// A name may bring its own full stop: "Café Ada INSEL e.V."
+fn ended(words: String) -> String {
+    match words.ends_with('.') {
+        true => words,
+        false => words + ".",
+    }
+}
+
 pub fn cause(c: &Cause, kind: SchemaType) -> String {
     match c {
-        Cause::FollowsArtist(name) => format!("Du folgst {name}."),
-        Cause::FollowsVenue(name) => format!("Du folgst {name}."),
+        Cause::FollowsArtist(name) => ended(format!("Du folgst {name}")),
+        Cause::FollowsVenue(name) => ended(format!("Du folgst {name}")),
         Cause::SawArtist(name) => format!("Du hast {name} schon gesehen."),
         Cause::LikedHere(name) => format!("Bei {name} hat dir schon eine Ausstellung gefallen."),
         Cause::LikesKind(n) if *n > 0 => format!("Du sagst oft Ja zu: {}.", self::kind(kind)),

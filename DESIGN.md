@@ -216,7 +216,7 @@ One event as a sheet of A-series paper. Send title, date, time, category, venue,
 One sheet after the other, in the order of the wall.
 
 - **Desktop:** the sheet as large as the window allows, beside it what there is to know (who plays, with *Folgen*, text, times, price), and the next four sheets as A6.
-- **Phone:** only the sheet. *Rückseite* turns it over and shows the same facts.
+- **Phone:** only the sheet. It turns with the finger, sideways and in perspective, or with a tap, and has the same facts on its back. The stubs stay below it. Without a script a link *Umdrehen* does it; with one the link is only there for keyboards and screen readers.
 
 ### GuestSheets
 
@@ -237,8 +237,10 @@ The state of an event is the state of its paper.
 The same event as a strip, ordered by date.
 
 - Use it for everything that did not become a sheet, for search results and for venue pages.
-- The guest's colours sit behind the date.
-- It has one stub, Ja. Maybe and no are in the detail view.
+- Its left end is cut from the poster: the guest's paper, ink and shapes, with time and pictogram on it. The title is in the guest's typeface.
+- Below the title: where (pin, the venue's mark or name, distance), what (kind and the smaller of title and people), and with a heart whom you follow. On the right *Neu* and the price.
+- With a finger you swipe it: to the right *Vielleicht*, further *Ja*, to the left *Nein*. The strip follows the finger, the answer lies below it, and the phone ticks when it changes. Letting go earlier does nothing.
+- On a phone it shows one stub, Ja, because there is no room for more; the event's page has all three. From 760px on it has all three itself.
 - Titles wrap and are never cut off.
 
 ### Stack
@@ -278,6 +280,8 @@ A plugin's note about an event, and the imprint below it. Name first, then one s
 Buttons, toggles and fields for everything that is not an answer to an event.
 
 - One main button per view, filled with `ink`. Never orange.
+- What the hand can do without a button is said once in small print, until the person has done it.
+- The rest of a long list comes by itself near its end. *Mehr zeigen* stays for everybody without a script.
 - Toggles filter at once, without a button to confirm. *Darstellung* saves at once, too.
 - *Folgen* is a toggle: plain, and in `ink` with the word *Gefolgt* once pressed. It is never the main button, there are too many of them.
 - What is ticked has a tick.
