@@ -1,9 +1,10 @@
 {% extends "layout.html" %}
 {% import "components/macros.html" as ui %}
 {% block main %}
-<header class="masthead" style="--word:{{ page.word() }}">{{ motif|safe }}<h1>{{ name }}</h1>{% if !entry.genres.is_empty() %}<p>{{ entry.genres }}</p>{% endif %}</header>
-<div class="tools">{% call ui::follow("kuenstler", id, follows) %}{% if let Some(u) = url %}<a href="{{ u }}" rel="noopener noreferrer">{% call ui::icon(crate::labels::sign("website")) %}Website</a>{% endif %}<a href="#abo">{% call ui::icon(crate::labels::sign("kalender")) %}Abonnieren</a></div>
+<header class="masthead" style="--word:{{ page.word() }}">{{ motif|safe }}<h1>{{ name }}</h1>{% if !trade.is_empty() %}<p>{{ trade }}</p>{% endif %}</header>
+<div class="tools">{% call ui::follow("kuenstler", id, follows) %}{% if let Some(u) = url %}<a href="{{ u }}" rel="noopener noreferrer">{% call ui::icon(crate::labels::sign("website")) %}Website</a>{% endif %}<a href="#abo">{% call ui::icon(crate::labels::sign("kalender")) %}Abonnieren</a>{% if curator && !portrait.done && !portrait.open && !portrait.running %}<form method="post" action="/kuenstler/{{ id }}/recherche"><button data-wait="Moment">{% call ui::icon(crate::labels::sign("suche")) %}Im Netz suchen</button></form>{% endif %}</div>
 {% if !links.is_empty() || !entry.links.is_empty() %}<p class="links">{% for (u, name) in links %}<a href="{{ u }}" rel="noopener noreferrer">{{ name }}</a> {% endfor %}{% for (u, name) in entry.links %}<a href="{{ u }}" rel="noopener noreferrer">{{ name }}</a> {% endfor %}</p>{% endif %}
+{% include "components/portrait.html" %}
 {% if !follows %}<p class="p" style="margin-top:12px">Wenn du folgst, hängen auch Termine bis 40 km Entfernung an deiner Wand.</p>{% endif %}
 <h2>Termine</h2>
 {% if tickets.is_empty() %}<p class="p">Gerade nichts angekündigt.</p>{% else %}{% call ui::wall(tickets) %}{% endif %}
@@ -16,6 +17,8 @@
 {% else if !entry.choices.is_empty() %}<h2 id="wer">Wer ist das?</h2><p class="p" style="margin-bottom:12px">Bei MusicBrainz gibt es den Namen. Wähl aus, dann kommen Genres, Website und Profile von dort.</p>
 <form class="tight" method="post" action="/kuenstler/{{ id }}/wer">{% for c in entry.choices %}<div class="row"><div><a href="https://musicbrainz.org/artist/{{ c.mbid }}" rel="noopener noreferrer"><b>{{ c.name }}</b></a><small>{{ c.about }}</small></div><button class="hp-btn" name="mbid" value="{{ c.mbid }}">Das ist es</button></div>{% endfor %}<div class="row"><div><b>Niemand davon</b></div><button class="hp-btn" name="mbid" value="">Auswählen</button></div></form>{% endif %}
 <h2>Verwalten</h2>
+{% if portrait.done %}<details class="fold"><summary>Text aus dem Netz</summary><div><p class="p">{{ portrait.why }}</p>{% if !portrait.state.is_empty() %}<p class="p">{{ portrait.state }}</p>{% endif %}
+<div class="flex" style="margin-top:12px">{% if !portrait.running %}<form method="post" action="/kuenstler/{{ id }}/recherche"><button class="hp-btn">Noch einmal suchen</button></form>{% endif %}<form method="post" action="/kuenstler/{{ id }}/profil"><button class="hp-btn" name="value" value="nein">Das ist jemand anderes</button></form></div></div></details>{% endif %}
 <details class="fold"{% if elsewhere.homeless || elsewhere.problem.is_some() %} open{% endif %}><summary>Website und Profile</summary><div id="links">
 <form class="stack-form" method="post" action="/kuenstler/{{ id }}/links">{% call ui::addresses(url.as_deref().unwrap_or_default(), links) %}
 <div><button class="hp-btn" data-main>Speichern</button></div></form>

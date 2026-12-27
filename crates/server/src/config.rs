@@ -59,6 +59,11 @@ pub struct Config {
     pub geocoder_url: String,
     /// API of MusicBrainz or a mirror; `off` asks nobody.
     pub musicbrainz_url: Option<String>,
+    /// Address of a Wikipedia; `off` asks none.
+    pub wikipedia_url: Option<String>,
+    /// Starting values for the web search: address of a SearXNG, or a key for Brave.
+    pub search_url: Option<String>,
+    pub brave_key: Option<String>,
     pub home: Option<(f64, f64)>,
     pub radius_km: Option<f64>,
     pub smtp_url: Option<String>,
@@ -141,6 +146,12 @@ impl Config {
                 var("MUSICBRAINZ_URL").unwrap_or_else(|| "https://musicbrainz.org/ws/2".into()),
             )
             .filter(|u| u != "off"),
+            wikipedia_url: Some(
+                var("WIKIPEDIA_URL").unwrap_or_else(|| "https://de.wikipedia.org".into()),
+            )
+            .filter(|u| u != "off"),
+            search_url: var("SEARCH_URL"),
+            brave_key: var("BRAVE_KEY"),
             home: parsed("HOME_LAT")?.zip(parsed("HOME_LON")?),
             radius_km: parsed("RADIUS_KM")?,
             smtp_url: var("SMTP_URL"),
@@ -180,6 +191,9 @@ impl Config {
             allow_private: true,
             geocoder_url: "http://127.0.0.1:9/".into(),
             musicbrainz_url: None,
+            wikipedia_url: None,
+            search_url: None,
+            brave_key: None,
             home: None,
             radius_km: None,
             smtp_url: None,

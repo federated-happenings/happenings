@@ -603,6 +603,9 @@ struct ArtistPage {
     links: Vec<(String, String)>,
     elsewhere: Elsewhere,
     entry: super::artists::Entry,
+    portrait: super::profiles::Portrait,
+    /// What they do, in a few words.
+    trade: String,
     sample: Option<Ticket>,
     look: Look,
 }
@@ -630,7 +633,24 @@ pub async fn artist(
         .cloned()
         .collect();
     let elsewhere = super::artists::elsewhere(&app, id, &dates).await?;
-    let entry = super::artists::entry(&app, id, &artist.links).await?;
+    let mut entry = super::artists::entry(&app, id, &artist.links).await?;
+    let portrait = super::profiles::portrait(&app, id).await?;
+    if portrait.done {
+        let own: Vec<String> = artist
+            .links
+            .lines()
+            .map(super::artists::link_name)
+            .collect();
+        for l in &portrait.links {
+            if !own.contains(&l.1) && !entry.links.iter().any(|(_, name)| *name == l.1) {
+                entry.links.push(l.clone());
+            }
+        }
+    }
+    let trade = match entry.genres.is_empty() && portrait.done {
+        true => portrait.what.clone(),
+        false => entry.genres.clone(),
+    };
     let (tickets, rest) = show.wall(dates.iter().collect());
     let sample = world
         .events
@@ -667,6 +687,8 @@ pub async fn artist(
         url: artist.url,
         elsewhere,
         entry,
+        portrait,
+        trade,
         links: artist
             .links
             .lines()

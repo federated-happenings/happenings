@@ -51,6 +51,8 @@ struct JobsPage {
     done: Vec<Row>,
     /// Artists nobody could tell from their namesakes.
     unclear: Vec<Row>,
+    /// Artists the web may know.
+    profiles: Vec<Row>,
     doubles: Vec<Double>,
     /// How many artists are known, unclear and not to be found.
     artists: String,
@@ -149,6 +151,21 @@ pub async fn show(State(app): State<App>, Curator(me): Curator) -> Result<Html<S
             again: None,
         })
         .collect();
+    let profiles = app.store.open_profiles().await?;
+    let profiles = profiles
+        .into_iter()
+        .take(ROWS)
+        .map(|(id, name, what)| Row {
+            href: format!("/kuenstler/{id}#profil"),
+            name,
+            place: match what.is_empty() {
+                true => "Ist es diese Person?".into(),
+                false => format!("Ist es {what}?"),
+            },
+            state: String::new(),
+            again: None,
+        })
+        .collect();
     let mut doubles = Vec::new();
     for p in app.store.open_pairs().await? {
         if doubles.len() == ROWS {
@@ -234,6 +251,7 @@ pub async fn show(State(app): State<App>, Curator(me): Curator) -> Result<Html<S
         running,
         why,
         unclear,
+        profiles,
         doubles,
         artists,
         has_model: model.is_some(),

@@ -24,6 +24,8 @@ crates/server/src
   style.rs             a website's colours, typeface and logo
   schedule.rs          when to read, and what happens with what was found
   musicbrainz.rs       who an artist is, for genres and links (ADR 0026)
+  profile.rs           who an artist is, from pages on the web (ADR 0034)
+  search.rs            asks a search engine and Wikipedia, for whoever needs it
   research.rs          one job per event: what its own page says (ADR 0025)
   progress.rs          what is being read right now, so nobody reads it twice
   present.rs           events → tickets, rows, wall

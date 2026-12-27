@@ -1,0 +1,34 @@
+# A search engine of your own next to Happenings, to find out who artists are (ADR 0034).
+# In the folder with your docker-compose.yml and .env:
+#
+#   echo "SEARXNG_SECRET=$(openssl rand -hex 32)" >> .env
+#   docker compose -f docker-compose.yml -f deploy/search/docker-compose.yml up -d
+#
+# Then enter http://searxng:8080 in the app under Agenten > Websuche. No port is opened: only
+# Happenings can reach it. It passes questions on to public search engines.
+# Needs Docker Compose 2.23.1 or newer.
+
+services:
+  searxng:
+    image: ghcr.io/searxng/searxng:latest
+    restart: unless-stopped
+    environment:
+      SEARXNG_SECRET: ${SEARXNG_SECRET:?make one up, see above}
+    configs:
+      - source: searxng
+        target: /etc/searxng/settings.yml
+    volumes:
+      - searxng:/var/cache/searxng
+    security_opt: ["no-new-privileges:true"]
+
+configs:
+  searxng:
+    content: |
+      use_default_settings: true
+      search:
+        formats: [html, json]
+      server:
+        limiter: false
+
+volumes:
+  searxng:
