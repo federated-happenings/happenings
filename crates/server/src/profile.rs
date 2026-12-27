@@ -308,6 +308,13 @@ async fn pages(
             Ok((url, html)) => Page::of(url, &html),
             Err(e) => {
                 tracing::debug!("{url}: {e}");
+                // It may be there tomorrow.
+                if matches!(
+                    e,
+                    ReadError::Status(429 | 500..) | ReadError::Unreachable(_)
+                ) {
+                    trouble = trouble.or(Some(e.to_string()));
+                }
                 continue;
             }
         };

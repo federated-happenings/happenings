@@ -15,6 +15,8 @@ pub const BRAVE: &str = "https://api.search.brave.com/res/v1/web/search";
 /// SearXNG asks several others and waits for them.
 const PATIENCE: Duration = Duration::from_secs(20);
 const HITS: usize = 10;
+/// Seconds we wait if a service asks us to come back later.
+const LONGEST: u64 = 120;
 /// Where the instance keeps what was set in the app: a [`Setup`], or `off`.
 const SETUP: &str = "search";
 const OFF: &str = "off";
@@ -159,6 +161,29 @@ fn hits(list: &Value, snippet: &str) -> Vec<Hit> {
     all.iter().filter_map(hit).take(HITS).collect()
 }
 
+/// Wikipedia says how long to wait when it has had enough, and we do.
+async fn patiently(app: &App, url: Url) -> Result<Value, ReadError> {
+    let unclear = |_| ReadError::Unreachable("unverständliche Antwort".into());
+    let mut tries = 0;
+    loop {
+        let answer = app.reader.http().get(url.clone()).send().await;
+        let answer = answer.map_err(|_| ReadError::Unreachable("keine Verbindung".into()))?;
+        let status = answer.status();
+        if status.is_success() {
+            return answer.json().await.map_err(unclear);
+        }
+        let wished = answer.headers().get("retry-after");
+        let wished: Option<u64> = wished.and_then(|v| v.to_str().ok()?.parse().ok());
+        match (status.as_u16(), wished) {
+            (429 | 503, Some(wait)) if tries < 2 && wait <= LONGEST => {
+                tries += 1;
+                tokio::time::sleep(Duration::from_secs(wait + 1)).await;
+            }
+            (status, _) => return Err(ReadError::Status(status)),
+        }
+    }
+}
+
 /// Articles about somebody or something of this name. Lists of namesakes are left out.
 pub async fn wikipedia(app: &App, name: &str) -> Result<Vec<Hit>, ReadError> {
     let Some(base) = &app.config.wikipedia_url else {
@@ -178,11 +203,7 @@ pub async fn wikipedia(app: &App, name: &str) -> Result<Vec<Hit>, ReadError> {
         ("inprop", "url"),
         ("ppprop", "disambiguation"),
     ]);
-    let Some((text, _)) = app.reader.text(url.as_str(), None).await? else {
-        return Ok(Vec::new());
-    };
-    let answer: Value = serde_json::from_str(&text)
-        .map_err(|_| ReadError::Unreachable("unverständliche Antwort".into()))?;
+    let answer = patiently(app, url).await?;
     let mut pages = answer["query"]["pages"]
         .as_array()
         .cloned()

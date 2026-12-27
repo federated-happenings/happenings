@@ -2,6 +2,7 @@
 
 use super::*;
 use axum::extract::RawQuery;
+use axum::response::IntoResponse;
 use happenings_core::{EventCandidate, SchemaType};
 use happenings_store::Venue;
 
@@ -10,6 +11,7 @@ async fn web(reply: &'static str, asked: Arc<Mutex<Vec<String>>>) -> (App, Strin
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let at = format!("http://{}", listener.local_addr().unwrap());
     let (hits, wiki, questions) = (at.clone(), at.clone(), asked.clone());
+    let busy = Arc::new(Mutex::new(false));
     let pad = "Ein ganz normaler Satz über Kunst, damit hier etwas steht.";
     let site = Router::new()
         .route(
@@ -26,9 +28,12 @@ async fn web(reply: &'static str, asked: Arc<Mutex<Vec<String>>>) -> (App, Strin
         .route(
             "/w/api.php",
             get(move || async move {
+                if !std::mem::replace(&mut *busy.lock().unwrap(), true) {
+                    return (StatusCode::TOO_MANY_REQUESTS, [("retry-after", "0")], "later").into_response();
+                }
                 axum::Json(serde_json::json!({"query": {"pages": [
                     {"title": "Ina Quarz (Begriffsklärung)", "index": 1, "fullurl": format!("{wiki}/list"), "pageprops": {"disambiguation": ""}},
-                ]}}))
+                ]}})).into_response()
             }),
         )
         .route("/list", get(|| async { panic!("a list of namesakes is nobody") }))
