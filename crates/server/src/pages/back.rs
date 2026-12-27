@@ -61,7 +61,7 @@ impl Back {
         let (world, person, tz): (&World, _, _) = (show.world, show.person, show.tz);
         let now = Utc::now();
         let told = told(app, e).await?;
-        let venue = world.venue(&e.venue_id).cloned().unwrap_or_default();
+        let venue = world.place(e).cloned().unwrap_or_default();
         let when = |o: &EventRow| {
             let date = labels::date(o.start_date, tz);
             match o.all_day || o.is_run() {
@@ -135,7 +135,8 @@ impl Back {
                 .map(labels::distance)
                 .unwrap_or_default(),
             follows_venue: person.follows.venues.contains(&venue.id),
-            map: labels::route(&venue),
+            // The middle of a city is nowhere to go to.
+            map: labels::route(&venue).filter(|_| e.spot().is_none()),
             organisers: e.organisers.clone(),
             same_day,
             there,

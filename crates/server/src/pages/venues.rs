@@ -89,7 +89,8 @@ pub async fn list(State(app): State<App>, Me(me): Me) -> Result<Html<String>> {
             let here = world
                 .events
                 .iter()
-                .filter(|e| e.venue_id == v.id && !e.cancelled());
+                .filter(|e| e.venue_id == v.id || e.organisers.iter().any(|(o, _)| *o == v.id))
+                .filter(|e| !e.cancelled());
             let n = here.clone().count();
             let next = here.clone().find(|e| follows && !e.is_run());
             let paper = v.paper.as_deref().filter(|p| !quiet && look::is_colour(p));
@@ -346,7 +347,7 @@ pub async fn show(
     let mut lines = show.lines(events.iter().copied());
     for (l, e) in lines.iter_mut().zip(&events) {
         // An organiser's evenings are somewhere else.
-        if e.venue_id == id {
+        if e.venue_id == id && e.spot().is_none() {
             l.at_home();
         }
     }

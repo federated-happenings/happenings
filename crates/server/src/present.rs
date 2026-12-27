@@ -3,6 +3,7 @@
 //! [`Ticket`] and [`Line`] are components: a struct plus a template under `templates/components`.
 //! Every page and every partial answer uses the same ones.
 
+use crate::area::{Area, Spot};
 use crate::{labels, App};
 use askama::filters::HtmlSafe;
 use askama::Template;
@@ -32,21 +33,49 @@ const WORTH_IT: f64 = 36.0;
 pub struct World {
     pub events: Vec<EventRow>,
     pub venues: HashMap<String, Venue>,
+    /// Events of organisers who only say the city: the organiser, but there.
+    places: HashMap<i64, Venue>,
 }
 
 impl World {
     /// For one person. `None`: only what everybody here may see.
     pub async fn load(app: &App, profile: Option<i64>) -> Result<World> {
         let venues = app.store.venues_for(profile).await?;
+        let venues: HashMap<_, _> = venues.into_iter().map(|v| (v.id.clone(), v)).collect();
+        let events = app.store.upcoming_for(Utc::now(), profile).await?;
+        let places = events.iter();
         Ok(World {
-            events: app.store.upcoming_for(Utc::now(), profile).await?,
-            venues: venues.into_iter().map(|v| (v.id.clone(), v)).collect(),
+            places: places
+                .filter_map(|e| Some((e.id, in_city(e, venues.get(&e.venue_id)?)?)))
+                .collect(),
+            events,
+            venues,
         })
+    }
+
+    /// Where an event is.
+    pub fn place(&self, e: &EventRow) -> Option<&Venue> {
+        self.places.get(&e.id).or_else(|| self.venue(&e.venue_id))
     }
 
     pub fn venue(&self, id: &str) -> Option<&Venue> {
         self.venues.get(id)
     }
+}
+
+/// The organiser as a place in the city of this event, if nobody knows the hall.
+fn in_city(e: &EventRow, organiser: &Venue) -> Option<Venue> {
+    let l = e.spot()?;
+    Some(Venue {
+        address: String::new(),
+        city: l.city,
+        lat: Some(l.at.lat),
+        lon: Some(l.at.lon),
+        region: String::new(),
+        state: l.state,
+        country: l.country,
+        ..organiser.clone()
+    })
 }
 
 pub fn is_free(e: &EventRow) -> bool {
@@ -72,6 +101,8 @@ pub struct Person {
     pub saw: HashSet<(i64, i64)>,
     /// The city they are looking at, instead of home.
     visiting: Option<City>,
+    /// How far they look around. Only where they browse: everything else keeps to the radius.
+    area: Area,
     balance: HashMap<String, i64>,
 }
 
@@ -88,6 +119,7 @@ impl Person {
             saw: app.store.saw(id).await?,
             liked_places: app.store.liked_places(id).await?,
             visiting: None,
+            area: Area::Near,
             balance: app.store.kind_balance(id).await?,
             profile,
         })
@@ -106,6 +138,11 @@ impl Person {
             .find(|c| crate::pages::slug(&c.name) == slug)?;
         self.visiting = Some(city.clone());
         self.visiting.clone()
+    }
+
+    /// From now on as far as they chose on the wall.
+    pub fn look_around(&mut self) {
+        self.area = Area::of(&self.profile.settings);
     }
 
     /// Do they have a ticket? `None` if it does not take one.
@@ -174,6 +211,22 @@ impl Person {
         Some(geo::distance_km(from, venue?.point()?))
     }
 
+    /// Outside the radius, but in the area they chose.
+    fn looks_beyond(&self, venue: Option<&Venue>) -> bool {
+        let far = |km| km > self.profile.settings.radius_km;
+        self.area > Area::Near && self.visiting.is_none() && self.km(venue).is_some_and(far)
+    }
+
+    /// How far it is. Outside their radius the city says more, if they look around that far.
+    fn whereabouts(&self, venue: Option<&Venue>) -> String {
+        let km = self.km(venue).map(labels::distance).unwrap_or_default();
+        match venue.map(|v| v.city.as_str()).unwrap_or_default() {
+            "" => km,
+            city if self.looks_beyond(venue) => city.to_owned(),
+            _ => km,
+        }
+    }
+
     pub fn reasons(&self, e: &EventRow, venue: Option<&Venue>) -> Vec<Reason> {
         let kind = e.kind().as_str();
         let signals = Signals {
@@ -206,8 +259,11 @@ impl Person {
                 .collect(),
             kind: kind.to_owned(),
             kind_balance: self.balance.get(kind).copied().unwrap_or_default(),
-            // Nobody walks from the middle of a city they visit.
-            km: self.km(venue).filter(|_| self.visiting.is_none()),
+            // Nobody walks from the middle of a city they visit, and whoever wants to see the
+            // whole country does not mind the distance.
+            km: self
+                .km(venue)
+                .filter(|_| self.visiting.is_none() && self.area <= Area::Near),
             radius_km: self.profile.settings.radius_km,
         };
         scoring::reasons(&signals, &self.weights)
@@ -217,24 +273,49 @@ impl Person {
         scoring::score(&self.reasons(e, venue))
     }
 
-    /// Within the radius, or a followed artist not too far away. Unknown distance counts as
+    /// An artist or an organiser. Not a venue: that is always at the same distance.
+    fn follows_somebody(&self, e: &EventRow) -> bool {
+        let organisers = e.organisers.iter().map(|o| &o.0);
+        let mut organisers = organisers.chain(e.spot().map(|_| &e.venue_id));
+        organisers.any(|id| self.follows.venues.contains(id))
+            || e.artists
+                .iter()
+                .any(|a| self.follows.artists.contains(&a.id))
+    }
+
+    /// Within the radius, or somebody they follow not too far away. Unknown distance counts as
     /// near, unless the venue says that it is in another of their cities.
     pub fn in_reach(&self, e: &EventRow, venue: Option<&Venue>) -> bool {
+        self.within(self.area, e, venue)
+    }
+
+    /// Would it hang on their wall at home, if they looked around this far?
+    pub fn at_home(&self, area: Area, e: &EventRow, venue: Option<&Venue>) -> bool {
+        match self.visiting {
+            // Distances are those from there.
+            Some(_) => venue.is_some_and(|v| area.holds(&self.profile.settings, Spot::from(v))),
+            None => self.within(area, e, venue),
+        }
+    }
+
+    fn within(&self, area: Area, e: &EventRow, venue: Option<&Venue>) -> bool {
         let km = self.km(venue);
         let in_city =
             |c: &City| venue.is_some_and(|v| v.city.to_lowercase() == c.name.to_lowercase());
         if let Some(c) = &self.visiting {
             return km.map_or_else(|| in_city(c), |km| km <= c.radius_km);
         }
-        if km.is_none() && self.profile.settings.elsewhere.iter().any(in_city) {
+        let s = &self.profile.settings;
+        let inside = venue.is_some_and(|v| area.holds(s, Spot::from(v)));
+        if inside || area == Area::City {
+            return inside;
+        }
+        if km.is_none() && s.elsewhere.iter().any(in_city) {
             return false;
         }
         km.is_none_or(|km| {
             km <= self.profile.settings.radius_km
-                || (km <= ARTIST_RADIUS_KM
-                    && e.artists
-                        .iter()
-                        .any(|a| self.follows.artists.contains(&a.id)))
+                || (km <= ARTIST_RADIUS_KM && self.follows_somebody(e))
         })
     }
 }
@@ -421,7 +502,7 @@ impl Poster {
             stock: e.kind().stock().map_or("", |s| s.as_str()),
             answer: person.answer(e.id).as_str(),
             cancelled: e.cancelled(),
-            distance: person.km(venue).map(labels::distance).unwrap_or_default(),
+            distance: person.whereabouts(venue),
             price: e.price.clone().unwrap_or_default(),
             date: match (run, date.split_once(' ')) {
                 (true, Some((_, day))) if open => format!("bis {day}"),
@@ -768,13 +849,13 @@ pub struct Presenter<'a> {
 
 impl Presenter<'_> {
     pub fn poster(&self, e: &EventRow) -> Poster {
-        let venue = self.world.venue(&e.venue_id);
+        let venue = self.world.place(e);
         Poster::new(e, venue, self.person, self.tz, self.host)
     }
 
     pub fn ticket(&self, e: &EventRow, size: Size) -> Ticket {
         let why = (size == Size::A4)
-            .then(|| self.person.reasons(e, self.world.venue(&e.venue_id)))
+            .then(|| self.person.reasons(e, self.world.place(e)))
             .and_then(|r| r.into_iter().find(|r| r.points > 0.0))
             .map(|r| labels::cause(&r.cause, e.kind()));
         Ticket::new(self.poster(e), size, why)
@@ -786,7 +867,7 @@ impl Presenter<'_> {
             Cause::FollowsVenue(_) => true,
             _ => false,
         };
-        let reasons = self.person.reasons(e, self.world.venue(&e.venue_id));
+        let reasons = self.person.reasons(e, self.world.place(e));
         let why = reasons.iter().find(|r| r.points > 0.0 && known(&r.cause));
         Line {
             p: self.poster(e),
@@ -880,7 +961,7 @@ impl Presenter<'_> {
     pub fn ranked<'e>(&self, events: Vec<&'e EventRow>) -> Vec<&'e EventRow> {
         let mut scored: Vec<_> = events
             .into_iter()
-            .map(|e| (self.person.score(e, self.world.venue(&e.venue_id)), e))
+            .map(|e| (self.person.score(e, self.world.place(e)), e))
             .collect();
         scored.sort_by(|a, b| {
             b.0.total_cmp(&a.0)
@@ -893,7 +974,7 @@ impl Presenter<'_> {
     /// there, and nobody in them plays near home as well.
     pub fn worth_it(&self) -> Vec<(&EventRow, String)> {
         let person = self.person;
-        let near = |e: &EventRow| person.in_reach(e, self.world.venue(&e.venue_id));
+        let near = |e: &EventRow| person.in_reach(e, self.world.place(e));
         let coming: HashSet<i64> = self
             .world
             .events
@@ -913,7 +994,7 @@ impl Presenter<'_> {
             .into_iter()
             .filter(|e| seen.insert((&e.title, &e.venue_id)))
             .filter_map(|e| {
-                let reasons = person.reasons(e, self.world.venue(&e.venue_id));
+                let reasons = person.reasons(e, self.world.place(e));
                 let why = reasons.first()?;
                 (scoring::score(&reasons) >= WORTH_IT)
                     .then(|| (e, labels::cause(&why.cause, e.kind())))

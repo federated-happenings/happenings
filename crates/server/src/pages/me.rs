@@ -6,7 +6,7 @@ use crate::auth::Me;
 use crate::community::{self, Community};
 use crate::error::{AppError, Result};
 use crate::present::{Person, Presenter, World};
-use crate::{geocode, labels, App};
+use crate::{geocode, labels, whereabouts, App};
 use askama::Template;
 use axum::extract::{Path, Query, State};
 use axum::http::HeaderMap;
@@ -92,7 +92,7 @@ pub async fn going(State(app): State<App>, Me(me): Me) -> Result<Html<String>> {
         let gap = before.filter(|b| !b.all_day && !e.all_day && !b.is_run() && !e.is_run());
         let slip = Slip {
             event: e.id,
-            walk: gap.and_then(|b| walk(world.venue(&b.venue_id)?, world.venue(&e.venue_id)?)),
+            walk: gap.and_then(|b| walk(world.place(b)?, world.place(e)?)),
             clash: gap.and_then(|b| overlap((b.end_date? - e.start_date).num_minutes())),
             title: p.head(),
             venue: p.place(),
@@ -265,10 +265,15 @@ async fn apply(app: &App, me: &mut Profile, f: SettingsForm) -> Result<()> {
         "ort" => {
             let place = f.place.trim().chars().take(120).collect::<String>();
             if place != s.place || s.lat.is_none() {
-                let point = geocode::find(app, &place).await;
+                let found = geocode::look(app, &place).await;
+                let point = found.as_ref().map(|p| p.at);
                 // Coordinates from the environment stay until the first place is found.
                 if point.is_some() || !s.place.is_empty() {
                     (s.lat, s.lon) = (point.map(|p| p.lat), point.map(|p| p.lon));
+                    (s.city, s.state, s.country) = Default::default();
+                }
+                if let Some(found) = found {
+                    whereabouts::settle(s, found);
                 }
                 s.place = place;
             }

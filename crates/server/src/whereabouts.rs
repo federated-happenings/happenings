@@ -6,9 +6,9 @@
 use crate::{geocode, reader, App};
 use chrono::Utc;
 use happenings_core::address::{self, Address};
-use happenings_core::geo::distance_km;
+use happenings_core::geo::{distance_km, Point};
 use happenings_core::{matching, SchemaType};
-use happenings_store::{Venue, Whereabouts};
+use happenings_store::{Settings, Venue, Whereabouts};
 use scraper::{Html, Selector};
 use serde_json::Value;
 use std::time::Duration;
@@ -44,15 +44,32 @@ pub async fn next(app: &App) -> anyhow::Result<Duration> {
     Ok(Duration::from_secs(2))
 }
 
+/// Remembers in which city, state and country they live.
+pub fn settle(s: &mut Settings, found: geocode::Place) {
+    (s.city, s.state) = (found.city, found.state);
+    s.country = match found.country {
+        // Asked, and it does not say.
+        c if c.is_empty() => "-".into(),
+        c => c,
+    };
+}
+
 /// People whose place the map did not know when they typed it, perhaps because it did not
 /// answer. Without coordinates nothing at changing places can be near them.
 pub async fn homes(app: &App) -> anyhow::Result<()> {
     for p in app.store.profiles().await? {
         let place = p.settings.place;
-        if place.is_empty() || p.settings.lat.is_some() {
+        let known = p.settings.lat.zip(p.settings.lon);
+        let known = known.map(|(lat, lon)| Point { lat, lon });
+        if known.is_some() && !p.settings.country.is_empty() || known.is_none() && place.is_empty()
+        {
             continue;
         }
-        let Some(at) = geocode::find(app, &place).await else {
+        let found = match known {
+            Some(at) => geocode::around(app, at).await,
+            None => geocode::look(app, &place).await,
+        };
+        let Some(found) = found else {
             continue;
         };
         // Asking takes a while, and they may have changed something meanwhile.
@@ -60,8 +77,11 @@ pub async fn homes(app: &App) -> anyhow::Result<()> {
         let Some(mut now) = now.into_iter().find(|n| n.id == p.id) else {
             continue;
         };
-        if now.settings.place == place && now.settings.lat.is_none() {
-            (now.settings.lat, now.settings.lon) = (Some(at.lat), Some(at.lon));
+        let s = &mut now.settings;
+        if s.place == place && s.lat == p.settings.lat && s.lon == p.settings.lon {
+            let at = known.unwrap_or(found.at);
+            (s.lat, s.lon) = (Some(at.lat), Some(at.lon));
+            settle(s, found);
             app.store.save_settings(p.id, &now.settings).await?;
         }
     }
@@ -81,6 +101,12 @@ pub async fn find(app: &App, id: &str) -> anyhow::Result<()> {
         return Ok(());
     };
     let mut w = Whereabouts::default();
+    let channels = app.store.channels().await?;
+    if channels.iter().any(|c| c.venue_id == id && c.rules.roams) {
+        // An organiser has an office, but nothing happens there.
+        app.store.set_whereabouts(id, &w).await?;
+        return Ok(());
+    }
     if v.address.is_empty() && !is_festival(app, id).await? {
         if let Some(url) = &v.url {
             if let Some((found, source)) = on_website(app, url, &v.city).await {

@@ -1,11 +1,13 @@
 {% extends "layout.html" %}
 {% import "components/macros.html" as ui %}
 {% block main %}
-{% if !places.is_empty() %}<div style="margin-bottom:12px">{% call ui::chips(places, "Stadt") %}</div>{% endif %}
 {% for (id, title, when) in sales %}<p class="strip"><span>{{ title }}: {{ when }}</span><a href="/event/{{ id }}#vorverkauf">Ansehen</a></p>{% endfor %}
 {% if let Some(place) = lost %}<p class="strip"><span>„{{ place }}“ steht nicht auf der Karte. Deshalb können Events fehlen.</span><a href="/einstellungen/ort">Ändern</a></p>{% endif %}
 <div class="hero">
-  <div class="top"><h1>{{ heading }}</h1>
+  <div class="top">{% if steps.is_empty() && places.is_empty() %}<h1>{{ heading }}</h1>{% else %}<details class="where"><summary aria-label="{{ heading }}, Gebiet wählen"><h1>{{ heading }}</h1></summary>
+    <div class="reach">{% if !steps.is_empty() %}<form method="post" action="/gebiet"><input type="hidden" name="zu" value="{{ here }}">{% for s in steps %}<button name="gebiet" value="{{ s.key }}"{% if s.on %} aria-current="true"{% endif %}><b>{{ s.name }}</b>{% if !s.about.is_empty() %}<small>{{ s.about }}</small>{% endif %}<span>{{ s.events }}</span></button>{% endfor %}</form>{% endif %}
+    {% for c in places %}<a href="{{ c.href }}"{% if c.on %} aria-current="true"{% endif %}><b>{{ c.label }}</b><small>Andere Stadt</small></a>{% endfor %}
+    <a href="/einstellungen/ort"><small>Wohnort, Umkreis und andere Städte ändern</small></a></div></details>{% endif %}
     <div class="view" role="group" aria-label="Ansicht"><a class="hp-tog" href="{{ wall_href }}" data-swap{% if !list && calendar.is_none() %} aria-current="true"{% endif %}>Wand</a><a class="hp-tog" href="{{ list_href }}" data-swap{% if list %} aria-current="true"{% endif %}>Liste</a><a class="hp-tog" href="{{ calendar_href }}" data-swap{% if calendar.is_some() %} aria-current="true"{% endif %}>Kalender</a></div>
     <p class="b">{{ summary }}</p></div>
   <div class="stackbox{% if calendar.is_some() %} jump{% endif %}">{{ stack }}</div>

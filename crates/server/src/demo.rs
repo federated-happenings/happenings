@@ -68,6 +68,8 @@ pub async fn seed(app: &App) -> anyhow::Result<()> {
             city: v.city,
             lat: Some(v.lat),
             lon: Some(v.lon),
+            state: "Nordrhein-Westfalen".into(),
+            country: "Deutschland".into(),
             paper: v.paper,
             ink: v.ink,
             face: v.face,

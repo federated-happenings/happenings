@@ -5,6 +5,7 @@
 //! node. `happenings health` is the container's health check.
 
 mod agent;
+mod area;
 mod assets;
 mod auth;
 mod community;

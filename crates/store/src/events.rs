@@ -1,7 +1,8 @@
 //! Events, and the matching stage that is their only writer (AGENTS.md, rule 3).
 
-use crate::{Result, Store, Venue};
+use crate::{Locality, Result, Store, Venue};
 use chrono::{DateTime, Duration, Utc};
+use happenings_core::geo::Point;
 use happenings_core::look::Look;
 use happenings_core::matching::{self, Decision, Known};
 use happenings_core::motif::Print;
@@ -51,6 +52,12 @@ pub struct EventRow {
     /// Whoever organises it at this place: id and name of their entry among the venues.
     #[sqlx(skip)]
     pub organisers: Vec<(String, String)>,
+    /// The city, if that is all its organiser says about the place. Use [`EventRow::spot`].
+    city: Option<String>,
+    city_lat: Option<f64>,
+    city_lon: Option<f64>,
+    city_state: Option<String>,
+    city_country: Option<String>,
 }
 
 /// Lets unknown types from a newer version fall back to a plain event instead of failing.
@@ -115,6 +122,20 @@ impl EventRow {
                     .find_map(|a| of(Wears::Artist(&a.name), &a.paper, &a.ink, &a.face))
             })
             .or_else(|| venue.and_then(|v| of(Wears::Venue, &v.paper, &v.ink, &v.face)))
+    }
+
+    /// Where it is, if its venue is an organiser and only the city is known.
+    pub fn spot(&self) -> Option<Locality> {
+        let or = |s: &Option<String>| s.clone().unwrap_or_default();
+        Some(Locality {
+            at: Point {
+                lat: self.city_lat?,
+                lon: self.city_lon?,
+            },
+            city: or(&self.city),
+            state: or(&self.city_state),
+            country: or(&self.city_country),
+        })
     }
 
     pub fn kind(&self) -> SchemaType {
@@ -224,8 +245,11 @@ struct KnownRow {
 const EVENT: &str =
     "SELECT id, title, schema_type, start_date, end_date, all_day, door_time, status,
     venue_id, description, url, ticket_url, price, previous_start, sequence,
-    visibility, profile_id, created_at, sales AS sales_json, paper, ink, face, motif
-    FROM event LEFT JOIN event_look ON event_look.event_id = event.id";
+    visibility, profile_id, created_at, sales AS sales_json, paper, ink, face, motif,
+    l.city, l.lat AS city_lat, l.lon AS city_lon, l.state AS city_state, l.country AS city_country
+    FROM event LEFT JOIN event_look ON event_look.event_id = event.id
+    LEFT JOIN locality l ON l.name = event.locality AND EXISTS
+        (SELECT 1 FROM channel c WHERE c.venue_id = event.venue_id AND c.roams)";
 
 /// Kind of the channel for what people enter themselves. One per venue, never read.
 pub const HAND: &str = "hand";
@@ -686,8 +710,42 @@ impl Store {
         .execute(&self.db)
         .await?
         .last_insert_rowid();
+        self.set_city(id, c).await?;
         self.add_artists(id, &c.performers).await?;
         Ok(id)
+    }
+
+    /// A city without a venue. With one, the venue knows better where it is.
+    async fn set_city(&self, id: i64, c: &EventCandidate) -> Result<()> {
+        if let (Some(city), None) = (&c.city, &c.venue_name) {
+            sqlx::query("UPDATE event SET locality = ? WHERE id = ?")
+                .bind(city.to_lowercase())
+                .bind(id)
+                .execute(&self.db)
+                .await?;
+        }
+        Ok(())
+    }
+
+    /// The page of an event names the hall its organiser left out: from now on it is there.
+    /// `channel`: through which that venue hears of the organiser.
+    pub async fn move_in(
+        &self,
+        id: i64,
+        channel: i64,
+        venue: &str,
+        c: &EventCandidate,
+    ) -> Result<()> {
+        self.record(channel, id, c).await?;
+        sqlx::query(
+            "UPDATE event SET venue_id = ?, sequence = sequence + 1, updated_at = ? WHERE id = ?",
+        )
+        .bind(venue)
+        .bind(Utc::now())
+        .bind(id)
+        .execute(&self.db)
+        .await?;
+        Ok(())
     }
 
     /// Is this event only known because this profile entered it? Then it is theirs to change.
@@ -875,6 +933,9 @@ impl Store {
                 .bind(id)
                 .execute(&self.db)
                 .await?;
+        }
+        if owner {
+            self.set_city(id, c).await?;
         }
         self.add_artists(id, &c.performers).await?;
         if moved {

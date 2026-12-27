@@ -32,6 +32,12 @@ pub struct Settings {
     pub weekly_cap: i64,
     /// Cities they look at now and then, for a holiday or because friends live there.
     pub elsewhere: Vec<City>,
+    /// How far they look around: a key of the server's `area::Area`. Empty: the radius.
+    pub area: String,
+    /// Where `lat` and `lon` are, as the map says. `country` is `-` if it says nothing.
+    pub city: String,
+    pub state: String,
+    pub country: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -92,6 +98,10 @@ impl Default for Settings {
             suggest: false,
             weekly_cap: 5,
             elsewhere: Vec::new(),
+            area: String::new(),
+            city: String::new(),
+            state: String::new(),
+            country: String::new(),
         }
     }
 }

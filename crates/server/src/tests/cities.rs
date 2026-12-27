@@ -103,3 +103,66 @@ async fn another_city_has_its_own_wall() {
         .elsewhere
         .is_empty());
 }
+
+#[tokio::test]
+async fn how_far_to_look_around() {
+    let map = Router::new().route(
+        "/karte",
+        get(|| async {
+            axum::Json(serde_json::json!([{"lat": "51.25", "lon": "7.1", "address":
+                {"city": "Wuppertal", "state": "Nordrhein-Westfalen", "country": "Deutschland"}}]))
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = format!("http://{}/karte", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, map).await.unwrap() });
+    let app = app(|c| c.geocoder_url = address).await;
+    started(&app).await;
+    for (id, city, lat, state) in [
+        ("hof", "Wuppertal", 51.25, "Nordrhein-Westfalen"),
+        ("ort", "Remscheid", 51.18, "Nordrhein-Westfalen"),
+        ("gloria", "Köln", 50.94, "Nordrhein-Westfalen"),
+        ("skaters", "Münster", 51.96, "Nordrhein-Westfalen"),
+        ("club", "Berlin", 52.51, "Berlin"),
+    ] {
+        let c = at(&app, id, city, lat).await;
+        let mut v = app.store.venue(id).await.unwrap().unwrap();
+        (v.state, v.country) = (state.into(), "Deutschland".into());
+        let w = happenings_store::Whereabouts {
+            state: v.state,
+            country: v.country,
+            ..Default::default()
+        };
+        app.store.set_whereabouts(id, &w).await.unwrap();
+        play(&app, c, id, "Abend", 3, &format!("Wer-{id}")).await;
+    }
+    let hangs = |body: &str| {
+        let all = ["hof", "ort", "gloria", "skaters", "club"];
+        let there = all.iter().filter(|i| body.contains(&format!("Wer-{i}")));
+        there.count()
+    };
+    let home = open(&app, "/").await.body;
+    assert_eq!(hangs(&home), 2, "the radius");
+    assert!(home.contains("Westdeutschland") && home.contains("Europa"));
+    for (area, heading, n) in [
+        ("stadt", "Wuppertal", 1),
+        ("region", "Region Wuppertal", 3),
+        ("land", "Nordrhein-Westfalen", 4),
+        ("staat", "Deutschland", 5),
+    ] {
+        let to = format!("gebiet={area}&zu=/?ansicht%3Dliste");
+        assert_eq!(post(&app, "/gebiet", &to).await.location, "/?ansicht=liste");
+        let wall = open(&app, "/?ansicht=liste").await.body;
+        assert!(wall.contains(&format!("<h1>{heading}</h1>")), "{area}");
+        assert_eq!(hangs(&wall), n, "{area}");
+    }
+    let list = open(&app, "/?ansicht=liste").await.body;
+    assert!(
+        list.contains("<strong>club</strong> Berlin</span>"),
+        "says where"
+    );
+    // Only answers of the form lead somewhere, and only to the wall.
+    let r = post(&app, "/gebiet", "gebiet=quatsch&zu=//boese.example").await;
+    assert_eq!(r.location, "/");
+    assert_eq!(hangs(&open(&app, "/").await.body), 2);
+}

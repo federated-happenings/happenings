@@ -106,11 +106,11 @@ pub async fn due(app: &App, p: &Profile) -> anyhow::Result<Vec<(EventRow, Method
             .filter(|e| {
                 person.answer(e.id) == Answer::Open
                     && !person.hides(e)
-                    && person.in_reach(e, world.venue(&e.venue_id))
+                    && person.in_reach(e, world.place(e))
                     && e.start_date > now
                     && e.start_date < now + Duration::days(21)
             })
-            .map(|e| (person.score(e, world.venue(&e.venue_id)), e))
+            .map(|e| (person.score(e, world.place(e)), e))
             .filter(|(s, _)| *s >= MIN_SCORE)
             .collect();
         best.sort_by(|a, b| b.0.total_cmp(&a.0));
