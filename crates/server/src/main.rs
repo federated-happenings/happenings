@@ -77,6 +77,8 @@ pub struct Inner {
     pub misses: std::sync::atomic::AtomicU32,
     /// Only one round of plugins at a time.
     pub annotating: tokio::sync::Mutex<()>,
+    /// Titles of plugins by digest, because reading one means loading the module.
+    pub plugin_titles: std::sync::Mutex<std::collections::HashMap<String, String>>,
     /// Only one delivery to the index at a time.
     pub publishing: tokio::sync::Mutex<()>,
     /// When the map was asked last.
@@ -122,6 +124,7 @@ impl App {
             researching: Default::default(),
             misses: Default::default(),
             annotating: tokio::sync::Mutex::new(()),
+            plugin_titles: Default::default(),
             publishing: tokio::sync::Mutex::new(()),
             geocoding: Default::default(),
         })))
