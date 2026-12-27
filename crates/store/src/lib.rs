@@ -53,6 +53,9 @@ impl Store {
             .create_if_missing(true)
             .journal_mode(SqliteJournalMode::Wal)
             .foreign_keys(true)
+            // The container is read-only apart from the data and has no /tmp. Large changes, such
+            // as migrations, need a scratch file otherwise and fail.
+            .pragma("temp_store", "MEMORY")
             .busy_timeout(std::time::Duration::from_secs(10));
         Self::connect(SqlitePoolOptions::new().max_connections(4), options).await
     }
@@ -79,5 +82,24 @@ impl Store {
     pub async fn ping(&self) -> Result<()> {
         sqlx::query("SELECT 1").execute(&self.db).await?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn no_scratch_files_beside_the_data() {
+        let folder = std::env::temp_dir().join(format!("happenings-store-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let store = Store::open(&folder.join("test.db")).await.unwrap();
+        let kept: i64 = sqlx::query_scalar("PRAGMA temp_store")
+            .fetch_one(&store.db)
+            .await
+            .unwrap();
+        store.db.close().await;
+        std::fs::remove_dir_all(&folder).unwrap();
+        assert_eq!(kept, 2, "2 is MEMORY");
     }
 }
