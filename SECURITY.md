@@ -18,7 +18,7 @@
 - **Peers are strangers with a key.** Records from other instances must be signed by the followed peer, are cut to size and validated like web content, and cannot change what we read ourselves. The key is pinned at first contact.
 - **An index can hide, not lie.** Its addresses contain the author's key and every record is checked. New instances wait for the operator; deliveries are limited in size and number.
 - **Logos are redrawn.** Pictures from websites are decoded within limits, turned into one-colour masks by us, and SVG cannot load anything.
-- **The instance's own key is in the database.** It is drawn there on first use. Whoever has a backup can speak as this instance.
+- **The instance's own key is in the database.** It is drawn there on first use. Whoever has a backup can speak as this instance. The copies made before updates lie beside the database, with the same file permissions.
 - **Agents have a key of their own.** It opens venues and public events, nothing about people. The door is closed until the owner opens it.
 - **Pages cannot steer the built-in agent.** The model can only name events that are printed on the page and links on the same site.
 - **A lent model answers one question only.** Others name an address, the question is ours, and the limit is yours. Private addresses are refused.
