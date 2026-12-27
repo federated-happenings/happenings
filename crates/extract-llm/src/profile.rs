@@ -259,10 +259,11 @@ fn tidy(line: &str) -> String {
         };
         s.replace_range(from..=from + len, "");
     }
+    s = s.split_whitespace().collect::<Vec<_>>().join(" ");
     for mark in [".", ",", ";", ":", ")"] {
         s = s.replace(&format!(" {mark}"), mark);
     }
-    s.split_whitespace().collect::<Vec<_>>().join(" ")
+    s
 }
 
 #[cfg(test)]
