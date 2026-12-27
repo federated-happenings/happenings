@@ -87,9 +87,8 @@
   --t-paste:240ms; --t-tear:420ms;
   --e-paste:cubic-bezier(.2,.8,.2,1); --e-tear:cubic-bezier(.6,0,.9,.4);
   --hole:3px; --pitch:10px;
-  /* Two springs: a lively one for small things, a calm one for large. */
-  --spring:linear(0,0.135,0.417,0.708,0.933,1.067,1.122,1.121,1.091,1.053,1.02,0.998,0.987,0.984,0.987,0.991,0.996,0.999,1.001,1.002,1.002,1.001,1.001,1,1);
-  --settle:linear(0,0.11,0.323,0.535,0.706,0.828,0.909,0.957,0.984,0.998,1.003,1.005,1.005,1.004,1.003,1.002,1.001,1.001,1,1,1);
+  /* Card, not rubber: off at once, a firm stop, nothing swings past its place. */
+  --snap:cubic-bezier(.2,.7,.3,1); --quick:.12s; --move:.24s;
   --small:13px; --body:15px;
 }
 /* A mouse needs less room than a finger. */
@@ -269,9 +268,9 @@ span.hp-mark{background:currentColor;-webkit-mask:var(--mark) 0 0/contain no-rep
 .hp-swipe>*{transform:translateX(var(--dx,0));color:var(--ink)}
 .hp-swipe.hp-loose[data-would=yes]{background:var(--tear);color:var(--on-tear)}
 .hp-swipe.hp-loose:is([data-would=maybe],[data-would=no]){background:var(--ink);color:var(--wall)}
-.hp-settle>*{transition:transform .18s ease-out}.hp-settle.hp-home>*{transition:transform .5s var(--spring)}
+.hp-settle>*{transition:transform .15s ease-in}.hp-settle.hp-home>*{transition:transform var(--quick) var(--snap)}
 /* The word jumps up once letting go would count. */
-@media(prefers-reduced-motion:no-preference){.hp-swipe{--word:.88}.hp-swipe.hp-loose{--word:1.12}.hp-swipe::before{transform:scale(var(--word));transform-origin:0 50%;transition:transform .4s var(--spring)}.hp-swipe[data-side=left]::before{transform-origin:100% 50%}}
+@media(prefers-reduced-motion:no-preference){.hp-swipe{--word:.92}.hp-swipe.hp-loose{--word:1}.hp-swipe::before{transform:scale(var(--word));transform-origin:0 50%;transition:transform .08s var(--snap)}.hp-swipe[data-side=left]::before{transform-origin:100% 50%}}
 
 /* Calendar: all days side by side in one band that scrolls sideways. A day with events is as
    wide as a slip, a day without is narrow. Month and day stay in view while you scroll. */
@@ -360,9 +359,9 @@ span.hp-mark{background:currentColor;-webkit-mask:var(--mark) 0 0/contain no-rep
    has straight corners, keys have round ones, so the two are never mixed up. */
 .hp-btn,.hp-key,.hp-tog{border-radius:var(--radius-key)}.hp-btn,.hp-key{background:var(--paper);box-shadow:var(--key)}.hp-btn{padding:0 18px}
 .hp-btn[data-main]{background:var(--ink);box-shadow:none}
-.hp-btn:active,.hp-key:active{transform:scale(.96)}
+.hp-btn:active,.hp-key:active{transform:scale(.97)}
 .hp-field input,.hp-band{border-radius:var(--radius-key)}.hp-field input{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 16%,transparent)}
-@media(prefers-reduced-motion:no-preference){.hp-btn,.hp-key{transition:transform .45s var(--spring)}}
+@media(prefers-reduced-motion:no-preference){.hp-btn,.hp-key{transition:transform var(--quick) var(--snap)}}
 /* Paper gives way a little, too, when it is a link. */
-@media(prefers-reduced-motion:no-preference){.hp-wall>.hp-ticket,.hp-line{transition:transform .45s var(--spring)}.hp-wall>.hp-ticket:has(.hp-link:active),.hp-line:not(.hp-swipe):has(.hp-link:active){transform:scale(.98);transition-duration:.12s}
-.hp-btn:active,.hp-key:active{transition-duration:.08s}}
+@media(prefers-reduced-motion:no-preference){.hp-wall>.hp-ticket,.hp-line{transition:transform var(--quick) var(--snap)}.hp-wall>.hp-ticket:has(.hp-link:active),.hp-line:not(.hp-swipe):has(.hp-link:active){transform:scale(.985);transition-duration:.06s}
+.hp-btn:active,.hp-key:active{transition-duration:.05s}}

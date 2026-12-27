@@ -4,7 +4,7 @@ body{overflow-x:clip}
 /* The first sheet throws its colour on the wall. The next one's colour flows in. */
 @property --day{syntax:"<color>";inherits:true;initial-value:#f4f2ed}
 @property --night{syntax:"<color>";inherits:true;initial-value:#161818}
-@media(prefers-reduced-motion:no-preference){.lit{transition:--day .6s ease-out,--night .6s ease-out}}
+@media(prefers-reduced-motion:no-preference){.lit{transition:--day .28s ease-out,--night .28s ease-out}}
 .lit{--flood:var(--day)}.lit[data-theme=nacht]{--flood:var(--night)}
 @media(prefers-color-scheme:dark){.lit:not([data-theme=tag]){--flood:var(--night)}}
 .lit body{background:linear-gradient(var(--flood),var(--wall) 900px) var(--wall) no-repeat;background-size:100% 900px}
@@ -55,8 +55,8 @@ input[type=range]::-moz-range-thumb{width:16px;height:28px;background:var(--ink)
 input[type=color]{-webkit-appearance:none;appearance:none;border:0;padding:0;width:100%;height:40px;background:none}
 input[type=color]::-webkit-color-swatch-wrapper{padding:0}input[type=color]::-webkit-color-swatch{border:0;border-radius:0}
 .toast{position:fixed;left:16px;right:16px;bottom:calc(var(--tabs) + 12px + env(safe-area-inset-bottom));z-index:6;box-shadow:var(--float);margin:0;padding-left:16px}
-.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));gap:8px 16px;margin:4px 0}
-.facts b{display:block;font-family:var(--font-narrow);font-weight:800;font-size:34px;line-height:1;font-feature-settings:"tnum"}.facts [data-none] b{color:var(--ink-2)}.facts small{font-size:var(--small);font-weight:600;color:var(--ink-2)}
+.facts{display:flex;flex-wrap:wrap;gap:8px 32px;margin:4px 0}
+.facts b{display:block;white-space:nowrap;font-family:var(--font-narrow);font-weight:800;font-size:34px;line-height:1;font-feature-settings:"tnum"}.facts [data-none] b{color:var(--ink-2)}.facts small{font-size:var(--small);font-weight:600;color:var(--ink-2)}
 .lead{font-size:17px;line-height:24px;max-width:54ch}
 /* Discover. Phone: one sheet that turns over. Wider: what there is to know beside it, then the next ones. */
 .disc{position:relative;max-width:420px;margin:auto;display:grid;gap:12px 24px}
@@ -283,11 +283,13 @@ main.beside>*{grid-column:2}.beside>.crumb{display:none}
 ::view-transition-new(root){animation:hp-paste .24s var(--e-paste) both;mix-blend-mode:normal}
 /* A poster grows into the page of its event and goes back to its place. */
 .bleed .hp-ticket{view-transition-name:poster}
-::view-transition-group(poster){animation-duration:.5s;animation-timing-function:var(--settle);z-index:2}
+::view-transition-group(poster){animation-duration:.28s;animation-timing-function:var(--snap);z-index:2}
 ::view-transition-group(bar),::view-transition-group(tabs){z-index:3}::view-transition-group(mark),::view-transition-group(tab-on){z-index:4}
-::view-transition-old(poster),::view-transition-new(poster){width:100%;height:100%;object-fit:cover;object-position:50% 0;animation-duration:.22s}
-html:active-view-transition-type(open)::view-transition-old(root){animation:vt-out .2s ease-out both}
-html:active-view-transition-type(open)::view-transition-new(root){animation:vt-in .3s ease-out both}
+::view-transition-old(poster),::view-transition-new(poster){width:100%;height:100%;object-fit:cover;object-position:50% 0;animation:none}
+/* One print at a time: two that fade into each other look like a mistake. */
+::view-transition-old(poster){display:none}
+html:active-view-transition-type(open)::view-transition-old(root){animation:vt-out .07s linear both}
+html:active-view-transition-type(open)::view-transition-new(root){animation:vt-in .14s .05s linear both}
 @keyframes vt-out{to{opacity:0}}@keyframes vt-in{from{opacity:0}}
 ::view-transition-old(mark){display:none}::view-transition-new(mark){animation:none}
 }
@@ -333,8 +335,8 @@ input[type=file]{min-width:0;max-width:100%}
 /* The heart is a key, too: on the wall on paper, on a sign in its colours. */
 .heart{border-radius:var(--radius-key);background:var(--paper);box-shadow:var(--key);margin:0}
 .sign .heart{top:8px;right:8px;width:40px;height:40px;background:color-mix(in srgb,var(--gp,var(--paper)) 86%,var(--gi,var(--ink)));box-shadow:none}.sign h3{padding-right:46px}
-:is(.heart,.buy,.tools a,.tools button,.bar nav a,.choice span):active{transform:scale(.96)}
-@media(prefers-reduced-motion:no-preference){:is(.heart,.buy,.tools a,.tools button,.bar nav a,.choice span){transition:transform .45s var(--spring)}:is(.heart,.buy,.tools a,.tools button,.bar nav a,.choice span):active{transition-duration:.08s}}
+:is(.heart,.buy,.tools a,.tools button,.bar nav a,.choice span):active{transform:scale(.97)}
+@media(prefers-reduced-motion:no-preference){:is(.heart,.buy,.tools a,.tools button,.bar nav a,.choice span){transition:transform var(--quick) var(--snap)}:is(.heart,.buy,.tools a,.tools button,.bar nav a,.choice span):active{transition-duration:.05s}}
 .bill .crumb,p>.crumb{text-decoration:none}
 .check input{border-radius:7px;box-shadow:var(--key)}
 .hp-field :is(textarea,select),select,.copy input{border-radius:var(--radius-key)}input[type=color],input[type=color]::-webkit-color-swatch,#look,.map{border-radius:var(--radius)}.hp-field textarea,.copy input{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 16%,transparent)}
@@ -347,4 +349,4 @@ input[type=file]::file-selector-button{border-radius:7px}.copy{gap:8px}
 .way{margin-top:14px}
 /* What unfolds does so at its own height. */
 @supports(interpolate-size:allow-keywords){@media(prefers-reduced-motion:no-preference){:root{interpolate-size:allow-keywords}
-details::details-content{height:0;overflow:clip;opacity:0;transition:height .4s var(--settle),opacity .25s,content-visibility .4s allow-discrete}details[open]::details-content{height:auto;opacity:1}.fold>summary::after{transition:transform .4s var(--spring)}}}
+details::details-content{height:0;overflow:clip;opacity:0;transition:height .2s var(--snap),opacity .12s,content-visibility .2s allow-discrete}details[open]::details-content{height:auto;opacity:1}.fold>summary::after{transition:transform var(--quick) var(--snap)}}}

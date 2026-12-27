@@ -88,19 +88,19 @@ function wire(root,opts){
     if(a==="open"||calm()||!b.animate||b.dataset.pulled){t.dataset.busy=1;t.style.zIndex="";done();return}
     t.dataset.busy=1;t.style.zIndex=2;punch(b);b.classList.add("hp-torn");
     var hang=a==="maybe";
-    b.animate(hang?[{transform:"none"},{transform:"rotate(10deg)",offset:.7},{transform:"rotate(7deg)"}]:[{transform:"none",opacity:1},{transform:"rotate(9deg)",opacity:1,offset:.45},{transform:"translateY(90px) rotate(24deg)",opacity:0}],{duration:420,easing:"cubic-bezier(.6,0,.9,.4)"}).onfinish=function(){t.style.zIndex="";if(opts.answer&&!hang)b.style.visibility="hidden";done()};
+    b.animate(hang?[{transform:"none",easing:"steps(3)"},{transform:"rotate(9deg)",offset:.75},{transform:"rotate(7deg)"}]:[{transform:"none",opacity:1},{transform:"rotate(9deg)",opacity:1,offset:.45},{transform:"translateY(90px) rotate(24deg)",opacity:0}],{duration:hang?170:420,easing:hang?"linear":"cubic-bezier(.6,0,.9,.4)"}).onfinish=function(){t.style.zIndex="";if(opts.answer&&!hang)b.style.visibility="hidden";done()};
   });
 }
-/* Tear with the finger on A4 and A5: the stub resists for 40px, comes loose, follows, and counts when let go below. */
+/* Tear with the finger on A4 and A5: the stub holds for 28px and gives way hole by hole, comes loose, follows, and counts when let go below. */
 function pull(root){
   root=root||document;var s=null;
   root.addEventListener("pointerdown",function(ev){var b=ev.target.closest(".hp-stub[name=answer]"),t=b&&b.closest(".hp-ticket");if(!t||t.dataset.size==="a6"||ev.button)return;s={b:b,x:ev.clientX,y:ev.clientY,id:ev.pointerId,free:false,t:t,way:[]}});
   root.addEventListener("pointermove",function(ev){
     if(!s||ev.pointerId!==s.id)return;var dx=ev.clientX-s.x,dy=ev.clientY-s.y,d=Math.hypot(dx,dy);s.way.push([ev.timeStamp,ev.clientX,ev.clientY]);if(s.way.length>6)s.way.shift();if(d<6)return;
     if(!s.moved){s.moved=true;try{s.b.setPointerCapture(s.id)}catch(e){}punch(s.b);s.b.classList.add("hp-pull");s.t.style.zIndex=3}
-    if(!s.free&&d>40){s.free=true;if(navigator.vibrate)navigator.vibrate(12)}
-    if(s.free&&d<24)s.free=false;
-    var k=s.free?1:.3;s.b.style.transform="translate("+dx*k+"px,"+Math.max(-10,dy*k)+"px) rotate("+Math.max(-24,Math.min(24,dx*.08+(s.free?6:d*.12)))+"deg)"});
+    if(!s.free&&d>28){s.free=true;if(navigator.vibrate)navigator.vibrate(12)}
+    if(s.free&&d<14)s.free=false;
+    var k=s.free?1:.1;s.b.style.transform="translate("+dx*k+"px,"+Math.max(-10,dy*k)+"px) rotate("+Math.max(-24,Math.min(24,dx*.08+(s.free?6:Math.round(d/7))))+"deg)"});
   function end(ev){
     if(!s||ev.pointerId!==s.id)return;var q=s;s=null;if(!q.moved)return;
     var stop=function(e){if(e.isTrusted){e.stopPropagation();e.preventDefault()}};q.b.addEventListener("click",stop,true);setTimeout(function(){q.b.removeEventListener("click",stop,true)},60);
@@ -110,7 +110,7 @@ function pull(root){
       q.b.dataset.pulled=1;setTimeout(function(){q.b.click();q.b.classList.remove("hp-pull")},calm()?70:0)}
     else{
       var rest=function(){q.b.classList.remove("hp-pull");q.t.style.zIndex=""},from=q.b.style.transform;q.b.style.transform="";
-      if(calm()||!q.b.animate)rest();else q.b.animate([{transform:from},{transform:"none"}],{duration:500,easing:"cubic-bezier(.3,1.6,.5,1)"}).onfinish=rest}}
+      if(calm()||!q.b.animate)rest();else q.b.animate([{transform:from},{transform:"none"}],{duration:110,easing:"cubic-bezier(.2,.7,.3,1)"}).onfinish=rest}}
   root.addEventListener("pointerup",end);root.addEventListener("pointercancel",end);
 }
 /* Rows are answered by swiping. To the right: maybe, further: yes. To the left: no. The buttons
@@ -142,7 +142,7 @@ function swipe(root,done){
     setTimeout(function(){
       if(!a){if(!t.dataset.busy&&!t.dataset.held)t.classList.remove("hp-swipe","hp-settle","hp-loose","hp-home");return}
       var b=t.querySelector("button[value="+a+"]");if(b){b.dataset.pulled=1;b.click();if(done)done()}
-    },calm()?0:a?180:500);
+    },calm()?0:a?150:130);
   }
   root.addEventListener("pointerup",end);root.addEventListener("pointercancel",end);
 }

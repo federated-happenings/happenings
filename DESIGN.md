@@ -59,7 +59,7 @@ Every club has a "Clubnight". What differs are the people, so they are the headl
 ## Shape and space
 
 - **Paper is flat and cut straight** (`radius`, 4px). It has one soft shadow that follows its outline, holes and torn edges included. No sheen, no grain, no bevels: the material shows in what paper does, not in how it is painted.
-- **Keys have round corners** (`radius-key`, 10px). Buttons, choices, tools, hearts and fields are clear surfaces with a hairline and a small shadow (`key`). They give way under the finger (scale 0.96, springing back). Straight is paper, round is a key, so the two are never mixed up. No circles.
+- **Keys have round corners** (`radius-key`, 10px). Buttons, choices, tools, hearts and fields are clear surfaces with a hairline and a small shadow (`key`). They give way under the finger (scale 0.97). Straight is paper, round is a key, so the two are never mixed up. No circles.
 - **Choices share one strip**, the chosen one is filled with `ink`.
 - No outlines. Separate things by gaps: `fold` (12px) between sheets, 10px between rows.
 - **The wall catches the colour.** The first sheet of a page throws its colour on the wall behind it, running out after 900px. How strongly is computed (`look::flood`): secondary text keeps 4.5:1, and by night it is a breath only. *Ruhige Wand* turns it off. Pages of venues and artists without colours of their own take it from their next date. The heading of a day stands on the wall and turns into a label in `ink` only while it sticks.
@@ -71,22 +71,22 @@ Every club has a "Clubnight". What differs are the people, so they are the headl
 
 ## Motion
 
-Between hand and screen: paper has weight, the page itself is quick. What a finger throws keeps its speed and falls. What the page does on its own comes to rest like a spring. Code in `motion.js`, the two springs are tokens: `--spring` (lively, small things) and `--settle` (calm, large things).
+Between hand and screen: **card, not rubber.** What a finger throws keeps its speed and falls. What the page does on its own is off at once and stops firmly. Nothing bounces, wobbles or swings past its place. Code in `motion.js`; the tokens are `--snap` (the curve), `--quick` (120ms, small things) and `--move` (240ms, things that travel). Only what is thrown or opened takes longer.
 
 | Move | When | How |
 | --- | --- | --- |
-| Tear | you tap a stub | it gives way at its holes from one side, 170ms, then flies: a yes to "Dabei" in the menu, a no drops |
-| Pull | you drag a stub on A4 or A5 | resists for 40px, comes loose with a short vibration, follows the finger and leaves with its speed; too short, it springs back |
-| Stamp | an answer is in | the word is stamped on, 420ms |
-| Hang | you answer maybe | the stub swings and stops at 7 degrees |
-| Pile | you answer in Discover | the rest of the sheet leaves (yes up, maybe aside, no down), the next one comes up from the pile |
-| Turn | you turn a poster over | it follows the finger, keeps its speed and darkens while it is turned from the light |
-| Swipe | you swipe a row | the word jumps up once letting go would count; the row comes back from that side with its answer |
+| Tear | you tap a stub | it gives way hole by hole in four steps, 120ms, then flies: a yes to "Dabei" in the menu, a no drops |
+| Pull | you drag a stub on A4 or A5 | holds for 28px, gives way hole by hole, comes loose with a short vibration and leaves with the speed of the finger; too short, it is back at once |
+| Stamp | an answer is in | the word hits the paper, 120ms |
+| Hang | you answer maybe | the stub tears and stops at 7 degrees |
+| Pile | you answer in Discover | the rest of the sheet leaves, whichever side is up (yes up, maybe aside, no down); the next one is there already and moves up by the thickness of the pile |
+| Turn | you turn a poster over | it follows the finger, keeps its speed, darkens while it is turned from the light and stops flat |
+| Swipe | you swipe a row | the word grows once letting go would count; the row comes back from that side with its answer |
 | Choose | you change view or filter | the filling slides to the new choice at once, posters move to their new place, new ones come up |
-| Open | you open an event, or go back | its poster grows out of its place and returns to it, 500ms |
+| Open | you open an event, or go back | its poster moves out of its place into the page and back, 280ms; two prints never fade into each other |
+| Press | you touch a key or a poster | it gives way (0.97, a poster 0.985) and is back in 120ms |
+| Colour | another sheet hangs first | the colour of the wall changes over 280ms |
 | Change page | you follow another link | the new page is pasted over the old, 240ms; the frame stays |
-| Press | you touch a key or a poster | it gives way (0.96, a poster 0.98) and springs back |
-| Colour | another sheet hangs first | the colour of the wall flows over, 600ms |
 
 - **Nothing waits for a movement.** Copies of the paper fly above the page, the page below has moved on already.
 - Only `transform`, `opacity` and `filter` move, so that it stays smooth on an old phone.

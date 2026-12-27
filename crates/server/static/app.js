@@ -37,7 +37,7 @@ function toast(text,undo){
   clearTimeout(timer);var t=$("toast");t.textContent="";
   t.appendChild(document.createElement("span")).textContent=text;
   if(undo){var b=t.appendChild(document.createElement("button"));b.textContent="Rückgängig";b.onclick=function(){t.hidden=true;undo()}}
-  t.hidden=false;M.run(t,[{transform:"translateY(28px) scale(.95)",opacity:0},{transform:"none",opacity:1}],{duration:480,easing:M.ease.spring});
+  if(t.hidden)M.run(t,[{transform:"translateY(14px)",opacity:0},{transform:"none",opacity:1}],{duration:M.QUICK,easing:M.SNAP});t.hidden=false;
   timer=setTimeout(function(){t.hidden=true},undo?9000:4000);
 }
 
@@ -56,7 +56,7 @@ H.wire(document,{tear:M.tear,answer:function(t,value){
     if(r.toast)toast(r.toast,undo);
     if(deck&&value!=="open")return swap("/entdecken").then(function(){history.replaceState(history.state,"","/entdecken");var n=document.querySelector("[data-next] .hp-ticket");M.arrive(n);return n});
     var n=element(r.html),side=t.classList.contains("hp-swipe")&&t.dataset.side;t.replaceWith(n);if(value!=="open")M.stamp(n,side);if(side&&value==="yes")M.count();return n;
-  }).catch(function(e){toast("Das hat nicht geklappt. Bist du online?");throw e});
+  }).catch(function(e){var b=deck&&t.closest(".disc")&&document.querySelector(".disc-about");if(b)b.style.visibility="";toast("Das hat nicht geklappt. Bist du online?");throw e});
 }});
 H.pull(document);
 H.swipe(document,function(){learnt("swipe")});
@@ -92,7 +92,7 @@ function settle(d,from,angle,to,speed){
     if(to){learnt("turn");history.replaceState(history.state,"",url)}
   };
   d.dataset.turning=1;
-  M.spring(angle,to,speed||0,function(a){tilt(d,from,a)},end);
+  M.glide(angle,to,speed||0,function(a){tilt(d,from,a)},end);
 }
 function turn(d,left){settle(d,d.dataset.side==="back",0,left?-180:180)}
 (function(){
@@ -173,7 +173,7 @@ function heart(f){
     b.setAttribute("aria-pressed",on);f.elements.on.value=on?"0":"1";b.title=on?"Nicht mehr folgen":"Folgen";
     if(b.matches(".heart-tool")&&word.nodeType===3)word.textContent=on?"Gefolgt":"Folgen"};
   var body=new URLSearchParams({on:on?"1":"0"});show(on);M.buzz(on?10:5);
-  M.run(b.querySelector("svg"),on?[{transform:"scale(.4)"},{transform:"none"}]:[{transform:"scale(1.25) rotate(8deg)"},{transform:"none"}],{duration:600,easing:M.ease.spring});
+  M.run(b.querySelector("svg"),[{transform:on?"scale(1.35)":"scale(.8)"},{transform:"none"}],{duration:M.QUICK+40,easing:M.SNAP});
   f.sent=(f.sent||Promise.resolve()).then(function(){return fetch(f.action,{method:"POST",body:body})}).then(function(r){if(!r.ok||/^\/login/.test(new URL(r.url).pathname))throw r})
     .catch(function(){show(!on);toast("Das hat nicht geklappt. Bist du online?")});
 }
