@@ -9,6 +9,7 @@
   <a class="hp-btn flip" href="/entdecken{% if !flipped %}?rueckseite={{ t.p.id }}{% endif %}">Umdrehen</a>
 </div>
 {{ t }}
+{% for n in next.iter().take(2) %}<i class="next" data-stock="{{ n.p.stock }}" style="{{ n.p.style }}"></i>{% endfor %}
 </div>
 <section class="disc-about" aria-label="Zum Event">{% include "components/about.html" %}</section>
 {% if !next.is_empty() %}<section class="disc-next"><h2>Danach</h2>{% call ui::wall(next) %}</section>{% endif %}

@@ -89,7 +89,7 @@ input[type=color]::-webkit-color-swatch-wrapper{padding:0}input[type=color]::-we
 /* Its back lies on the sheet, between the count and the stubs. */
 @media(max-width:759px){
 .disc-about{border-radius:var(--radius) var(--radius) 0 0;position:absolute;inset:calc(var(--hit) + 12px) 0 74px;z-index:1;background:var(--paper);color:var(--ink);padding:16px;overflow:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:12px}
-.disc-about .row{flex:none}.disc-about :is(.flex,.row) .hp-btn,.disc-about .strip{background:var(--wall);color:var(--ink)}.disc-about .hp-lines{--paper:var(--wall)}.disc-about{--behind:var(--paper)}
+.disc-about .row{flex:none}.disc-about :is(.flex,.row) .hp-btn,.disc-about .strip{background:var(--wall);color:var(--ink)}.disc-about .hp-lines{--paper:var(--wall)}.disc-about{-webkit-mask:var(--holes-below);mask:var(--holes-below)}
 .disc[data-side=front] .disc-about,.disc[data-side=back] .hp-sheet{visibility:hidden}
 .disc .hp-sheet,.disc-about{touch-action:pan-y;user-select:none;-webkit-user-select:none;backface-visibility:hidden}
 /* With a script the hand turns it; the link stays for keyboards and readers. */
@@ -203,7 +203,7 @@ details>summary::-webkit-details-marker{display:none}
 .foot{display:contents}#fold{display:none}
 .tabs sup{font:700 12px/1 var(--font-text);align-self:center}
 @media(max-width:759px){
-.tabs{position:fixed;inset:auto 0 0;z-index:5;padding:0 8px env(safe-area-inset-bottom);grid-auto-columns:auto;background:var(--paper);box-shadow:var(--float)}
+.tabs{position:fixed;inset:auto 0 0;z-index:5;padding:0 8px env(safe-area-inset-bottom);grid-auto-columns:auto;background:color-mix(in srgb,var(--paper) 94%,transparent);-webkit-backdrop-filter:blur(20px) saturate(1.6);backdrop-filter:blur(20px) saturate(1.6);box-shadow:0 -1px 0 color-mix(in srgb,var(--ink) 8%,transparent)}
 .tabs a{min-height:var(--tabs);flex-direction:column;justify-content:center;gap:4px;font-size:min(15px,4.4vw);line-height:1}
 .tabs .on{inset:0 12% auto;height:4px}
 .tabs sup{position:absolute;top:7px;left:calc(50% + 13px)}
@@ -302,32 +302,33 @@ input[type=file]{min-width:0;max-width:100%}
 /* Festivals and other days without a time need no empty column for it */
 .hp-own>span:empty{display:none}.hp-own>span:empty+div{grid-column:1/-1;padding-left:12px}.hp-eve .hp-own small b{font:inherit;font-weight:700}
 
-/* Paper and keys, see Shape and Keys in happenings.css. The wall has a grain. */
-body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:url(/static/grain.svg);opacity:.32}[data-theme=nacht] body::before{opacity:.25}
-.strip,.kinds,.sign>div,.show,.tiles a{border-radius:var(--radius)}.kinds,.sign>div,.show,.tiles a{box-shadow:var(--lift)}.show{overflow:hidden}.show .hp-stub+.hp-stub,.show form+form .hp-stub{border-left:1px solid color-mix(in srgb,var(--ink) 16%,transparent)}
-@media(max-width:759px){.bar nav{gap:8px}}.bar nav a:not(.wide){min-height:36px;padding:0 10px;margin-block:4px;border-radius:var(--radius-key);background:var(--paper);box-shadow:var(--key)}.bar nav a:active{transform:translateY(3px);box-shadow:var(--key-down)}
-/* Choices lie side by side on one strip; the chosen one is pressed in. */
-.hp-togs:not(.wrap),.view{background:var(--paper);border-radius:var(--radius-key);box-shadow:var(--key);padding:0;gap:0;margin-bottom:12px;overflow-x:auto;scrollbar-width:none}
-:is(.hp-togs:not(.wrap),.view) .hp-tog{background:none;border-radius:0}:is(.hp-togs:not(.wrap),.view) .hp-tog+.hp-tog{border-left:1px solid color-mix(in srgb,var(--ink) 12%,transparent)}
-:is(.hp-togs,.view) .hp-tog:is([aria-current=true],[aria-pressed=true]){background:var(--ink);color:var(--on-ink);box-shadow:inset 0 3px 5px rgb(0 0 0/.45)}
-.view{margin-bottom:0}.saw .hp-tog{box-shadow:var(--key)}
-.choice{gap:0}.choice span{box-shadow:var(--key);padding:0 16px}.choice label+label span{border-left:1px solid color-mix(in srgb,var(--ink) 12%,transparent)}.choice label:first-of-type span{border-radius:var(--radius-key) 0 0 var(--radius-key)}.choice label:last-of-type span{border-radius:0 var(--radius-key) var(--radius-key) 0}
-.choice input:checked+span{box-shadow:inset 0 3px 5px rgb(0 0 0/.45),0 3px 0 color-mix(in srgb,var(--ink) 62%,var(--wall))}
-.buy{border-radius:var(--radius-key);padding:0 18px;box-shadow:0 4px 0 color-mix(in srgb,var(--ink) 62%,var(--wall)),0 10px 16px -4px rgb(50 35 10/.35)}.buy:active{transform:translateY(4px);box-shadow:none}
-.buy[data-had]{box-shadow:var(--key)}
+/* Paper and keys, see Shape and Keys in happenings.css. */
+.strip{border-radius:var(--radius-key)}.kinds,.sign>div,.tiles a{border-radius:var(--radius)}.sign>div,.tiles a{box-shadow:var(--lift)}
+.show-sheet{border-radius:var(--radius) var(--radius) 0 0;-webkit-mask:var(--holes-below);mask:var(--holes-below)}.show .hp-stub+.hp-stub,.show form+form .hp-stub{border-left:1px solid color-mix(in srgb,var(--ink) 12%,transparent)}
+@media(max-width:759px){.bar nav{gap:8px}.app .hp-togs:not(.wrap){gap:0}.app .hp-togs .hp-tog{padding:0 7px}}.bar nav a:not(.wide){min-height:36px;padding:0 12px;margin-block:4px;border-radius:var(--radius-key);background:var(--paper);box-shadow:var(--key)}
+/* Choices share one strip, the chosen one is filled. */
+.hp-togs:not(.wrap),.view{background:var(--paper);border-radius:calc(var(--radius-key) + 2px);box-shadow:var(--key);padding:3px;gap:2px;margin-bottom:10px;overflow-x:auto;scrollbar-width:none}
+:is(.hp-togs:not(.wrap),.view) .hp-tog{background:none;min-height:calc(var(--hit) - 6px);border-radius:calc(var(--radius-key) - 1px)}
+:is(.hp-togs,.view) .hp-tog:is([aria-current=true],[aria-pressed=true]){background:var(--ink);color:var(--on-ink)}
+:is(.hp-togs,.view) .hp-tog:not([aria-current=true],[aria-pressed=true]):is(:hover,:active){background:color-mix(in srgb,var(--ink) 8%,transparent)}
+.view{margin-bottom:0}.saw .hp-tog{box-shadow:var(--key)}.saw{gap:8px}
+.choice{gap:6px}.choice span{border-radius:var(--radius-key);box-shadow:var(--key);padding:0 16px}
+.buy{border-radius:calc(var(--radius-key) + 2px);padding:0 18px}.buy[data-had]{box-shadow:var(--key)}
 /* Tools: icon and word share one key. */
-.tools{gap:8px;margin-top:20px;margin-bottom:8px}.tools :is(a,button){width:100%;min-height:64px;padding:8px 4px;border-radius:var(--radius-key);background:var(--paper);box-shadow:var(--key)}
-.tools :is(a,button):active{transform:translateY(3px);box-shadow:var(--key-down)}
+.tools{gap:8px;margin-top:20px;margin-bottom:8px}.tools :is(a,button){width:100%;min-height:64px;padding:8px 4px;border-radius:calc(var(--radius-key) + 2px);background:var(--paper);box-shadow:var(--key)}
 .tools.start{grid-auto-columns:minmax(0,1fr);gap:8px;margin:4px 0 8px;max-width:460px}.tools.start a{justify-items:center;text-align:center}
 /* The heart is a key, too: on the wall on paper, on a sign in its colours. */
-.heart{border-radius:var(--radius-key);background:var(--paper);box-shadow:var(--key);margin:0}.heart:active{transform:translateY(3px);box-shadow:var(--key-down)}
-.sign .heart{top:8px;right:8px;width:40px;height:40px;background:color-mix(in srgb,var(--gp,var(--paper)) 86%,var(--gi,var(--ink)));box-shadow:0 3px 0 color-mix(in srgb,var(--gp,var(--paper)) 55%,var(--gi,var(--ink)))}.sign h3{padding-right:46px}
+.heart{border-radius:var(--radius-key);background:var(--paper);box-shadow:var(--key);margin:0}
+.sign .heart{top:8px;right:8px;width:40px;height:40px;background:color-mix(in srgb,var(--gp,var(--paper)) 86%,var(--gi,var(--ink)));box-shadow:none}.sign h3{padding-right:46px}
+:is(.heart,.buy,.tools a,.tools button,.bar nav a,.choice span):active{transform:scale(.96)}
+@media(prefers-reduced-motion:no-preference){:is(.heart,.buy,.tools a,.tools button,.bar nav a,.choice span){transition:transform .25s cubic-bezier(.3,1.7,.5,1)}}
 .bill .crumb,p>.crumb{text-decoration:none}
-.check input{border-radius:var(--radius-key);box-shadow:var(--key)}.check input:checked{box-shadow:var(--key-down)}
-.hp-field :is(textarea,select),select,input[type=color],input[type=color]::-webkit-color-swatch,#look,.map,.copy input{border-radius:var(--radius)}.hp-field textarea,.copy input{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 16%,transparent),inset 0 2px 4px rgb(50 35 10/.10)}
-input[type=range]::-webkit-slider-thumb{width:20px;height:32px;border-radius:var(--radius-key);background:var(--paper);box-shadow:var(--key)}input[type=range]::-moz-range-thumb{width:20px;height:32px;border-radius:var(--radius-key);background:var(--paper);box-shadow:var(--key)}
-input[type=file]::file-selector-button{border-radius:var(--radius-key)}.copy{gap:8px}
-/* The next sheets wait below the one on top. */
-@media(max-width:759px){.disc-poster{position:relative;margin-bottom:22px}.disc-poster::before,.disc-poster::after{content:"";position:absolute;z-index:-1;left:14px;right:14px;bottom:-10px;height:60px;border-radius:var(--radius);background:color-mix(in srgb,var(--paper) 78%,var(--flood,var(--wall)));box-shadow:var(--lift)}.disc-poster::before{left:28px;right:28px;bottom:-20px;background:color-mix(in srgb,var(--paper) 52%,var(--flood,var(--wall)))}}
-.row .hp-btn,.flex .hp-btn{box-shadow:var(--lift)}
+.check input{border-radius:7px;box-shadow:var(--key)}
+.hp-field :is(textarea,select),select,.copy input{border-radius:var(--radius-key)}input[type=color],input[type=color]::-webkit-color-swatch,#look,.map{border-radius:var(--radius)}.hp-field textarea,.copy input{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 16%,transparent)}
+input[type=range]::-webkit-slider-thumb{width:20px;height:28px;border-radius:7px}input[type=range]::-moz-range-thumb{width:20px;height:28px;border-radius:7px}
+input[type=file]::file-selector-button{border-radius:7px}.copy{gap:8px}
+/* The next sheets wait below the one on top, in their colours: they show through its holes. */
+.disc-poster{position:relative;isolation:isolate;margin-bottom:22px}
+.next{position:absolute;z-index:-1;left:0;right:0;top:calc(var(--hit) + 12px);bottom:-9px;--in:12px;--step:57px;filter:drop-shadow(0 2px 4px rgb(0 0 0/.16))}.next+.next{z-index:-2;bottom:-18px;--in:24px;--step:66px}
+.next::before{content:"";position:absolute;inset:0;background:var(--gp,var(--st));clip-path:polygon(0 0,100% 0,100% calc(100% - var(--step)),calc(100% - var(--in)) calc(100% - var(--step)),calc(100% - var(--in)) 100%,var(--in) 100%,var(--in) calc(100% - var(--step)),0 calc(100% - var(--step)))}
 .way{margin-top:14px}

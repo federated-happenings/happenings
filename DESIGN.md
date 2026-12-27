@@ -58,13 +58,13 @@ Every club has a "Clubnight". What differs are the people, so they are the headl
 
 ## Shape and space
 
-- **Paper is cut straight** (`radius`, 3px, only takes the sharpness off) and lies on the wall with the shadow `lift`. Light falls on sheets from the upper left, the wall has a fine grain. A ticket casts its shadow as it is, so a torn stub shows in it.
-- **Keys look pressable.** Buttons, choices, tools, hearts and checkboxes are keys: paper with `radius-key`, standing on an edge 3px high (`key`), and going down under the finger (`key-down`). Stubs have the edge inside. What cannot be pressed never has one. Keys are never round.
-- **Choices lie on one strip**, divided by hairlines; the chosen one is `ink` and pressed in.
-- No outlines, no gloss. Separate things by gaps: `fold` (12px) between sheets, 10px between rows.
-- **The wall catches the colour.** The first sheet of a page throws its colour on the wall behind it, running out after 900px. How strongly is computed (`look::flood`): secondary text keeps 4.5:1, and by night it is a breath only. *Ruhige Wand* turns it off. Pages of venues and artists without colours of their own take it from their next date. Headings of days are paper tabs, so that nothing shows through them.
+- **Paper is flat and cut straight** (`radius`, 4px). It has one soft shadow that follows its outline, holes and torn edges included. No sheen, no grain, no bevels: the material shows in what paper does, not in how it is painted.
+- **Keys have round corners** (`radius-key`, 10px). Buttons, choices, tools, hearts and fields are clear surfaces with a hairline and a small shadow (`key`). They give way under the finger (scale 0.96, springing back). Straight is paper, round is a key, so the two are never mixed up. No circles.
+- **Choices share one strip**, the chosen one is filled with `ink`.
+- No outlines. Separate things by gaps: `fold` (12px) between sheets, 10px between rows.
+- **The wall catches the colour.** The first sheet of a page throws its colour on the wall behind it, running out after 900px. How strongly is computed (`look::flood`): secondary text keeps 4.5:1, and by night it is a breath only. *Ruhige Wand* turns it off. Pages of venues and artists without colours of their own take it from their next date. The heading of a day stands on the wall and turns into a label in `ink` only while it sticks.
 - **Perforation means: this can be torn.** Never use it as decoration. A plain 2px gap is a scissor cut.
-- **One row of holes.** The perforation is punched through sheet and stubs at once: whole holes in the colour behind them, never two rows of halves that have to meet.
+- **Holes are holes.** They are cut out of sheet and stubs with a mask, so whatever lies behind shows through: the wall and its colour, the next sheet of a pile, the answer below a swiped row. Never paint a dot. Both halves use the same pitch over the same width and overlap by a pixel, so they always meet. What is left after tearing has a torn edge and nothing beside it.
 - **A surface means you can press or tear it.** What is only read (who plays, where, the text) stands on the wall without a box and gets its rank by size and room. A page of grey boxes of the same size looks unfinished, because nothing in it is more important than the rest.
 - **Close, not cramped.** A tool for every day shows much at once: page titles 40 to 64px, headings 23px, rows 48px. Only posters are loud. Room goes between groups, not inside them.
 - Nothing is tilted, except a stub that still hangs on (answer: maybe).
@@ -169,8 +169,8 @@ The mark is the Litfaßsäule: the place where posters are pasted up, pasted ove
 
 | Token | Day | Night | Use |
 | --- | --- | --- | --- |
-| `wall` | `#ece9e2` | `#161818` | The ground everything is pasted on. Page background, gaps, punched holes. Never a text box. |
-| `wall-bare` | `#dcd8cf` | `#222525` | Glue mark left by a poster you tore down (answer: no). Nowhere else. |
+| `wall` | `#f4f2ed` | `#161818` | The ground everything is pasted on. Page background and gaps. Never a text box. |
+| `wall-bare` | `#e6e3dc` | `#222525` | Glue mark left by a poster you tore down (answer: no). Nowhere else. |
 | `paper` | `#ffffff` | `#303434` | Paper without a category: timetable, stubs, bands, fields, secondary buttons. |
 | `ink` | `#141414` | `#f5f6f3` | All text on wall and paper. Fill of the one main button and the pressed toggle. Focus ring. |
 | `ink-2` | `#524e47` | `#b9bebb` | Secondary text on wall, wall-bare and paper: venue in a row, source, placeholder. Not on stock colours. |
@@ -194,9 +194,9 @@ The mark is the Litfaßsäule: the place where posters are pasted up, pasted ove
 | `block` | `24px` | Between sections. |
 | `edge-wide` | `24px` | Page margin and column gap on a desktop. |
 | `hit` | `44px`, with a mouse `36px` | Height of everything you press: buttons, toggles, navigation. |
-| `radius`, `radius-key` | `3px`, `5px` | Paper, and what is pressed. |
+| `radius`, `radius-key` | `4px`, `10px` | Paper, and what is pressed. |
 | `lift`, `float` | shadows | On the wall, and above the page. |
-| `key`, `key-down` | shadows | A key, and a key under the finger. |
+| `key` | shadow | What is pressed. |
 | `format-ratio` | `1.414` | Long side divided by short side, for every sheet. |
 | `perf-hole` | `3px` | Radius of a perforation hole. |
 | `perf-pitch` | `10px` | Distance between holes. |
