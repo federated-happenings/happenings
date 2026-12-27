@@ -68,7 +68,7 @@ MusicBrainz knows musicians. For everybody else the model reads up to five pages
 
 Without further setup only event pages, their links and Wikipedia are used. To search the whole web, choose an engine under *Einstellungen → Betreiben → Agenten → Websuche*:
 
-- **SearXNG** on your own machine: `deploy/search/docker-compose.yml` starts it next to Happenings. Enter `http://searxng:8080`. If you have one already, its `settings.yml` must allow `json` under `search: formats:`.
+- **SearXNG** on your own machine: `deploy/search/docker-compose.yml` starts it next to Happenings. Enter `http://searxng:8080`. If its container cannot resolve names, give it the same `dns:` entry as Happenings. If you have one already, its `settings.yml` must allow `json` under `search: formats:`.
 - **Brave Search** with a key from [api-dashboard.search.brave.com](https://api-dashboard.search.brave.com). Each artist takes two searches.
 
 ## Lend your model, or borrow one

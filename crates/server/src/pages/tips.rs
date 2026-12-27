@@ -6,7 +6,7 @@
 
 use crate::auth::Me;
 use crate::error::Result;
-use crate::present::{emblem, Person, World};
+use crate::present::{emblem, mark, Person, World};
 use crate::scout::{self, Found, On, REACH_KM};
 use crate::{genres, labels, App};
 use axum::extract::State;
@@ -41,6 +41,8 @@ pub struct Tip {
     pub style: String,
     pub face: &'static str,
     pub motif: String,
+    /// The logo of a venue of ours, instead of the name.
+    pub mark: Option<String>,
     pub word: usize,
     pub why: String,
     /// "Fr 8.1. Yuki Arai", the evening that speaks for it.
@@ -233,6 +235,7 @@ pub async fn of(app: &App, world: &World, person: &Person, channels: &[Channel])
             style: String::new(),
             face: "",
             motif: String::new(),
+            mark: mark(v).filter(|_| !settings.quiet),
             word: 0,
             why,
             next,
@@ -266,6 +269,7 @@ pub async fn of(app: &App, world: &World, person: &Person, channels: &[Channel])
                 style: String::new(),
                 face: "",
                 motif: String::new(),
+                mark: None,
                 word: 0,
                 why,
                 next,
