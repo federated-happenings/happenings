@@ -183,7 +183,7 @@ pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
     let Some(event) = app.store.event_for(id, me.id).await? else {
         // It may have turned out to be the same as another one.
         let now = app.store.merged_into(id).await?.ok_or(AppError::NotFound)?;
-        return Ok(Redirect::permanent(&format!("/event/{now}")).into_response());
+        return Ok(Redirect::temporary(&format!("/event/{now}")).into_response());
     };
     let curates = me.role >= Role::Curator;
     let world = World::load(&app, Some(me.id)).await?;

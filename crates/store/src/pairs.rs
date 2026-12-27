@@ -35,7 +35,7 @@ fn ordered(a: i64, b: i64) -> (i64, i64) {
 
 impl Store {
     /// Compares all upcoming events and notes which may be one. What a source tells apart is
-    /// apart. Pairs that were decided stay; open ones that do not look alike any more go.
+    /// apart, unless nearly everything is the same. Pairs that were decided stay; open ones that do not look alike any more go.
     pub async fn find_pairs(&self, now: DateTime<Utc>) -> Result<usize> {
         let events = self.upcoming(now).await?;
         let mut told: HashMap<i64, HashSet<i64>> = HashMap::new();
@@ -60,9 +60,9 @@ impl Store {
             }
             _ => false,
         };
-        let apart = |a: &EventRow, b: &EventRow| match (told.get(&a.id), told.get(&b.id)) {
-            (Some(a), Some(b)) => a.is_disjoint(b),
-            _ => false,
+        let one_source = |a: &EventRow, b: &EventRow| match (told.get(&a.id), told.get(&b.id)) {
+            (Some(a), Some(b)) => !a.is_disjoint(b),
+            _ => true,
         };
         let names: Vec<Vec<String>> = events
             .iter()
@@ -83,10 +83,15 @@ impl Store {
                     break;
                 }
                 let same = a.venue_id == b.venue_id;
-                if !(same || near(&a.venue_id, &b.venue_id)) || !apart(a, b) {
+                if !(same || near(&a.venue_id, &b.venue_id)) {
                     continue;
                 }
-                if let Some(why) = matching::suspicion(side(i), side(j), same) {
+                let why = match one_source(a, b) {
+                    true if same => matching::listed_twice(side(i), side(j)),
+                    true => None,
+                    false => matching::suspicion(side(i), side(j), same),
+                };
+                if let Some(why) = why {
                     found.insert(ordered(a.id, b.id), why);
                 }
             }
@@ -214,7 +219,7 @@ impl Store {
             // Two entries of one source: the one that leads the event that stays has the say.
             "UPDATE observation SET echo = 1 WHERE event_id = ?2 AND channel_id IN
                 (SELECT channel_id FROM observation WHERE event_id = ?1)",
-            "UPDATE observation SET event_id = ?1 WHERE event_id = ?2",
+            "UPDATE observation SET event_id = ?1, was = coalesce(was, ?2) WHERE event_id = ?2",
             // It is the same evening, so every answer stands. The later one of a person counts.
             "INSERT INTO feedback (profile_id, event_id, answer, channel, answered_at)
                 SELECT profile_id, ?1, answer, channel, answered_at FROM feedback WHERE event_id = ?2
@@ -260,12 +265,14 @@ impl Store {
         Ok(Some(keep.id))
     }
 
-    /// Takes one source out of an event and makes an event of its own of what it said. Returns
-    /// that event. `None`: there is no such source, or it is the only one.
+    /// Takes one source out of an event and makes an event of its own of what it said. An event
+    /// that was merged comes back under its old number. Returns the event that has the source
+    /// now. `None`: there is no such source, or it is the only one.
     pub async fn split(&self, event: i64, observation: i64, who: &str) -> Result<Option<i64>> {
-        #[derive(FromRow)]
+        #[derive(Clone, FromRow)]
         struct Told {
             id: i64,
+            was: Option<i64>,
             extract_json: String,
             venue_id: String,
             kind: String,
@@ -274,27 +281,43 @@ impl Store {
             return Ok(None);
         };
         let all: Vec<Told> = sqlx::query_as(
-            "SELECT o.id, o.extract_json, c.venue_id, c.kind
+            "SELECT o.id, o.was, o.extract_json, c.venue_id, c.kind
              FROM observation o JOIN channel c ON c.id = o.channel_id WHERE o.event_id = ?",
         )
         .bind(event)
         .fetch_all(&self.db)
         .await?;
-        let Some(told) = all.iter().find(|t| t.id == observation) else {
+        let (mut goes, mut stays): (Vec<Told>, Vec<Told>) =
+            all.into_iter().partition(|t| t.id == observation);
+        let (Some(told), Some(other)) = (goes.first().cloned(), stays.first().cloned()) else {
             return Ok(None);
         };
-        let rest = || all.iter().filter(|t| t.id != observation);
-        if rest().next().is_none() {
-            return Ok(None);
+        // This source was here first and the others came with one merger: then they leave.
+        let back = told.was.is_none() && other.was.is_some();
+        let turned = back && stays.iter().all(|t| t.was == other.was);
+        if turned {
+            std::mem::swap(&mut goes, &mut stays);
         }
+        let first = if turned { &other } else { &told };
+        let number = first
+            .was
+            .filter(|_| stays.iter().all(|t| t.was != first.was));
         // Whoever entered it by hand keeps what they entered.
-        let theirs = told.kind == crate::HAND && !rest().any(|t| t.kind == crate::HAND);
-        let owner = old.profile_id.filter(|_| theirs);
-        let c: EventCandidate = serde_json::from_str(&told.extract_json)?;
-        let new = self.create(&told.venue_id, &c, owner).await?;
-        sqlx::query("UPDATE observation SET event_id = ?, echo = 0 WHERE id = ?")
+        let by_hand = |list: &[Told]| list.iter().any(|t| t.kind == crate::HAND);
+        let owner = old
+            .profile_id
+            .filter(|_| by_hand(&goes) && !by_hand(&stays));
+        let c: EventCandidate = serde_json::from_str(&first.extract_json)?;
+        let new = self.create(number, &first.venue_id, &c, owner).await?;
+        for t in &goes {
+            sqlx::query("UPDATE observation SET event_id = ?, was = NULL WHERE id = ?")
+                .bind(new)
+                .bind(t.id)
+                .execute(&self.db)
+                .await?;
+        }
+        sqlx::query("DELETE FROM merged WHERE old_id = ?")
             .bind(new)
-            .bind(observation)
             .execute(&self.db)
             .await?;
         if owner.is_some() {
@@ -303,11 +326,17 @@ impl Store {
                 .execute(&self.db)
                 .await?;
         }
-        self.answer_for_echoes(event).await?;
-        self.refill(&old, None).await?;
+        for (id, before) in [(event, Some(old)), (new, self.any_event(new).await?)] {
+            self.answer_for_echoes(id).await?;
+            if let Some(before) = before {
+                self.refill(&before, None).await?;
+            }
+        }
         self.set_apart(event, new, who, "").await?;
-        self.log_decision(event, &c.title, "split", who, "").await?;
-        Ok(Some(new))
+        let title = self.any_event(new).await?.map(|e| e.title);
+        self.log_decision(event, &title.unwrap_or(c.title), "split", who, "")
+            .await?;
+        Ok(Some(if turned { event } else { new }))
     }
 
     /// If the entry of a source that had the say is gone, its next one has it.
@@ -525,15 +554,19 @@ mod tests {
         assert_eq!(seen.len(), 2);
 
         let other = seen.iter().find(|o| o.id != seen[0].id).unwrap().id;
-        let new = s.split(2, other, PERSON).await.unwrap().unwrap();
-        assert_eq!(new, 3, "no number is given twice");
+        // The first one comes back under its number, and the second is what it was.
+        let has = s.split(2, other, PERSON).await.unwrap().unwrap();
+        assert_eq!(has, 2);
+        assert_eq!(s.merged_into(1).await.unwrap(), None);
+        let new = 1;
         let (e, n) = (
             s.event(2).await.unwrap().unwrap(),
             s.event(new).await.unwrap().unwrap(),
         );
+        assert_eq!((&*e.title, &*n.title), ("Großes Raten", "Kneipenquiz"));
         assert_eq!((e.artists.len(), n.artists.len()), (1, 1));
         assert!(e.price.is_some() != n.price.is_some());
-        assert_eq!(s.split(new, other, PERSON).await.unwrap(), None);
+        assert_eq!(s.split(2, other, PERSON).await.unwrap(), None);
         s.find_pairs(Utc::now()).await.unwrap();
         assert!(
             s.open_pairs().await.unwrap().is_empty(),
@@ -596,6 +629,46 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_source_that_lists_a_night_twice_is_asked_about_and_read_again() {
+        let (s, [a, b, ..]) = store().await;
+        let night = |uid: &str, title: &str, who: &[&str]| EventCandidate {
+            performers: who.iter().map(|w| w.to_string()).collect(),
+            ..told(uid, title, 48)
+        };
+        let guest = night("/14", "Moiré im Hof", &["Moiré", "Kork", "Pia"]);
+        let club = night("/16", "Extended Clubnight", &["Moiré", "Kork", "Jo"]);
+        let floor = night("/17", "Kellerfloor", &["Mira", "Kork"]);
+        for c in [&guest, &club, &floor] {
+            s.observe(a, "hof", c).await.unwrap();
+        }
+        assert_eq!(s.find_pairs(Utc::now()).await.unwrap(), 1);
+        let p = s.open_pairs().await.unwrap().remove(0);
+        assert_eq!((p.a, p.b), (1, 2));
+        s.merge(1, 2, "m-8b", "").await.unwrap();
+        s.observe(b, "hof", &night("x", "Moiré im Hof", &[]))
+            .await
+            .unwrap();
+        for c in [&guest, &club, &floor, &club, &guest] {
+            assert_eq!(s.observe(a, "hof", c).await.unwrap(), Outcome::Seen);
+        }
+        s.find_pairs(Utc::now()).await.unwrap();
+        assert_eq!(titles(&s).await, ["Moiré im Hof", "Kellerfloor"]);
+
+        // Taken out again it has its old address, whatever else has come.
+        let seen = s.observations(1).await.unwrap();
+        let echo = seen.last().unwrap().id;
+        assert_eq!(s.split(1, echo, PERSON).await.unwrap(), Some(2));
+        assert_eq!(
+            s.event(2).await.unwrap().unwrap().title,
+            "Extended Clubnight"
+        );
+        assert_eq!(s.event(1).await.unwrap().unwrap().artists.len(), 3);
+        for c in [&guest, &club] {
+            assert_eq!(s.observe(a, "hof", c).await.unwrap(), Outcome::Seen);
+        }
+    }
+
+    #[tokio::test]
     async fn what_was_only_for_us_is_so_again() {
         let (s, [a, ..]) = store().await;
         let me = s.create_profile("Ich", true).await.unwrap().id;
@@ -616,10 +689,11 @@ mod tests {
         s.merge(ours, 3, PERSON, "").await.unwrap();
         assert_eq!(s.event(ours).await.unwrap().unwrap().visibility, "public");
         let hand = s.observations(ours).await.unwrap()[1].id;
-        let new = s.split(ours, hand, PERSON).await.unwrap().unwrap();
+        // It was here first, so it stays and the other source leaves.
+        assert_eq!(s.split(ours, hand, PERSON).await.unwrap(), Some(ours));
         let (public, circle) = (
+            s.event(3).await.unwrap().unwrap(),
             s.event(ours).await.unwrap().unwrap(),
-            s.event(new).await.unwrap().unwrap(),
         );
         assert_eq!((&*public.visibility, public.profile_id), ("public", None));
         assert_eq!(

@@ -88,6 +88,7 @@ async fn the_model_makes_one_of_two() {
     )
     .await;
     let new = split.location;
+    assert_eq!(new, format!("/event/{b}"), "the old address is right again");
     assert!(open(&app, &new).await.body.contains("Das große Raten"));
     doubles::next(&app).await.unwrap();
     assert_eq!(app.store.upcoming(Utc::now()).await.unwrap().len(), 2);
