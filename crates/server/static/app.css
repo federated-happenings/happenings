@@ -142,6 +142,19 @@ h1.m{font-size:48px}
 @media(min-width:1040px){.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(260px,560px);grid-template-rows:1fr auto;column-gap:32px}
 .hero .stackbox{grid-area:1/2/3/3;align-self:end;margin:0 0 12px}.top{align-self:end}}
 .filters{margin-bottom:12px}
+/* The name of the place opens the choice of how far to look around. */
+.where{position:relative}.where>summary{min-height:var(--hit);gap:12px;text-decoration:none;touch-action:manipulation}
+.where>summary::after{content:"";flex:none;width:10px;height:10px;border:solid var(--ink);border-width:0 3px 3px 0;transform:translateY(-3px) rotate(45deg)}.where[open]>summary::after{transform:translateY(3px) rotate(225deg)}
+.where::details-content{overflow:visible}
+.reach{position:absolute;z-index:5;top:calc(100% + 6px);left:0;width:min(400px,calc(100vw - 32px));padding:6px;background:var(--paper);color:var(--ink);border-radius:var(--radius-key);box-shadow:var(--float)}
+.reach form:not(.go){display:grid}
+.reach :where(form:not(.go) button,nav a){display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:baseline;align-content:center;width:100%;min-height:44px;padding:0 10px;border-radius:6px;text-align:left;text-decoration:none;color:inherit}
+.reach b{font-family:var(--font-narrow);font-weight:800;font-size:21px;line-height:1.05}.reach small,.reach span{font-size:var(--small);font-weight:600;color:var(--ink-2)}.reach span{grid-column:3}
+.reach h2{margin:10px 10px 4px;font-size:var(--small)}.reach nav{display:flex;flex-wrap:wrap}.reach nav a{display:flex;gap:6px;width:auto}
+.reach .go{display:flex;gap:6px;padding:4px 10px}.reach .go input[name=name]{flex:1;min-width:0}.reach .crumb{margin-left:10px;font-size:var(--small)}
+.away{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center}
+.reach [aria-current]{background:var(--ink);color:var(--on-ink)}.reach [aria-current] :is(small,span){color:inherit}
+@media(hover:hover){.reach :is(form:not(.go) button,nav a):not([aria-current]):hover{background:var(--wall)}}
 /* What it is about on the left, what belongs to it on the right. Lists of short rows fill the width. */
 .cols{display:grid;gap:2px;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr))}
 @media(min-width:1040px){.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,380px);gap:24px;align-items:start}}

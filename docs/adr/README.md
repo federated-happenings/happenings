@@ -37,5 +37,6 @@
 | [0033](0033-suggested-venues.md) | Suggested venues: programmes are compared, no model is asked | accepted |
 | [0034](0034-artists-on-the-web.md) | The web says who artists are, and it has to prove it | accepted |
 | [0035](0035-exhibitions-show-their-preview.md) | Exhibitions show the preview of their page | accepted |
+| [0036](0036-a-city-is-enough.md) | An event may name only its city, and people choose how far to look | accepted |
 
 New ADR: copy the shape of an existing one, take the next number, open a pull request.

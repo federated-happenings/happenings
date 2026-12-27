@@ -184,7 +184,7 @@ pub async fn round(app: &App) -> anyhow::Result<()> {
         let seen = app.store.annotated(&row.name).await?;
         let mut todo = Vec::new();
         for e in &world.events {
-            let input = p.input(&describe(e, world.venue(&e.venue_id), app.config.tz));
+            let input = p.input(&describe(e, world.place(e), app.config.tz));
             let print = digest(format!("{} {input}", row.digest).as_bytes());
             if seen.get(&e.id) != Some(&print) {
                 todo.push((e.id, input, print));

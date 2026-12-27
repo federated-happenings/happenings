@@ -50,6 +50,16 @@ impl Tour {
     }
 }
 
+/// Where a city is, as the map says. Empty: it does not say.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Locality {
+    pub at: Point,
+    /// Its name, in the usual spelling.
+    pub city: String,
+    pub state: String,
+    pub country: String,
+}
+
 impl Store {
     /// The tour of an artist, blank if their website was not read yet or is a new one.
     pub async fn tour(&self, artist: i64) -> Result<Option<Tour>> {
@@ -125,26 +135,45 @@ impl Store {
     }
 
     /// `None`: never asked, or not found some days ago. `Some(None)`: not found.
-    pub async fn locality(&self, name: &str) -> Result<Option<Option<Point>>> {
-        let row: Option<(Option<f64>, Option<f64>, DateTime<Utc>)> =
-            sqlx::query_as("SELECT lat, lon, asked_at FROM locality WHERE name = ?")
-                .bind(name.to_lowercase())
-                .fetch_optional(&self.db)
-                .await?;
+    pub async fn locality(&self, name: &str) -> Result<Option<Option<Locality>>> {
+        type Row = (
+            Option<f64>,
+            Option<f64>,
+            String,
+            String,
+            String,
+            DateTime<Utc>,
+        );
+        let row: Option<Row> = sqlx::query_as(
+            "SELECT lat, lon, city, state, country, asked_at FROM locality WHERE name = ?",
+        )
+        .bind(name.to_lowercase())
+        .fetch_optional(&self.db)
+        .await?;
         Ok(match row {
-            Some((Some(lat), Some(lon), _)) => Some(Some(Point { lat, lon })),
-            Some((_, _, asked)) if Utc::now() - asked < Duration::hours(20) => Some(None),
+            Some((Some(lat), Some(lon), city, state, country, _)) => Some(Some(Locality {
+                at: Point { lat, lon },
+                city,
+                state,
+                country,
+            })),
+            Some((.., asked)) if Utc::now() - asked < Duration::hours(20) => Some(None),
             _ => None,
         })
     }
 
-    pub async fn set_locality(&self, name: &str, at: Option<Point>) -> Result<()> {
+    pub async fn set_locality(&self, name: &str, found: Option<&Locality>) -> Result<()> {
+        let text = |of: fn(&Locality) -> &String| found.map(of).cloned().unwrap_or_default();
         sqlx::query(
-            "INSERT OR REPLACE INTO locality (name, lat, lon, asked_at) VALUES (?, ?, ?, ?)",
+            "INSERT OR REPLACE INTO locality (name, lat, lon, city, state, country, asked_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(name.to_lowercase())
-        .bind(at.map(|p| p.lat))
-        .bind(at.map(|p| p.lon))
+        .bind(found.map(|l| l.at.lat))
+        .bind(found.map(|l| l.at.lon))
+        .bind(text(|l| &l.city))
+        .bind(text(|l| &l.state))
+        .bind(text(|l| &l.country))
         .bind(Utc::now())
         .execute(&self.db)
         .await?;

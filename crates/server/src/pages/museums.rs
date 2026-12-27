@@ -201,10 +201,10 @@ pub async fn list(
     let today = now.with_timezone(&tz).date_naive();
     let world = World::load(&app, Some(me.id)).await?;
     let mut person = Person::load(&app, me).await?;
-    let city = person.visit(&f.stadt);
+    let city = person.visit(&world, &f.stadt);
     let trip = city.as_ref().and_then(|c| c.trip(today));
     let there = |e: &EventRow| {
-        let venue = world.venue(&e.venue_id);
+        let venue = world.place(e);
         // A museum is worth more of a way than a bar.
         let near = person.in_reach(e, venue)
             || person.follows.venues.contains(&e.venue_id) && city.is_none()
@@ -252,7 +252,7 @@ pub async fn list(
         let i = match cards.iter().position(|(_, c)| c.venue.id == e.venue_id) {
             Some(i) => i,
             None => {
-                let venue = world.venue(&e.venue_id).cloned().unwrap_or_default();
+                let venue = world.place(e).cloned().unwrap_or_default();
                 let km = person.km(Some(&venue));
                 let card = Card {
                     distance: km.map(labels::distance).unwrap_or_default(),
@@ -265,11 +265,11 @@ pub async fn list(
         };
         let seen = person.seen.contains_key(&e.id);
         let mine = person.follows.venues.contains(&e.venue_id);
-        let km = person.km(world.venue(&e.venue_id)).unwrap_or(1e6);
+        let km = person.km(world.place(e)).unwrap_or(1e6);
         // Houses with something to see come first, those they follow before the others.
         let rank = (seen, !mine, km as i64);
         cards[i].0 = cards[i].0.min(rank);
-        let mut s = show(e, world.venue(&e.venue_id), &person, tz, now);
+        let mut s = show(e, world.place(e), &person, tz, now);
         if !s.no {
             s.text = told(&app, e).await?.text.unwrap_or_default();
             s.art = Art::of(e, previews.get(&e.id));

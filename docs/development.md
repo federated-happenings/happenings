@@ -11,6 +11,7 @@ crates/output-*        calendars and invitations
 crates/server/src
   reader.rs            web address → candidates (feed, page, event pages)
   agent.rs             the built-in agent: opens pages, asks the model
+  area.rs              how far somebody looks around, from the city to the continent
   auth.rs              who is asking: sessions, roles, cookies
   community.rs         who may join, limits (ADR 0021)
   passkey.rs           checks passkeys

@@ -233,7 +233,7 @@ pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
         tz: app.config.tz,
         host: None,
     };
-    let venue = world.venue(&event.venue_id).cloned().unwrap_or_default();
+    let venue = world.place(&event).cloned().unwrap_or_default();
     let reasons = person
         .reasons(&event, Some(&venue))
         .into_iter()
@@ -469,7 +469,7 @@ pub async fn picture(
         .await?
         .ok_or(AppError::NotFound)?;
     let world = World::load(&app, Some(me.id)).await?;
-    let venue = world.venue(&event.venue_id).cloned().unwrap_or_default();
+    let venue = world.place(&event).cloned().unwrap_or_default();
     let poster = share::poster(&event, &venue, app.config.tz);
     let format = match q.format.as_str() {
         "quer" => Format::Wide,
@@ -533,7 +533,9 @@ pub async fn answer(
     // The answer replaces a sheet on the wall of another city, with the distances there.
     let from = return_path(&headers, "/");
     if let Some((_, city)) = from.split_once("stadt=") {
-        person.visit(city.split('&').next().unwrap_or_default());
+        person.visit(&world, city.split('&').next().unwrap_or_default());
+    } else if ["/", "/entdecken"].contains(&from.split('?').next().unwrap_or_default()) {
+        person.look_around();
     }
     let show = Presenter {
         world: &world,

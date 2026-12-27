@@ -2,27 +2,31 @@
 
 use super::back::Back;
 use super::{html, slug, Page};
+use crate::area::Area;
 use crate::auth::Me;
 use crate::error::Result;
 use crate::labels::{self, count};
 use crate::present::{
-    is_free, Calendar, Line, Person, Pile, Presenter, Size, Stack, Ticket, World, NEAR_DAYS,
+    is_free, lies_in, Calendar, Line, Person, Pile, Presenter, Size, Stack, Ticket, World,
+    NEAR_DAYS,
 };
 use crate::App;
 use askama::Template;
 use axum::extract::{Query, State};
 use axum::response::{Html, IntoResponse, Redirect, Response};
+use axum::Form;
 use chrono::{Datelike, Days, NaiveDate, Utc};
 use happenings_core::{Answer, SchemaType, Stock};
-use happenings_store::{EventRow, Venue};
+use happenings_store::{City, EventRow, Venue};
 use serde::Deserialize;
+use std::collections::HashMap;
 
 /// Everything that narrows the wall lives in the address: it can be shared, bookmarked and
 /// works without JavaScript.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default)]
 pub struct Filter {
-    /// One of the person's other cities, instead of home.
+    /// Another city, instead of home.
     stadt: String,
     /// `heute`, `wochenende`, `naechstes`
     wann: String,
@@ -195,14 +199,105 @@ pub fn places(
     all
 }
 
+/// One step of how far to look around.
+struct Step {
+    key: &'static str,
+    name: String,
+    about: String,
+    events: String,
+    on: bool,
+}
+
+/// Another city to go to.
+struct Elsewhere {
+    href: String,
+    name: String,
+    events: usize,
+    on: bool,
+}
+
+/// Cities offered besides those the person has chosen.
+const CITIES: usize = 6;
+
+/// Their own cities, then those with the most events, as long as they are not around the corner.
+fn elsewhere(
+    world: &World,
+    person: &Person,
+    current: Option<&City>,
+    today: NaiveDate,
+) -> Vec<City> {
+    let s = &person.profile.settings;
+    let mut all: Vec<City> = s
+        .elsewhere
+        .iter()
+        .filter(|c| !c.over(today))
+        .cloned()
+        .collect();
+    if let Some(c) = current.filter(|c| !all.contains(c)) {
+        all.push(c.clone());
+    }
+    let mut most: HashMap<String, usize> = HashMap::new();
+    for v in world.events.iter().filter_map(|e| world.place(e)) {
+        if !Area::City.holds(s, v.into()) && !Area::Near.holds(s, v.into()) {
+            *most.entry(slug(&v.city)).or_default() += 1;
+        }
+    }
+    let mut most: Vec<_> = most.into_iter().collect();
+    most.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    let room = all.len() + CITIES;
+    for city in most.iter().filter_map(|(slug, _)| world.city(slug)) {
+        if all.len() == room {
+            break;
+        }
+        // A district or a suburb is on the wall of its city.
+        let at = Venue {
+            lat: Some(city.lat),
+            lon: Some(city.lon),
+            ..Venue::default()
+        };
+        if !all.iter().any(|c| lies_in(c, Some(&at))) {
+            all.push(city);
+        }
+    }
+    all
+}
+
+#[derive(Debug, Deserialize)]
+pub struct AreaForm {
+    gebiet: String,
+    /// The filters to come back to.
+    #[serde(default)]
+    zu: String,
+}
+
+/// Remembered, so that the wall is the same tomorrow and "Entdecken" deals the same sheets.
+pub async fn look_around(
+    State(app): State<App>,
+    Me(mut me): Me,
+    Form(f): Form<AreaForm>,
+) -> Result<Redirect> {
+    me.settings.area = Area::parse(&f.gebiet).as_str().into();
+    app.store.save_settings(me.id, &me.settings).await?;
+    let back = Some(f.zu.as_str()).filter(|z| *z == "/" || z.starts_with("/?"));
+    Ok(Redirect::to(back.unwrap_or("/")))
+}
+
 #[derive(Template)]
 #[template(path = "pages/wall.html")]
 struct WallPage {
     page: Page,
     heading: String,
     summary: String,
-    /// Home and other cities.
-    places: Vec<Chip>,
+    /// How far to look around from home.
+    steps: Vec<Step>,
+    /// The filters, for home.
+    here: String,
+    /// Other cities.
+    places: Vec<Elsewhere>,
+    /// Where home is, while they look at another city.
+    home: Option<String>,
+    /// The name of the city they look at, if it is not one of theirs yet.
+    keep: Option<String>,
     /// Far away and worth it: event, date and place, why.
     trips: Vec<(i64, String, String, String)>,
     /// Sales that begin these days or have begun: event, its title, when.
@@ -244,11 +339,12 @@ pub async fn wall(
     let city = match filter.stadt.as_str() {
         "" => None,
         // Removed meanwhile, or somebody else's address.
-        slug => match person.visit(slug) {
+        slug => match person.visit(&world, slug) {
             None => return Ok(Redirect::to("/").into_response()),
             c => c,
         },
     };
+    person.look_around();
     let show = Presenter {
         world: &world,
         person: &person,
@@ -258,7 +354,7 @@ pub async fn wall(
     let today = Utc::now().with_timezone(&tz).date_naive();
     let day = |e: &EventRow| e.start_date.with_timezone(&tz).date_naive();
     let trip = city.as_ref().and_then(|c| c.trip(today));
-    let while_there = |e: &EventRow| {
+    let during = |e: &EventRow, trip: Option<(NaiveDate, NaiveDate)>| {
         let last = if e.is_run() {
             e.ends().with_timezone(&tz).date_naive()
         } else {
@@ -266,13 +362,12 @@ pub async fn wall(
         };
         trip.is_none_or(|(from, until)| last >= from && day(e) <= until)
     };
+    let while_there = |e: &EventRow| during(e, trip);
 
     let reach: Vec<&EventRow> = world
         .events
         .iter()
-        .filter(|e| {
-            person.in_reach(e, world.venue(&e.venue_id)) && !person.hides(e) && while_there(e)
-        })
+        .filter(|e| person.in_reach(e, world.place(e)) && !person.hides(e) && while_there(e))
         .collect();
     let (runs, dated): (Vec<&EventRow>, Vec<&EventRow>) =
         reach.into_iter().partition(|e| e.under_way(Utc::now()));
@@ -459,14 +554,50 @@ pub async fn wall(
     let running = runs.into_iter().filter(|e| {
         filter.tag.is_none() && filter.kind_fits(e) && person.answer(e.id) == Answer::Open
     });
-    let places = places(&person, &filter.stadt, today, |stadt| {
-        Filter {
-            stadt,
-            ansicht: filter.ansicht.clone(),
-            ..Filter::default()
-        }
-        .href()
-    });
+    let settings = &person.profile.settings;
+    let area = Area::of(settings);
+    let steps: Vec<Step> = Area::ALL
+        .into_iter()
+        .filter_map(|a| Some((a, a.name(settings)?)))
+        .filter_map(|(a, (name, about))| {
+            let there = world.events.iter().filter(|e| {
+                person.at_home(a, e, world.place(e)) && !person.hides(e) && !e.cancelled()
+            });
+            let (n, on) = (there.count(), a == area && city.is_none());
+            // Some venues only say their district. An empty city helps nobody.
+            (n > 0 || on || a > Area::City).then(|| Step {
+                key: a.as_str(),
+                name,
+                about,
+                events: count(n, "Event", "Events"),
+                on,
+            })
+        })
+        .collect();
+    let here = filter.with(|f| f.stadt.clear());
+    let places = elsewhere(&world, &person, city.as_ref(), today)
+        .into_iter()
+        .map(|c| {
+            let there = world.events.iter().filter(|e| {
+                lies_in(&c, world.place(e))
+                    && during(e, c.trip(today))
+                    && !person.hides(e)
+                    && !e.cancelled()
+            });
+            let stadt = slug(&c.name);
+            Elsewhere {
+                events: there.count(),
+                on: stadt == filter.stadt,
+                href: Filter {
+                    stadt,
+                    ansicht: filter.ansicht.clone(),
+                    ..Filter::default()
+                }
+                .href(),
+                name: c.name,
+            }
+        })
+        .collect();
     let now = Utc::now();
     let mut sales: Vec<_> = world
         .events
@@ -487,7 +618,7 @@ pub async fn wall(
             .into_iter()
             .map(|(e, why)| {
                 let p = show.poster(e);
-                let city = world.venue(&e.venue_id).map_or("", |v| &v.city);
+                let city = world.place(e).map_or("", |v| &v.city);
                 let mut at = vec![p.date.clone(), p.place()];
                 at.extend((!city.is_empty()).then(|| city.to_owned()));
                 at.push(p.distance.clone());
@@ -520,10 +651,22 @@ pub async fn wall(
         ),
         heading: match &city {
             Some(c) => c.name.clone(),
-            None if home(&person).is_empty() => "Aktuell".into(),
-            None => home(&person).to_owned(),
+            None if area == Area::City => person.profile.settings.city.clone(),
+            None if area == Area::Region => format!("Region {}", home(&person)).trim().to_owned(),
+            None => match area.name(&person.profile.settings) {
+                Some((name, _)) if area > Area::Near => name,
+                _ if home(&person).is_empty() => "Aktuell".into(),
+                _ => home(&person).to_owned(),
+            },
         },
+        steps,
+        here,
         places,
+        home: city.as_ref().map(|_| home(&person).to_owned()),
+        keep: city.as_ref().map(|c| c.name.clone()).filter(|name| {
+            let mut theirs = person.profile.settings.elsewhere.iter();
+            !theirs.any(|c| c.name == *name)
+        }),
         trips,
         sales,
         lost: Some(home(&person).to_owned())
@@ -589,7 +732,8 @@ pub async fn discover(
     Query(flip): Query<Flip>,
 ) -> Result<Html<String>> {
     let world = World::load(&app, Some(me.id)).await?;
-    let person = Person::load(&app, me).await?;
+    let mut person = Person::load(&app, me).await?;
+    person.look_around();
     let show = Presenter {
         world: &world,
         person: &person,
@@ -602,7 +746,7 @@ pub async fn discover(
         .filter(|e| {
             !e.cancelled()
                 && person.answer(e.id) == Answer::Open
-                && person.in_reach(e, world.venue(&e.venue_id))
+                && person.in_reach(e, world.place(e))
                 && !person.hides(e)
         })
         .collect();
@@ -695,7 +839,7 @@ pub async fn search(
         .collect();
     venues.sort_by(|a, b| a.name.cmp(&b.name));
     let mut hits = world.events.iter().filter(|e| {
-        let v = world.venue(&e.venue_id);
+        let v = world.place(e);
         let names: Vec<&str> = e.artists.iter().map(|a| a.name.as_str()).collect();
         hit(&[
             &e.title,

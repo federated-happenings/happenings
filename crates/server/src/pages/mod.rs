@@ -43,6 +43,7 @@ pub fn router(app: App) -> Router {
     Router::new()
         .route("/", get(wall::wall))
         .route("/entdecken", get(wall::discover))
+        .route("/gebiet", post(wall::look_around))
         .route("/suche", get(wall::search))
         .route("/neu", get(entry::new).post(entry::create))
         .route(

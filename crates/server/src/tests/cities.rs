@@ -103,3 +103,111 @@ async fn another_city_has_its_own_wall() {
         .elsewhere
         .is_empty());
 }
+
+#[tokio::test]
+async fn how_far_to_look_around() {
+    let map = Router::new().route(
+        "/karte",
+        get(|| async {
+            axum::Json(serde_json::json!([{"lat": "51.25", "lon": "7.1", "address":
+                {"city": "Wuppertal", "state": "Nordrhein-Westfalen", "country": "Deutschland"}}]))
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = format!("http://{}/karte", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, map).await.unwrap() });
+    let app = app(|c| c.geocoder_url = address).await;
+    started(&app).await;
+    for (id, city, lat, state) in [
+        ("hof", "Wuppertal", 51.25, "Nordrhein-Westfalen"),
+        ("ort", "Remscheid", 51.18, "Nordrhein-Westfalen"),
+        ("gloria", "Köln", 50.94, "Nordrhein-Westfalen"),
+        ("skaters", "Münster", 51.96, "Nordrhein-Westfalen"),
+        ("club", "Berlin", 52.51, "Berlin"),
+    ] {
+        let c = at(&app, id, city, lat).await;
+        let mut v = app.store.venue(id).await.unwrap().unwrap();
+        (v.state, v.country) = (state.into(), "Deutschland".into());
+        let w = happenings_store::Whereabouts {
+            state: v.state,
+            country: v.country,
+            ..Default::default()
+        };
+        app.store.set_whereabouts(id, &w).await.unwrap();
+        play(&app, c, id, "Abend", 3, &format!("Wer-{id}")).await;
+    }
+    let hangs = |body: &str| {
+        let all = ["hof", "ort", "gloria", "skaters", "club"];
+        let there = all.iter().filter(|i| body.contains(&format!("Wer-{i}")));
+        there.count()
+    };
+    let home = open(&app, "/").await.body;
+    assert_eq!(hangs(&home), 2, "the radius");
+    assert!(home.contains("Westdeutschland") && home.contains("Europa"));
+    for (area, heading, n) in [
+        ("stadt", "Wuppertal", 1),
+        ("region", "Region Wuppertal", 3),
+        ("land", "Nordrhein-Westfalen", 4),
+        ("staat", "Deutschland", 5),
+    ] {
+        let to = format!("gebiet={area}&zu=/?ansicht%3Dliste");
+        assert_eq!(post(&app, "/gebiet", &to).await.location, "/?ansicht=liste");
+        let wall = open(&app, "/?ansicht=liste").await.body;
+        assert!(wall.contains(&format!("<h1>{heading}</h1>")), "{area}");
+        assert_eq!(hangs(&wall), n, "{area}");
+    }
+    let list = open(&app, "/?ansicht=liste").await.body;
+    assert!(
+        list.contains("<strong>club</strong> Berlin</span>"),
+        "says where"
+    );
+    // Only answers of the form lead somewhere, and only to the wall.
+    let r = post(&app, "/gebiet", "gebiet=quatsch&zu=//boese.example").await;
+    assert_eq!(r.location, "/");
+    assert_eq!(hangs(&open(&app, "/").await.body), 2);
+}
+
+#[tokio::test]
+async fn off_to_another_city() {
+    let app = app(|_| {}).await;
+    let me = started(&app).await;
+    let mut p = app.store.owner().await.unwrap().unwrap();
+    (p.settings.lat, p.settings.lon) = (Some(51.25), Some(7.1));
+    (p.settings.place, p.settings.city) = ("Wuppertal".into(), "Wuppertal".into());
+    app.store.save_settings(me, &p.settings).await.unwrap();
+    for (id, city, lat, who) in [
+        ("hof", "Wuppertal", 51.25, "Cleo"),
+        ("gloria", "Köln", 50.94, "Dora"),
+        ("blau", "Köln-Ehrenfeld", 50.95, "Emil"),
+        ("club", "Berlin", 52.51, "Ada"),
+    ] {
+        let c = at(&app, id, city, lat).await;
+        play(&app, c, id, "Abend", 3, who).await;
+        if id == "gloria" {
+            play(&app, c, id, "Morgen", 4, "Finn").await;
+        }
+    }
+    // Every city where something is on is one step away, a district is part of its city.
+    let home = open(&app, "/").await.body;
+    assert!(home.contains(r#"href="/?stadt=koeln"><b>Köln</b><span>3</span>"#));
+    assert!(home.contains("stadt=berlin") && !home.contains("ehrenfeld"));
+    assert!(!home.contains("Zurück nach") && !home.contains("Dora"));
+
+    let cologne = open(&app, "/?stadt=koeln").await.body;
+    assert!(cologne.contains("<h1>Köln</h1>") && cologne.contains("Dora"));
+    assert!(cologne.contains("Emil") && !cologne.contains("Cleo"));
+    assert!(cologne.contains(r#"href="/">Zurück nach Wuppertal"#));
+    assert!(cologne.contains("Köln merken"));
+
+    // Typed or kept: it is one of theirs now, and going there again changes nothing.
+    let go = post(&app, "/staedte", "name=K%C3%B6ln&hin=1").await;
+    assert_eq!(go.location, "/?stadt=koeln");
+    post(&app, "/staedte", "name=K%C3%B6ln&radius_km=30").await;
+    post(&app, "/staedte", "name=k%C3%B6ln&hin=1").await;
+    let theirs = app.store.owner().await.unwrap().unwrap().settings.elsewhere;
+    assert_eq!((theirs.len(), theirs[0].radius_km), (1, 30.0));
+    let cologne = open(&app, "/?stadt=koeln").await.body;
+    assert!(!cologne.contains("Köln merken") && cologne.contains("Zurück nach"));
+    let go = post(&app, "/staedte", "name=Wuppertal&hin=1").await;
+    assert_eq!(go.location, "/");
+}
