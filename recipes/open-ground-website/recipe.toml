@@ -1,0 +1,25 @@
+# Open Ground, Wuppertal. One entry is one night with two floors.
+
+[recipe]
+id = "open-ground-website"
+version = "1.0.0"
+source_url = "https://www.openground.club/en/"
+strategy = "css"
+saved = "2026-12-27"
+also_for = ["https://www.openground.club", "https://www.openground.club/de/"]
+
+[css]
+item = ".newschedule__item"
+# Most nights have no name. The house calls them what they are, too.
+title = [".newschedule__title", ".newschedule__category"]
+start = ".newschedule__date"
+time = ".newschedule__time"
+url = "a@href"
+# Who hosts a floor
+description = ".newschedule__floor__value"
+artists = ".newschedule__artists"
+artists_separator = ","
+
+[defaults]
+venue = "Open Ground"
+schema_type = "DanceEvent"

@@ -313,7 +313,7 @@ pub async fn load_venues(app: &App) -> anyhow::Result<()> {
             };
             if let Some(other) = c
                 .extractor
-                .filter(|e| !matches!(e.as_str(), "ical" | "jsonld"))
+                .filter(|e| !matches!(e.as_str(), "ical" | "jsonld" | "recipe"))
             {
                 tracing::warn!("{name}: extractor {other} is not built yet, channel skipped");
                 continue;
