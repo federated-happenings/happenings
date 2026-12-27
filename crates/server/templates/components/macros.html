@@ -49,3 +49,6 @@
 <label class="hp-field">Profile, eins pro Zeile<textarea name="links" rows="3" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="instagram.com/beispiel">{% for (u, _name) in links %}{{ u }}
 {% endfor %}</textarea></label>
 <p class="hint">Alle hier sehen diese Links. Auf der Website suchen wir nach Terminen in der Nähe, am besten mit der Adresse der Tourseite. Profile lesen wir nicht.</p>{% endmacro %}
+
+{# The picture an exhibition offers for links to its page, hung like a work, always with its source. #}
+{% macro art(a, to) %}<figure class="art"><a href="{{ to }}" rel="noopener noreferrer"><img src="{{ a.src }}" width="{{ a.width }}" height="{{ a.height }}" alt="{{ a.alt }}" loading="lazy" decoding="async"></a><figcaption>Bild: <a href="{{ a.page }}" rel="noopener noreferrer">{{ a.host }}</a></figcaption></figure>{% endmacro %}

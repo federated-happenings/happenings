@@ -325,7 +325,12 @@ The page of a venue or an artist begins with the name as large as on a poster, o
 
 ### Exhibitions
 
-Under *Museen* every exhibition is a sheet in its own colours with its last day, and two stubs: *Will ich hin* and *Hab ich gesehen*. Once seen it loses its colour.
+Under *Museen* every exhibition is a sheet in its own colours with its last day, with whose work it shows, a few sentences, and three stubs: *Will ich hin*, *Hab ich gesehen* and *Nichts für mich*. Once seen it loses its colour.
+
+- The picture its page offers for links hangs above the sheet like a work in the house: whole, on the wall, without text, tint or shapes of ours. The sheet is its label. Below the picture stands where it comes from (ADR 0035).
+- On the exhibition's page the same picture hangs above the text. A quiet wall shows none.
+- *Nichts für mich* leaves a line in the same place with *Doch zeigen*. With the next visit it is only under the choice *Nichts für mich*.
+- Nobody plays at an exhibition. The names are headed *Künstler\*innen*, at a reading *Wer liest*.
 
 ### Pictograms
 

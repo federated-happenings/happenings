@@ -7,6 +7,7 @@
 {% if mine || event.private() %}<p class="strip"><span>{% if event.private() %}Nur du siehst dieses Event{% else if event.visibility == "circle" %}Alle auf dieser Instanz sehen dieses Event{% else %}Von dir eingetragen, für alle{% endif %}</span>{% if mine %}<a href="/event/{{ event.id }}/bearbeiten">Bearbeiten</a>{% endif %}</p>{% endif %}
 {% if let Some(m) = hidden %}<div id="ausgeblendet" style="margin-bottom:16px"><p class="strip"><span>Hängt nicht mehr an deiner Wand</span><a href="/einstellungen/ausgeblendet">Alle Stichwörter</a></p>{% call ui::hidden(m, true) %}</div>{% endif %}
 {% call ui::kinds(ticket.p, genres) %}
+{% if let Some(a) = art %}{% call ui::art(a, a.page) %}{% endif %}
 {% if let Some(text) = text %}<p class="lead" style="margin:0 0 20px;white-space:pre-line">{{ text }}</p>{% endif %}
 {% if !facts.0.is_empty() %}<div class="facts">{% for (label, value) in facts.0 %}<div><small>{{ label }}</small><b>{{ value }}</b></div>{% endfor %}</div>{% endif %}
 {% if let Some(s) = seen %}<div style="margin-top:12px">{% call ui::seen(event.id, s) %}</div>{% endif %}
@@ -23,7 +24,7 @@
 {% if !sales.is_empty() %}<h2 id="vorverkauf">Vorverkauf</h2><div class="tight">{% for (when, note, over) in sales %}<div class="row"><div>{% if *over %}<small>{{ when }}, vorbei</small>{% else %}<b>{{ when }}</b>{% if let Some(n) = note %}<small>{{ n }}</small>{% endif %}{% endif %}</div></div>{% endfor %}</div>{% endif %}
 {% if been == Some(false) %}<form class="inline" method="post" action="/event/{{ event.id }}/antwort" style="margin-top:12px"><button class="hp-btn" name="answer" value="yes">Ich war da</button></form>{% endif %}
 {% if been == Some(true) && !saw.is_empty() %}<h2 id="gesehen">Wen hast du gesehen?</h2><form method="post" action="/event/{{ event.id }}/erlebt"><div class="saw">{% for (id, name, on) in saw %}<label class="check"><input type="checkbox" name="artist" value="{{ id }}"{% if *on %} checked{% endif %}><span>{{ name }}</span></label>{% endfor %}</div><div class="flex" style="margin-top:12px"><button class="hp-btn" data-main>Speichern</button></div></form><p class="hint" style="margin-top:8px">Spielt jemand davon wieder, hängt es weiter oben.</p>
-{% else if !back.acts.is_empty() %}<h2>Wer spielt</h2>{% call ui::acts(back.acts, back.crowd) %}{% endif %}
+{% else if !back.acts.is_empty() %}<h2>{{ back.people }}</h2>{% call ui::acts(back.acts, back.crowd) %}{% endif %}
 <h2>Wo</h2>
 {% call ui::place(back) %}
 {% if !back.same_day.is_empty() %}<h2>An dem Tag hast du schon was</h2>{% call ui::lines(back.same_day) %}{% endif %}

@@ -1,16 +1,18 @@
 //! Exhibitions by house. They stay for months, so the wall with its dates is no place for
 //! them: here people see what is new, what ends soon and what they have been to.
 
+use super::events::told;
 use super::wall::{places, Chip};
 use super::{html, return_path, Page};
 use crate::auth::Me;
 use crate::error::{AppError, Result};
 use crate::present::{Person, Poster, World, ARTIST_RADIUS_KM};
+use crate::preview::Art;
 use crate::{labels, App};
 use askama::Template;
 use axum::extract::{Path, Query, State};
-use axum::http::HeaderMap;
-use axum::response::{Html, Redirect};
+use axum::http::{header, HeaderMap};
+use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::Form;
 use chrono::{DateTime, Duration, NaiveDate, Utc};
 use chrono_tz::Tz;
@@ -21,6 +23,8 @@ use serde::Deserialize;
 /// New for so many days, and ending soon in so many.
 const FRESH: i64 = 30;
 const SOON: i64 = 21;
+/// So many people are named on a sheet.
+const NAMES: usize = 4;
 
 /// Has the person been there?
 #[derive(Debug, Clone, Copy)]
@@ -51,6 +55,12 @@ struct Show {
     /// Not open yet, so nobody can have seen it.
     ahead: bool,
     seen: Seen,
+    /// Not for this person.
+    no: bool,
+    /// What it is about, and whose work it shows.
+    text: String,
+    people: String,
+    art: Option<Art>,
 }
 
 struct Card {
@@ -76,9 +86,11 @@ struct MuseumsPage {
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct Filter {
-    /// `neu`, `endet`, `will`, `gesehen` or empty for all.
+    /// `neu`, `endet`, `will`, `gesehen`, `nichts` or empty for all.
     zeig: String,
     stadt: String,
+    /// They have just said no to this one. It keeps its place, so that they can take it back.
+    weg: i64,
 }
 
 fn href(zeig: &str, stadt: &str) -> String {
@@ -92,6 +104,24 @@ fn href(zeig: &str, stadt: &str) -> String {
         true => "/museen".into(),
         false => format!("/museen?{}", query.join("&")),
     }
+}
+
+/// Where to go after an answer given on this page: back to the same place on it.
+pub fn answered(back: &str, event: i64, answer: Answer) -> Option<String> {
+    let (path, query) = back.split_once('?').unwrap_or((back, ""));
+    if path != "/museen" {
+        return None;
+    }
+    let mut pairs: Vec<String> = query
+        .split('&')
+        .filter(|p| !p.is_empty() && !p.starts_with("weg="))
+        .map(str::to_owned)
+        .collect();
+    if answer == Answer::No {
+        pairs.push(format!("weg={event}"));
+    }
+    let mark = if pairs.is_empty() { "" } else { "?" };
+    Some(format!("/museen{mark}{}#a-{event}", pairs.join("&")))
 }
 
 /// Opened within the last weeks, or became known here then.
@@ -145,6 +175,16 @@ fn show(e: &EventRow, venue: Option<&Venue>, person: &Person, tz: Tz, now: DateT
         } else {
             String::new()
         },
+        no: person.answer(e.id) == Answer::No,
+        text: String::new(),
+        people: match e.artists.iter().any(|a| !e.title.contains(&a.name)) {
+            true => labels::people(
+                &e.artists.iter().map(|a| a.name.clone()).collect::<Vec<_>>(),
+                NAMES,
+            ),
+            false => String::new(),
+        },
+        art: None,
         wants: matches!(person.answer(e.id), Answer::Yes | Answer::Maybe),
         over,
         ahead: e.start_date > now,
@@ -180,21 +220,32 @@ pub async fn list(
                     && e.is_run()
                     && !e.cancelled()
                     && person.muted(e).is_none()
-                    && person.answer(e.id) != Answer::No
                     && there(e)
             });
             shows.cloned().collect()
         }
     };
-    let none = all.is_empty();
+    let not_theirs = |e: &EventRow| person.answer(e.id) == Answer::No;
+    let refused = f.zeig == "nichts" || all.iter().any(&not_theirs);
+    let none = all.iter().all(&not_theirs);
     let fits = |e: &&EventRow| {
         let open = !person.seen.contains_key(&e.id);
+        if f.zeig == "nichts" {
+            return not_theirs(e);
+        }
+        if not_theirs(e) && f.zeig != "gesehen" {
+            return e.id == f.weg;
+        }
         match f.zeig.as_str() {
             "neu" => open && fresh(e, now),
             "endet" => open && soon(e, now),
             "will" => matches!(person.answer(e.id), Answer::Yes | Answer::Maybe),
             _ => true,
         }
+    };
+    let previews = match person.profile.settings.quiet {
+        true => Default::default(),
+        false => app.store.previews(None).await?,
     };
     let mut cards: Vec<(_, Card)> = Vec::new();
     for e in all.iter().filter(fits) {
@@ -218,10 +269,12 @@ pub async fn list(
         // Houses with something to see come first, those they follow before the others.
         let rank = (seen, !mine, km as i64);
         cards[i].0 = cards[i].0.min(rank);
-        cards[i]
-            .1
-            .shows
-            .push(show(e, world.venue(&e.venue_id), &person, tz, now));
+        let mut s = show(e, world.venue(&e.venue_id), &person, tz, now);
+        if !s.no {
+            s.text = told(&app, e).await?.text.unwrap_or_default();
+            s.art = Art::of(e, previews.get(&e.id));
+        }
+        cards[i].1.shows.push(s);
     }
     if f.zeig != "gesehen" {
         cards.sort_by_key(|c| c.0);
@@ -238,13 +291,16 @@ pub async fn list(
     for (_, c) in &mut cards {
         c.shows.sort_by_key(order);
     }
-    let what = [
+    let mut what = vec![
         ("", "Alle"),
         ("neu", "Neu"),
         ("endet", "Endet bald"),
         ("will", "Will ich hin"),
         ("gesehen", "Gesehen"),
     ];
+    if refused {
+        what.push(("nichts", "Nichts für mich"));
+    }
     html(&MuseumsPage {
         page: Page::new("Museen", "museen", &person).lit(
             &person,
@@ -294,4 +350,18 @@ pub async fn seen(
         true => format!("{back}#a-{id}"),
         false => back,
     }))
+}
+
+/// The picture the page of an exhibition offers, for people of this instance (ADR 0035).
+pub async fn picture(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Result<Response> {
+    let known = app.store.event_for(id, me.id).await?;
+    known.ok_or(AppError::NotFound)?;
+    let picture = app.store.preview_picture(id).await?;
+    let picture = picture.ok_or(AppError::NotFound)?;
+    let headers = [
+        (header::CONTENT_TYPE, "image/jpeg"),
+        (header::CACHE_CONTROL, "private, max-age=604800"),
+        (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+    ];
+    Ok((headers, picture).into_response())
 }

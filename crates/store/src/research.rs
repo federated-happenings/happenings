@@ -72,7 +72,7 @@ impl Store {
             "SELECT e.id {JOBS} AND (r.event_id IS NULL OR (r.state = 'waiting' AND (r.next_at <= ?1
                 OR EXISTS (SELECT 1 FROM observation o WHERE o.event_id = e.id AND o.observed_at > r.changed_at
                     AND json_extract(o.extract_json, '$.details') IS NOT NULL)))
-                OR (r.state = 'done' AND (e.schema_type = 'Festival' OR r.poster = '') AND r.next_at <= ?1))
+                OR (r.state = 'done' AND (e.schema_type = 'Festival' OR r.poster = '' OR (e.schema_type = 'ExhibitionEvent' AND r.raw_hash = '')) AND r.next_at <= ?1))
              ORDER BY e.start_date, e.id LIMIT 50"
         );
         Ok(sqlx::query_scalar(&sql)
@@ -158,16 +158,16 @@ impl Store {
         Ok(())
     }
 
-    /// Whoever plays at a festival often becomes known last. Only adds names, like a second
-    /// source would.
+    /// Whoever plays at a festival often becomes known last, and whose work an exhibition shows
+    /// is seldom in the programme. Only adds names, like a second source would.
     pub async fn learn_lineup(&self, event: i64, names: &[String]) -> Result<()> {
-        let festival: bool = sqlx::query_scalar(
-            "SELECT EXISTS (SELECT 1 FROM event WHERE id = ? AND schema_type = 'Festival')",
+        let open: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM event WHERE id = ? AND schema_type IN ('Festival', 'ExhibitionEvent'))",
         )
         .bind(event)
         .fetch_one(&self.db)
         .await?;
-        if festival {
+        if open {
             self.add_artists(event, names).await?;
         }
         Ok(())

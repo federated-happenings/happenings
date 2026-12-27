@@ -698,6 +698,8 @@ async fn on_pictures(
         links: Vec::new(),
         pictures: Vec::new(),
         cover: None,
+        summary: None,
+        no_preview: false,
     };
     let mut asked = 0;
     for url in urls.into_iter().take(room) {

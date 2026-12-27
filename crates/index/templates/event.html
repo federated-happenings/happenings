@@ -36,7 +36,7 @@
 {% if let Some(url) = website %}<a class="hp-btn" href="{{ url }}" rel="noopener noreferrer">Website</a>{% endif %}
 </div>
 {% if !description.is_empty() %}<p class="lead" style="white-space:pre-line">{{ description }}</p>{% endif %}
-{% if !artists.is_empty() %}<h2>Wer spielt</h2><p class="p">{{ artists|join(", ") }}</p>{% endif %}
+{% if !artists.is_empty() %}<h2>{{ people }}</h2><p class="p">{{ artists|join(", ") }}</p>{% endif %}
 <h2>Wo</h2>
 <div class="row"><div><b>{{ p.venue }}</b><small>{{ address }}</small></div>{% if let Some(url) = map %}<a class="crumb" href="{{ url }}" rel="noopener noreferrer">Karte</a>{% endif %}</div>
 <p class="sm" style="margin-top:48px">Gelesen von {{ from }}. <a href="{{ base }}/">happenings</a> hängt auf, was um dich herum los ist.</p>

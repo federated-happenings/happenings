@@ -1,5 +1,6 @@
 //! Flyers and posters as pictures (ADR 0028): made small, read once by a model that can see,
-//! and gone. No picture is ever stored or handed on.
+//! and gone. They are never stored or handed on. The one exception is the picture an exhibition's
+//! page offers for links to it, see `preview.rs`.
 
 use crate::agent::{self, Model};
 use crate::reader::ReadError;
@@ -17,6 +18,11 @@ pub const SMALLEST_SIDE: u32 = 300;
 /// The picture upright, small and without its metadata: photos know where they were taken.
 /// `None`: not a picture we can read.
 pub fn prepare(bytes: &[u8]) -> Option<Vec<u8>> {
+    shrink(bytes, LONGEST_SIDE).map(|p| p.0)
+}
+
+/// The same with another longest side: (JPEG, width, height).
+pub fn shrink(bytes: &[u8], longest: u32) -> Option<(Vec<u8>, u32, u32)> {
     let mut reader = ImageReader::new(Cursor::new(bytes))
         .with_guessed_format()
         .ok()?;
@@ -28,8 +34,8 @@ pub fn prepare(bytes: &[u8]) -> Option<Vec<u8>> {
     let mut decoder = reader.into_decoder().ok()?;
     let turned = decoder.orientation().ok()?;
     let mut picture = DynamicImage::from_decoder(decoder).ok()?;
-    if picture.width().max(picture.height()) > LONGEST_SIDE {
-        picture = picture.thumbnail(LONGEST_SIDE, LONGEST_SIDE);
+    if picture.width().max(picture.height()) > longest {
+        picture = picture.thumbnail(longest, longest);
     }
     picture.apply_orientation(turned);
     // What is transparent would turn black.
@@ -39,12 +45,13 @@ pub fn prepare(bytes: &[u8]) -> Option<Vec<u8>> {
         image::Rgba([255, 255, 255, 255]),
     );
     image::imageops::overlay(&mut paper, &picture.to_rgba8(), 0, 0);
+    let (width, height) = paper.dimensions();
     let mut out = Cursor::new(Vec::new());
     DynamicImage::ImageRgba8(paper)
         .to_rgb8()
         .write_to(&mut out, ImageFormat::Jpeg)
         .ok()?;
-    Some(out.into_inner())
+    Some((out.into_inner(), width, height))
 }
 
 /// The picture as models take it.

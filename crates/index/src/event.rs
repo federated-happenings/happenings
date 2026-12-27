@@ -111,6 +111,8 @@ struct EventPage {
     tickets: Option<String>,
     map: Option<String>,
     artists: Vec<String>,
+    /// Heads the list of `artists`.
+    people: &'static str,
     from: String,
 }
 
@@ -189,6 +191,7 @@ fn html(app: &App, f: Found, id: &str) -> Result<Response> {
                 p.lat, p.lon
             )
         }),
+        people: happenings_poster::words::people(f.event.schema_type),
         artists: f.event.performers,
         from: f.from,
         p: f.poster,

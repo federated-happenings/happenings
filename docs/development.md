@@ -25,6 +25,7 @@ crates/server/src
   schedule.rs          when to read, and what happens with what was found
   musicbrainz.rs       who an artist is, for genres and links (ADR 0026)
   research.rs          one job per event: what its own page says (ADR 0025)
+  preview.rs           picture and first sentences an exhibition's page offers for links (ADR 0035)
   progress.rs          what is being read right now, so nobody reads it twice
   present.rs           events → tickets, rows, wall
   pages/               one file per area: handler + page struct
