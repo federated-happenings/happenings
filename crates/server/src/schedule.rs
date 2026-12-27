@@ -280,6 +280,7 @@ pub async fn read(
                 hash: channel
                     .raw_hash
                     .as_deref()
+                    .filter(|_| !channel.unsorted)
                     .and_then(|h| h.strip_suffix(reach.as_str())),
                 rules: Some(&channel.rules),
                 claim: Some(claim),
@@ -308,7 +309,8 @@ pub async fn read(
             }
             Ok(mut r) => {
                 r.raw_hash.push_str(&reach);
-                let unchanged = channel.raw_hash.as_deref() == Some(r.raw_hash.as_str());
+                let unchanged =
+                    !channel.unsorted && channel.raw_hash.as_deref() == Some(r.raw_hash.as_str());
                 r.candidates.retain(|c| channel.rules.fit(c));
                 let result = RunResult::Read {
                     extractor: r.extractor.into(),
@@ -359,12 +361,21 @@ pub async fn settle(
         });
     }
     let _one_at_a_time = app.reading.lock().await;
+    let since = Utc::now();
     for (id, venue, c) in placed.iter().flatten() {
         match app.store.observe(*id, venue, c).await? {
             Outcome::New => tally.new += 1,
             Outcome::Changed => tally.changed += 1,
             Outcome::Merged | Outcome::Seen => {}
         }
+    }
+    // The first good reading since it became an organiser on the road, or a house. What has a new
+    // place is there now, so what is left at the old ones can go. Nothing found proves nothing.
+    // Rules changed while it was read wait for the next one.
+    let now = app.store.channel(channel.id).await?;
+    if tally.found > 0 && now.is_some_and(|c| c.unsorted && c.rules == channel.rules) {
+        app.store.sort_out(channel, Some(since)).await?;
+        app.store.sorted(channel.id).await?;
     }
     // Last, so that a failure half-way is read again next time.
     app.store.finish_run(channel.id, result).await?;

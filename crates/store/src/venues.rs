@@ -71,6 +71,9 @@ pub struct Channel {
     pub last_error: Option<String>,
     /// Pages a language model found events on, one per line.
     pub pages: Option<String>,
+    /// It became an organiser on the road, or a house, and was not read since. Its events are
+    /// still where they were.
+    pub unsorted: bool,
     #[sqlx(flatten)]
     pub rules: Rules,
 }
@@ -399,11 +402,12 @@ impl Store {
         Ok(())
     }
 
-    /// The next reading looks at everything again.
+    /// The next reading looks at everything again. Between a house and none every event finds its
+    /// place anew then, unless somebody changes their mind before.
     pub async fn set_rules(&self, id: i64, r: &Rules) -> Result<()> {
         sqlx::query(
-            "UPDATE channel SET only_with = ?, cities = ?, hint = ?, roams = ?, pictures = ?,
-                raw_hash = NULL WHERE id = ?",
+            "UPDATE channel SET unsorted = (unsorted != (roams != ?4)), only_with = ?1, cities = ?2,
+                hint = ?3, roams = ?4, pictures = ?5, raw_hash = NULL WHERE id = ?6",
         )
         .bind(&r.only_with)
         .bind(&r.cities)
@@ -417,10 +421,13 @@ impl Store {
     }
 
     /// Upcoming events only this source told of and nobody answered go, if they do not fit
-    /// its rules any more. `all`: whether they fit or not.
-    pub async fn sort_out(&self, channel: &Channel, all: bool) -> Result<()> {
-        let told: Vec<(i64, String)> = sqlx::query_as(
-            "SELECT o.event_id, o.extract_json FROM observation o JOIN channel c ON c.id = o.channel_id
+    /// its rules any more. `unseen`: also those it did not tell of again since then.
+    pub async fn sort_out(&self, channel: &Channel, unseen: Option<DateTime<Utc>>) -> Result<()> {
+        let told: Vec<(i64, String, bool)> = sqlx::query_as(
+            "SELECT o.event_id, o.extract_json, NOT EXISTS (SELECT 1 FROM observation n
+                JOIN channel d ON d.id = n.channel_id
+                WHERE n.event_id = e.id AND d.url = ?1 AND n.observed_at >= ?4) AND ?4 IS NOT NULL
+             FROM observation o JOIN channel c ON c.id = o.channel_id
              JOIN event e ON e.id = o.event_id
              WHERE c.url = ?1 AND (c.id = ?2 OR c.kind = 'tour') AND e.start_date > ?3
                 AND NOT EXISTS (SELECT 1 FROM feedback f WHERE f.event_id = e.id)
@@ -430,16 +437,26 @@ impl Store {
         .bind(&channel.url)
         .bind(channel.id)
         .bind(Utc::now())
+        .bind(unseen)
         .fetch_all(&self.db)
         .await?;
-        for (event, json) in told {
-            if all || !channel.rules.fit(&serde_json::from_str(&json)?) {
+        for (event, json, gone) in told {
+            if gone || !channel.rules.fit(&serde_json::from_str(&json)?) {
                 sqlx::query("DELETE FROM event WHERE id = ?")
                     .bind(event)
                     .execute(&self.db)
                     .await?;
             }
         }
+        Ok(())
+    }
+
+    /// Every event of this source is where it belongs.
+    pub async fn sorted(&self, channel: i64) -> Result<()> {
+        sqlx::query("UPDATE channel SET unsorted = 0 WHERE id = ?")
+            .bind(channel)
+            .execute(&self.db)
+            .await?;
         Ok(())
     }
 
