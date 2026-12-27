@@ -19,6 +19,7 @@ mod doubles;
 mod entry;
 mod festivals;
 mod houses;
+mod learning;
 mod links;
 mod museums;
 mod mutes;
