@@ -158,7 +158,14 @@ pub async fn look(app: &App, address: &str) -> Result<Seen> {
 async fn asked(app: &App, page: &Page) -> Option<(kind::Kind, Option<String>)> {
     let model = app.model()?;
     let question = kind::question(page);
-    let reply = agent::ask_json(app, &model, kind::system(), kind::schema(), &question);
+    let reply = agent::ask_json(
+        app,
+        &model,
+        agent::Cause::link(),
+        kind::system(),
+        kind::schema(),
+        &question,
+    );
     match tokio::time::timeout(ANSWER, reply).await {
         Ok(Ok(reply)) => kind::answer(&reply, page),
         Ok(Err(e)) => {

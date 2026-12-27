@@ -145,6 +145,7 @@ impl Store {
         .await?;
         self.tidy_places().await?;
         self.tidy_tours().await?;
+        self.tidy_questions(now).await?;
         self.tidy_accounts(now).await
     }
 }

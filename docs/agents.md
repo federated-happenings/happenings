@@ -4,7 +4,7 @@ For venues without a calendar feed and without event data on their website. The 
 
 ## The built-in agent
 
-Admins set it on the page *Sprachmodell*: an address with the OpenAI chat API, a model, a key if the service wants one, and a daily limit. It counts at once. *Verbindung testen* has the model read a small sample and costs one question.
+Admins set it on the page *Sprachmodell*: an address with the OpenAI chat API, a model, a key if the service wants one, a daily limit, and a weekly budget if you like. It counts at once. *Verbindung testen* has the model read a small sample and costs one question.
 
 The same as starting values in `.env`, read at the start:
 
@@ -28,13 +28,19 @@ What it does on a visit:
 3. Throws away every event whose title or day is not on the page. If only the time is missing there, the event counts as all day.
 4. Remembers the pages that had events. Next time it opens only those, and asks the model only if their text has changed.
 
-A visit takes one to eight questions. The daily limit (300, `HAPPENINGS_LLM_DAILY_LIMIT`) caps them; *Einstellungen → Sprachmodell* shows how many were used. Page texts go to the server you configured, so a cloud service sees which venues you read.
+A visit takes one to eight questions. The daily limit (300, `HAPPENINGS_LLM_DAILY_LIMIT`) caps them. Page texts go to the server you configured, so a cloud service sees which venues you read.
+
+### What it may cost
+
+Besides the daily limit there can be a budget for the week, from Monday to Sunday (`HAPPENINGS_LLM_WEEKLY_LIMIT`, none to start with). Whichever is used up first stops the questions: the model is not asked again before midnight or Monday, and *Jobs* says so. Pages of single events and pairs may take three quarters of either, artists half, unless a person asks. If you raise a limit, everything that waited goes on at once.
+
+*Einstellungen → Sprachmodell → Verbrauch* shows how many questions every venue and artist has cost this week and the week before, and what for. The log has a line for each question. Numbers are kept for 60 days.
 
 ### Pages of single events
 
 Every upcoming event with a page of its own is a job: its page is opened once, the soonest event first, and the model picks out a short text and the genres printed there. If an instance you follow or your index knows them already, they are taken over after a look at the page, without a question. If the page shows a poster and the model can see, a second question turns it into colours and shapes for a poster of our own ([ADR 0031](adr/0031-posters-of-our-own.md)); the picture is not kept. Pages of festivals are opened again, because line-ups and sales come bit by bit. *Jobs* shows what runs, waits, is done or went wrong.
 
-That is one question per event. Three quarters of the daily limit may go into it, the rest is kept for programmes. `HAPPENINGS_LLM_PARALLEL` (1) says how many questions the model gets at the same time; raise it only if your server really answers several at once.
+That is one question per event. Three quarters of the daily limit and of the weekly budget may go into it, the rest is kept for programmes. `HAPPENINGS_LLM_PARALLEL` (1) says how many questions the model gets at the same time; raise it only if your server really answers several at once.
 
 If the server is busy (status 429, 502, 503 or 504), the same question is asked again after 5, 20 and 45 seconds. If the model stays away, a venue has its next turn after an hour, an event after six, and after three failures it counts as failed. If two events fail in a row, it is the model: the jobs rest for five minutes, then go on with another event. *Jobs* shows both.
 
@@ -75,7 +81,7 @@ Without further setup only event pages, their links and Wikipedia are used. To s
 
 Instances on the same [index](index-node.md) can help each other.
 
-- **You have a model:** *Einstellungen → Sprachmodell → Anderen helfen*. Set how many questions a day others may cost you (20 to start with). They count towards your daily limit.
+- **You have a model:** *Einstellungen → Sprachmodell → Anderen helfen*. Set how many questions a day others may cost you (20 to start with). They count towards your own limits.
 - **You have none:** *Hilfe von anderen* lists who offers help. Compare the fingerprint and press *Annehmen*. Venues that wait are asked for at once; answers take up to an hour.
 
 Whoever asks sends only name and address of a venue, never a question, so your model cannot be used for anything else. Whoever is helped checks every event against the page. Details: [ADR 0022](adr/0022-lending-a-model.md).
