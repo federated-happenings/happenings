@@ -54,7 +54,7 @@ Reading feeds and event data is cheap, and every venue is read once for all memb
 
 You keep data about people now. */ueber* shows your imprint, your rules and a text about privacy that follows from what the program does and how it is set up. It is a draft, not legal advice: read it, and add what is special on your side, such as the hosting company and your backups. Members can download and delete everything themselves.
 
-Our Caddyfile writes no access log. Keep backups short: a deleted account lives on in old ones.
+Our Caddyfile writes no access log. Keep backups short: a deleted account lives on in old ones. That includes the last three copies the program makes itself [before an update](deployment.md#copies-before-an-update), in `backups/` beside the database. They can be deleted at any time.
 
 ```sh
 docker compose stop happenings
