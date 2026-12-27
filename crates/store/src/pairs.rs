@@ -215,10 +215,27 @@ impl Store {
         let read = [self.research(keep.id).await?, self.research(gone.id).await?];
 
         let mut tx = self.db.begin().await?;
-        for sql in [
-            // Two entries of one source: the one that leads the event that stays has the say.
+        // Two entries of one source: the one that leads the event that stays has the say, unless
+        // only the other one links to a page of that day.
+        let off = |e: &EventRow| {
+            let url = e.url.as_deref();
+            url.map(|u| matching::links_to_another_day(u, e.start_date))
+        };
+        let better = off(&keep) == Some(true) && off(&gone) == Some(false);
+        let (says, echoes) = if better {
+            (&gone, &keep)
+        } else {
+            (&keep, &gone)
+        };
+        sqlx::query(
             "UPDATE observation SET echo = 1 WHERE event_id = ?2 AND channel_id IN
                 (SELECT channel_id FROM observation WHERE event_id = ?1)",
+        )
+        .bind(says.id)
+        .bind(echoes.id)
+        .execute(&mut *tx)
+        .await?;
+        for sql in [
             "UPDATE observation SET event_id = ?1, was = coalesce(was, ?2) WHERE event_id = ?2",
             // It is the same evening, so every answer stands. The later one of a person counts.
             "INSERT INTO feedback (profile_id, event_id, answer, channel, answered_at)
@@ -258,6 +275,8 @@ impl Store {
         if let Some(mut r) = fits.next() {
             r.event_id = keep.id;
             self.save_research(&r).await?;
+            let names: Vec<String> = r.lineup.lines().map(str::to_owned).collect();
+            self.learn_lineup(keep.id, &names).await?;
         }
         self.log_decision(keep.id, &gone.title, "same", who, why)
             .await?;
@@ -412,7 +431,9 @@ impl Store {
             self.update(id, &serde_json::from_str(&json)?, voice)
                 .await?;
         }
-        if let Some(r) = self.research(id).await?.filter(|r| r.state == "done") {
+        let url = self.any_event(id).await?.and_then(|e| e.url);
+        let read = self.research(id).await?;
+        if let Some(r) = read.filter(|r| r.state == "done" && Some(&r.url) == url.as_ref()) {
             let names: Vec<String> = r.lineup.lines().map(str::to_owned).collect();
             self.learn_lineup(id, &names).await?;
         }
@@ -666,6 +687,41 @@ mod tests {
         for c in [&guest, &club] {
             assert_eq!(s.observe(a, "hof", c).await.unwrap(), Outcome::Seen);
         }
+    }
+
+    #[tokio::test]
+    async fn the_entry_that_links_to_the_right_day_has_the_say() {
+        let (s, [a, ..]) = store().await;
+        let night = |days: i64, title: &str, price: &str, who: &str| {
+            let c = told(title, title, 48);
+            let day = (c.start_date + Duration::days(days)).format("%Y-%m-%d");
+            EventCandidate {
+                url: Some(format!("https://club.example/schedule/{day}")),
+                price: Some(price.into()),
+                performers: vec!["Kork".into(), who.into()],
+                ..c
+            }
+        };
+        let floor = night(-2, "Kellerfloor", "frei", "Von der Lobby");
+        let club = night(0, "Clubnight", "25 €", "Mira");
+        for c in [&floor, &club] {
+            s.observe(a, "hof", c).await.unwrap();
+        }
+        assert_eq!(s.merge(1, 2, PERSON, "").await.unwrap(), Some(1));
+        for _ in 0..2 {
+            let e = s.event(1).await.unwrap().unwrap();
+            assert_eq!((&*e.title, &e.url), ("Clubnight", &club.url));
+            assert_eq!(e.price.as_deref(), Some("25 €"));
+            assert_eq!(e.artists.len(), 2);
+            for c in [&floor, &club] {
+                assert_eq!(s.observe(a, "hof", c).await.unwrap(), Outcome::Seen);
+            }
+        }
+        // The first one keeps its number, and the other gets its own back.
+        let echo = s.observations(1).await.unwrap()[1].id;
+        assert_eq!(s.split(1, echo, PERSON).await.unwrap(), Some(1));
+        assert_eq!(titles(&s).await, ["Kellerfloor", "Clubnight"]);
+        assert_eq!(s.event(2).await.unwrap().unwrap().title, "Clubnight");
     }
 
     #[tokio::test]

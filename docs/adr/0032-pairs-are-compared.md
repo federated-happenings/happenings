@@ -12,7 +12,7 @@ Two sources call the same evening "Lieder am Kamin" and "Konzert: Lotte Fluss". 
 
 **Rules merge only what is clear.** While reading, a similar title at the same venue on the same day is the same event, as before. New: not if the starts are more than three hours apart (two shows a day), and not if the titles carry different numbers ("ab 4", "ab 8").
 
-**Everything else is looked for among the stored events.** Every five minutes all upcoming events are compared. A pair is noted if both are at one venue on one day and have a somewhat similar title, the same people or the same start (for exhibitions: the same last day); or if they are at places within 150 metres and the title fits. What one source lists as two is a pair only if the start is the same and at least two people and half of the shorter line-up are at both: clubs announce a night by guest and by series. An opening is not its exhibition, a concert not its festival.
+**Everything else is looked for among the stored events.** Every five minutes all upcoming events are compared. A pair is noted if both are at one venue on one day and have a somewhat similar title, the same people or the same start (for exhibitions: the same last day); or if they are at places within 150 metres and the title fits. What one source lists as two is a pair only if the start is the same and at least two people and half of the shorter line-up are at both ("Kessler (live) b2b Mira" are Kessler and Mira): clubs announce a night by guest and by series. An opening is not its exhibition, a concert not its festival.
 
 **A model compares, a person has the last word.** Each pair is one question, within the share of the daily limit that details have. The answer is yes, no or unsure. A yes does not count if the starts are more than three hours apart. Unsure, and everything on an instance without a model, waits on the page *Jobs* for whoever looks after the venues. What a person said is never asked again.
 
@@ -20,7 +20,7 @@ Two sources call the same evening "Lieder am Kamin" and "Konzert: Lotte Fluss". 
 
 **So it can be taken apart.** Any source but the first can be made an event of its own again, from what it said last. If it came with a merger, it has its old number again, so links and calendars are right. Both events are then written from their own sources, and the visibility of each is that of its sources. Answers stay with the first event.
 
-**One source, two entries.** If two entries of the same source are merged, the second becomes an echo: it is recognised, but has no say.
+**One source, two entries.** If two entries of the same source are merged, the second becomes an echo: it is recognised, but has no say. If only the second links to a page of the right day (`/schedule/2027-01-16`), the first becomes the echo.
 
 ## Consequences
 

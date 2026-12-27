@@ -5,7 +5,7 @@
 //! a model or a person decides (ADR 0032).
 
 use crate::EventCandidate;
-use chrono::{DateTime, Duration, Utc};
+use chrono::{DateTime, Duration, NaiveDate, Utc};
 use std::collections::HashSet;
 
 /// What matching needs to know about a stored event.
@@ -123,18 +123,48 @@ pub fn suspicion(a: Side<'_>, b: Side<'_>, same_venue: bool) -> Option<String> {
 
 /// Does one of them name somebody who plays at the other?
 fn named(a: Side<'_>, b: Side<'_>) -> bool {
-    let one_way = |who: Side<'_>, other: Side<'_>| {
-        let there = [other.title]
-            .into_iter()
-            .chain(other.performers.iter().map(String::as_str))
-            .map(|t| format!(" {} ", normalize(t)))
-            .collect::<String>();
-        who.performers.iter().any(|p| {
-            let p = normalize(p);
-            !p.is_empty() && there.contains(&format!(" {p} "))
-        })
-    };
-    one_way(a, b) || one_way(b, a)
+    of_whom(&people(a), b) + of_whom(&people(b), a) > 0
+}
+
+/// How many of these people does the other one name?
+fn of_whom(who: &HashSet<String>, other: Side<'_>) -> usize {
+    let there = [other.title]
+        .into_iter()
+        .chain(other.performers.iter().map(String::as_str))
+        .map(|t| format!(" {} ", normalize(t)))
+        .collect::<String>();
+    let there = |p: &&String| there.contains(&format!(" {p} "));
+    who.iter().filter(there).count()
+}
+
+/// Who plays, one by one and without how: "Kessler (live) b2b Mira" are Kessler and Mira.
+fn people(side: Side<'_>) -> HashSet<String> {
+    let mut all = HashSet::new();
+    for name in side.performers {
+        let mut depth = 0;
+        let bare: String = name
+            .chars()
+            .map(|c| {
+                depth += i32::from(matches!(c, '(' | '['));
+                let kept = if depth > 0 { ' ' } else { c };
+                depth -= i32::from(matches!(c, ')' | ']') && depth > 0);
+                kept
+            })
+            .collect();
+        let bare = normalize(&bare);
+        let words: Vec<&str> = bare.split(' ').collect();
+        for one in words.split(|w| matches!(*w, "b2b" | "b3b" | "f2f")) {
+            let one = one.join(" ");
+            let one = [" live", " dj set", " live set"]
+                .iter()
+                .find_map(|how| one.strip_suffix(how))
+                .unwrap_or(&one);
+            if !one.is_empty() {
+                all.insert(one.to_owned());
+            }
+        }
+    }
+    all
 }
 
 /// The same for two entries of one source. It tells its events apart, so much has to fit: the
@@ -147,14 +177,24 @@ pub fn listed_twice(a: Side<'_>, b: Side<'_>) -> Option<String> {
     if (a.start_date - b.start_date).abs() > Duration::minutes(30) {
         return None;
     }
-    let names = |s: Side<'_>| -> HashSet<String> {
-        let names = s.performers.iter().map(|p| normalize(p));
-        names.filter(|p| !p.is_empty()).collect()
-    };
-    let (a, b) = (names(a), names(b));
-    let both = a.intersection(&b).count();
-    (both >= 2 && both * 2 >= a.len().min(b.len()))
+    let (of_a, of_b) = (people(a), people(b));
+    let both = of_whom(&of_a, b).max(of_whom(&of_b, a));
+    (both >= 2 && both * 2 >= of_a.len().min(of_b.len()))
         .then(|| format!("one source, same start, {both} people at both"))
+}
+
+/// Does the address name a day, as in `/schedule/2027-01-16`, that is not the day of the event?
+pub fn links_to_another_day(url: &str, start: DateTime<Utc>) -> bool {
+    let numbers: Vec<&str> = url.split(|c: char| !c.is_ascii_digit()).collect();
+    let days = numbers.windows(3).filter_map(|n| {
+        let long = n[0].len() == 4 && n[1].len() == 2 && n[2].len() == 2;
+        let day = long.then(|| n.join("-"))?.parse::<NaiveDate>().ok()?;
+        Some(day.and_hms_opt(12, 0, 0)?.and_utc())
+    });
+    // A day and not less, for time zones and for nights that begin after midnight.
+    let mut off = days.map(|d| (d - start).abs() > Duration::hours(24));
+    off.next()
+        .is_some_and(|first| first && off.all(|other| other))
 }
 
 /// Lasts for days, like an exhibition.
@@ -366,6 +406,56 @@ mod tests {
         assert!(!twice(side(18, &night), side(20, &longer)));
         assert!(!twice(side(20, &night[..1]), side(20, &longer)));
         assert!(!twice(side(20, &[]), side(20, &[])));
+
+        // Seen at a club: one list has every name, the other how they play. Three of the first
+        // are from another night.
+        let one_by_one = [
+            "Kasimyn",
+            "Lee Gamble",
+            "Matildnz",
+            "Tim Reaper",
+            "Space Afrika",
+            "Kessler",
+            "gyrofield",
+            "Opium Hum",
+            "n:in",
+            "aphasit",
+            "ole b/p",
+            "mmara",
+            "Køps",
+            "sofiverse",
+            "Greta Perola",
+        ]
+        .map(str::to_owned);
+        let as_played = [
+            "Kasimyn",
+            "Lee Gamble",
+            "Matildnz",
+            "Tim Reaper",
+            "Space Afrika (live)",
+            "Kessler (live)",
+            "gyrofield b2b Opium Hum",
+            "n:in b2b aphasit",
+            "ole b/p b2b mmara",
+        ]
+        .map(str::to_owned);
+        let why = listed_twice(side(20, &one_by_one), side(20, &as_played));
+        assert!(why.unwrap().contains("12 people"));
+        assert!(!twice(side(20, &one_by_one[12..]), side(20, &as_played)));
+    }
+
+    #[test]
+    fn a_link_may_name_another_day() {
+        let wrong = |url| links_to_another_day(url, at(20)); // January 2nd, 2027
+        assert!(wrong("https://club.example/schedule/2026-12-31"));
+        assert!(wrong("https://club.example/2027/01/14/open-lobby"));
+        assert!(!wrong("https://club.example/schedule/2027-01-02"));
+        assert!(!wrong("https://club.example/schedule/2027-01-02?id=77"));
+        // A night that begins after midnight belongs to the day before.
+        let eve = "https://club.example/schedule/2027-01-01";
+        assert!(wrong(eve) && !links_to_another_day(eve, at(0)));
+        assert!(!wrong("https://club.example/e/4711"));
+        assert!(!wrong("https://club.example/2027/clubnight"));
     }
 
     #[test]
