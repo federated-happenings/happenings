@@ -14,20 +14,16 @@ use std::time::Duration;
 use url::Url;
 
 const IDLE: Duration = Duration::from_secs(15);
+/// More are no houses but a list of partners.
+const MOST: usize = 20;
 /// So many pages of a website are opened to find its houses.
 const MAX_PAGES: usize = 4;
 /// Where houses stand with their addresses, the likeliest first.
-const PAGES: [&str; 9] = [
-    "besuch",
-    "visit",
-    "anfahrt",
-    "standort",
-    "kontakt",
-    "contact",
-    "museum",
-    "impressum",
-    "imprint",
+const PAGES: [&str; 7] = [
+    "besuch", "visit", "anfahrt", "standort", "kontakt", "contact", "museum",
 ];
+/// These name others, too: who made the website, who looks after the data.
+const IMPRINT: [&str; 2] = ["impressum", "imprint"];
 
 /// What a source says about the place of an event: with it, or in its title.
 pub fn said(c: &EventCandidate, all: &[House]) -> Where {
@@ -97,8 +93,15 @@ pub async fn on_website(app: &App, address: &str) -> Vec<(String, Address)> {
     let Ok((url, html)) = app.reader.allowed_page(start).await else {
         return Vec::new();
     };
-    let first = Page::of(url, &html);
+    around(app, Page::of(url, &html), true).await
+}
+
+/// The same, beginning at a page that is open already. `imprint`: a person will sort them out.
+pub async fn around(app: &App, first: Page, imprint: bool) -> Vec<(String, Address)> {
     let mut found = address::labelled(&first.text);
+    if found.len() > 1 {
+        return found;
+    }
     let mut links = first.links.clone();
     // The address of a programme may lead nowhere else.
     if let Some(home) = first.url.join("/").ok().filter(|h| *h != first.url) {
@@ -108,10 +111,11 @@ pub async fn on_website(app: &App, address: &str) -> Vec<(String, Address)> {
         }
     }
     let mut next: Vec<Url> = Vec::new();
-    for word in PAGES {
+    let last = IMPRINT.iter().filter(|_| imprint);
+    for word in PAGES.iter().chain(last) {
         let link = links.iter().find(|l| {
             l.host() == first.url.host()
-                && l.path().to_lowercase().contains(word)
+                && l.path().to_lowercase().contains(*word)
                 && **l != first.url
                 && !next.contains(l)
         });
@@ -136,7 +140,7 @@ pub async fn on_website(app: &App, address: &str) -> Vec<(String, Address)> {
 }
 
 /// "K20, Grabbeplatz 5, Düsseldorf": name, street and city. Only the name has to be there.
-pub fn line(text: &str) -> Option<(String, String, String)> {
+fn line(text: &str) -> Option<(String, String, String)> {
     let mut parts = text.splitn(3, ',').map(|p| {
         let p = p.split_whitespace().collect::<Vec<_>>().join(" ");
         p.chars().take(120).collect::<String>()
@@ -144,6 +148,21 @@ pub fn line(text: &str) -> Option<(String, String, String)> {
     let name = parts.next().filter(|n| !n.is_empty())?;
     let street = parts.next().unwrap_or_default();
     Some((name, street, parts.next().unwrap_or_default()))
+}
+
+/// One house per line.
+pub fn parse(text: &str) -> Vec<(String, String, String)> {
+    text.lines().filter_map(line).take(MOST).collect()
+}
+
+/// Houses as lines for a form.
+pub fn lines(all: &[(String, Address)]) -> String {
+    let line = |(name, a): &(String, Address)| format!("{name}, {}, {}", a.street, a.city);
+    all.iter()
+        .take(MOST)
+        .map(line)
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// Adds a house to the venue with the website: one we know already, or a new one in the same

@@ -41,7 +41,7 @@ pub fn printed(text: &str) -> Vec<Address> {
 }
 
 /// Words that head an address without naming a house.
-const NO_NAME: [&str; 22] = [
+const NO_NAME: [&str; 32] = [
     "adresse",
     "address",
     "anschrift",
@@ -64,6 +64,16 @@ const NO_NAME: [&str; 22] = [
     "shop",
     "presse",
     "verantwortlich",
+    "gestaltung",
+    "design",
+    "webdesign",
+    "umsetzung",
+    "realisierung",
+    "programmierung",
+    "konzept",
+    "hosting",
+    "agentur",
+    "datenschutzbeauftragter",
 ];
 
 /// Addresses with the name printed with them, for websites of several houses. One address is

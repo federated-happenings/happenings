@@ -40,5 +40,6 @@
 | [0036](0036-a-city-is-enough.md) | An event may name only its city, and people choose how far to look | accepted |
 | [0037](0037-below-the-title-when-nothing-is-offered.md) | Below the title, when a page offers nothing for links | accepted |
 | [0038](0038-one-website-several-houses.md) | One website may speak for several houses | accepted |
+| [0039](0039-one-field-for-every-link.md) | One field for every link | accepted |
 
 New ADR: copy the shape of an existing one, take the next number, open a pull request.

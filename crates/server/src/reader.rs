@@ -68,7 +68,7 @@ impl ReadError {
     }
 }
 
-type Result<T, E = ReadError> = std::result::Result<T, E>;
+pub type Result<T, E = ReadError> = std::result::Result<T, E>;
 
 /// What an address gave us.
 #[derive(Debug, Clone)]
@@ -203,6 +203,11 @@ impl Reader {
 
     /// One look before a venue is added: may we read this, and what is the site called?
     pub async fn glance(&self, address: &str) -> Result<Option<String>> {
+        Ok(self.site(address).await?.name)
+    }
+
+    /// The page behind an address somebody typed, if we may read it.
+    pub async fn site(&self, address: &str) -> Result<Site> {
         let url = parse_address(address)?;
         if !self.allow_private && is_private_url(&url) {
             return Err(ReadError::Private);
@@ -212,13 +217,16 @@ impl Reader {
             return Err(ReadError::Robots);
         }
         let page = self.fetch(url).await?;
-        if page.is_feed() {
-            return Ok(None);
-        }
-        if page.reserved {
+        let feed = page.is_feed();
+        if page.reserved && !feed {
             return Err(ReadError::Reserved);
         }
-        Ok(About::of(&page).name)
+        Ok(Site {
+            name: About::of(&page).name.filter(|_| !feed),
+            url: page.url,
+            body: page.body,
+            feed,
+        })
     }
 
     /// The events a page we have opened already declares for machines.
@@ -430,6 +438,15 @@ async fn body(mut response: reqwest::Response) -> Result<Vec<u8>> {
 
 fn broken() -> ReadError {
     ReadError::Unreachable("Verbindung abgebrochen".into())
+}
+
+/// A page and whose it says it is.
+pub struct Site {
+    pub url: Url,
+    pub body: String,
+    pub name: Option<String>,
+    /// A calendar rather than a page.
+    pub feed: bool,
 }
 
 /// What a page says about itself and where it leads.

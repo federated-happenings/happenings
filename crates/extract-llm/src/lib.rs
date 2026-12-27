@@ -8,6 +8,7 @@
 mod answer;
 pub mod details;
 pub mod doubles;
+pub mod kind;
 pub mod note;
 mod page;
 pub mod poster;

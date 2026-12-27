@@ -329,6 +329,8 @@ One thing to set is one part of the page: what it is about on the left, the cont
 
 In a list a venue hangs out its sign: its colours, typeface and shapes, its logo or its name as large as fits, below it (with a logo also the name) place, distance and number of events. Two beside each other on a phone. Those somebody follows take the full width and say what is next. A venue without colours has paper.
 
+Everything with a website is added in one field. The page then says in one sentence what it found and asks if that is right; the black button is the yes. What can be changed is folded below. If we do not know what it is, the question comes first and nothing is chosen.
+
 Houses of one museum hang below its name, with a line that says how many there are. The page of the museum shows their signs above the dates; the page of a house says where it belongs. If nobody knows in which house something is, only those who may answer are asked, with one button per house.
 
 A suggested venue has the same sign. Instead of the next event it says why it is suggested, then the evening that speaks for it, and has its two answers below: *Folgen* or *Hinzufügen*, and *Nichts für mich*.
