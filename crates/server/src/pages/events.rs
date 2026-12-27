@@ -266,6 +266,9 @@ pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
         let own = matches!(worn, Some((Wears::Own, _)));
         let state = match worn {
             Some((Wears::Own, _)) => "Dieses Event hat ein eigenes Aussehen.".to_owned(),
+            Some((Wears::Poster, _)) if event.motif.is_some() => {
+                "Farben und Schrift sind an das Originalplakat angelehnt.".to_owned()
+            }
             Some((Wears::Poster, _)) => {
                 "Farben, Schrift und Formen sind an das Originalplakat angelehnt.".to_owned()
             }

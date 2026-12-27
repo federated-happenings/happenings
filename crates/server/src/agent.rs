@@ -30,6 +30,12 @@ const REMEMBER: Wait = Wait::from_secs(600);
 /// How long a person waits for a test. A model at home may have to load first.
 pub const PATIENCE: Wait = Wait::from_secs(120);
 
+/// The longest a model may take for one answer.
+const ANSWER: Wait = Wait::from_secs(300);
+/// Tokens and time for a poster. It takes 13 to 33 seconds and up to 2100 tokens, most of them
+/// for thinking; a model that loses itself must not hold up the other jobs.
+const POSTER: (u32, Wait) = (5000, Wait::from_secs(90));
+
 /// Pauses before asking a busy server again.
 const BUSY: [Wait; 3] = if cfg!(test) {
     [Wait::from_millis(1); 3]
@@ -135,9 +141,7 @@ impl Model {
         Ok(Model {
             // A model at home is in the local network, so this client may go there. Only the
             // people who run the instance can set its address.
-            http: reqwest::Client::builder()
-                .timeout(Wait::from_secs(300))
-                .build()?,
+            http: reqwest::Client::builder().timeout(ANSWER).build()?,
             url: format!("{}/chat/completions", setup.url.trim_end_matches('/')),
             address: setup.url,
             name: setup.name,
@@ -163,10 +167,10 @@ impl Model {
     }
 
     /// Sends one question. A server that is busy for a moment gets a few more chances.
-    async fn send(&self, body: &Value) -> Result<(StatusCode, String)> {
+    async fn send(&self, body: &Value, patience: Wait) -> Result<(StatusCode, String)> {
         let mut pauses = BUSY.into_iter();
         loop {
-            let mut request = self.http.post(&self.url).json(body);
+            let mut request = self.http.post(&self.url).timeout(patience).json(body);
             if let Some(key) = &self.key {
                 request = request.bearer_auth(key);
             }
@@ -214,7 +218,7 @@ impl Model {
             if let Some(f) = format {
                 body["response_format"] = f;
             }
-            let (status, answer) = self.send(&body).await?;
+            let (status, answer) = self.send(&body, ANSWER).await?;
             let refused = matches!(
                 status,
                 StatusCode::BAD_REQUEST | StatusCode::UNPROCESSABLE_ENTITY
@@ -243,9 +247,15 @@ impl Model {
         Err(ReadError::Model("lehnt die Frage ab".into()))
     }
 
-    /// Shows a picture, given as a `data:` address, and asks about it.
-    async fn see(&self, picture: &str, question: &str) -> Result<String> {
-        let body = json!({
+    /// Shows a picture, given as a `data:` address, and asks about it. `brief`: at most so many
+    /// tokens and so much time.
+    async fn see(
+        &self,
+        picture: &str,
+        question: &str,
+        brief: Option<(u32, Wait)>,
+    ) -> Result<String> {
+        let mut body = json!({
             "model": self.vision.as_ref().unwrap_or(&self.name),
             "temperature": 0,
             "messages": [{"role": "user", "content": [
@@ -253,7 +263,18 @@ impl Model {
                 {"type": "image_url", "image_url": {"url": picture}}
             ]}]
         });
-        let (status, answer) = self.send(&body).await?;
+        let patience = brief.map_or(ANSWER, |b| b.1);
+        if let Some((tokens, _)) = brief {
+            body["max_tokens"] = tokens.into();
+        }
+        let (mut status, mut answer) = self.send(&body, patience).await?;
+        // Some servers do not know the limit, or call it something else.
+        if brief.is_some() && status == StatusCode::BAD_REQUEST && answer.contains("max_tokens") {
+            if let Some(b) = body.as_object_mut() {
+                b.remove("max_tokens");
+            }
+            (status, answer) = self.send(&body, patience).await?;
+        }
         if !status.is_success() {
             return Err(ReadError::Model(format!(
                 "es kann keine Bilder lesen, Status {}",
@@ -305,7 +326,7 @@ pub async fn ask_details(
 pub async fn look(app: &App, model: &Model, picture: &str) -> Result<String> {
     let _my_turn = model.my_turn(None).await?;
     spend(app, model, None).await?;
-    model.see(picture, llm::note::transcribe()).await
+    model.see(picture, llm::note::transcribe(), None).await
 }
 
 /// What a poster could look like in our shapes. One question.
@@ -318,7 +339,9 @@ pub async fn ask_poster(
     let _my_turn = model.my_turn(Some(claim)).await?;
     claim.step(Step::Poster);
     spend(app, model, None).await?;
-    let reply = model.see(picture, &llm::poster::question()).await?;
+    let reply = model
+        .see(picture, &llm::poster::question(), Some(POSTER))
+        .await?;
     llm::poster::answer(&reply).ok_or_else(|| ReadError::Model("Antwort ohne Daten".into()))
 }
 
@@ -675,7 +698,7 @@ async fn on_pictures(
         };
         spend(app, model, None).await?;
         asked += 1;
-        match model.see(&picture, llm::note::transcribe()).await {
+        match model.see(&picture, llm::note::transcribe(), None).await {
             // The name often says which month it is.
             Ok(words) => page.text.push_str(&format!("Picture {name}\n{words}\n\n")),
             // Nobody promised that there is something in it.

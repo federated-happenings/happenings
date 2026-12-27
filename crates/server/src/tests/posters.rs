@@ -1,10 +1,11 @@
 //! Our own posters, after the original or made up (ADR 0031).
 
 use super::*;
+use axum::response::IntoResponse;
 
 /// A page with a poster on it, and a model that reads and sees. Counts how often it was shown
-/// a picture.
-async fn gallery(seen: &'static str) -> (String, Arc<Mutex<usize>>) {
+/// a picture. `limits`: it knows `max_tokens`.
+async fn gallery(seen: &'static str, limits: bool) -> (String, Arc<Mutex<usize>>) {
     let looked = Arc::new(Mutex::new(0));
     let count = looked.clone();
     let mut png = std::io::Cursor::new(Vec::new());
@@ -21,12 +22,17 @@ async fn gallery(seen: &'static str) -> (String, Arc<Mutex<usize>>) {
             "/v1/chat/completions",
             axum::routing::post(move |body: String| async move {
                 let picture = body.contains("image_url");
+                if body.contains("max_tokens") && !limits {
+                    let error = "Unsupported parameter: max_tokens".into_response();
+                    return (StatusCode::BAD_REQUEST, error);
+                }
                 *count.lock().unwrap() += usize::from(picture);
                 let content = match picture {
                     true => seen,
                     false => r#"{"description":"Lotte Fluss singt leise Lieder über laute Städte","genres":[]}"#,
                 };
-                axum::Json(serde_json::json!({"choices": [{"message": {"content": content}}]}))
+                let answer = serde_json::json!({"choices": [{"message": {"content": content}}]});
+                (StatusCode::OK, axum::Json(answer).into_response())
             }),
         );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -67,6 +73,7 @@ async fn a_poster_becomes_one_of_ours() {
     let (address, looked) = gallery(
         r##"{"poster":true,"paper":"#0f3d3e","ink":"#ffd6a5","accent":"#e4572e","face":"serif",
             "shapes":[{"form":"disc","x":-2,"y":3,"w":9,"h":9,"accent":true},{"form":"dots","x":6,"y":1,"w":5,"h":5}]}"##,
+        true,
     )
     .await;
     let (app, id) = lotte(&address).await;
@@ -89,7 +96,11 @@ async fn a_poster_becomes_one_of_ours() {
     let dress = format!("{path}/aussehen");
     post(&app, &dress, "paper=%23000000&ink=%23000000&from=dice").await;
     let page = open(&app, &path).await.body;
-    assert!(page.contains("--gp:#ff9fc6") && page.contains("hp-motif"));
+    assert!(page.contains("--gp:#0f3d3e") && page.contains("hp-motif"));
+    assert!(
+        !page.contains("#e4572e"),
+        "the shapes are others, the colours stay"
+    );
     post(&app, &dress, "paper=%23123456&ink=%23ffffff&motif=-").await;
     let page = open(&app, &path).await.body;
     assert!(page.contains("--gp:#123456") && !page.contains("hp-motif"));
@@ -100,7 +111,7 @@ async fn a_poster_becomes_one_of_ours() {
 
 #[tokio::test]
 async fn a_logo_is_no_poster_and_is_not_asked_about_again() {
-    let (address, looked) = gallery(r#"{"poster":false}"#).await;
+    let (address, looked) = gallery(r#"{"poster":false}"#, false).await;
     let (app, id) = lotte(&address).await;
     research_all(&app).await;
     let found = app.store.research(id).await.unwrap().unwrap();
@@ -116,7 +127,7 @@ async fn a_logo_is_no_poster_and_is_not_asked_about_again() {
 
 #[tokio::test]
 async fn a_model_that_cannot_see_costs_nothing_but_the_poster() {
-    let (address, _) = gallery("Ich kann keine Bilder sehen").await;
+    let (address, _) = gallery("Ich kann keine Bilder sehen", true).await;
     let (app, id) = lotte(&address).await;
     research_all(&app).await;
     let found = app.store.research(id).await.unwrap().unwrap();

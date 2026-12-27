@@ -18,7 +18,7 @@ A wall of plain colours is calm but says little about each event. The original p
 
 **Always readable.** Shapes lie behind the text. Shades take at most 16 percent of the ink, and the second colour is mixed with the paper until the ink reaches 4.5:1 on it.
 
-**People have the last word.** Curators choose between the motif after the poster, an abstract one, another abstract one, and none. A quiet wall shows no motifs.
+**People have the last word.** Curators choose between the motif after the poster, an abstract one, another abstract one, and none; the colours stay unless they choose others. A quiet wall shows no motifs.
 
 **Found once.** The result travels in the details of the event, in an optional field that older versions ignore, so other instances do not ask again.
 

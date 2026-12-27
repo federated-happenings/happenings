@@ -77,7 +77,7 @@ pub enum Wears<'a> {
 }
 
 impl EventRow {
-    /// Made after its own poster, unless somebody wants another motif.
+    /// Made after its own poster, unless somebody wants another motif. The colours stay then.
     pub fn print(&self) -> Option<&Print> {
         self.print.as_ref().filter(|_| self.motif.is_none())
     }
@@ -104,7 +104,7 @@ impl EventRow {
         }
         of(Wears::Own, &self.paper, &self.ink, &self.face)
             .or_else(|| {
-                let l = &self.print()?.look;
+                let l = &self.print.as_ref()?.look;
                 let colours = (l.paper.as_str(), Some(l.ink.as_str()), l.face.as_deref());
                 Some((Wears::Poster, colours))
             })
