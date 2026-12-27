@@ -4,6 +4,7 @@ use crate::{Result, Store, Venue};
 use chrono::{DateTime, Duration, Utc};
 use happenings_core::look::Look;
 use happenings_core::matching::{self, Decision, Known};
+use happenings_core::motif::Print;
 use happenings_core::{EventCandidate, EventStatus, Sale, SchemaType, Visibility};
 use sqlx::FromRow;
 use std::collections::HashMap;
@@ -40,6 +41,11 @@ pub struct EventRow {
     paper: Option<String>,
     ink: Option<String>,
     face: Option<String>,
+    /// Which motif a curator wants: `-` for none, or the number of one we make up.
+    pub motif: Option<String>,
+    /// Made after its own poster. Use [`EventRow::print`].
+    #[sqlx(skip)]
+    print: Option<Print>,
     #[sqlx(skip)]
     pub artists: Vec<Artist>,
     /// Whoever organises it at this place: id and name of their entry among the venues.
@@ -64,12 +70,24 @@ pub type Colours<'a> = (&'a str, Option<&'a str>, Option<&'a str>);
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Wears<'a> {
     Own,
+    /// After the event's own poster.
+    Poster,
     Artist(&'a str),
     Venue,
 }
 
 impl EventRow {
-    /// The event's own look, then the artist's, then the venue's (DESIGN.md, Guests). `None`: the
+    /// Made after its own poster, unless somebody wants another motif. The colours stay then.
+    pub fn print(&self) -> Option<&Print> {
+        self.print.as_ref().filter(|_| self.motif.is_none())
+    }
+
+    /// Is there anything made after its own poster, wanted or not?
+    pub fn printed(&self) -> bool {
+        self.print.is_some()
+    }
+
+    /// The event's own look, then its poster's, the artist's, then the venue's (DESIGN.md, Guests). `None`: the
     /// house poster. `host` is the artist on whose page this hangs; their colours are the wall.
     pub fn look<'a>(
         &'a self,
@@ -85,6 +103,11 @@ impl EventRow {
             Some((who, (paper.as_deref()?, ink.as_deref(), face.as_deref())))
         }
         of(Wears::Own, &self.paper, &self.ink, &self.face)
+            .or_else(|| {
+                let l = &self.print.as_ref()?.look;
+                let colours = (l.paper.as_str(), Some(l.ink.as_str()), l.face.as_deref());
+                Some((Wears::Poster, colours))
+            })
             .or_else(|| {
                 self.artists
                     .iter()
@@ -194,7 +217,7 @@ struct KnownRow {
 const EVENT: &str =
     "SELECT id, title, schema_type, start_date, end_date, all_day, door_time, status,
     venue_id, description, url, ticket_url, price, previous_start, sequence,
-    visibility, profile_id, created_at, sales AS sales_json, paper, ink, face
+    visibility, profile_id, created_at, sales AS sales_json, paper, ink, face, motif
     FROM event LEFT JOIN event_look ON event_look.event_id = event.id";
 
 /// Kind of the channel for what people enter themselves. One per venue, never read.
@@ -289,7 +312,19 @@ impl Store {
         .fetch_all(&self.db)
         .await?;
         let mut sales: HashMap<i64, String> = list.into_iter().collect();
+        let list: Vec<(i64, String)> = sqlx::query_as(
+            "SELECT event_id, poster FROM research
+             WHERE length(poster) > 1 AND state = 'done' AND event_id BETWEEN ? AND ?",
+        )
+        .bind(first)
+        .bind(last)
+        .fetch_all(&self.db)
+        .await?;
+        let mut prints: HashMap<i64, String> = list.into_iter().collect();
         for r in &mut rows {
+            r.print = prints
+                .remove(&r.id)
+                .and_then(|p| serde_json::from_str(&p).ok());
             let known = sales.remove(&r.id);
             let known = known.unwrap_or_else(|| std::mem::take(&mut r.sales_json));
             if !known.is_empty() {
@@ -384,15 +419,36 @@ impl Store {
         Ok(())
     }
 
-    /// Gives one event a look of its own. `None`: like artist or venue, whatever peers say.
-    pub async fn dress_event(&self, id: i64, look: Option<Colours<'_>>) -> Result<()> {
+    /// Gives one event a look of its own: colours, or `None` for those of poster, artist or
+    /// venue, whatever peers say, and a motif ([`EventRow::motif`]).
+    pub async fn dress_event(
+        &self,
+        id: i64,
+        look: Option<Colours<'_>>,
+        motif: Option<&str>,
+    ) -> Result<()> {
         sqlx::query(
-            "INSERT OR REPLACE INTO event_look (event_id, paper, ink, face) VALUES (?, ?, ?, ?)",
+            "INSERT OR REPLACE INTO event_look (event_id, paper, ink, face, motif)
+             VALUES (?, ?, ?, ?, ?)",
         )
         .bind(id)
         .bind(look.map(|l| l.0))
         .bind(look.and_then(|l| l.1))
         .bind(look.and_then(|l| l.2))
+        .bind(motif)
+        .execute(&self.db)
+        .await?;
+        Ok(())
+    }
+
+    /// Another motif, the colours stay.
+    pub async fn set_motif(&self, id: i64, motif: &str) -> Result<()> {
+        sqlx::query(
+            "INSERT INTO event_look (event_id, motif) VALUES (?, ?)
+             ON CONFLICT (event_id) DO UPDATE SET motif = excluded.motif",
+        )
+        .bind(id)
+        .bind(motif)
         .execute(&self.db)
         .await?;
         Ok(())

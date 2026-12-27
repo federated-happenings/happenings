@@ -32,5 +32,6 @@
 | [0028](0028-pictures-become-text.md) | Pictures become text first | accepted |
 | [0029](0029-people-say-how-to-read-a-source.md) | People say how to read a source | accepted |
 | [0030](0030-sales-are-data.md) | Sales are data, and festivals are read again | accepted |
+| [0031](0031-posters-of-our-own.md) | Posters are built from our own shapes | accepted |
 
 New ADR: copy the shape of an existing one, take the next number, open a pull request.

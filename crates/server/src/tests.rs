@@ -19,6 +19,7 @@ mod entry;
 mod festivals;
 mod museums;
 mod mutes;
+mod posters;
 mod sources;
 mod tickets;
 mod whereabouts;
@@ -2525,6 +2526,7 @@ async fn read_page(app: &App, event: i64, genres: &str, links: &str) {
     let page = happenings_store::Research {
         sales: String::new(),
         lineup: String::new(),
+        poster: String::new(),
         event_id: event,
         url: "https://halle.example/e".into(),
         state: "done".into(),

@@ -1,6 +1,6 @@
 # 18. A guest's look is read from their website
 
-- Status: accepted
+- Status: accepted, its last paragraph of the decision superseded by [ADR 0031](0031-posters-of-our-own.md)
 - Date: 2026-12-26
 
 ## Context

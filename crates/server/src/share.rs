@@ -3,7 +3,7 @@
 //! Never this instance's own address: it is private, and others would only find a login. The
 //! index has a page for everyone. If an event is not there, the venue's website is the link.
 
-use crate::{publish, App};
+use crate::{present, publish, App};
 use chrono_tz::Tz;
 use happenings_core::billing::billing;
 use happenings_poster::{words, Poster};
@@ -90,5 +90,7 @@ pub fn poster(e: &EventRow, venue: &Venue, tz: Tz) -> Poster {
     };
     let look = e.look(Some(venue), None).map(|l| l.1);
     p.dress(look, e.kind().stock());
+    let (motif, accent) = present::motif(e);
+    (p.motif, p.accent) = (motif, accent.map(str::to_owned));
     p
 }

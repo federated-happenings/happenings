@@ -32,7 +32,7 @@ A visit takes one to eight questions. The daily limit (300, `HAPPENINGS_LLM_DAIL
 
 ### Pages of single events
 
-Every upcoming event with a page of its own is a job: its page is opened once, the soonest event first, and the model picks out a short text and the genres printed there. If an instance you follow or your index knows them already, they are taken over after a look at the page, without a question. Pages of festivals are opened again, because line-ups and sales come bit by bit. *Jobs* shows what runs, waits, is done or went wrong.
+Every upcoming event with a page of its own is a job: its page is opened once, the soonest event first, and the model picks out a short text and the genres printed there. If an instance you follow or your index knows them already, they are taken over after a look at the page, without a question. If the page shows a poster and the model can see, a second question turns it into colours and shapes for a poster of our own ([ADR 0031](adr/0031-posters-of-our-own.md)); the picture is not kept. Pages of festivals are opened again, because line-ups and sales come bit by bit. *Jobs* shows what runs, waits, is done or went wrong.
 
 That is one question per event. Three quarters of the daily limit may go into it, the rest is kept for programmes. `HAPPENINGS_LLM_PARALLEL` (1) says how many questions the model gets at the same time; raise it only if your server really answers several at once.
 

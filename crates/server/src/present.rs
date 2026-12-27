@@ -11,6 +11,7 @@ use chrono_tz::Tz;
 use happenings_core::billing::billing;
 use happenings_core::geo::{self, Point};
 use happenings_core::look::{self, Face};
+use happenings_core::motif::Piece;
 use happenings_core::scoring::{self, Reason, Signals, Weights};
 use happenings_core::{Answer, Sale, SchemaType};
 use happenings_store::{City, EventRow, Follows, Mute, Profile, Result, Venue};
@@ -303,6 +304,22 @@ pub struct Poster {
     pub mark: Option<String>,
     /// Inline style: guest colours.
     pub style: String,
+    /// Drawn behind the text of a sheet: inline SVG, or empty.
+    pub motif: String,
+}
+
+/// The shapes behind an event's poster, and their second colour (ADR 0031).
+pub fn motif(e: &EventRow) -> (Vec<Piece>, Option<&str>) {
+    if let Some(p) = e.print() {
+        return (p.motif.clone(), Some(&p.accent));
+    }
+    let throw = match e.motif.as_deref() {
+        Some("-") => return (Vec::new(), None),
+        n => n.and_then(|n| n.parse().ok()).unwrap_or(0),
+    };
+    let names: Vec<String> = e.artists.iter().map(|a| a.name.clone()).collect();
+    let made = happenings_poster::motif::invent(&names, &e.title, e.kind().stock(), throw);
+    (made, None)
 }
 
 /// Square marks are drawn higher than long ones, so both are equally present.
@@ -339,6 +356,20 @@ impl Poster {
         let guest = e.look(venue, host).map(|l| l.1);
         let mut face = Face::default();
         let quiet = person.profile.settings.quiet;
+        let mut motif = String::new();
+        if !quiet {
+            let (pieces, accent) = self::motif(e);
+            let colours = guest.filter(|g| look::is_colour(g.0));
+            motif = match colours {
+                Some((paper, ink, _)) => {
+                    let ink = look::readable_ink(paper, ink);
+                    happenings_poster::motif::draw(&pieces, paper, &ink, accent)
+                }
+                // The house poster is another one by day and by night.
+                None => happenings_poster::motif::draw(&pieces, "#ffffff", "#000000", None)
+                    .replace("#000000", "currentColor"),
+            };
+        }
         // Checked again here, because this goes into a style attribute.
         if let Some((paper, ink, voice)) = guest.filter(|g| !quiet && look::is_colour(g.0)) {
             face = voice.and_then(|f| f.parse().ok()).unwrap_or_default();
@@ -388,6 +419,7 @@ impl Poster {
                     .to_owned()
             }),
             style,
+            motif,
         }
     }
 
@@ -812,6 +844,7 @@ mod tests {
             face: "narrow",
             mark: None,
             style: String::new(),
+            motif: String::new(),
         }
     }
 

@@ -1,6 +1,7 @@
 //! Types follow schema.org names where a schema.org term exists.
 
 use crate::look::Look;
+use crate::motif::Print;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::str::FromStr;
@@ -209,6 +210,9 @@ pub struct Details {
     /// Who plays, for festivals: their programme often comes last.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub lineup: Vec<String>,
+    /// Colours and shapes after the event's own poster (ADR 0031).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub poster: Option<Print>,
     /// Address of the page.
     pub source: String,
     pub model: Option<String>,

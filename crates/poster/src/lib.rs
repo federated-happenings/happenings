@@ -3,9 +3,11 @@
 //! The same rules as on the wall (DESIGN.md): the guest's paper, ink and typeface, our order,
 //! our date. Drawn as SVG and rendered here, so index and instance need no browser.
 
+pub mod motif;
 pub mod words;
 
 use happenings_core::look::{self, Face};
+use happenings_core::motif::Piece;
 use happenings_core::Stock;
 use resvg::{tiny_skia, usvg};
 use std::fmt::Write;
@@ -27,6 +29,10 @@ pub struct Poster {
     pub paper: String,
     pub ink: String,
     pub face: Face,
+    /// Behind everything, may be empty.
+    pub motif: Vec<Piece>,
+    /// A second colour for the motif.
+    pub accent: Option<String>,
 }
 
 impl Poster {
@@ -224,6 +230,12 @@ fn svg(p: &Poster, format: Format) -> Option<String> {
     let mut out = format!(
         r##"<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}"><rect width="{w}" height="{h}" fill="#d3d7d5"/><rect width="{w}" height="{edge}" fill="{paper}"/>"##
     );
+    let drawn = motif::draw(&p.motif, paper, &ink, p.accent.as_deref());
+    out.push_str(&drawn.replacen(
+        "<svg ",
+        &format!(r#"<svg x="0" y="0" width="{w}" height="{edge}" "#),
+        1,
+    ));
     // Perforation: here the stubs were.
     let pitch = if story { 30.0 } else { 24.0 };
     let holes = (w / pitch).round();
@@ -446,6 +458,7 @@ mod tests {
             ..Poster::default()
         };
         p.dress(Some(("#ff9fc6", Some("#7a0019"), Some("serif"))), None);
+        p.motif = motif::invent(&[], title, None, 0);
         p
     }
 

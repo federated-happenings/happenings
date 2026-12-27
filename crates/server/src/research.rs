@@ -6,7 +6,7 @@
 
 use crate::progress::{Claim, Step};
 use crate::reader::{ReadError, PAUSE};
-use crate::{agent, network, publish, App};
+use crate::{agent, network, picture, publish, App};
 use chrono::{DateTime, Duration, Utc};
 use happenings_core::{web_url, Details, SchemaType};
 use happenings_extract_llm::{details, Page};
@@ -28,8 +28,9 @@ const TRIES: i64 = 3;
 
 /// How a job ended this time.
 enum End {
-    /// What it says, who found out, hash of the page, where the page leads.
-    Done(Details, Option<String>, String, String),
+    /// What it says, who found out, hash of the page, where the page leads, and whether anybody
+    /// has looked for a poster.
+    Done(Box<Details>, Option<String>, String, String, bool),
     /// Not now: when, and why.
     Later(DateTime<Utc>, String),
     /// Something may be broken for a moment: a few more tries.
@@ -68,6 +69,10 @@ pub async fn next(app: &App) -> anyhow::Result<Wait> {
 /// Festivals say who plays and when tickets are sold bit by bit, the line-up sometimes two
 /// days before. So their pages are read again.
 fn again(event: &EventRow, now: DateTime<Utc>) -> DateTime<Utc> {
+    if event.kind() != SchemaType::Festival {
+        // Only a poster nobody has looked at yet.
+        return now + Duration::days(7);
+    }
     let hours = match (event.start_date - now).num_days() {
         ..=4 => 6,
         5..=14 => 24,
@@ -115,15 +120,22 @@ async fn keep(
         links: String::new(),
         sales: String::new(),
         lineup: String::new(),
+        poster: String::new(),
     };
     match end {
-        End::Done(d, via, raw_hash, links) => {
+        End::Done(d, via, raw_hash, links, looked) => {
+            let d = *d;
             app.store.learn_lineup(event.id, &d.lineup).await?;
             r.next_at = again(event, now);
             r.lineup = d.lineup.join("\n");
             if !d.sales.is_empty() {
                 r.sales = serde_json::to_string(&d.sales)?;
             }
+            r.poster = match &d.poster {
+                Some(p) => serde_json::to_string(p)?,
+                None if looked => "-".into(),
+                None => String::new(),
+            };
             if d.description.is_none()
                 && d.genres.is_empty()
                 && d.sales.is_empty()
@@ -174,10 +186,11 @@ async fn look_into(
     let twin = twin.filter(|t| !festival || Utc::now() - t.changed_at < Duration::hours(5));
     if let Some(twin) = twin {
         return Ok(End::Done(
-            twin.details(),
+            Box::new(twin.details()),
             twin.via,
             twin.raw_hash,
             twin.links,
+            !twin.poster.is_empty(),
         ));
     }
     let mut offers = app.store.offered(event.id).await?;
@@ -222,11 +235,17 @@ async fn look_into(
     }
     let raw_hash = agent::fingerprint([page.text.as_str()].into_iter());
     if let Some(r) = known.filter(|r| r.raw_hash == raw_hash) {
+        let (mut d, mut looked) = (r.details(), !r.poster.is_empty());
+        if !looked {
+            (d, looked) = with_poster(app, event, &page, d, room, claim).await;
+        }
+        let links = r.links.clone();
         return Ok(End::Done(
-            r.details(),
+            Box::new(d),
             r.via.clone(),
             raw_hash,
-            r.links.clone(),
+            links,
+            looked,
         ));
     }
     let elsewhere = page.links.iter().filter(|l| l.host() != page.url.host());
@@ -236,7 +255,8 @@ async fn look_into(
         let known = details::confirm(offer, &page, app.config.tz);
         let festive = !known.sales.is_empty() || !known.lineup.is_empty();
         if known.description.is_some() || !known.genres.is_empty() || festive {
-            return Ok(End::Done(known, Some(who), raw_hash, links));
+            let (d, looked) = with_poster(app, event, &page, known, room, claim).await;
+            return Ok(End::Done(Box::new(d), Some(who), raw_hash, links, looked));
         }
     }
     let Some(model) = &model else {
@@ -268,10 +288,46 @@ async fn look_into(
     Ok(match details::answer(&reply, &page, app.config.tz) {
         Some(mut d) => {
             d.model = Some(model.name.clone());
-            End::Done(d, None, raw_hash, links)
+            let (d, looked) = with_poster(app, event, &page, d, true, claim).await;
+            End::Done(Box::new(d), None, raw_hash, links, looked)
         }
         None => End::Again("Das Sprachmodell hat nichts Brauchbares geantwortet".into()),
     })
+}
+
+/// Looks at the poster on the page and lets the model propose one of ours (ADR 0031). Whatever
+/// goes wrong here is no reason to lose what the page says: then it is tried again in a week.
+/// Returns whether anybody has looked.
+async fn with_poster(
+    app: &App,
+    event: &EventRow,
+    page: &Page,
+    mut d: Details,
+    room: bool,
+    claim: &Claim,
+) -> (Details, bool) {
+    if d.poster.is_some() {
+        return (d, true);
+    }
+    let (Some(model), true) = (app.model(), room) else {
+        return (d, false);
+    };
+    for url in page.posters(&event.title) {
+        let Ok(Some(picture)) = picture::fetch(app, url).await else {
+            continue;
+        };
+        return match agent::ask_poster(app, &model, &picture, claim).await {
+            Ok(print) => {
+                d.poster = print;
+                (d, true)
+            }
+            Err(e) => {
+                tracing::info!("poster of {}: {e}", event.id);
+                (d, false)
+            }
+        };
+    }
+    (d, true)
 }
 
 /// The day's questions are counted anew after midnight here.

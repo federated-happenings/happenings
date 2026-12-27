@@ -101,6 +101,7 @@ pub fn answer(reply: &str, page: &Page, tz: Tz) -> Option<Details> {
             genres: raw.genres.unwrap_or_default(),
             source: page.url.to_string(),
             model: None,
+            poster: None,
         },
         page,
         tz,

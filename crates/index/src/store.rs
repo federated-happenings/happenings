@@ -54,6 +54,8 @@ impl Store {
             // Safe with WAL. A crash loses at most the last seconds, and instances send again.
             .synchronous(SqliteSynchronous::Normal)
             .foreign_keys(true)
+            // Read-only container without /tmp, as in happenings-store.
+            .pragma("temp_store", "MEMORY")
             .busy_timeout(std::time::Duration::from_secs(10));
         Self::connect(SqlitePoolOptions::new().max_connections(8), options).await
     }

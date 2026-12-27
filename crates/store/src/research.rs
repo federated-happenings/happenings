@@ -39,6 +39,8 @@ pub struct Research {
     pub sales: String,
     /// One name per line.
     pub lineup: String,
+    /// JSON; `-`: looked, there is none; empty: not looked yet.
+    pub poster: String,
 }
 
 impl Research {
@@ -48,6 +50,7 @@ impl Research {
             genres: self.genres.lines().map(str::to_owned).collect(),
             sales: serde_json::from_str(&self.sales).unwrap_or_default(),
             lineup: self.lineup.lines().map(str::to_owned).collect(),
+            poster: serde_json::from_str(&self.poster).ok(),
             source: self.source.clone(),
             model: self.model.clone(),
         }
@@ -69,7 +72,7 @@ impl Store {
             "SELECT e.id {JOBS} AND (r.event_id IS NULL OR (r.state = 'waiting' AND (r.next_at <= ?1
                 OR EXISTS (SELECT 1 FROM observation o WHERE o.event_id = e.id AND o.observed_at > r.changed_at
                     AND json_extract(o.extract_json, '$.details') IS NOT NULL)))
-                OR (r.state = 'done' AND e.schema_type = 'Festival' AND r.next_at <= ?1))
+                OR (r.state = 'done' AND (e.schema_type = 'Festival' OR r.poster = '') AND r.next_at <= ?1))
              ORDER BY e.start_date, e.id LIMIT 50"
         );
         Ok(sqlx::query_scalar(&sql)
@@ -130,8 +133,8 @@ impl Store {
         sqlx::query(
             "INSERT OR REPLACE INTO research (event_id, url, state, note, tries, next_at, changed_at,
                 description, genres, source, model, raw_hash, via, links,
-                sales, lineup)
-             SELECT id, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16 FROM event WHERE id = ?1",
+                sales, lineup, poster)
+             SELECT id, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17 FROM event WHERE id = ?1",
         )
         .bind(r.event_id)
         .bind(&r.url)
@@ -149,6 +152,7 @@ impl Store {
         .bind(&r.links)
         .bind(&r.sales)
         .bind(&r.lineup)
+        .bind(&r.poster)
         .execute(&self.db)
         .await?;
         Ok(())
@@ -182,7 +186,7 @@ impl Store {
     pub async fn own_research(&self) -> Result<Vec<Research>> {
         Ok(sqlx::query_as(
             "SELECT * FROM research WHERE state = 'done' AND via IS NULL AND model IS NOT NULL
-                AND (description IS NOT NULL OR genres != '' OR sales != '' OR lineup != '')",
+                AND (description IS NOT NULL OR genres != '' OR sales != '' OR lineup != '' OR length(poster) > 1)",
         )
         .fetch_all(&self.db)
         .await?)
