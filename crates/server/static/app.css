@@ -52,19 +52,21 @@ input[type=color]::-webkit-color-swatch-wrapper{padding:0}input[type=color]::-we
 .lead{font-size:17px;line-height:24px;max-width:54ch}
 /* Discover. Phone: one sheet that turns over. Wider: what there is to know beside it, then the next ones. */
 .disc{position:relative;max-width:420px;margin:auto;display:grid;gap:12px 24px}
-.disc-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px;min-height:var(--hit)}.disc-head h1{font-size:32px;margin:0}
+.disc-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px;min-height:var(--hit)}.disc-head h1{font-size:32px;margin:0;flex:none}
 .disc .hp-ticket{width:100%}
 .disc-next{display:none}
 /* Its back lies on the sheet, between the count and the stubs. */
 @media(max-width:759px){
 .disc-about{position:absolute;inset:calc(var(--hit) + 12px) 0 52px;z-index:1;background:var(--paper);color:var(--ink);padding:16px;overflow:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:12px}
-.disc-about .row{background:var(--wall);flex:none}.disc-about .row .hp-btn{background:var(--paper)}.disc-about .facts{--paper:var(--wall);flex:none}
+.disc-about .row{background:var(--wall);flex:none}.disc-about .row .hp-btn{background:var(--paper)}.disc-about .flex .hp-btn,.disc-about .strip{background:var(--wall);color:var(--ink)}.disc-about .facts{--paper:var(--wall);flex:none}
 .disc[data-side=front] .disc-about,.disc[data-side=back] .hp-sheet{visibility:hidden}
 .disc .hp-sheet,.disc-about{touch-action:pan-y;user-select:none;-webkit-user-select:none;backface-visibility:hidden}
 /* With a script the hand turns it; the link stays for keyboards and readers. */
 .turns .flip:not(:focus-visible){position:absolute;width:1px;height:1px;min-height:0;padding:0;overflow:hidden;clip-path:inset(50%)}
 }
 .disc-about h2{font-size:32px;line-height:.95;margin:0}
+.disc-about h3{font-family:var(--font-narrow);font-weight:800;font-size:20px;line-height:1;margin:6px 0 -4px}.disc-about>*{flex:none}
+.disc-about .row a{text-decoration:none}.disc-about .row a b{text-decoration:underline;text-underline-offset:3px}
 .told{max-width:62ch;white-space:pre-line}
 @media(min-width:760px){
 .disc{max-width:1240px;margin:0;grid-template-columns:min(46%,440px,max(300px,calc((100dvh - var(--bar) - 124px)/1.414))) minmax(0,1fr);align-items:start}

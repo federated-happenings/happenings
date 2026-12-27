@@ -4,6 +4,7 @@ mod account;
 mod agents;
 mod app;
 mod artists;
+mod back;
 mod doubles;
 mod entry;
 mod events;

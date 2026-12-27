@@ -218,6 +218,8 @@ One sheet after the other, in the order of the wall.
 - **Desktop:** the sheet as large as the window allows, beside it what there is to know (who plays, with *Folgen*, text, times, price), and the next four sheets as A6.
 - **Phone:** only the sheet. It turns with the finger, sideways and in perspective, or with a tap, and has the same facts on its back. The stubs stay below it. Without a script a link *Umdrehen* does it; with one the link is only there for keyboards and screen readers.
 
+What the back says, in the order of the decision: when and what it costs, sales to come, what they already have on that day, the text, tickets and website, who plays (genres, seen before, where else), where and how to get there, what else comes there, why it hangs here, the source. What we do not know is left out, without a gap.
+
 ### GuestSheets
 
 The same event as house poster, with colours, with mark and with motif. Send `paper` and `ink` as hex values, `mark` as inline SVG with `currentColor`, `art` as image. All looks shown here are invented. Rules: see Guests in the brand book.

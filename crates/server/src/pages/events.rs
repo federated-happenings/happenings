@@ -28,6 +28,7 @@ use serde::{Deserialize, Serialize};
 const TWINS: usize = 6;
 
 /// Times and price as a row of tiles: (label, value).
+#[derive(Default)]
 pub struct Facts(pub Vec<(&'static str, String)>);
 
 impl Facts {
@@ -46,10 +47,15 @@ impl Facts {
         Facts(f)
     }
 
+    /// Does a sheet beside them say it all?
+    pub fn on_the_sheet(&self) -> bool {
+        let known = |f: &(&str, String)| matches!(f.0, "Beginn" | "Eintritt");
+        self.0.iter().all(known)
+    }
+
     /// Nothing if the sheet beside it says it all: when it begins and what it costs.
     pub fn beyond_the_sheet(self) -> Facts {
-        let known = |f: &(&str, String)| matches!(f.0, "Beginn" | "Eintritt");
-        match self.0.iter().all(known) {
+        match self.on_the_sheet() {
             true => Facts(Vec::new()),
             false => self,
         }
@@ -368,12 +374,7 @@ pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
             .map(labels::distance)
             .unwrap_or_default(),
         follows_venue: person.follows.venues.contains(&venue.id),
-        map: venue.point().map(|p| {
-            format!(
-                "https://www.openstreetmap.org/directions?to={},{}",
-                p.lat, p.lon
-            )
-        }),
+        map: labels::route(&venue),
         artists: person.artists(&event),
         reasons,
         sources,

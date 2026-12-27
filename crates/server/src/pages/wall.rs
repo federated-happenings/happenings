@@ -1,6 +1,6 @@
 //! The wall, the list, discovering one by one, and search.
 
-use super::events::{told, Facts, Told};
+use super::back::Back;
 use super::{html, slug, Page};
 use crate::auth::Me;
 use crate::error::Result;
@@ -565,10 +565,7 @@ struct DiscoverPage {
     left: String,
     ticket: Option<Ticket>,
     flipped: bool,
-    told: Told,
-    facts: Facts,
-    /// Who plays: id, name, followed.
-    artists: Vec<(i64, String, bool)>,
+    back: Back,
     /// The next best sheets.
     next: Vec<Ticket>,
 }
@@ -617,22 +614,16 @@ pub async fn discover(
         .take(4)
         .map(|e| show.ticket(e, Size::A6))
         .collect();
-    let (about, facts, artists) = match event {
-        Some(e) => (
-            told(&app, e).await?,
-            Facts::of(e, app.config.tz).beyond_the_sheet(),
-            person.artists(e),
-        ),
-        None => (Told::default(), Facts(Vec::new()), Vec::new()),
+    let back = match event {
+        Some(e) => Back::of(&app, &show, e).await?,
+        None => Back::default(),
     };
     html(&DiscoverPage {
         page: Page::new("Entdecken", "entdecken", &person),
         left,
         ticket: event.map(|e| show.ticket(e, Size::A4)),
         flipped,
-        told: about,
-        facts,
-        artists,
+        back,
         next,
     })
 }

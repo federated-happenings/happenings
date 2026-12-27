@@ -93,3 +93,23 @@ async fn a_row_takes_every_answer_and_says_where_and_why() {
     assert!(own.contains("Tanztee"));
     assert!(!own.contains("<strong>HOF</strong>") && !own.contains("Du folgst HOF"));
 }
+
+#[tokio::test]
+async fn the_back_of_a_poster_helps_to_decide() {
+    let app = app(|_| {}).await;
+    started(&app).await;
+    venue(&app, "hof", &[("Chorprobe", 2), ("Tanztee", 9)]).await;
+    venue(&app, "kino", &[("Kurzfilme", 2)]).await;
+    let path = "/entdecken?rueckseite=1";
+    let back = |page: String| page.split_once("disc-about").unwrap().1.to_owned();
+    let before = back(open(&app, path).await.body);
+    assert!(before.contains("In 2 Tagen") && before.contains("Quelle: "));
+    let there = before.split_once("Dort kommt auch").unwrap().1;
+    assert!(there.contains("Tanztee"));
+    assert!(!before.contains("hast du schon was"));
+    // Something else on that day counts once they said yes to it.
+    post(&app, "/event/3/antwort", "answer=yes").await;
+    let after = back(open(&app, path).await.body);
+    let (_, day) = after.split_once("hast du schon was").unwrap();
+    assert!(day.contains("Kurzfilme") && day.contains("Dabei"));
+}

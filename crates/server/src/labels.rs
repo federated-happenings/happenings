@@ -1,7 +1,7 @@
 //! German words and pictograms for things the core only knows by their schema.org name.
 
 use crate::progress::Step;
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use chrono_tz::Tz;
 use happenings_core::look::Face;
 use happenings_core::scoring::Cause;
@@ -89,6 +89,27 @@ pub fn sale(s: &Sale, now: DateTime<Utc>, tz: Tz) -> String {
         (true, None) => format!("{name} seit {}", moment(s.start, s.all_day, tz)),
         _ => format!("{name} ab {}", moment(s.start, s.all_day, tz)),
     }
+}
+
+/// How far away a day is.
+pub fn until(day: NaiveDate, today: NaiveDate) -> String {
+    match (day - today).num_days() {
+        ..0 => "Läuft".into(),
+        0 => "Heute".into(),
+        1 => "Morgen".into(),
+        n @ 2..=20 => format!("In {n} Tagen"),
+        n @ 21..=90 => format!("In {} Wochen", n / 7),
+        n => format!("In {} Monaten", n / 30),
+    }
+}
+
+/// Address of a map with the way there.
+pub fn route(venue: &happenings_store::Venue) -> Option<String> {
+    let p = venue.point()?;
+    let (lat, lon) = (p.lat, p.lon);
+    Some(format!(
+        "https://www.openstreetmap.org/directions?to={lat},{lon}"
+    ))
 }
 
 /// A name may bring its own full stop: "Café Ada INSEL e.V."
