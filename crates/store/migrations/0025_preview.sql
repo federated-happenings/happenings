@@ -8,6 +8,7 @@ CREATE TABLE preview (
     picture_from TEXT NOT NULL DEFAULT '',  -- its address on the website
     width        INTEGER NOT NULL DEFAULT 0,
     height       INTEGER NOT NULL DEFAULT 0,
+    paper        TEXT NOT NULL DEFAULT '',  -- the colour that leads in it, #rrggbb
     next_at      TEXT NOT NULL,
     changed_at   TEXT NOT NULL
 );

@@ -16,6 +16,8 @@ Whether an exhibition is worth the way is said best by a picture, then by a few 
 
 **Small, with its source, only here.** The picture is written anew without metadata, at most 1000 pixels long, and lies in the database. It is served to people who are signed in, always with a link to the page. It never reaches another instance, an index, a shared link or a picture we draw. Browsers of our people do not contact the museum.
 
+**The sheet takes its colour.** The colour that leads in the picture dyes the sheet of the exhibition, unless a person or its poster (ADR 0031) says otherwise. It is found by arithmetic. A colour is no picture, so it may also be on a picture we draw to share.
+
 **It goes when it goes there.** Each page is looked at again after two weeks. A picture that is no longer offered is deleted, and so is one whose exhibition is tidied away.
 
 **Whoever runs the instance can switch it off** under *Betreiben*. Then all of them are deleted.

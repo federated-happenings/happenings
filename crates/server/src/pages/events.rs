@@ -356,6 +356,7 @@ pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
             Some((Wears::Poster, _)) => {
                 "Farben, Schrift und Formen sind an das Originalplakat angelehnt.".to_owned()
             }
+            Some((Wears::Picture, _)) => "Die Farbe kommt aus dem Bild der Ausstellung.".to_owned(),
             Some((Wears::Artist(name), _)) => format!("Gerade wie {name}."),
             Some((Wears::Venue, _)) => format!("Gerade wie {}.", venue.name),
             None => "Gerade das Hausplakat.".to_owned(),

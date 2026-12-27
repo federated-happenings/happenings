@@ -119,7 +119,7 @@ A wall of real posters looks coherent because format, glue and tear strip are th
 
 **On their own page the guest is the host.** The page of a venue or an artist wears their colours: the wall is their paper, text their ink, surfaces lie in between. Frame, type, order and stubs stay ours, so nobody has to find their way again. Posters on an artist's page show the venue's colours, because there the question is where. The page of an event wears what its sheet wears.
 
-- **Precedence.** Colours: chosen for the event, then after its own poster (ADR 0031), then artist, then venue, then house poster. The mark is always the venue's, because it says where to go. A curator gives an event its own colours and face on the event's page; it starts with what the sheet wears already and holds for this event only. It travels with the event, but never replaces what was chosen on the receiving instance.
+- **Precedence.** Colours: chosen for the event, then after its own poster (ADR 0031), then after the picture of an exhibition (ADR 0035), then artist, then venue, then house poster. The mark is always the venue's, because it says where to go. A curator gives an event its own colours and face on the event's page; it starts with what the sheet wears already and holds for this event only. It travels with the event, but never replaces what was chosen on the receiving instance.
 - **Our motifs.** Every sheet, also a house poster, carries abstract shapes behind its text: after the original poster if a model has seen it, else made from the names. They fill the sheet and are cropped at its edges. Shades take at most 16% of the ink, the second colour is paled until the ink reaches 4.5:1. No gradients, outlines or pictures, no animation. Never from an image AI.
 - **Quieter when smaller.** Sheets carry a motif, the timetable and the calendar only the colours. Pictures by the organizer, if they ever come, are for A4.
 - **Mark.** One colour, printed in the guest's ink, 36px high on A4 (24px below a motif), 24px on A5, 20px on A6, times `--ms` so that square marks are as present as long ones. It is a mask, never a picture: no boxes, no second colour.
@@ -327,8 +327,8 @@ The page of a venue or an artist begins with the name as large as on a poster, o
 
 Under *Museen* every exhibition is a sheet in its own colours with its last day, with whose work it shows, a few sentences, and three stubs: *Will ich hin*, *Hab ich gesehen* and *Nichts für mich*. Once seen it loses its colour.
 
-- The picture its page offers for links hangs above the sheet like a work in the house: whole, on the wall, without text, tint or shapes of ours. The sheet is its label. Below the picture stands where it comes from (ADR 0035).
-- On the exhibition's page the same picture hangs above the text. A quiet wall shows none.
+- The picture its page offers for links lies in the pane itself, from edge to edge at the top, without text, tint or shapes of ours on it. The glass and the stubs take the colour that leads in the picture, so both are one piece. At the foot stands where it comes from (ADR 0035).
+- The colour goes with the exhibition wherever its sheet hangs. On its page the picture stands above the text. A quiet wall shows neither.
 - *Nichts für mich* leaves a line in the same place with *Doch zeigen*. With the next visit it is only under the choice *Nichts für mich*.
 - Nobody plays at an exhibition. The names are headed *Künstler\*innen*, at a reading *Wer liest*.
 

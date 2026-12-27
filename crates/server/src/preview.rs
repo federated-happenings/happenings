@@ -86,11 +86,13 @@ async fn look(app: &App, event: &EventRow, url: &str) -> Result<Found, ReadError
 async fn small(bytes: Vec<u8>, from: &Url) -> Option<Picture> {
     let made = tokio::task::spawn_blocking(move || picture::shrink(&bytes, LONGEST_SIDE));
     let (jpeg, width, height) = made.await.ok()??;
+    let paper = picture::leading(&jpeg)?;
     (width.min(height) >= picture::SMALLEST_SIDE).then(|| Picture {
         jpeg,
         from: from.to_string(),
         width,
         height,
+        paper,
     })
 }
 

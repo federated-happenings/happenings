@@ -46,6 +46,9 @@ pub struct EventRow {
     /// Made after its own poster. Use [`EventRow::print`].
     #[sqlx(skip)]
     print: Option<Print>,
+    /// The colour that leads in the picture its page offers (ADR 0035).
+    #[sqlx(skip)]
+    tint: Option<String>,
     #[sqlx(skip)]
     pub artists: Vec<Artist>,
     /// Whoever organises it at this place: id and name of their entry among the venues.
@@ -72,6 +75,8 @@ pub enum Wears<'a> {
     Own,
     /// After the event's own poster.
     Poster,
+    /// After the picture its page offers.
+    Picture,
     Artist(&'a str),
     Venue,
 }
@@ -87,7 +92,7 @@ impl EventRow {
         self.print.is_some()
     }
 
-    /// The event's own look, then its poster's, the artist's, then the venue's (DESIGN.md, Guests). `None`: the
+    /// The event's own look, then its poster's, its picture's, the artist's, then the venue's (DESIGN.md, Guests). `None`: the
     /// house poster. `host` is the artist on whose page this hangs; their colours are the wall.
     pub fn look<'a>(
         &'a self,
@@ -107,6 +112,10 @@ impl EventRow {
                 let l = &self.print.as_ref()?.look;
                 let colours = (l.paper.as_str(), Some(l.ink.as_str()), l.face.as_deref());
                 Some((Wears::Poster, colours))
+            })
+            .or_else(|| {
+                let face = venue.and_then(|v| v.face.as_deref());
+                Some((Wears::Picture, (self.tint.as_deref()?, None, face)))
             })
             .or_else(|| {
                 self.artists
@@ -328,7 +337,9 @@ impl Store {
         .fetch_all(&self.db)
         .await?;
         let mut prints: HashMap<i64, String> = list.into_iter().collect();
+        let mut tints = self.preview_papers().await?;
         for r in &mut rows {
+            r.tint = tints.remove(&r.id);
             r.print = prints
                 .remove(&r.id)
                 .and_then(|p| serde_json::from_str(&p).ok());

@@ -20,6 +20,8 @@ pub struct Picture {
     pub from: String,
     pub width: u32,
     pub height: u32,
+    /// The colour that leads in it, as #rrggbb.
+    pub paper: String,
 }
 
 /// The same without the picture itself.
@@ -84,8 +86,8 @@ impl Store {
         let picture = found.and_then(|f| f.picture.as_ref());
         // The event may be gone by now.
         sqlx::query(
-            "INSERT OR REPLACE INTO preview (event_id, url, text, picture, picture_from, width, height, next_at, changed_at)
-             SELECT id, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9 FROM event WHERE id = ?1",
+            "INSERT OR REPLACE INTO preview (event_id, url, text, picture, picture_from, width, height, paper, next_at, changed_at)
+             SELECT id, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10 FROM event WHERE id = ?1",
         )
         .bind(event)
         .bind(url)
@@ -94,6 +96,7 @@ impl Store {
         .bind(picture.map_or("", |p| p.from.as_str()))
         .bind(picture.map_or(0, |p| p.width))
         .bind(picture.map_or(0, |p| p.height))
+        .bind(picture.map_or("", |p| p.paper.as_str()))
         .bind(next_at)
         .bind(Utc::now())
         .execute(&self.db)
@@ -117,6 +120,18 @@ impl Store {
         Ok(all.into_iter().map(|p| (p.event_id, p)).collect())
     }
 
+    /// The colour that leads in the picture of each exhibition that has one of its own.
+    pub(crate) async fn preview_papers(&self) -> Result<HashMap<i64, String>> {
+        let sql = format!(
+            "SELECT p.event_id, p.paper FROM preview p
+             JOIN event e ON e.id = p.event_id AND e.url = p.url
+             WHERE p.paper != '' AND NOT {}",
+            shared("picture_from")
+        );
+        let all: Vec<(i64, String)> = sqlx::query_as(&sql).fetch_all(&self.db).await?;
+        Ok(all.into_iter().collect())
+    }
+
     pub async fn preview_picture(&self, event: i64) -> Result<Option<Vec<u8>>> {
         let found: Option<Option<Vec<u8>>> =
             sqlx::query_scalar("SELECT picture FROM preview WHERE event_id = ?")
@@ -129,7 +144,7 @@ impl Store {
     /// Somebody switched pictures off, or on again: then every page is asked once more.
     pub async fn forget_pictures(&self) -> Result<()> {
         sqlx::query(
-            "UPDATE preview SET picture = NULL, picture_from = '', width = 0, height = 0, next_at = ?",
+            "UPDATE preview SET picture = NULL, picture_from = '', width = 0, height = 0, paper = '', next_at = ?",
         )
         .bind(Utc::now())
         .execute(&self.db)

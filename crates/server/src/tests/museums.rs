@@ -102,7 +102,8 @@ async fn house() -> String {
         })
     };
     let mut webp = std::io::Cursor::new(Vec::new());
-    image::DynamicImage::new_rgb8(1600, 1200)
+    let green = image::RgbImage::from_pixel(1600, 1200, image::Rgb([10, 90, 60]));
+    image::DynamicImage::ImageRgb8(green)
         .write_to(&mut webp, image::ImageFormat::WebP)
         .unwrap();
     let picture = webp.into_inner();
@@ -153,8 +154,12 @@ async fn exhibitions_bring_a_picture_and_words_without_a_model() {
     let farbe = id("Farbe");
 
     let page = open(&app, "/museen").await.body;
-    assert_eq!(page.matches("<figure").count(), 1, "the house is no work");
+    assert_eq!(page.matches("show-pic").count(), 1, "the house is no work");
     assert!(!page.contains("Café mit Terrasse"));
+    // The sheet is dyed after its picture. JPEG may change a shade.
+    let dyed = page.split("--gp:#").nth(1).unwrap();
+    assert!(dyed.contains("--gi:#ffffff"), "white on dark green");
+    assert_eq!(page.matches("--gp:#").count(), 1);
     assert!(page.contains("machten aus ihren Proben Bilder"));
     let event = open(&app, &format!("/event/{farbe}")).await.body;
     assert!(event.contains("<h2>Künstler*innen</h2>") && !event.contains("Wer spielt"));
@@ -170,7 +175,7 @@ async fn exhibitions_bring_a_picture_and_words_without_a_model() {
 
     // Whoever runs the instance can do without. Then nothing of them stays.
     post(&app, "/betreiben/bilder", "on=0").await;
-    assert!(!open(&app, "/museen").await.body.contains("<figure"));
+    assert!(!open(&app, "/museen").await.body.contains("show-pic"));
     assert_eq!(open(&app, &picture).await.status, StatusCode::NOT_FOUND);
     crate::preview::next(&app).await.unwrap();
     assert_eq!(open(&app, &picture).await.status, StatusCode::NOT_FOUND);
