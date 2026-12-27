@@ -2396,7 +2396,10 @@ async fn a_venue_that_failed_is_a_failed_job() {
         "{page}"
     );
     assert!(
-        crate::schedule::due(&app).await.unwrap().is_empty(),
+        crate::schedule::due(&app, Utc::now())
+            .await
+            .unwrap()
+            .is_empty(),
         "not at once"
     );
 
@@ -2406,7 +2409,7 @@ async fn a_venue_that_failed_is_a_failed_job() {
         !page.contains("Status 503") && page.contains("Programm"),
         "it waits"
     );
-    let due = crate::schedule::due(&app).await.unwrap();
+    let due = crate::schedule::due(&app, Utc::now()).await.unwrap();
     crate::schedule::run(&app, &due[0]).await.unwrap().unwrap();
     assert_eq!(app.store.upcoming(Utc::now()).await.unwrap().len(), 1);
     assert!(!open(&app, "/jobs")

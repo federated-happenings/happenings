@@ -4,6 +4,7 @@
 <div class="withaside"><div>
 {% if !places.is_empty() %}<div style="margin-bottom:12px">{% call ui::chips(places, "Stadt") %}</div>{% endif %}
 {% for (id, title, when) in sales %}<p class="strip"><span>{{ title }}: {{ when }}</span><a href="/event/{{ id }}#vorverkauf">Ansehen</a></p>{% endfor %}
+{% if let Some(place) = lost %}<p class="strip"><span>„{{ place }}“ steht nicht auf der Karte. Deshalb können Events fehlen.</span><a href="/einstellungen/ort">Ändern</a></p>{% endif %}
 <div class="hero"><div>
   <h1>{{ heading }}</h1>
   <div class="sub"><p class="b">{{ summary }}</p>

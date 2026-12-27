@@ -6,7 +6,7 @@ use crate::{
     agent, demo, invites, lend, musicbrainz, network, plugins, publish, research, tour,
     whereabouts, App,
 };
-use chrono::Utc;
+use chrono::{DateTime, Utc};
 use happenings_core::EventCandidate;
 use happenings_store::{Channel, Outcome, RunResult};
 use std::time::Duration;
@@ -25,7 +25,7 @@ pub fn start(app: App) {
     let reading = app.clone();
     tokio::spawn(async move {
         loop {
-            match due(&reading).await {
+            match due(&reading, Utc::now()).await {
                 Ok(due) => {
                     let mut news = false;
                     for channel in due {
@@ -99,6 +99,15 @@ pub fn start(app: App) {
             tokio::time::sleep(rest).await;
         }
     });
+    let homing = app.clone();
+    tokio::spawn(async move {
+        loop {
+            if let Err(e) = whereabouts::homes(&homing).await {
+                tracing::error!("homes: {e:#}");
+            }
+            tokio::time::sleep(Duration::from_secs(6 * 3600)).await;
+        }
+    });
     let tidying = app.clone();
     tokio::spawn(async move {
         loop {
@@ -159,9 +168,9 @@ pub fn start(app: App) {
 }
 
 /// Channels to read now. If only the model was away, the page is not to blame and has its turn
-/// again after an hour.
-pub async fn due(app: &App) -> anyhow::Result<Vec<Channel>> {
-    let now = Utc::now();
+/// again after an hour. Organisers are read again when somebody lives elsewhere now: what was too
+/// far away may be near.
+pub async fn due(app: &App, now: DateTime<Utc>) -> anyhow::Result<Vec<Channel>> {
     let mut due = app.store.due_channels(now).await?;
     let waited = |c: &Channel| {
         c.last_run
@@ -169,7 +178,15 @@ pub async fn due(app: &App) -> anyhow::Result<Vec<Channel>> {
     };
     for c in app.store.channels().await? {
         let outage = c.last_error.as_deref().is_some_and(ReadError::is_outage);
-        if outage && c.enabled && c.is_own() && waited(&c) && !due.contains(&c) {
+        // Only if the last look was one of ours that went well; others leave no such mark.
+        let hash = c.raw_hash.as_deref().filter(|h| h.contains(" for "));
+        let moved = match hash {
+            Some(h) if c.rules.roams && c.last_success == c.last_run => {
+                !h.ends_with(&tour::reach_state(app, &c).await?)
+            }
+            _ => false,
+        };
+        if (outage || moved) && c.enabled && c.is_own() && waited(&c) && !due.contains(&c) {
             due.push(c);
         }
     }

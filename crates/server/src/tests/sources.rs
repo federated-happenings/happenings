@@ -177,3 +177,49 @@ async fn a_programme_in_pictures_is_read() {
         "the same picture is not looked at twice"
     );
 }
+
+#[tokio::test]
+async fn without_a_home_people_are_told_and_later_it_is_found() {
+    let (site, _) = town().await;
+    let app = reads(&site).await;
+    // The map did not answer when somebody typed where they live.
+    let mut me = app.store.owner().await.unwrap().unwrap();
+    me.settings.place = "Köln".into();
+    (me.settings.lat, me.settings.lon) = (None, None);
+    app.store.save_settings(me.id, &me.settings).await.unwrap();
+    add(&app, &format!("url={site}/tickets&name=Fakten&roams=1")).await;
+    let near = |all: Vec<happenings_store::EventRow>| {
+        all.iter().filter(|e| e.venue_id == "gloria").count()
+    };
+    assert_eq!(near(app.store.upcoming(Utc::now()).await.unwrap()), 0);
+    assert!(open(&app, "/ort/fakten")
+        .await
+        .body
+        .contains("Events fehlen"));
+    assert!(open(&app, "/")
+        .await
+        .body
+        .contains("steht nicht auf der Karte"));
+
+    crate::whereabouts::homes(&app).await.unwrap();
+    assert!(!open(&app, "/")
+        .await
+        .body
+        .contains("steht nicht auf der Karte"));
+    assert!(!open(&app, "/ort/fakten")
+        .await
+        .body
+        .contains("Events fehlen"));
+    assert!(
+        crate::schedule::due(&app, Utc::now())
+            .await
+            .unwrap()
+            .is_empty(),
+        "not at once"
+    );
+    let later = crate::schedule::due(&app, Utc::now() + Duration::hours(2)).await;
+    let own = later.unwrap().remove(0);
+    assert_eq!(own.venue_id, "fakten");
+    crate::schedule::run(&app, &own).await.unwrap().unwrap();
+    assert_eq!(near(app.store.upcoming(Utc::now()).await.unwrap()), 1);
+}

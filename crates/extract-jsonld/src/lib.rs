@@ -100,6 +100,7 @@ fn candidate(v: &Value, schema_type: SchemaType, tz: Tz) -> Option<EventCandidat
         .and_then(Value::as_str)
         .unwrap_or_default();
     let offer = v.get("offers").map(first);
+    let festival = schema_type == SchemaType::Festival;
     let url = link(v.get("url")).or_else(|| link(v.get("@id")));
     Some(EventCandidate {
         source_uid: link(v.get("@id")).or_else(|| url.clone()).map(|u| {
@@ -136,7 +137,7 @@ fn candidate(v: &Value, schema_type: SchemaType, tz: Tz) -> Option<EventCandidat
         description,
         url,
         ticket_url: offer.and_then(|o| link(o.get("url"))),
-        price: price(v, offer),
+        price: price(v, festival),
         performers: names(v.get("performer").or_else(|| v.get("performers"))),
         ..EventCandidate::new(title, start)
     })
@@ -183,21 +184,32 @@ fn names(v: Option<&Value>) -> Vec<String> {
         .collect()
 }
 
-fn price(v: &Value, offer: Option<&Value>) -> Option<String> {
-    if v.get("isAccessibleForFree").and_then(Value::as_bool) == Some(true) {
+/// The lowest price above zero. Many calendars write 0 where nobody entered a price, so a zero
+/// is only believed if nothing speaks against it.
+fn price(v: &Value, festival: bool) -> Option<String> {
+    let free = v.get("isAccessibleForFree").and_then(Value::as_bool);
+    if free == Some(true) {
         return Some("frei".into());
     }
-    let offer = offer?;
-    let amount = ["price", "lowPrice"]
-        .iter()
-        .find_map(|k| match offer.get(*k)? {
-            Value::Number(n) => n.as_f64(),
-            Value::String(s) => s.replace(',', ".").trim().parse().ok(),
-            _ => None,
-        })?;
-    if amount == 0.0 {
-        return Some("frei".into());
-    }
+    let offers = match v.get("offers")? {
+        Value::Array(all) => all.iter().collect(),
+        one => vec![one],
+    };
+    let amount = |offer: &Value| {
+        ["price", "lowPrice"]
+            .iter()
+            .find_map(|k| match offer.get(*k)? {
+                Value::Number(n) => n.as_f64(),
+                Value::String(s) => s.replace(',', ".").trim().parse().ok(),
+                _ => None,
+            })
+    };
+    let priced = offers.into_iter().filter_map(|o| Some((amount(o)?, o)));
+    let (paid, nothing): (Vec<_>, Vec<_>) = priced.partition(|(a, _)| *a > 0.0);
+    let Some((amount, offer)) = paid.into_iter().min_by(|a, b| a.0.total_cmp(&b.0)) else {
+        let believed = !nothing.is_empty() && free.is_none() && !festival;
+        return believed.then(|| "frei".into());
+    };
     let unit = match offer.get("priceCurrency").and_then(Value::as_str) {
         Some("EUR") | None => "€",
         Some(other) => other,
@@ -289,6 +301,33 @@ mod tests {
         assert_eq!(
             events[0].end_date.unwrap().to_rfc3339(),
             "2027-01-10T22:59:00+00:00"
+        );
+    }
+
+    #[test]
+    fn a_zero_is_not_always_free() {
+        let price = |kind: &str, rest: &str| {
+            let page = format!(
+                r#"<script type="application/ld+json">{{"@type":"Event","name":"{kind}",
+                "startDate":"2027-05-14",{rest}}}</script>"#
+            );
+            read(&page)[0].price.clone().unwrap_or_default()
+        };
+        let zero = r#""offers":{"price":"0"}"#;
+        assert_eq!(price("Repair Café", zero), "frei");
+        assert_eq!(price("moers festival", zero), "");
+        assert_eq!(
+            price(
+                "Konzert",
+                r#""isAccessibleForFree":false,"offers":{"price":0}"#
+            ),
+            ""
+        );
+        let two = r#""offers":[{"price":0,"name":"Kinder"},{"price":18},{"price":"12,00"}]"#;
+        assert_eq!(price("Konzert", two), "12 €");
+        assert_eq!(
+            price("moers festival", r#""isAccessibleForFree":true"#),
+            "frei"
         );
     }
 

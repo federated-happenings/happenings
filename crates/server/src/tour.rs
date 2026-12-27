@@ -200,6 +200,11 @@ pub async fn settle(
     Ok(Some((id, venue, c)))
 }
 
+/// Nobody here has a place on the map, so nothing at changing places counts as near.
+pub async fn homeless(app: &App) -> anyhow::Result<bool> {
+    Ok(reach(app, None).await?.is_empty())
+}
+
 /// `None`: everybody here, whoever they follow.
 async fn reach(app: &App, artist: Option<i64>) -> anyhow::Result<Vec<Reach>> {
     let mut out = Vec::new();

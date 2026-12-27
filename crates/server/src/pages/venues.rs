@@ -204,6 +204,8 @@ struct VenuePage {
     own: bool,
     /// An organiser rather than a place.
     roams: bool,
+    /// Its events are left out, because nobody here has said where they live.
+    homeless: bool,
     /// Only some of its events are wanted.
     filtered: bool,
     /// What comes again and again: words, how often.
@@ -397,6 +399,10 @@ pub async fn show(
             })
             .collect(),
         roams: channels.iter().any(|c| c.c.rules.roams),
+        homeless: channels
+            .iter()
+            .any(|c| c.c.rules.roams && c.c.rules.cities.is_empty())
+            && crate::tour::homeless(&app).await?,
         filtered: channels.iter().any(|c| {
             let r = &c.c.rules;
             !r.cities.is_empty() || !r.only_with.is_empty()

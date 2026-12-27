@@ -207,6 +207,8 @@ struct WallPage {
     trips: Vec<(i64, String, String, String)>,
     /// Sales that begin these days or have begun: event, its title, when.
     sales: Vec<(i64, String, String)>,
+    /// Where this person lives, if the map does not know it.
+    lost: Option<String>,
     list: bool,
     calendar: Option<Calendar>,
     calendar_href: String,
@@ -513,6 +515,8 @@ pub async fn wall(
         places,
         trips,
         sales,
+        lost: Some(home(&person).to_owned())
+            .filter(|h| !h.is_empty() && person.profile.settings.lat.is_none()),
         summary,
         list: filter.list(),
         wall_href: filter.with(|f| f.ansicht.clear()),
