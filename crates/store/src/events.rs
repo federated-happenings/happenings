@@ -251,6 +251,8 @@ struct KnownRow {
     end_date: Option<DateTime<Utc>>,
     all_day: bool,
     own: bool,
+    /// That source told of it in the way it is read now.
+    listed: bool,
     /// What its sources call it, one per line.
     told: Option<String>,
     /// How the candidate's source named it last, and where that entry led.
@@ -686,6 +688,9 @@ impl Store {
         let rows: Vec<KnownRow> = sqlx::query_as(
             "SELECT id, title, start_date, end_date, all_day,
                 EXISTS (SELECT 1 FROM observation o WHERE o.event_id = event.id AND o.channel_id = ?1) AS own,
+                -- A recipe gives other names to its entries than what read the page before (ADR 0040).
+                EXISTS (SELECT 1 FROM observation o WHERE o.event_id = event.id AND o.channel_id = ?1
+                    AND (o.extractor = 'recipe') = ?8) AS listed,
                 (SELECT group_concat(json_extract(o.extract_json, '$.title'), char(10))
                     FROM observation o WHERE o.event_id = event.id) AS told,
                 (SELECT o.source_uid FROM observation o
@@ -706,12 +711,13 @@ impl Store {
         .bind(run)
         .bind(c.end_date)
         .bind(c.start_date)
+        .bind(c.provenance.extractor == "recipe")
         .fetch_all(&self.db)
         .await?;
         let mut known = Vec::new();
         // Two entries of one source are two events, however similar they look. Unless it is one
         // entry that had no link of its own, or a wrong one, when it was read before.
-        let another = |k: &&KnownRow| k.own && c.source_uid.is_some() && !k.relinked(c);
+        let another = |k: &&KnownRow| k.listed && c.source_uid.is_some() && !k.relinked(c);
         for k in rows.iter().filter(|k| !another(k)) {
             let mut names = vec![k.title.as_str()];
             for told in k.told.iter().flat_map(|t| t.lines()) {
@@ -1310,6 +1316,49 @@ mod tests {
                         assert_eq!(e.sequence, 0, "nobody is told of a new date");
                     }
                     assert_eq!(s.answers(me).await.unwrap().len(), 3);
+                }
+            }
+        }
+    }
+
+    /// Wrong links from a model, and then a recipe reads the same page (ADR 0040).
+    #[tokio::test]
+    async fn a_recipe_puts_the_links_of_a_model_right_and_doubles_nothing() {
+        let by = |extractor: &str, mut c: EventCandidate| {
+            c.provenance.extractor = extractor.into();
+            c
+        };
+        let models = [
+            [
+                night(9, Some(14), false),
+                night(14, Some(16), false),
+                night(16, None, false),
+            ],
+            [
+                night(9, Some(14), true),
+                night(14, Some(14), true),
+                night(16, Some(16), false),
+            ],
+            [9, 14, 16].map(|n| night(n, Some(n), false)),
+        ];
+        let right = [9, 14, 16].map(|n| night(n, Some(n), false));
+        for before in &models {
+            for order in [[0, 1, 2], [2, 1, 0], [1, 0, 2]] {
+                let (s, a, _) = store().await;
+                for c in before {
+                    s.observe(a, "hof", &by("llm", c.clone())).await.unwrap();
+                }
+                for extractor in ["recipe", "recipe", "llm"] {
+                    for i in order {
+                        let c = by(extractor, right[i].clone());
+                        s.observe(a, "hof", &c).await.unwrap();
+                    }
+                    let events = s.upcoming(Utc::now()).await.unwrap();
+                    assert_eq!(events.len(), 3, "{order:?}, {extractor}");
+                    for (i, (e, c)) in events.iter().zip(&right).enumerate() {
+                        assert_eq!(e.id, i as i64 + 1);
+                        assert_eq!((e.start_date, &e.url), (c.start_date, &c.url));
+                    }
                 }
             }
         }

@@ -18,7 +18,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.13.0"
+version = "0.14.0"
 edition = "2021"
 license = "AGPL-3.0-or-later"
 repository = "https://github.com/federated-happenings/happenings"
@@ -35,6 +35,7 @@ happenings-store = { path = "crates/store" }
 happenings-extract-ical = { path = "crates/extract-ical" }
 happenings-extract-jsonld = { path = "crates/extract-jsonld" }
 happenings-extract-llm = { path = "crates/extract-llm" }
+happenings-extract-recipe = { path = "crates/extract-recipe" }
 happenings-output-ical = { path = "crates/output-ical" }
 happenings-output-imip = { path = "crates/output-imip" }
 
@@ -51,6 +52,7 @@ futures = "0.3"
 image = { version = "0.25", default-features = false, features = ["gif", "jpeg", "png", "webp"] }
 lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "tokio1-rustls-tls"] }
 mail-parser = "0.10"
+regex = "1"
 reqwest = { version = "0.12", default-features = false, features = ["charset", "gzip", "json", "rustls-tls"] }
 ring = "0.17"
 resvg = { version = "0.45", default-features = false }

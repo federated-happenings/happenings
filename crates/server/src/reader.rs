@@ -1,13 +1,15 @@
-//! Reads a web address and finds out how: feed first, then data on the page, then event pages.
+//! Reads a web address and finds out how: a recipe for this very page, a feed, data on the page,
+//! event pages.
 //!
-//! Cheap and precise ways come first (docs/architecture.md, "Code or agent"). Recipes and
-//! models will be further steps at the end of [`Reader::read`].
+//! Cheap and precise ways come first (docs/architecture.md, "Code or agent"). If none of them
+//! finds anything, the model is asked (agent.rs).
 
 use chrono::{Datelike, Duration, Utc};
 use chrono_tz::Tz;
 use happenings_core::EventCandidate;
 use happenings_extract_ical::Ical;
 use happenings_extract_jsonld::JsonLd;
+use happenings_extract_recipe::Recipe;
 use happenings_plugin_api::{Context, Extractor};
 use reqwest::dns::{Addrs, Name, Resolve, Resolving};
 use scraper::{Html, Selector};
@@ -109,6 +111,8 @@ pub struct Reader {
     http: reqwest::Client,
     tz: Tz,
     allow_private: bool,
+    /// Pages somebody has already worked out (ADR 0040).
+    pub recipes: Vec<Recipe>,
 }
 
 struct Document {
@@ -147,6 +151,7 @@ impl Reader {
             http: builder.build()?,
             tz,
             allow_private,
+            recipes: happenings_extract_recipe::built_in(),
         })
     }
 
@@ -155,7 +160,7 @@ impl Reader {
     }
 
     pub async fn read(&self, address: &str) -> Result<Reading> {
-        let url = parse_address(address)?;
+        let (recipe, url) = self.programme(parse_address(address)?);
         if !self.allow_private && is_private_url(&url) {
             return Err(ReadError::Private);
         }
@@ -165,6 +170,23 @@ impl Reader {
             return Err(ReadError::Robots);
         }
         let page = self.fetch(url).await?;
+        if page.reserved && !page.is_feed() {
+            return Err(ReadError::Reserved);
+        }
+        if let Some(recipe) = recipe {
+            let found = self.extract(recipe, &page);
+            if !found.is_empty() {
+                // A better recipe reads an unchanged page again.
+                let raw = format!("{}{}{}", recipe.id(), recipe.version(), page.body);
+                let about = (!page.is_feed()).then(|| About::of(&page));
+                return self.finish(found, "recipe", None, &raw, about);
+            }
+            tracing::warn!(
+                "{}: recipe {} finds nothing any more",
+                page.url,
+                recipe.id()
+            );
+        }
         if page.is_feed() {
             let candidates = self.extract(&Ical::default(), &page);
             return self.finish(
@@ -174,9 +196,6 @@ impl Reader {
                 &page.body,
                 None,
             );
-        }
-        if page.reserved {
-            return Err(ReadError::Reserved);
         }
         let about = About::of(&page);
 
@@ -224,6 +243,12 @@ impl Reader {
         self.finish(found, "jsonld", None, &page.body, Some(about))
     }
 
+    /// The recipe for an address, and the page with the programme it leads to.
+    fn programme(&self, typed: Url) -> (Option<&Recipe>, Url) {
+        let known = |r| Some((Some(r), Recipe::page_for(r, &typed)?));
+        self.recipes.iter().find_map(known).unwrap_or((None, typed))
+    }
+
     /// One look before a venue is added: may we read this, and what is the site called?
     pub async fn glance(&self, address: &str) -> Result<Option<String>> {
         Ok(self.site(address).await?.name)
@@ -231,7 +256,8 @@ impl Reader {
 
     /// The page behind an address somebody typed, if we may read it.
     pub async fn site(&self, address: &str) -> Result<Site> {
-        let url = parse_address(address)?;
+        // Start pages can be too large to read or say nothing, while the programme is fine.
+        let (_, url) = self.programme(parse_address(address)?);
         if !self.allow_private && is_private_url(&url) {
             return Err(ReadError::Private);
         }
@@ -577,7 +603,7 @@ impl About {
 /// "Programm | LOCH" is "Programm" and "LOCH".
 fn parts(title: &str) -> impl Iterator<Item = String> {
     let parts: Vec<String> = title
-        .replace([':', '|', '–', '—', '·', '•', '»', '«'], "|")
+        .replace([':', '|', '–', '—', '·', '•', '»', '«', '→'], "|")
         .replace(" - ", "|")
         .split('|')
         .map(|part| part.split_whitespace().collect::<Vec<_>>().join(" "))
@@ -728,6 +754,7 @@ mod tests {
     fn names_from_titles() {
         let name = |t, h| named_like(t, h).unwrap_or_default();
         assert_eq!(name("Programm | LOCH", "loch-wuppertal.de"), "LOCH");
+        assert_eq!(name("Programm → LOCH", "loch-wuppertal.de"), "LOCH");
         assert_eq!(name("Die Börse - Termine", "www.dieboerse.de"), "Die Börse");
         assert_eq!(
             name("Utopiastadt – Startseite", "utopiastadt.eu"),

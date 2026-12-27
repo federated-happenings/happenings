@@ -1,0 +1,323 @@
+[
+  {
+    "end_date": "2026-12-27T06:00:00+01:00",
+    "performers": [
+      "Elke",
+      "Fadi Mohem",
+      "Tasha",
+      "Mogol Soundsystem Crew",
+      "groovHer",
+      "Elmaskaya",
+      "Barulho World",
+      "Prude",
+      "Sequence",
+      "Recaved"
+    ],
+    "schema_type": "DanceEvent",
+    "start_date": "2026-12-26T22:00:00+01:00",
+    "status": "scheduled",
+    "title": "Friends and Residents",
+    "url": "https://www.openground.club/en/schedule/2026-12-26-friends-and-residents",
+    "venue_name": "Open Ground"
+  },
+  {
+    "end_date": "2026-12-26T22:00:00+01:00",
+    "schema_type": "EducationEvent",
+    "start_date": "2026-12-26T20:45:00+01:00",
+    "status": "scheduled",
+    "title": "Bring your ears - Workshop with Hannes Volk",
+    "url": "https://www.openground.club/en/schedule/2026-12-26-bring-your-ears-workshop-with-hannes-volk",
+    "venue_name": "Open Ground"
+  },
+  {
+    "end_date": "2027-01-01T07:00:00+01:00",
+    "performers": [
+      "Mark Ernestus",
+      "Rezzett (live)",
+      "Josey Rebelle",
+      "mad miran",
+      "Shy One",
+      "Willikens & Ivkovic"
+    ],
+    "schema_type": "DanceEvent",
+    "start_date": "2026-12-31T22:00:00+01:00",
+    "status": "scheduled",
+    "title": "New Year's Eve",
+    "url": "https://www.openground.club/en/schedule/2026-12-31-new-year-s-eve",
+    "venue_name": "Open Ground"
+  },
+  {
+    "description": "Ballett at Open Ground",
+    "end_date": "2027-01-10T06:00:00+01:00",
+    "performers": [
+      "Agnes Stark",
+      "Markus Suckut (live)",
+      "FJAAK",
+      "Mauzius",
+      "Charis",
+      "paaradoxx"
+    ],
+    "schema_type": "DanceEvent",
+    "start_date": "2027-01-09T22:00:00+01:00",
+    "status": "scheduled",
+    "title": "Clubnight",
+    "url": "https://www.openground.club/en/schedule/2027-01-09",
+    "venue_name": "Open Ground"
+  },
+  {
+    "description": "Drinks and DJ selections Free entry",
+    "end_date": "2027-01-15T00:00:00+01:00",
+    "performers": [
+      "Køps",
+      "sofiverse",
+      "Greta Perola"
+    ],
+    "schema_type": "DanceEvent",
+    "start_date": "2027-01-14T20:00:00+01:00",
+    "status": "scheduled",
+    "title": "Open Lobby",
+    "url": "https://www.openground.club/en/schedule/2027-01-14",
+    "venue_name": "Open Ground"
+  },
+  {
+    "description": "Hyper Real at Open Ground · Illusion at Open Ground",
+    "end_date": "2027-01-17T06:00:00+01:00",
+    "performers": [
+      "Space Afrika (live)",
+      "Kasimyn",
+      "Kessler (live)",
+      "Tim Reaper",
+      "gyrofield b2b Opium Hum",
+      "Lee Gamble",
+      "Matildnz",
+      "n:in b2b aphasit",
+      "ole b/p b2b mmara"
+    ],
+    "schema_type": "DanceEvent",
+    "start_date": "2027-01-16T20:00:00+01:00",
+    "status": "scheduled",
+    "title": "Extended Clubnight",
+    "url": "https://www.openground.club/en/schedule/2027-01-16",
+    "venue_name": "Open Ground"
+  },
+  {
+    "description": "Drinks and DJ selections Free entry",
+    "end_date": "2027-01-22T00:00:00+01:00",
+    "performers": [
+      "DJ Durstlöscher",
+      "Aiim & Caninetoothfairy",
+      "Miezibub"
+    ],
+    "schema_type": "DanceEvent",
+    "start_date": "2027-01-21T20:00:00+01:00",
+    "status": "scheduled",
+    "title": "Open Lobby",
+    "url": "https://www.openground.club/en/schedule/2027-01-21",
+    "venue_name": "Open Ground"
+  },
+  {
+    "description": "South of North at Open Ground",
+    "end_date": "2027-01-24T06:00:00+01:00",
+    "performers": [
+      "Fadi Mohem",
+      "Fry-Ry & Marathon Man",
+      "Axel Larsen (live)",
+      "La Rat (live)"
+    ],
+    "schema_type": "DanceEvent",
+    "start_date": "2027-01-23T22:00:00+01:00",
+    "status": "scheduled",
+    "title": "Clubnight",
+    "url": "https://www.openground.club/en/schedule/2027-01-23",
+    "venue_name": "Open Ground"
+  },
+  {
+    "description": "Drinks and DJ selections Free entry",
+    "end_date": "2027-01-29T00:00:00+01:00",
+    "performers": [
+      "Lingy",
+      "Polschi"
+    ],
+    "schema_type": "DanceEvent",
+    "start_date": "2027-01-28T20:00:00+01:00",
+    "status": "scheduled",
+    "title": "Open Lobby",
+    "url": "https://www.openground.club/en/schedule/2027-01-28",
+    "venue_name": "Open Ground"
+  },
+  {
+    "description": "Schleuse Eins at Open Ground · schick.standort at Open Ground",
+    "end_date": "2027-01-31T06:00:00+01:00",
+    "performers": [
+      "Yamour b2b Raphael Hansen",
+      "ATEQ",
+      "DJ Deep",
+      "Pancratio",
+      "Katana",
+      "chyn.chylla",
+      "Di²",
+      "pik"
+    ],
+    "schema_type": "DanceEvent",
+    "start_date": "2027-01-30T22:00:00+01:00",
+    "status": "scheduled",
+    "title": "Clubnight",
+    "url": "https://www.openground.club/en/schedule/2027-01-30",
+    "venue_name": "Open Ground"
+  },
+  {
+    "end_date": "2027-02-07T06:00:00+01:00",
+    "performers": [
+      "Calibre",
+      "Klaus",
+      "Shy FX",
+      "Tasha",
+      "Elke",
+      "Appleblim"
+    ],
+    "schema_type": "DanceEvent",
+    "start_date": "2027-02-06T20:00:00+01:00",
+    "status": "scheduled",
+    "title": "Extended Clubnight",
+    "url": "https://www.openground.club/en/schedule/2027-02-06",
+    "venue_name": "Open Ground"
+  },
+  {
+    "description": "Love is the message at Open Ground",
+    "end_date": "2027-02-14T06:00:00+01:00",
+    "performers": [
+      "Juliana Huxtable",
+      "DVS1",
+      "Ana Selina",
+      "Robin Flux"
+    ],
+    "schema_type": "DanceEvent",
+    "start_date": "2027-02-13T22:00:00+01:00",
+    "status": "scheduled",
+    "title": "Clubnight",
+    "url": "https://www.openground.club/en/schedule/2027-02-13",
+    "venue_name": "Open Ground"
+  },
+  {
+    "description": "Tempa at Open Ground · YAYAcrew at Open Ground",
+    "end_date": "2027-02-21T06:00:00+01:00",
+    "performers": [
+      "SP:MC (DJ Set)",
+      "Carré",
+      "Introspekt",
+      "Youngsta",
+      "Horsepower Productions",
+      "Chute",
+      "Gîn Balî",
+      "Rafush"
+    ],
+    "schema_type": "DanceEvent",
+    "start_date": "2027-02-20T22:00:00+01:00",
+    "status": "scheduled",
+    "title": "Clubnight",
+    "url": "https://www.openground.club/en/schedule/2027-02-20",
+    "venue_name": "Open Ground"
+  },
+  {
+    "description": "Avalon Emerson pres. 9000 Dreams at Open Ground · Akt at Open Ground",
+    "end_date": "2027-02-27T06:00:00+01:00",
+    "performers": [
+      "Nullmeridian",
+      "Brenda",
+      "Avalon Emerson",
+      "juno.j",
+      "Slaymira b2b DJ Ass Tits",
+      "KLARYOKO",
+      "Annemalie"
+    ],
+    "schema_type": "DanceEvent",
+    "start_date": "2027-02-26T22:00:00+01:00",
+    "status": "scheduled",
+    "title": "Special Event",
+    "url": "https://www.openground.club/en/schedule/2027-02-26",
+    "venue_name": "Open Ground"
+  },
+  {
+    "description": "Hessle Audio 20 at Open Ground · Echidna at Open Ground",
+    "end_date": "2027-02-28T06:00:00+01:00",
+    "performers": [
+      "Miserere Mei (live)",
+      "STI ZOI",
+      "moth.sanctuary",
+      "Tufi",
+      "Gretchen"
+    ],
+    "schema_type": "DanceEvent",
+    "start_date": "2027-02-27T20:00:00+01:00",
+    "status": "scheduled",
+    "title": "Extended Clubnight",
+    "url": "https://www.openground.club/en/schedule/2027-02-27",
+    "venue_name": "Open Ground"
+  },
+  {
+    "description": "Barulho World at Open Ground",
+    "end_date": "2027-03-06T06:00:00+01:00",
+    "performers": [
+      "Aba Shanti-I",
+      "Piccell",
+      "Meg10",
+      "Frau Beji"
+    ],
+    "schema_type": "DanceEvent",
+    "start_date": "2027-03-05T22:00:00+01:00",
+    "status": "scheduled",
+    "title": "Special Event",
+    "url": "https://www.openground.club/en/schedule/2027-03-05",
+    "venue_name": "Open Ground"
+  },
+  {
+    "description": "Femme Bass Mafia at Open Ground",
+    "end_date": "2027-03-07T10:00:00+01:00",
+    "performers": [
+      "Fadi Mohem",
+      "Oscar Mulero",
+      "DJ Pete",
+      "jass:minute",
+      "Manami",
+      "Beatrice M. b2b Dangermami",
+      "Flore"
+    ],
+    "schema_type": "DanceEvent",
+    "start_date": "2027-03-06T22:00:00+01:00",
+    "status": "scheduled",
+    "title": "Extended Clubnight",
+    "url": "https://www.openground.club/en/schedule/2027-03-06",
+    "venue_name": "Open Ground"
+  },
+  {
+    "end_date": "2027-03-14T06:00:00+01:00",
+    "performers": [
+      "Suze Ijó",
+      "Marcellus Pittman"
+    ],
+    "schema_type": "DanceEvent",
+    "start_date": "2027-03-13T22:00:00+01:00",
+    "status": "scheduled",
+    "title": "Clubnight",
+    "url": "https://www.openground.club/en/schedule/2027-03-13",
+    "venue_name": "Open Ground"
+  },
+  {
+    "end_date": "2027-03-21T06:00:00+01:00",
+    "performers": [
+      "50PHIE",
+      "Jesse G",
+      "Luke Slater",
+      "Elke",
+      "Sedaction",
+      "Sedef Adasï",
+      "Lara Fein"
+    ],
+    "schema_type": "DanceEvent",
+    "start_date": "2027-03-20T20:00:00+01:00",
+    "status": "scheduled",
+    "title": "Nachti at Open Ground",
+    "url": "https://www.openground.club/en/schedule/2027-03-20-nachti-at-open-ground",
+    "venue_name": "Open Ground"
+  }
+]
