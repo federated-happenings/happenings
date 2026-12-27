@@ -153,6 +153,7 @@ struct SettingsPage {
     mail: bool,
     feed: String,
     artists: Vec<(i64, String)>,
+    venues: Vec<(String, String)>,
     hidden: Vec<Hidden>,
     /// Name, name in addresses, radius and days.
     cities: Vec<(String, String, String)>,
@@ -214,6 +215,11 @@ async fn show(app: &App, me: Profile, key: &str, saved: bool) -> Result<Html<Str
     }
     artists.sort_by(|a, b| a.1.cmp(&b.1));
     let world = World::load(app, Some(person.profile.id)).await?;
+    let followed = person.follows.venues.iter();
+    let mut venues: Vec<(String, String)> = followed
+        .filter_map(|id| Some((id.clone(), world.venue(id)?.name.clone())))
+        .collect();
+    venues.sort_by_key(|v| v.1.to_lowercase());
     let s = person.profile.settings.clone();
     let today = Utc::now().with_timezone(&app.config.tz).date_naive();
     html(&SettingsPage {
@@ -226,7 +232,12 @@ async fn show(app: &App, me: Profile, key: &str, saved: bool) -> Result<Html<Str
         mail: app.mailer.is_some(),
         name: person.profile.name.clone(),
         about: Community::load(app).await?.door(app) != community::Signup::Closed,
-        following: labels::count(artists.len(), "Künstler*in", "Künstler*innen"),
+        following: format!(
+            "{}, {}",
+            labels::count(venues.len(), "Ort", "Orte"),
+            labels::count(artists.len(), "Künstler*in", "Künstler*innen")
+        ),
+        venues,
         s,
         feed,
         artists,

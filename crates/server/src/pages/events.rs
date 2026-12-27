@@ -45,6 +45,15 @@ impl Facts {
         f.extend(e.price.clone().map(|p| ("Eintritt", p)));
         Facts(f)
     }
+
+    /// Nothing if the sheet beside it says it all: when it begins and what it costs.
+    pub fn beyond_the_sheet(self) -> Facts {
+        let known = |f: &(&str, String)| matches!(f.0, "Beginn" | "Eintritt");
+        match self.0.iter().all(known) {
+            true => Facts(Vec::new()),
+            false => self,
+        }
+    }
 }
 
 struct Why {
@@ -353,7 +362,7 @@ pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
         twins,
         page: Page::new(event.title.clone(), "aktuell", &person).back("/", "Aktuell"),
         ticket,
-        facts: Facts::of(&event, app.config.tz),
+        facts: Facts::of(&event, app.config.tz).beyond_the_sheet(),
         distance: person
             .km(Some(&venue))
             .map(labels::distance)
@@ -495,7 +504,13 @@ pub async fn answer(
         host: None,
     };
     let html = match f.size.as_str() {
-        "line" => show.line(&event).render()?,
+        "line" => {
+            let mut line = show.line(&event);
+            if from == format!("/ort/{}", event.venue_id) {
+                line.p.at_home();
+            }
+            line.render()?
+        }
         size => show.ticket(&event, Size::parse(size)).render()?,
     };
     Ok(Json(Answered {

@@ -1,14 +1,17 @@
 {% macro lines(list) %}<ul class="hp-lines">{% for l in list %}{{ l }}{% endfor %}</ul>{% endmacro %}
 
+{# By date: a heading per day, so the rows only say the time. #}
+{% macro days(list) %}<ul class="hp-lines hp-days">{% for l in list %}{% if let Some(d) = l.day %}<li class="hp-date">{{ d }}</li>{% endif %}{{ l }}{% endfor %}</ul>{% endmacro %}
+
 {% macro wall(tickets) %}<div class="hp-wall-box"><div class="hp-wall">{% for t in tickets %}{{ t }}{% endfor %}</div></div>{% endmacro %}
 
 {% macro copy(label, value) %}<div class="copy"><input readonly value="{{ value }}" aria-label="{{ label }}"><button type="button" class="hp-btn" data-copy="{{ value }}">Kopieren</button></div>{% endmacro %}
 
-{% macro follow(kind, id, on) %}<form class="inline" method="post" action="/{{ kind }}/{{ id }}/folgen"><input type="hidden" name="on" value="{% if on %}0{% else %}1{% endif %}"><button class="hp-btn"{% if !on %} data-main{% endif %}>{% if on %}Nicht mehr folgen{% else %}Folgen{% endif %}</button></form>{% endmacro %}
+{% macro follow(kind, id, on) %}<form class="inline" method="post" action="/{{ kind }}/{{ id }}/folgen"><input type="hidden" name="on" value="{% if on %}0{% else %}1{% endif %}"><button class="hp-btn"{% if on %} aria-pressed="true" title="Nicht mehr folgen"{% endif %}>{% if on %}Gefolgt{% else %}Folgen{% endif %}</button></form>{% endmacro %}
 
 {% macro chips(list, name) %}<div class="hp-togs" role="group" aria-label="{{ name }}">{% for c in list %}<a class="hp-tog" href="{{ c.href }}" data-swap aria-label="{{ c.long }}"{% if c.on %} aria-current="true"{% endif %}>{% if !c.dot.is_empty() %}<i class="dot" style="background:var(--stock-{{ c.dot }})"></i>{% endif %}{{ c.label }}</a>{% endfor %}</div>{% endmacro %}
 
-{% macro row(r) %}<a class="row seal" href="/ort/{{ r.venue.id }}"><span class="hp-seal" style="{{ r.style }}">{{ r.seal }}</span><div><b>{{ r.venue.name }}</b><small>{{ r.venue.city }}{% if !r.venue.city.is_empty() && !r.distance.is_empty() %}, {% endif %}{{ r.distance }}{% if !r.state.is_empty() %}{% if !r.venue.city.is_empty() || !r.distance.is_empty() %}, {% endif %}{{ r.state }}{% endif %}</small></div><small>{{ r.events }}</small></a>{% endmacro %}
+{% macro row(r) %}<div class="row seal"><span class="hp-seal" style="{{ r.style }}">{{ r.seal }}</span><div><a class="whole" href="/ort/{{ r.venue.id }}"><b>{{ r.venue.name }}</b></a><small>{{ r.venue.city }}{% if !r.venue.city.is_empty() && !r.distance.is_empty() %}, {% endif %}{{ r.distance }}{% if !r.venue.city.is_empty() || !r.distance.is_empty() %}, {% endif %}{% if !r.state.is_empty() %}{{ r.state }}{% else %}{{ r.events }}{% endif %}</small></div>{% if r.venue.profile_id.is_none() %}{% call follow("ort", r.venue.id, r.follows) %}{% endif %}</div>{% endmacro %}
 
 {% macro looks(look) %}<label class="hp-field">Papier<input type="color" name="paper" value="{{ look.paper }}"></label><label class="hp-field">Schriftfarbe<input type="color" name="ink" value="{{ look.ink }}"></label><p class="hint" id="contrast">{{ look.contrast }}</p>
 <fieldset class="choice"><legend>Schrift der Titel</legend>{% for (value, name, on) in look.faces %}<label><input type="radio" name="face" value="{{ value }}"{% if *on %} checked{% endif %}><span data-face="{{ value }}" class="voice">{{ name }}</span></label>{% endfor %}</fieldset>{% endmacro %}

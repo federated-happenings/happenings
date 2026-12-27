@@ -63,9 +63,9 @@ pub fn stock(s: Stock) -> &'static str {
 
 pub fn distance(km: f64) -> String {
     if km < 10.0 {
-        format!("{km:.1} km").replace('.', ",")
+        format!("{km:.1}\u{a0}km").replace('.', ",")
     } else {
-        format!("{km:.0} km")
+        format!("{km:.0}\u{a0}km")
     }
 }
 

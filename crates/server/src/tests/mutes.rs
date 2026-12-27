@@ -53,7 +53,7 @@ async fn one_button_hides_the_whole_series() {
     // Whoever looks for it finds it, and a yes counts more.
     assert!(open(&app, "/suche?q=lena").await.body.contains("mit Lena"));
     post(&app, &format!("/event/{lena}/antwort"), "answer=yes").await;
-    assert!(open(&app, "/?ansicht=liste")
+    assert!(open(&app, "/?ansicht=kalender")
         .await
         .body
         .contains("mit Lena"));

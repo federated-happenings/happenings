@@ -134,9 +134,17 @@ document.addEventListener("click",function(e){
 document.addEventListener("submit",function(e){
   var b=e.submitter;if(!b||e.defaultPrevented)return;
   if(b.dataset.wait){setTimeout(function(){b.disabled=true;b.textContent=b.dataset.wait;b.classList.add("wait")})}
-  if("keep"in b.dataset)memory("scroll",location.pathname+location.search+"|"+scrollY);
+  /* An answer that leads back here must not lose the place. */
+  if(e.target.method==="post")memory("scroll",location.pathname+location.search+"|"+scrollY);
 });
-var kept=memory("scroll");if(kept){memory("scroll","");kept=kept.split("|");if(kept[0]===location.pathname+location.search)scrollTo(0,+kept[1])}
+var kept=memory("scroll");if(kept&&location.hash)memory("scroll","");else if(kept){memory("scroll","");kept=kept.split("|");if(kept[0]===location.pathname+location.search)scrollTo(0,+kept[1])}
+
+/* A link into something folded opens it. */
+function unfold(){var t=location.hash.length>1&&$(decodeURIComponent(location.hash.slice(1))),d=t&&t.closest("details:not([open])");if(d){d.open=true;d.scrollIntoView()}}
+unfold();addEventListener("hashchange",unfold);
+
+/* Choices that need no button to confirm. */
+document.querySelectorAll("form[data-auto]").forEach(function(f){f.querySelector("[data-main]").hidden=true;f.addEventListener("change",function(){f.requestSubmit()})});
 
 /* A picture shared with the app waits in the service worker's store. */
 (function(){

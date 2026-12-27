@@ -213,6 +213,9 @@ span.hp-mark{background:currentColor;-webkit-mask:var(--mark) 0 0/contain no-rep
 
 /* Timetable: the same event as a strip */
 .hp-lines{display:grid;gap:2px}
+.hp-date{position:sticky;top:var(--bar,0);z-index:1;background:var(--wall);font-family:var(--font-narrow);font-weight:800;font-size:23px;line-height:1;padding:12px 0 4px;font-feature-settings:"tnum"}.hp-date:first-child{padding-top:4px}
+.hp-days .hp-day-of,.hp-days .hp-line-when small>span{display:none}.hp-days .hp-day-of+small{font:inherit}
+.hp-new{background:var(--paste);color:var(--on-paste);font-weight:600;padding:0 5px}
 .hp-line{display:grid;grid-template-columns:64px minmax(0,1fr) 52px;min-height:48px}
 .hp-line>*{background:var(--paper)}
 .hp-line .hp-line-when{display:grid;align-content:center;justify-items:center;gap:2px;font-family:var(--font-narrow);font-weight:800;font-size:20px;line-height:.9;font-feature-settings:"tnum";background:var(--gp,var(--st));color:var(--gi,var(--si));position:relative}

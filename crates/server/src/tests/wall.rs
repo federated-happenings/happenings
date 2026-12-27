@@ -1,0 +1,75 @@
+//! What hangs on the wall: what is new and what is still open.
+
+use super::*;
+use happenings_core::EventCandidate;
+
+async fn venue(app: &App, id: &str, titles: &[(&str, i64)]) {
+    let venue = happenings_store::Venue {
+        id: id.into(),
+        name: id.to_uppercase(),
+        ..Default::default()
+    };
+    app.store.save_venue(&venue).await.unwrap();
+    let url = format!("https://{id}.example");
+    let c = app.store.add_channel(id, &url, "web", 72).await.unwrap();
+    for (title, days) in titles {
+        let start = Utc::now() + Duration::days(*days);
+        let e = EventCandidate::new(*title, start);
+        app.store.observe(c, id, &e).await.unwrap();
+    }
+}
+
+#[tokio::test]
+async fn what_is_decided_leaves_the_wall() {
+    let app = app(|_| {}).await;
+    started(&app).await;
+    venue(
+        &app,
+        "hof",
+        &[("Chorprobe", 1), ("Lesekreis", 2), ("Tanztee", 3)],
+    )
+    .await;
+    post(&app, "/event/1/antwort", "answer=yes").await;
+    post(&app, "/event/2/antwort", "answer=maybe").await;
+    for path in ["/", "/?ansicht=liste"] {
+        let page = open(&app, path).await.body;
+        assert!(page.contains("Tanztee"), "{path}");
+        assert!(!page.contains("Chorprobe"), "{path}");
+        assert!(!page.contains("Lesekreis"), "{path}");
+    }
+    for path in ["/?ansicht=kalender", "/dabei"] {
+        let page = open(&app, path).await.body;
+        assert!(
+            page.contains("Chorprobe") && page.contains("Lesekreis"),
+            "{path}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn no_venue_papers_over_the_others_and_soon_comes_first() {
+    let app = app(|_| {}).await;
+    let me = started(&app).await;
+    let club = [
+        "Amsel", "Drossel", "Fink", "Star", "Meise", "Specht", "Eule",
+    ];
+    let nights: Vec<(&str, i64)> = club.iter().map(|t| (*t, 2)).collect();
+    venue(&app, "club", &nights).await;
+    venue(&app, "buch", &[("Lesung", 3), ("Gespräch", 4)]).await;
+    venue(&app, "kino", &[("Kurzfilme", 5), ("Matinee", 60)]).await;
+    app.store
+        .set_follow(me, "venue", "club", true)
+        .await
+        .unwrap();
+    app.store
+        .set_follow(me, "venue", "kino", true)
+        .await
+        .unwrap();
+    let page = open(&app, "/").await.body;
+    let (wall, rest) = page.split_once("Außerdem").unwrap();
+    for title in ["Lesung", "Gespräch", "Kurzfilme"] {
+        assert!(wall.contains(title), "{title}");
+    }
+    assert!(!wall.contains("Matinee") && rest.contains("Matinee"));
+    assert!(!wall.contains("hp-new"), "at first everything is new");
+}

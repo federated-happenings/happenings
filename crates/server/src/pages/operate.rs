@@ -35,6 +35,12 @@ struct OperatePage {
     plugins: usize,
 }
 
+impl OperatePage {
+    fn stuck(&self) -> bool {
+        self.sources.iter().any(|s| s.trouble)
+    }
+}
+
 pub async fn show(State(app): State<App>, Admin(me): Admin) -> Result<Html<String>> {
     let venues = app.store.venues().await?;
     let sources = app

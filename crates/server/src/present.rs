@@ -6,7 +6,7 @@
 use crate::{labels, App};
 use askama::filters::HtmlSafe;
 use askama::Template;
-use chrono::{DateTime, Datelike, Days, NaiveDate, Utc};
+use chrono::{DateTime, Datelike, Days, Duration, NaiveDate, Utc};
 use chrono_tz::Tz;
 use happenings_core::billing::billing;
 use happenings_core::geo::{self, Point};
@@ -19,6 +19,11 @@ use std::collections::{HashMap, HashSet};
 
 /// Followed artists may play further away than the everyday radius.
 pub const ARTIST_RADIUS_KM: f64 = 40.0;
+
+/// So long an event counts as new.
+const FRESH_DAYS: i64 = 3;
+/// Sheets of one venue on the wall, as long as others have something too.
+const PER_VENUE: usize = 2;
 
 /// Somebody they follow, or a followed venue with a kind they nearly always say yes to.
 const WORTH_IT: f64 = 36.0;
@@ -306,6 +311,8 @@ pub struct Poster {
     pub style: String,
     /// Drawn behind the text of a sheet: inline SVG, or empty.
     pub motif: String,
+    /// Became known here a moment ago, see [`Presenter::fresh`].
+    pub fresh: bool,
 }
 
 /// The shapes behind an event's poster, and their second colour (ADR 0031).
@@ -420,6 +427,7 @@ impl Poster {
             }),
             style,
             motif,
+            fresh: false,
         }
     }
 
@@ -444,11 +452,19 @@ impl Poster {
 
     /// Small print of a list that shows `head`: the title if it is not there yet, and the venue.
     pub fn place(&self) -> String {
-        if self.names.is_empty() {
-            self.venue.clone()
-        } else {
-            format!("{}, {}", self.title, self.venue)
-        }
+        let title = (!self.names.is_empty()).then_some(&self.title);
+        let parts = title.into_iter().chain([&self.venue]);
+        let parts: Vec<&str> = parts
+            .map(String::as_str)
+            .filter(|p| !p.is_empty())
+            .collect();
+        parts.join(", ")
+    }
+
+    /// On the venue's own page nobody has to be told where it is.
+    pub fn at_home(&mut self) {
+        self.venue.clear();
+        self.distance.clear();
     }
 
     /// Letters in the longest word of `head`, so that a narrow slip can fit it.
@@ -555,6 +571,8 @@ impl Ticket {
 #[template(path = "components/line.html")]
 pub struct Line {
     pub p: Poster,
+    /// Heads the rows of a new day in a list by date: "Heute, So 27.12."
+    pub day: Option<String>,
 }
 
 /// One day in the stack at the top of the wall.
@@ -718,11 +736,77 @@ impl Presenter<'_> {
     }
 
     pub fn line(&self, e: &EventRow) -> Line {
-        Line { p: self.poster(e) }
+        Line {
+            p: self.poster(e),
+            day: None,
+        }
     }
 
     pub fn lines<'e>(&self, events: impl IntoIterator<Item = &'e EventRow>) -> Vec<Line> {
         events.into_iter().map(|e| self.line(e)).collect()
+    }
+
+    /// The same in order of their days, with a heading for each.
+    pub fn by_day<'e>(&self, events: impl IntoIterator<Item = &'e EventRow>) -> Vec<Line> {
+        let today = labels::date(Utc::now(), self.tz);
+        let mut before = String::new();
+        let line = |e: &EventRow| {
+            let mut line = self.line(e);
+            let day = labels::date(e.start_date, self.tz);
+            if day != before {
+                line.day = Some(match day == today {
+                    true => format!("Heute, {day}"),
+                    false => day.clone(),
+                });
+                before = day;
+            }
+            line
+        };
+        events.into_iter().map(line).collect()
+    }
+
+    /// Found within the last days and not answered yet. On a young instance everything is new,
+    /// so there it says nothing.
+    pub fn fresh(&self) -> HashSet<i64> {
+        let since = Utc::now() - Duration::days(FRESH_DAYS);
+        let events = &self.world.events;
+        let new: HashSet<i64> = events
+            .iter()
+            .filter(|e| e.created_at > since)
+            .map(|e| e.id)
+            .collect();
+        match new.len() * 2 > events.len() {
+            true => HashSet::new(),
+            false => new,
+        }
+    }
+
+    /// Order for the wall of a day: what is new, then the coming two weeks, then the rest, the
+    /// best first in each. No venue takes more than two sheets while others have something.
+    pub fn news_first<'e>(
+        &self,
+        ranked: Vec<&'e EventRow>,
+        fresh: &HashSet<i64>,
+    ) -> Vec<&'e EventRow> {
+        let soon = Utc::now() + Duration::days(NEAR_DAYS as i64);
+        let mut taken: HashMap<&str, usize> = HashMap::new();
+        let mut series = HashSet::new();
+        let mut tiers: [Vec<&EventRow>; 6] = Default::default();
+        let (new, old): (Vec<_>, Vec<_>) = ranked.into_iter().partition(|e| fresh.contains(&e.id));
+        let (near, late): (Vec<_>, Vec<_>) = old.into_iter().partition(|e| e.start_date < soon);
+        for (i, tier) in [new, near, late].into_iter().enumerate() {
+            for e in tier {
+                let people: Vec<i64> = e.artists.iter().map(|a| a.id).collect();
+                let first = series.insert((&e.title, &e.venue_id, people));
+                let n = taken.entry(&e.venue_id).or_default();
+                let fits = first && *n < PER_VENUE;
+                *n += usize::from(fits);
+                // Too much of one place still comes before what is far off.
+                tiers[2 * i + usize::from(!fits)].push(e);
+            }
+        }
+        let [new, more_new, near, more_near, late, more_late] = tiers;
+        [new, near, more_new, more_near, late, more_late].concat()
     }
 
     /// Best match first; equal matches by date.
@@ -845,6 +929,7 @@ mod tests {
             mark: None,
             style: String::new(),
             motif: String::new(),
+            fresh: false,
         }
     }
 

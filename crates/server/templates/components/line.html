@@ -1,6 +1,6 @@
 <li class="hp-line" data-id="{{ p.id }}" data-stock="{{ p.stock }}" data-answer="{{ p.answer }}" style="{{ p.style }}">
-<span class="hp-line-when">{% let parts = p.date_parts() %}{% if parts.0 == "bis" || parts.0 == "ab" %}<small>{{ parts.0 }}</small>{{ parts.1 }}{% else %}{{ parts.1 }}{% if p.cancelled %}<span class="hp-tag">abgesagt</span>{% else %}<small>{{ parts.0 }} {{ p.time }}</small>{% endif %}{% endif %}</span>
-<span class="hp-line-main"><b lang="de"><a class="hp-link" href="/event/{{ p.id }}">{{ p.head() }}</a></b><small>{{ p.kind }}{% if !p.with.is_empty() %} mit {{ crate::labels::people(p.with, 4) }}{% endif %}, {{ p.place() }}</small><span class="hp-far">{{ p.distance }}<br>{{ p.price }}</span></span>
+<span class="hp-line-when">{% let parts = p.date_parts() %}{% if parts.0 == "bis" || parts.0 == "ab" %}<small>{{ parts.0 }}</small>{{ parts.1 }}{% else %}<span{% if !p.time.is_empty() && !p.cancelled %} class="hp-day-of"{% endif %}>{{ parts.1 }}</span>{% if p.cancelled %}<span class="hp-tag">abgesagt</span>{% else %}<small><span>{{ parts.0 }}</span> {{ p.time }}</small>{% endif %}{% endif %}</span>
+<span class="hp-line-main"><b lang="de"><a class="hp-link" href="/event/{{ p.id }}">{{ p.first(4) }}</a></b><small>{{ p.kind }}{% if !p.with.is_empty() %} mit {{ crate::labels::people(p.with, 4) }}{% endif %}{% if !p.place().is_empty() %}, {{ p.place() }}{% endif %}</small><span class="hp-far">{% if !p.distance.is_empty() %}{{ p.distance }}<br>{% endif %}{{ p.price }}</span></span>
 <form method="post" action="/event/{{ p.id }}/antwort" aria-live="polite">
 <input type="hidden" name="size" value="line">
 {% if p.cancelled %}

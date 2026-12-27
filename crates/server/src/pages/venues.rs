@@ -228,6 +228,13 @@ struct VenuePage {
     fruitless: bool,
 }
 
+impl VenuePage {
+    /// Something is wrong with reading it, or was chosen by hand: worth seeing at once.
+    fn source_matters(&self) -> bool {
+        self.fruitless || self.filtered || self.channels.iter().any(|v| v.c.last_error.is_some())
+    }
+}
+
 pub async fn show(
     State(app): State<App>,
     Me(me): Me,
@@ -353,7 +360,16 @@ pub async fn show(
             };
             t
         }),
-        lines: show.lines(events.iter().copied()),
+        lines: {
+            let mut lines = show.lines(events.iter().copied());
+            for (l, e) in lines.iter_mut().zip(&events) {
+                // An organiser's evenings are somewhere else.
+                if e.venue_id == id {
+                    l.p.at_home();
+                }
+            }
+            lines
+        },
         curator: person.profile.role >= Role::Curator && venue.profile_id.is_none(),
         look,
         marks,

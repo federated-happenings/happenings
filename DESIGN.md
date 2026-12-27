@@ -131,7 +131,13 @@ A plugin gets a **band**: one strip of `paper` with the plugin's name first. It 
 
 ## Finding your way
 
-- **One event, one place per view.** The wall shows the best matches, below it only what is not on the wall. Someone who wants everything by date switches to the list or the calendar.
+- **The wall is for what is still open.** Whatever got a yes or a maybe is under *Dabei* and leaves wall and list with the next visit. The calendar keeps it, because there the question is what lies around it.
+- **New first.** The wall starts with what was found in the last three days, marked *Neu*, then come the next two weeks, then the rest, the best match first in each. If more than half of all events are new, nothing is. A venue gets two sheets at most while others have something.
+- **One event, one place per view.** Below the wall is only what is not on it. Someone who wants everything by date switches to the list or the calendar.
+- **By date means by day.** A list in order of time has a heading per day, which stays in view, and its rows say only the time.
+- **Do not repeat the page.** On a venue's page the rows leave out its name and distance. Beside a sheet the tiles for beginning and price only appear with something the sheet does not say.
+- **Tools are folded.** What only curators need (*Aussehen*, *Quelle*, *Angaben*) are closed rows under *Verwalten*. A link into one opens it, and one with a problem is open already.
+- **Fill the width.** On a desktop short rows stand in columns, and what belongs to a page (calendar address, tools) stands beside its list.
 - **When and what combine.** Days and kinds of evening are separate filters. The kind filters carry their paper colour, so they are also the key to the stack.
 - **Back means back:** to the page you came from, at the same scroll position, and the link names it. To take back an answer the words are "Ändern" on the ticket and "Rückgängig" in the message.
 
@@ -203,11 +209,11 @@ One event as a sheet of A-series paper. Send title, date, time, category, venue,
 - Use A4 once per phone screen, for the best match, and always with a reason.
 - On a wall put sheets in `hp-wall`. It folds to 2, 4 or 6 columns by its own width.
 - The headline is the title or the people, see Who comes first. Below it, small, whatever of the two is left.
-- Order on the wall is by fit. Offer the timetable below it for order by date.
+- Order on the wall: see Finding your way. Offer the timetable below it for order by date.
 
 ### Discover
 
-One sheet after the other, the best match first.
+One sheet after the other, in the order of the wall.
 
 - **Desktop:** the sheet as large as the window allows, beside it what there is to know (who plays, with *Folgen*, text, times, price), and the next four sheets as A6.
 - **Phone:** only the sheet. *Rückseite* turns it over and shows the same facts.
@@ -272,7 +278,9 @@ A plugin's note about an event, and the imprint below it. Name first, then one s
 Buttons, toggles and fields for everything that is not an answer to an event.
 
 - One main button per view, filled with `ink`. Never orange.
-- Toggles filter at once, without a button to confirm.
+- Toggles filter at once, without a button to confirm. *Darstellung* saves at once, too.
+- *Folgen* is a toggle: plain, and in `ink` with the word *Gefolgt* once pressed. It is never the main button, there are too many of them.
+- What is ticked has a tick.
 - Labels stay visible above the field.
 
 ### VenueSeal
@@ -294,7 +302,7 @@ Five places and the settings, in words. The current one gets a bar in `ink` and 
 - **Desktop:** in a column on the left, icon and word. The places are at the top, *Einstellungen* stands apart at the bottom left. Beside it the column folds to its icons; the device remembers that.
 - **Phone:** in one row at the bottom, icon above word, *Einstellungen* last. The words get smaller on narrow phones, the row never wraps or scrolls.
 - **Jobs** appears on a desktop for whoever may add venues, below the five places. A phone has no room for it; the way there leads over *Orte*.
-- **Neu** stands beside *Suche* at the top right on every page and leads to the form for an event of your own.
+- **Neu** stands beside *Suche* at the top right on every page and leads to the form for an event of your own. They are no part of *Aktuell*: on their pages the bar stays away and the word at the top is underlined.
 - **Museen** has a card per house instead of a wall: exhibitions last for months, so dates do not sort them. A strip in `paste` says *Neu* or *Noch 9 Tage*. What somebody has seen gets smaller and moves down, it does not vanish.
 - **Other cities** are chips above the headline of the wall and of *Museen*. Without any there are no chips.
 - **Settings** have a list of their own. On a phone it is a page that leads to each area and back. On a desktop it also stays beside the open area.

@@ -23,6 +23,7 @@ mod mutes;
 mod posters;
 mod sources;
 mod tickets;
+mod wall;
 mod whereabouts;
 
 async fn app(change: impl FnOnce(&mut Config)) -> App {

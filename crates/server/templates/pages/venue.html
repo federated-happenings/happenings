@@ -14,25 +14,32 @@
 {% if curator && fruitless && filtered %}<p class="p" style="margin-bottom:12px">Gerade passt nichts zu dem, was du unter <a href="#quelle">Quelle</a> ausgewählt hast.</p>{% else if curator && fruitless %}{% for v in channels %}{% if let Some(e) = v.c.last_error %}<p class="strip"><span>{{ e }}</span></p>{% endif %}{% endfor %}
 <p class="p" style="margin-bottom:12px">Oft hilft die Adresse der Programmseite statt der Startseite, oder ein Link namens „Kalender abonnieren“ oder „iCal“. Sonst wartet der Ort auf einen <a href="/agenten">Agenten</a> oder eine Instanz, die hilft.</p>
 <div class="flex"><form class="inline" method="post" action="/ort/{{ venue.id }}/lesen"><button class="hp-btn">Nochmal lesen</button></form>{% if told_by.is_empty() %}<form class="inline" method="post" action="/ort/{{ venue.id }}/entfernen?neu=1"><button class="hp-btn">Entfernen und andere Adresse nehmen</button></form>{% endif %}</div>{% endif %}
+</div>
+<div class="split"><div>
 <h2>Termine</h2>
 <div id="termine">{% if !lines.is_empty() %}{% call ui::lines(lines) %}{% else if reading.is_some() %}<p class="p">Sie erscheinen hier, sobald alles gelesen ist.</p>{% else %}<p class="p">Gerade nichts angekündigt.</p>{% endif %}</div>
+</div>
+<div class="side">
 {% if !often.is_empty() || !hidden.is_empty() %}<h2 id="wiederholt">Kommt immer wieder</h2>
 <p class="p" style="margin-bottom:12px">Was du hier ausblendest, hängt nicht mehr an deiner Wand. Alle anderen sehen es weiter.</p>
 <div class="tight">{% for m in hidden %}{% call ui::hidden(m, false) %}{% endfor %}{% for (words, n) in often %}<div class="row"><div><b>{{ words }}</b><small>{{ n }} Events</small></div><form class="inline" method="post" action="/ausblenden"><input type="hidden" name="venue" value="{{ venue.id }}"><input type="hidden" name="words" value="{{ words }}"><button class="hp-btn">Ausblenden</button></form></div>{% endfor %}</div>{% endif %}
 <h2>Im Kalender abonnieren</h2>{% call ui::copy("Kalender-Feed", feed) %}
 {% if curator %}
-<h2 id="aussehen">Aussehen</h2>
+<h2>Verwalten</h2>
+<details class="fold"><summary>Aussehen</summary><div id="aussehen">
 <form method="post" action="/ort/{{ venue.id }}/aussehen" class="look">
 <div id="look" data-theme="tag">{% if let Some(t) = sample %}{{ t }}{% endif %}</div>
 <div class="gap" style="align-content:start">{% call ui::looks(look) %}
 {% if !marks.is_empty() %}<fieldset class="choice marks"><legend>Logo</legend>{% for (hash, style, on) in marks %}<label><input type="radio" name="mark" value="{{ hash }}" data-mark="{{ style }}"{% if *on %} checked{% endif %}><span><i class="hp-mark" role="img" aria-label="Logo {{ loop.index }}" style="{{ style }}"></i></span></label>{% endfor %}<label><input type="radio" name="mark" value="" data-name="{{ venue.name }}"{% if venue.mark.is_none() %} checked{% endif %}><span>Name statt Logo</span></label></fieldset>{% endif %}
 <div class="flex"><button class="hp-btn" data-main>Speichern</button>{% if venue.url.is_some() %}<button class="hp-btn" name="from" value="website" data-wait="Wird gelesen">Von der Website</button>{% endif %}<button class="hp-btn" name="from" value="reset">Hausplakat</button></div></div></form>
-<h2 id="quelle">Quelle</h2>
+</div></details>
+<details class="fold"{% if self.source_matters() %} open{% endif %}><summary>Quelle</summary><div id="quelle">
 <div class="tight">{% for v in channels %}<div class="row"><div><b>{{ v.host }}</b><small>{{ v.how }}{% if !v.by.is_empty() %}, zuletzt gelesen von {{ v.by }}{% else if !v.read.is_empty() %}, gelesen {{ v.read }}{% endif %}</small></div></div>{% if !fruitless || filtered %}{% if let Some(e) = v.c.last_error %}<p class="strip"><span>{{ e }}</span></p>{% endif %}{% endif %}
 <details class="under"{% if v.c.rules.any() %} open{% endif %}><summary>Was davon gelesen wird</summary><form class="stack-form" method="post" action="/ort/{{ venue.id }}/quelle/{{ v.c.id }}">{% call ui::rules(v.c.rules) %}<div><button class="hp-btn" data-main>Speichern und lesen</button></div></form></details>{% endfor %}{% if !told_by.is_empty() %}<div class="row"><div><b>{{ told_by }}</b><small>Aus dem Netzwerk</small></div></div>{% endif %}{% if !touring.is_empty() %}<div class="row"><div><b>{{ touring }}</b><small>Von der eigenen Website</small></div></div>{% endif %}</div>
 {% if !own %}{% if let Some(url) = venue.url %}<p style="margin-top:8px"><a class="hp-btn" href="/orte/neu?url={{ url|urlencode_strict }}">Programm von der Website lesen</a></p>{% endif %}{% endif %}
 {% if own && reading.is_none() %}<form method="post" action="/ort/{{ venue.id }}/lesen" style="margin-top:8px"><button class="hp-btn">Jetzt lesen</button></form>{% endif %}
-<h2>Angaben</h2>
+</div></details>
+<details class="fold"><summary>Angaben</summary><div id="angaben">
 <form class="stack-form" method="post" action="/ort/{{ venue.id }}/angaben">
 <label class="hp-field">Name<input name="name" value="{{ venue.name }}" required></label>
 <label class="hp-field">Straße und Hausnummer<input name="address" value="{{ venue.address }}"></label>
@@ -41,7 +48,8 @@
 {% if let Some(first) = channels.first() %}<label class="hp-field">Lesen alle … Stunden<input type="number" name="hours" min="6" max="720" value="{{ first.c.interval_hours }}"></label><p class="hint">72 schont die Website. Weniger als 24 ist selten nötig.</p>{% endif %}
 {% if own %}<label class="check"><input type="checkbox" name="share" value="1"{% if shares %} checked{% endif %}><span>Im Netzwerk teilen<small>{% if sharing %}Andere Instanzen sehen die Termine dieses Ortes.{% else %}Gilt, sobald du unter Betreiben das Teilen einschaltest.{% endif %}</small></span></label>{% endif %}
 <div><button class="hp-btn" data-main>Speichern</button></div></form>
-<details style="margin-top:24px"><summary>Ort entfernen</summary><p class="p" style="margin-bottom:12px">Löscht auch seine Termine und die Antworten darauf.</p><form method="post" action="/ort/{{ venue.id }}/entfernen"><button class="hp-btn">Endgültig entfernen</button></form></details>
+</div></details>
+<details class="fold"><summary>Ort entfernen</summary><p class="p" style="margin-bottom:12px">Löscht auch seine Termine und die Antworten darauf.</p><form method="post" action="/ort/{{ venue.id }}/entfernen"><button class="hp-btn">Endgültig entfernen</button></form></details>
 {% endif %}
-</div>
+</div></div>
 {% endblock %}

@@ -36,7 +36,7 @@
 <header class="bar">
   <a class="brand hp-n" href="/"><span id="mark" aria-hidden="true">{% include "components/mark.html" %}</span>happenings</a>
   <script src="/static/early.js?v={{ page.version() }}"></script>
-  {% if !page.bare %}<nav aria-label="Schnellzugriff"><a href="/neu" aria-label="Event hinzufügen">{% call ui::icon(page.icon("neu")) %}Neu</a><a href="/suche">{% call ui::icon(page.icon("suche")) %}Suche</a></nav>{% endif %}
+  {% if !page.bare %}<nav aria-label="Schnellzugriff"><a href="/neu" aria-label="Event hinzufügen"{% if page.nav == "neu" %} aria-current="page"{% endif %}>{% call ui::icon(page.icon("neu")) %}Neu</a><a href="/suche"{% if page.nav == "suche" %} aria-current="page"{% endif %}>{% call ui::icon(page.icon("suche")) %}Suche</a></nav>{% endif %}
 </header>
 {% if !page.bare %}
 <nav class="hp-nav tabs" aria-label="Hauptmenü">
