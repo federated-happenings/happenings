@@ -8,6 +8,7 @@
 use chrono::{DateTime, Duration, Utc};
 use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 use happenings_core::geo::Point;
+use happenings_core::motif::Print;
 use happenings_core::{look, web_url, Details, EventCandidate, Sale, Visibility};
 use serde::{Deserialize, Serialize};
 
@@ -432,6 +433,7 @@ fn accept_sales(sales: Vec<Sale>) -> Vec<Sale> {
 
 fn accept_details(d: Details) -> Option<Details> {
     Some(Details {
+        poster: d.poster.and_then(Print::accept),
         sales: accept_sales(d.sales),
         lineup: d
             .lineup
@@ -588,6 +590,15 @@ mod tests {
                 .look
         };
         assert_eq!(look("red;x:url(y)", "mono"), None);
+        // Shapes from a newer version or beside the sheet go, the rest stays.
+        let details = r##"{"description":null,"source":"https://hof.example/1","model":null,"poster":{
+            "paper":"#0f3d3e","ink":"#ffffff","accent":"url(x)","motif":[
+            {"form":"disc","x":0,"y":0,"w":4,"h":4},{"form":"spiral","x":0,"y":0,"w":4,"h":4},
+            {"form":"block","x":99,"y":0,"w":4,"h":4}]}}"##;
+        let details = Some(serde_json::from_str(details).unwrap());
+        let event = accept_event(EventCandidate { details, ..e(3) }, now).unwrap();
+        let print = event.details.unwrap().poster.unwrap();
+        assert_eq!((print.motif.len(), &*print.accent), (1, "#ffffff"));
         assert_eq!(look("#102a72", "comic").unwrap().face, None);
         assert!(accept_event(e(-3), now).is_none());
         assert!(accept_event(e(4000), now).is_none());

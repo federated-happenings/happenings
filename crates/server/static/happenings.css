@@ -125,6 +125,10 @@ button{font:inherit;color:inherit;border:0;border-radius:0;background:none;paddi
   mask:radial-gradient(circle at 50% 100%,#0000 var(--hole),#000 calc(var(--hole) + .5px)) 0 100%/var(--pitch) 100% round no-repeat}
 [data-size=a5] .hp-sheet{--cap:20cqi;--date:12.5cqi}
 [data-size=a4] .hp-sheet{--pad:14px}
+/* Shapes behind the text, pale enough to read on */
+.hp-sheet{isolation:isolate}
+.hp-motif{position:absolute;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
+[data-answer=no] .hp-motif{display:none}
 /* Head: who invites, and what kind of event */
 .hp-head{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;min-height:16px;font-size:var(--small);line-height:1.3;font-weight:700}
 .hp-head svg,.hp-pic{width:16px;height:16px;fill:currentColor;flex:none}

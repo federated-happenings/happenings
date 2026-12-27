@@ -105,6 +105,17 @@ struct Dress {
     /// Whose look that is, in words.
     state: String,
     own: bool,
+    motifs: Motifs,
+}
+
+/// Which motif the form shows as chosen.
+struct Motifs {
+    /// `None`: nothing was made after a poster.
+    printed: Option<bool>,
+    made: bool,
+    none: bool,
+    /// The value for a motif we make up.
+    throw: String,
 }
 
 /// What there is to read about an event, from itself or from its own page.
@@ -255,19 +266,41 @@ pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
         let own = matches!(worn, Some((Wears::Own, _)));
         let state = match worn {
             Some((Wears::Own, _)) => "Dieses Event hat ein eigenes Aussehen.".to_owned(),
+            Some((Wears::Poster, _)) => {
+                "Farben, Schrift und Formen sind an das Originalplakat angelehnt.".to_owned()
+            }
             Some((Wears::Artist(name), _)) => format!("Gerade wie {name}."),
             Some((Wears::Venue, _)) => format!("Gerade wie {}.", venue.name),
             None => "Gerade das Hausplakat.".to_owned(),
         };
         let look = match worn {
             Some((_, (paper, ink, face))) => Look::of(Some(paper), ink, face),
-            None => Look::of(None, None, None),
+            None => {
+                // Starts with the house poster, so that saving another motif keeps its colours.
+                let mut house = happenings_poster::Poster::default();
+                house.dress(None, event.kind().stock());
+                Look::of(Some(&house.paper), Some(&house.ink), None)
+            }
+        };
+        let made = event.motif.as_deref().filter(|m| *m != "-");
+        // While nobody has chosen, a poster found later may still come.
+        let throw = match (event.printed(), made) {
+            (_, Some(n)) => n.to_owned(),
+            (true, None) => "0".to_owned(),
+            (false, None) => String::new(),
+        };
+        let motifs = Motifs {
+            made: made.is_some() || (event.motif.is_none() && !event.printed()),
+            none: event.motif.as_deref() == Some("-"),
+            printed: event.printed().then(|| event.motif.is_none()),
+            throw,
         };
         Dress {
             sample,
             look,
             state,
-            own,
+            own: own || event.motif.is_some(),
+            motifs,
         }
     });
     html(&EventPage {
@@ -578,9 +611,12 @@ pub struct DressForm {
     ink: String,
     #[serde(default)]
     face: Face,
-    /// `website`: take the look from there. `reset`: no colours.
+    /// `website`: take the look from there. `reset`: no colours. `dice`: only another motif.
     #[serde(default)]
     from: String,
+    /// See `EventRow::motif`; empty for the first one that suits.
+    #[serde(default)]
+    motif: String,
 }
 
 impl DressForm {
@@ -641,11 +677,28 @@ pub async fn dress(
     Form(f): Form<DressForm>,
 ) -> Result<Redirect> {
     let event = app.store.event(id).await?.ok_or(AppError::NotFound)?;
+    let number = event.motif.as_deref().and_then(|m| m.parse::<u32>().ok());
+    if f.from == "dice" {
+        // From the one that is shown while nobody has chosen, or from none to the first.
+        let next = match (&event.motif, number) {
+            (_, Some(n)) => (n + 1) % 1000,
+            (None, _) if event.print().is_none() => 1,
+            _ => 0,
+        };
+        app.store.set_motif(id, &next.to_string()).await?;
+        return Ok(Redirect::to(&format!("/event/{id}#aussehen")));
+    }
+    let motif = match f.motif.as_str() {
+        "" => None,
+        "-" => Some("-".to_owned()),
+        n => n.parse::<u32>().ok().map(|n| n.to_string()),
+    };
+    let motif = motif.filter(|_| f.from != "reset");
     let look = f.look(&app, event.url.as_deref()).await?;
     let look = look
         .as_ref()
         .map(|(paper, ink, face)| (paper.as_str(), Some(ink.as_str()), Some(face.as_str())));
-    app.store.dress_event(id, look).await?;
+    app.store.dress_event(id, look, motif.as_deref()).await?;
     Ok(Redirect::to(&format!("/event/{id}#aussehen")))
 }
 

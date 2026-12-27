@@ -123,6 +123,7 @@ pub fn detail_step(s: Step) -> &'static str {
         Step::Opening | Step::Searching => "Die Eventseite wird geöffnet",
         Step::Queued => "Wartet, bis das Sprachmodell frei ist",
         Step::Model { .. } => "Das Sprachmodell liest die Eventseite",
+        Step::Poster => "Das Sprachmodell sieht sich das Plakat an",
     }
 }
 
@@ -130,6 +131,7 @@ pub fn detail_step(s: Step) -> &'static str {
 pub fn step(s: Step) -> String {
     match s {
         Step::Opening => "Die Website wird geöffnet.".into(),
+        Step::Poster => "Das Sprachmodell sieht sich ein Plakat an.".into(),
         Step::Searching => "Wir suchen einen Kalender-Feed und Event-Daten.".into(),
         Step::Queued => {
             "Das Sprachmodell liest noch einen anderen Ort. Dieser kommt danach dran.".into()

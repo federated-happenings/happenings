@@ -9,6 +9,7 @@ mod answer;
 pub mod details;
 pub mod note;
 mod page;
+pub mod poster;
 
 pub use answer::{answer, confirm, roaming_answer, tour_answer, when, Answer};
 pub use page::Page;

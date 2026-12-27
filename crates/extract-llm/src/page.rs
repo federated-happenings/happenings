@@ -1,6 +1,6 @@
 //! A web page as short text: what people read, and numbered links.
 
-use scraper::{ElementRef, Html, Node};
+use scraper::{ElementRef, Html, Node, Selector};
 use url::Url;
 
 #[derive(Debug, Clone)]
@@ -10,6 +10,8 @@ pub struct Page {
     pub links: Vec<Url>,
     /// Pictures with what their name and description say, in lower case.
     pub pictures: Vec<(Url, String)>,
+    /// The one the page shows when it is shared.
+    pub cover: Option<Url>,
 }
 
 /// So many pictures of one page are looked at.
@@ -69,7 +71,13 @@ impl Page {
             text: String::new(),
             links: Vec::new(),
             pictures: Vec::new(),
+            cover: None,
         };
+        p.cover = Selector::parse("meta[property='og:image']")
+            .ok()
+            .and_then(|s| doc.select(&s).next()?.value().attr("content"))
+            .and_then(|a| p.url.join(a.trim()).ok())
+            .filter(|u| matches!(u.scheme(), "http" | "https"));
         p.walk(doc.root_element());
         let mut out = String::new();
         let mut last = "";
@@ -208,6 +216,40 @@ impl Page {
             .take(MOST_PICTURES)
             .map(|(_, u)| u.clone())
             .collect()
+    }
+
+    /// Pictures that may be the poster of the event this page is about, the likeliest first.
+    pub fn posters(&self, title: &str) -> Vec<Url> {
+        let title = title.to_lowercase();
+        let words: Vec<&str> = title
+            .split(|c: char| !c.is_alphanumeric())
+            .filter(|w| w.chars().count() > 3)
+            .collect();
+        let named = |name: &str| {
+            ["plakat", "poster", "flyer"]
+                .iter()
+                .chain(&words)
+                .any(|w| name.contains(w))
+        };
+        let fit = |name: &str| !NO_PROGRAMME.iter().any(|w| name.contains(w));
+        let cover = self.cover.iter().filter(|u| fit(&u.path().to_lowercase()));
+        let (first, rest): (Vec<_>, Vec<_>) = self
+            .pictures
+            .iter()
+            .filter(|(_, name)| fit(name))
+            .partition(|(_, name)| named(name));
+        let mut out: Vec<Url> = Vec::new();
+        for u in first
+            .iter()
+            .map(|p| &p.0)
+            .chain(cover)
+            .chain(rest.iter().map(|p| &p.0))
+        {
+            if !out.contains(u) && out.len() < MOST_PICTURES {
+                out.push(u.clone());
+            }
+        }
+        out
     }
 
     fn link(&mut self, href: &str) -> Option<usize> {

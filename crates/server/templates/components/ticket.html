@@ -1,5 +1,5 @@
 <article class="hp-ticket" data-id="{{ p.id }}" data-size="{{ size }}" data-stock="{{ p.stock }}" data-answer="{{ p.answer }}" data-face="{{ p.face }}"{% if p.long_venue() %} data-long{% endif %} style="{{ p.style }}">
-<div class="hp-sheet">
+<div class="hp-sheet">{{ p.motif|safe }}
   <p class="hp-head">{% if let Some(m) = p.mark %}<span class="hp-mark" role="img" aria-label="{{ p.venue }}" style="{{ m }}"></span>{% else %}<span>{{ p.venue }}</span>{% endif %}{% if !p.icon.is_empty() %}<svg class="hp-pic" viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="{{ p.icon }}"/></svg>{% endif %}</p>
   <h3 class="hp-title"{% if p.names.is_empty() %} lang="de"{% endif %}><span class="hp-fit" style="{{ fit }}">{% for h in head %}<span>{{ h }}</span> {% endfor %}</span></h3>
   {% if !sub.is_empty() %}<p class="hp-sub">{{ sub }}</p>{% endif %}

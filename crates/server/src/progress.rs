@@ -17,6 +17,8 @@ pub enum Step {
     /// The language model is busy with another venue.
     Queued,
     /// The language model reads. Pages and parts count from 1.
+    /// The model looks at an event's poster.
+    Poster,
     Model {
         page: usize,
         part: usize,

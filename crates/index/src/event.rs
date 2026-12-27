@@ -68,13 +68,23 @@ async fn find(app: &App, key: &str, id: &str) -> Result<Option<Found>> {
         cancelled: event.status == EventStatus::Cancelled,
         ..Poster::default()
     };
-    let look = match (&event.look, &artist, &venue.paper) {
+    let print = event.details.as_ref().and_then(|d| d.poster.as_ref());
+    let own = event.look.as_ref().or(print.map(|p| &p.look));
+    let look = match (own, &artist, &venue.paper) {
         (Some(l), ..) => Some((l.paper.as_str(), Some(l.ink.as_str()), l.face.as_deref())),
         (None, Some(a), _) => Some((a.paper.as_str(), Some(a.ink.as_str()), a.face.as_deref())),
         (None, None, Some(p)) => Some((p.as_str(), venue.ink.as_deref(), venue.face.as_deref())),
         _ => None,
     };
-    poster.dress(look, event.schema_type.stock());
+    let stock = event.schema_type.stock();
+    poster.dress(look, stock);
+    (poster.motif, poster.accent) = match print {
+        Some(p) => (p.motif.clone(), Some(p.accent.clone())),
+        None => (
+            happenings_poster::motif::invent(&event.performers, &event.title, stock, 0),
+            None,
+        ),
+    };
     Ok(Some(Found {
         author: author.key,
         from: author.name,

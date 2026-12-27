@@ -9,6 +9,7 @@ use crate::progress::{Claim, Step};
 use crate::reader::{ReadError, Reading};
 use crate::{picture, App};
 use chrono::{Duration, NaiveDate, Utc};
+use happenings_core::motif::Print;
 use happenings_extract_llm::{self as llm, Page};
 use happenings_store::Rules;
 use reqwest::StatusCode;
@@ -242,13 +243,13 @@ impl Model {
         Err(ReadError::Model("lehnt die Frage ab".into()))
     }
 
-    /// Shows a picture, given as a `data:` address, and returns the words on it.
-    async fn see(&self, picture: &str) -> Result<String> {
+    /// Shows a picture, given as a `data:` address, and asks about it.
+    async fn see(&self, picture: &str, question: &str) -> Result<String> {
         let body = json!({
             "model": self.vision.as_ref().unwrap_or(&self.name),
             "temperature": 0,
             "messages": [{"role": "user", "content": [
-                {"type": "text", "text": llm::note::transcribe()},
+                {"type": "text", "text": question},
                 {"type": "image_url", "image_url": {"url": picture}}
             ]}]
         });
@@ -304,7 +305,21 @@ pub async fn ask_details(
 pub async fn look(app: &App, model: &Model, picture: &str) -> Result<String> {
     let _my_turn = model.my_turn(None).await?;
     spend(app, model, None).await?;
-    model.see(picture).await
+    model.see(picture, llm::note::transcribe()).await
+}
+
+/// What a poster could look like in our shapes. One question.
+pub async fn ask_poster(
+    app: &App,
+    model: &Model,
+    picture: &str,
+    claim: &Claim,
+) -> Result<Option<Print>> {
+    let _my_turn = model.my_turn(Some(claim)).await?;
+    claim.step(Step::Poster);
+    spend(app, model, None).await?;
+    let reply = model.see(picture, &llm::poster::question()).await?;
+    llm::poster::answer(&reply).ok_or_else(|| ReadError::Model("Antwort ohne Daten".into()))
 }
 
 /// What somebody wrote or photographed, as entries for a form.
@@ -644,6 +659,7 @@ async fn on_pictures(
         text: String::new(),
         links: Vec::new(),
         pictures: Vec::new(),
+        cover: None,
     };
     let mut asked = 0;
     for url in urls.into_iter().take(room) {
@@ -659,7 +675,7 @@ async fn on_pictures(
         };
         spend(app, model, None).await?;
         asked += 1;
-        match model.see(&picture).await {
+        match model.see(&picture, llm::note::transcribe()).await {
             // The name often says which month it is.
             Ok(words) => page.text.push_str(&format!("Picture {name}\n{words}\n\n")),
             // Nobody promised that there is something in it.
