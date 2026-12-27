@@ -2,7 +2,7 @@
    Pages come from the network first, so nobody sees old news while online. */
 "use strict";
 var FILES="files-@VERSION@",PAGES="pages-1",V="?v=@VERSION@";
-var FIRST=["/offline","/static/happenings.css"+V,"/static/app.css"+V,"/static/happenings.js"+V,"/static/motion.js"+V,"/static/app.js"+V,"/static/early.js"+V,"/static/fonts/Bricolage-Narrow-latin.woff2","/static/fonts/Bricolage-Text-latin.woff2","/static/favicon.svg"];
+var FIRST=["/offline","/static/happenings.css"+V,"/static/app.css"+V,"/static/happenings.js"+V,"/static/motion.js"+V,"/static/app.js"+V,"/static/early.js"+V,"/static/fonts/Bricolage-Narrow-latin.woff2","/static/fonts/Bricolage-Text-latin.woff2","/static/favicon.svg","/static/sand.svg"];
 /* Only what somebody wants to look up on the way. Never pages with keys or links of others. */
 function worthKeeping(path){return path==="/"||path==="/dabei"||path==="/orte"||/^\/(event|ort|kuenstler)\/[^/]+$/.test(path)}
 /* Another person may sign in on this device. */

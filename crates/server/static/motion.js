@@ -1,6 +1,6 @@
-/* Motion: between hand and screen. Paper has weight, so what a finger throws keeps its speed and
-   falls; what the page does itself is off at once and stops firmly. Card, not rubber: nothing
-   swings past its place. See DESIGN.md, Motion.
+/* Motion: between hand and screen. Glass has weight, so what a finger throws keeps its speed and
+   falls; what the page does itself is off at once and stops firmly. Glass does not bend and does
+   not swing: it holds, cracks and is off. See DESIGN.md, Motion.
    Nothing waits for a movement: copies of the paper fly, the page below has moved on already.
    With reduced motion none of this runs. */
 (function(){
@@ -45,17 +45,46 @@ function release(p,at,v,yes){
   }
   return run(p.part,k,{duration:time,fill:"forwards"}).then(function(){p.all.remove();if(to)count()});
 }
-/* A tapped stub gives way at its holes first, from one side. One that was pulled is loose. The
-   promise is kept as soon as it is off: then the answer may go out. */
+/* Glass breaks: a crack runs from hole to hole, then the piece is off at once, with a few
+   splinters. crack() draws the line above the page and is moved on by to(0..1); its points are the
+   edge of the piece afterwards. */
+function crack(b){
+  var r=b.getBoundingClientRect(),n=Math.max(4,Math.round(r.width/9)),pts=[],i,ns="http://www.w3.org/2000/svg";
+  for(i=0;i<=n;i++)pts.push([r.width*i/n,i%2?1+Math.random()*4:Math.random()*1.5]);
+  var g=document.createElementNS(ns,"svg"),d="M"+pts.map(function(q){return q[0].toFixed(1)+" "+q[1].toFixed(1)}).join("L");
+  g.setAttribute("class","crack");g.setAttribute("aria-hidden","true");
+  g.style.cssText="left:"+(r.left+scrollX)+"px;top:"+(r.top+scrollY)+"px;width:"+r.width+"px;height:8px";
+  g.innerHTML='<path pathLength="1" d="'+d+'"/><path pathLength="1" d="'+d+'"/>';document.body.appendChild(g);
+  return{box:r,edge:"polygon("+pts.map(function(q){return q[0].toFixed(1)+"px "+q[1].toFixed(1)+"px"}).join(",")+",100% 100%,0 100%)",
+    to:function(f){g.style.setProperty("--open",Math.max(0,Math.min(1,f)))},end:function(){g.remove()}};
+}
+function splinter(r,pane){
+  if(calm())return;var look=getComputedStyle(pane).backgroundImage;
+  for(var i=0;i<9;i++){
+    var e=document.createElement("i"),w=3+Math.random()*7,x=r.left+r.width*(i+Math.random())/9,vx=(Math.random()-.5)*150,vy=-40-Math.random()*130,turn=(Math.random()-.5)*700,k=[],q,s;
+    e.className="splinter";e.style.cssText="left:"+x+"px;top:"+r.top+"px;width:"+w+"px;height:"+(w*(.7+Math.random()))+"px;clip-path:polygon("+Math.random()*50+"% 0,100% "+(30+Math.random()*50)+"%,0 100%)";if(look!=="none")e.style.backgroundImage="linear-gradient(135deg,rgb(255 255 255/.7),transparent 60%),"+look;
+    for(q=0;q<=8;q++){s=q/8*.42;k.push({transform:"translate("+(vx*s).toFixed(1)+"px,"+(vy*s+1100*s*s).toFixed(1)+"px) rotate("+(turn*s).toFixed(0)+"deg)",opacity:q<5?1:1-(q-4)/4})}
+    document.body.appendChild(e);run(e,k,{duration:420,fill:"forwards"}).then(e.remove.bind(e));
+  }
+}
+/* A tapped stub cracks from one side to the other and breaks off. One that was pulled is off
+   already. The promise is kept as soon as it is off: then the answer may go out. */
 function tear(t,b,value){
   if(calm())return Promise.resolve();
-  var pulled=b.speed,p=copy(t,b),m=new DOMMatrix(getComputedStyle(b).transform),deck=t.closest(".disc-poster");
-  var at={x:m.e,y:m.f,a:Math.atan2(m.b,m.a)*180/Math.PI};
-  b.style.visibility="hidden";buzz(pulled?8:[6,40,10]);
-  if(deck)leave(t,value,pulled?0:90);
-  if(pulled){release(p,at,pulled,value==="yes");return Promise.resolve()}
-  /* Hole by hole. */
-  return run(p.part,[{transform:"none",easing:"steps(4)"},{transform:"rotate(10deg)"}],{duration:QUICK,fill:"forwards"}).then(function(){release(p,{x:0,y:0,a:10},{x:60,y:0},value==="yes")});
+  var pulled=b.speed,c=pulled?null:crack(b),deck=t.closest(".disc-poster");
+  function off(){
+    var p=copy(t,b),m=new DOMMatrix(getComputedStyle(b).transform),at={x:m.e,y:m.f,a:Math.atan2(m.b,m.a)*180/Math.PI};
+    if(c){p.part.style.clipPath=c.edge;splinter(c.box,p.part);c.end();at={x:0,y:3,a:2}}
+    b.style.visibility="hidden";buzz(pulled?8:22);
+    if(deck)leave(t,value,40);
+    release(p,at,pulled||{x:45,y:60},value==="yes");
+  }
+  if(pulled){off();return Promise.resolve()}
+  buzz(5);var start=0;
+  return new Promise(function(done){requestAnimationFrame(function step(now){
+    start=start||now;var f=(now-start)/90;c.to(Math.ceil(f*5)/5);
+    if(f<1)requestAnimationFrame(step);else{off();done()}
+  })});
 }
 /* In Discover the rest of the sheet leaves the pile, whichever side is up: yes up, maybe aside,
    no down. */
@@ -63,7 +92,7 @@ function leave(t,value,delay){
   var d=t.closest(".disc"),back=d.querySelector(".disc-about"),r=t.getBoundingClientRect(),q=back.getBoundingClientRect(),over=d.dataset.side==="back"&&getComputedStyle(back).position==="absolute";
   var p=copy(t),torn=p.all.querySelector(".hp-stub[value="+value+"]");if(torn)torn.style.visibility="hidden";
   if(over){
-    var c=back.cloneNode(true);c.style.cssText+=";inset:auto;left:"+(q.left-r.left)+"px;top:"+(q.top-r.top)+"px;width:"+q.width+"px;height:"+q.height+"px";
+    var c=back.cloneNode(true);c.style.background=getComputedStyle(back).background;c.style.cssText+=";inset:auto;left:"+(q.left-r.left)+"px;top:"+(q.top-r.top)+"px;width:"+q.width+"px;height:"+q.height+"px";
     p.all.querySelector(".hp-sheet").style.visibility="hidden";p.all.appendChild(c);c.scrollTop=back.scrollTop;back.style.visibility="hidden";
   }
   t.style.visibility="hidden";
@@ -161,5 +190,5 @@ function glide(from,to,speed,f,end){
     if(Math.abs(x-to)<.4&&Math.abs(v)<6){f(to);end()}else{f(x);requestAnimationFrame(step)}
   });
 }
-window.Motion={calm:calm,SNAP:SNAP,QUICK:QUICK,buzz:buzz,run:run,tear:tear,arrive:arrive,stamp:stamp,count:count,before:before,after:after,choose:choose,glide:glide};
+window.Motion={calm:calm,SNAP:SNAP,QUICK:QUICK,buzz:buzz,run:run,tear:tear,crack:crack,splinter:splinter,arrive:arrive,stamp:stamp,count:count,before:before,after:after,choose:choose,glide:glide};
 })();

@@ -350,3 +350,40 @@ input[type=file]::file-selector-button{border-radius:7px}.copy{gap:8px}
 /* What unfolds does so at its own height. */
 @supports(interpolate-size:allow-keywords){@media(prefers-reduced-motion:no-preference){:root{interpolate-size:allow-keywords}
 details::details-content{height:0;overflow:clip;opacity:0;transition:height .2s var(--snap),opacity .12s,content-visibility .2s allow-discrete}details[open]::details-content{height:auto;opacity:1}.fold>summary::after{transition:transform var(--quick) var(--snap)}}}
+
+/* Glass: sheets are sandblasted, tinted glass. Light comes through, so the colour runs from one
+   hue to its neighbour, the edge catches light and the shadow is coloured. Matt: no reflections. */
+.hp-ticket,.hp-line,.hp-slip,.kinds,.sign,.tiles a,.show,.next{--g:var(--gp,var(--st,var(--paper)));--gk:var(--gi,var(--si,var(--ink)));
+  --clear:oklch(from var(--g) .82 c h);
+  --glass:radial-gradient(110% 70% at 100% 0,color-mix(in oklab,var(--gk) 9%,transparent),transparent 70%),linear-gradient(155deg,oklch(from var(--g) l c calc(h + 22)),var(--g) 46%,oklch(from var(--g) l calc(c*1.08) calc(h - 30)));
+  --rim:inset 0 0 0 1px rgb(255 255 255/.28),inset 0 1.5px 0 rgb(255 255 255/.5)}
+.hp-sheet,.hp-line .hp-line-when,.hp-slip,.kinds,.sign>div,.tiles a,.show-sheet{background:var(--glass)}
+.guest .kinds{background:var(--ink)}
+[data-answer=no] .hp-sheet{background:var(--wall-bare)}
+.hp-sheet::after,.hp-line-when::after,.kinds::after,.sign>div::after,.show-sheet::after,.tiles a::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;border-radius:inherit;background:url(/static/sand.svg) 0 0/150px;mix-blend-mode:soft-light;opacity:.42}
+.tiles a{position:relative;isolation:isolate}
+.hp-sheet,.kinds,.sign>div,.show-sheet,.tiles a{box-shadow:var(--rim)}
+/* What lies behind the glass is out of focus. */
+.hp-motif{filter:blur(9px)}.hp-line-when .hp-motif{filter:blur(3px)}
+.hp-ticket,.show{filter:drop-shadow(0 1px 1px rgb(0 0 0/.10)) drop-shadow(0 10px 16px color-mix(in oklab,var(--g) 45%,rgb(0 0 0/.28)))}[data-answer=no]{filter:none}
+.sign>div,.tiles a{box-shadow:var(--rim),0 10px 22px -10px color-mix(in oklab,var(--g) 70%,#000)}
+/* The stubs are the same pane, only clearer. */
+.hp-stubs>.hp-stub,.show .hp-stub{background:linear-gradient(170deg,color-mix(in oklab,var(--clear) 16%,var(--paper)),color-mix(in oklab,var(--clear) 34%,var(--paper)));box-shadow:inset 0 -1px 0 rgb(255 255 255/.5)}
+.hp-stubs>.hp-stub+.hp-stub{border-left-color:color-mix(in oklab,var(--g) 40%,transparent)}
+.hp-stub[value=yes]:is(:active,.hp-pull,.hp-torn),.show .hp-stub[aria-pressed=true]{background:linear-gradient(155deg,oklch(from var(--tear) l c calc(h + 14)),var(--tear) 60%,oklch(from var(--tear) l c calc(h - 18)));color:var(--on-tear)}
+/* Loose glass lets through what it flies over. */
+.hp-loose-paper{filter:drop-shadow(0 8px 14px rgb(0 0 0/.22))}
+/* Keys: a clear matt pane. */
+:is(.hp-btn:not([data-main]),.tools a,.tools button,.bar nav a:not(.wide),.hp-togs:not(.wrap),.view,.heart:not(.sign .heart),.choice span){background:color-mix(in srgb,var(--paper) 68%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--paper) 80%,transparent),0 1px 2px rgb(0 0 0/.08),0 6px 16px -8px rgb(0 0 0/.22)}
+.choice input:checked+span{background:var(--ink)}
+/* The light on the wall has two colours, like behind a window. */
+.lit body{background:radial-gradient(90% 420px at 100% 500px,oklch(from var(--flood) l calc(c*1.1) calc(h - 38)),transparent),linear-gradient(var(--flood),var(--wall) 900px) var(--wall) no-repeat;background-size:100% 900px;background-repeat:no-repeat}
+.next::before{border-radius:4px;background:var(--glass)}
+/* A crack: a bright line with its shadow, drawn as far as --open. */
+.crack{position:absolute;z-index:49;overflow:visible;pointer-events:none;fill:none;stroke:#fff;stroke-width:1.4;stroke-dasharray:1;stroke-linejoin:bevel}
+.crack path{stroke-dashoffset:calc(1 - var(--open,0))}.crack path:first-child{stroke:rgb(0 0 0/.55);stroke-width:2.4;transform:translateY(1px)}
+.splinter{position:fixed;z-index:51;pointer-events:none;background-image:linear-gradient(135deg,rgb(255 255 255/.75),transparent 60%)}
+/* The back is milk glass with a breath of the same tint. */
+.disc-about{background:linear-gradient(165deg,color-mix(in oklab,var(--flood,var(--paper)) 14%,var(--paper)),color-mix(in oklab,var(--flood,var(--paper)) 30%,var(--paper)))}
+/* A heart on a sign is cut into its glass. */
+.sign .heart{background:rgb(255 255 255/.16);box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 24%,transparent)}

@@ -58,7 +58,7 @@ Every club has a "Clubnight". What differs are the people, so they are the headl
 
 ## Shape and space
 
-- **Paper is flat and cut straight** (`radius`, 4px). It has one soft shadow that follows its outline, holes and torn edges included. No sheen, no grain, no bevels: the material shows in what paper does, not in how it is painted.
+- **A sheet is sandblasted, tinted glass** (`radius`, 4px, cut straight). Its colour runs from one neighbouring hue to the other at the same lightness, so text keeps its contrast (4.5:1 at every stop where the guest's own colours reach it). It has a fine matt grain, an edge that catches the light, and a shadow in its own colour. Shapes on it lie behind the glass and are out of focus. No reflections, no shine: matt is what keeps it readable. The stubs are the same pane, only clearer. Where this file says paper, it means the colour and the size of a sheet.
 - **Keys have round corners** (`radius-key`, 10px). Buttons, choices, tools, hearts and fields are clear surfaces with a hairline and a small shadow (`key`). They give way under the finger (scale 0.97). Straight is paper, round is a key, so the two are never mixed up. No circles.
 - **Choices share one strip**, the chosen one is filled with `ink`.
 - No outlines. Separate things by gaps: `fold` (12px) between sheets, 10px between rows.
@@ -71,13 +71,13 @@ Every club has a "Clubnight". What differs are the people, so they are the headl
 
 ## Motion
 
-Between hand and screen: **card, not rubber.** What a finger throws keeps its speed and falls. What the page does on its own is off at once and stops firmly. Nothing bounces, wobbles or swings past its place. Code in `motion.js`; the tokens are `--snap` (the curve), `--quick` (120ms, small things) and `--move` (240ms, things that travel). Only what is thrown or opened takes longer.
+Between hand and screen: **glass, not rubber.** It does not bend. It holds, a crack runs along the holes, and it is off at once, with a few splinters. What a finger throws keeps its speed and falls. What the page does on its own is off at once and stops firmly. Nothing bounces, wobbles or swings past its place. Code in `motion.js`; the tokens are `--snap` (the curve), `--quick` (120ms, small things) and `--move` (240ms, things that travel). Only what is thrown or opened takes longer.
 
 | Move | When | How |
 | --- | --- | --- |
-| Tear | you tap a stub | it gives way hole by hole in four steps, 120ms, then flies: a yes to "Dabei" in the menu, a no drops |
-| Pull | you drag a stub on A4 or A5 | holds for 28px, gives way hole by hole, comes loose with a short vibration and leaves with the speed of the finger; too short, it is back at once |
-| Stamp | an answer is in | the word hits the paper, 120ms |
+| Break | you tap a stub | a bright crack runs from hole to hole in five steps, 90ms, then it is off with a few splinters and flies: a yes to "Dabei" in the menu, a no drops |
+| Pull | you drag a stub on A4 or A5 | it holds still for 28px while the crack follows the finger, then breaks off with a short vibration and leaves with the speed of the finger; too short, it is back at once |
+| Stamp | an answer is in | the word hits the sheet, 120ms |
 | Hang | you answer maybe | the stub tears and stops at 7 degrees |
 | Pile | you answer in Discover | the rest of the sheet leaves, whichever side is up (yes up, maybe aside, no down); the next one is there already and moves up by the thickness of the pile |
 | Turn | you turn a poster over | it follows the finger, keeps its speed, darkens while it is turned from the light and stops flat |
