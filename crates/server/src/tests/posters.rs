@@ -5,7 +5,7 @@ use axum::response::IntoResponse;
 
 /// A page with a poster on it, and a model that reads and sees. Counts how often it was shown
 /// a picture. `limits`: it knows `max_tokens`.
-async fn gallery(seen: &'static str, limits: bool) -> (String, Arc<Mutex<usize>>) {
+pub(super) async fn gallery(seen: &'static str, limits: bool) -> (String, Arc<Mutex<usize>>) {
     let looked = Arc::new(Mutex::new(0));
     let count = looked.clone();
     let mut png = std::io::Cursor::new(Vec::new());
@@ -41,7 +41,7 @@ async fn gallery(seen: &'static str, limits: bool) -> (String, Arc<Mutex<usize>>
     (address, looked)
 }
 
-async fn lotte(address: &str) -> (App, i64) {
+pub(super) async fn lotte(address: &str) -> (App, i64) {
     let model = format!("{address}/v1");
     let app = app(|c| (c.llm_url, c.llm_model) = (Some(model), Some("m".into()))).await;
     started(&app).await;

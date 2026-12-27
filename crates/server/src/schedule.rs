@@ -230,7 +230,7 @@ pub fn start(app: App) {
 }
 
 /// Channels to read now. If only the model was away, the page is not to blame and has its turn
-/// again after an hour. Organisers are read again when somebody lives elsewhere now: what was too
+/// again after an hour. If the questions had run out, it has its turn once there are some. Organisers are read again when somebody lives elsewhere now: what was too
 /// far away may be near.
 pub async fn due(app: &App, now: DateTime<Utc>) -> anyhow::Result<Vec<Channel>> {
     let mut due = app.store.due_channels(now).await?;
@@ -239,6 +239,14 @@ pub async fn due(app: &App, now: DateTime<Utc>) -> anyhow::Result<Vec<Channel>> 
             .is_none_or(|t| now - t >= chrono::Duration::hours(1))
     };
     for c in app.store.channels().await? {
+        let error = c.last_error.as_deref().filter(|_| c.last_run.is_some());
+        if let Some(again) = agent::due_again(app, error).await? {
+            due.retain(|d| d.id != c.id);
+            if again && c.enabled && c.is_own() {
+                due.push(c);
+            }
+            continue;
+        }
         let outage = c.last_error.as_deref().is_some_and(ReadError::is_outage);
         // Only if the last look was one of ours that went well; others leave no such mark.
         let hash = c.raw_hash.as_deref().filter(|h| h.contains(" for "));
@@ -299,6 +307,7 @@ pub async fn read(
                     .and_then(|h| h.strip_suffix(reach.as_str())),
                 rules: Some(&channel.rules),
                 claim: Some(claim),
+                cause: agent::Cause::programme(&channel.venue_id),
                 ..agent::Memory::default()
             };
             let venue = app

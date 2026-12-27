@@ -2,8 +2,10 @@
 //! it is them, and the button to search.
 
 use super::artists::link_name;
+use crate::agent::Share;
 use crate::auth::Curator;
 use crate::error::{AppError, Result};
+use crate::reader::Period;
 use crate::{agent, labels, profile, App};
 use axum::extract::{Path, State};
 use axum::response::Redirect;
@@ -45,9 +47,10 @@ pub async fn portrait(app: &App, id: i64) -> Result<Portrait> {
     };
     let state = match (p.asked, app.model()) {
         (true, None) => "Wartet auf ein Sprachmodell.".into(),
-        (true, Some(m)) if p.next_at <= now => match agent::used_today(app).await? >= m.limit {
-            true => "Wartet bis morgen, das Tageslimit für das Sprachmodell ist erreicht.".into(),
-            false => "Wird gerade gesucht. Das kann ein paar Minuten dauern.".into(),
+        (true, Some(m)) if p.next_at <= now => match agent::used_up(app, &m, Share::All).await? {
+            Some(Period::Day) => format!("Wartet bis morgen. {}.", Period::Day.used_up()),
+            Some(Period::Week) => format!("Wartet bis Montag. {}.", Period::Week.used_up()),
+            None => "Wird gerade gesucht. Das kann ein paar Minuten dauern.".into(),
         },
         (true, _) | (_, _) if !p.note.is_empty() => format!("{}.", p.note.trim_end_matches('.')),
         _ if p.state == "none" => match p.how.as_str() {
