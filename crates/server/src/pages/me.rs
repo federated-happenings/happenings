@@ -7,7 +7,7 @@ use crate::auth::Me;
 use crate::community::{self, Community};
 use crate::error::{AppError, Result};
 use crate::present::{Person, Poster, Presenter, Ticket, World, CITY_RADIUS_KM};
-use crate::{geocode, labels, network, whereabouts, App};
+use crate::{geocode, labels, listens, network, whereabouts, App};
 use askama::Template;
 use axum::extract::{Path, Query, State};
 use axum::http::HeaderMap;
@@ -199,6 +199,57 @@ pub async fn weight(
     Ok(Redirect::to("/einstellungen/geschmack"))
 }
 
+/// Whom they listen to, as a music service says.
+struct Ears {
+    account: String,
+    /// "gelesen vor 2 Tagen"
+    read: String,
+    error: String,
+    top: Vec<String>,
+}
+
+/// So many names show that it worked.
+const TOP: usize = 12;
+
+async fn ears(app: &App, person: &Person) -> Result<Option<Ears>> {
+    if app.config.listenbrainz_url.is_none() {
+        return Ok(None);
+    }
+    let id = person.profile.id;
+    let source = app.store.taste_source(id, listens::LISTENBRAINZ).await?;
+    let heard = app.store.heard(id).await?;
+    let read = source.as_ref().and_then(|s| s.read_at);
+    Ok(Some(Ears {
+        read: read.map(labels::ago).unwrap_or_default(),
+        error: source
+            .as_ref()
+            .and_then(|s| s.error.clone())
+            .unwrap_or_default(),
+        account: source.map(|s| s.account).unwrap_or_default(),
+        top: heard.into_iter().take(TOP).map(|h| h.name).collect(),
+    }))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ListensForm {
+    account: String,
+}
+
+/// Read at once, so that people see whether the name is right.
+pub async fn listens(
+    State(app): State<App>,
+    Me(me): Me,
+    Form(f): Form<ListensForm>,
+) -> Result<Redirect> {
+    let account: String = f.account.trim().chars().take(80).collect();
+    let service = listens::LISTENBRAINZ;
+    app.store.set_taste_source(me.id, service, &account).await?;
+    if let Some(source) = app.store.taste_source(me.id, service).await? {
+        listens::read(&app, &source).await?;
+    }
+    Ok(Redirect::to("/einstellungen/geschmack#hoeren"))
+}
+
 #[derive(Template)]
 #[template(path = "pages/settings.html")]
 struct SettingsPage {
@@ -215,6 +266,8 @@ struct SettingsPage {
     /// Name, name in addresses, radius and days.
     cities: Vec<(String, String, String)>,
     /// What their answers say they like, and what not.
+    /// `None`: this instance asks no music service.
+    ears: Option<Ears>,
     leanings: Vec<(&'static str, &'static str, Vec<Leaning>)>,
     /// What hangs first on the wall, to show what a choice does.
     sample: Vec<Ticket>,
@@ -354,6 +407,7 @@ async fn show(app: &App, me: Profile, key: &str, saved: bool) -> Result<Html<Str
     let s = person.profile.settings.clone();
     let today = Utc::now().with_timezone(&app.config.tz).date_naive();
     html(&SettingsPage {
+        ears: ears(app, &person).await?,
         leanings: leanings(&person),
         page,
         section: section.into(),

@@ -139,6 +139,7 @@ pub fn cause(c: &Cause) -> String {
         Cause::FollowsArtist(name) => ended(format!("Du folgst {name}")),
         Cause::FollowsVenue(name) => ended(format!("Du folgst {name}")),
         Cause::SawArtist(name) => format!("Du hast {name} schon gesehen."),
+        Cause::Hears(name) => format!("Du hörst viel {name}."),
         Cause::LikedHere(name) => format!("Bei {name} hat dir schon eine Ausstellung gefallen."),
         Cause::Answers(o) => answers(o),
         Cause::Near(1) => "Zu Fuß ist es eine Minute.".into(),

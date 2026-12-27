@@ -54,10 +54,6 @@ Besides invitations there are reminders (`reminders.rs`): two weeks before an ex
 | `event` | id, title, schema_type, start, end, venue_id, status, short_description, url, ticket_url, offers, door_time, sales (ADR 0030), network_id, visibility, profile_id: who entered it (ADR 0027), created_at |
 | `event_artist` | event_id, artist_id, role |
 | `tag`, `event_tag` | free tags (outdoor, family, free) |
-| `genre` | id, name, parent_id, schema_type, musicbrainz_genre |
-| `artist_genre` | artist_id, genre_id, weight, source |
-| `venue_genre` | venue_id, genre_id, weight |
-| `event_genre` | event_id, genre_id, origin (source, artist, venue, llm) |
 | `source` / `channel` | id, venue_id, kind, url, extractor, recipe, interval, last_run, tdm_reservation, share; rules of the people who look after it: only_with, cities, hint, roams, pictures (ADR 0029) |
 | `channel_recipe` | channel_id, used, proposal, state (again, open, refused, failed), events and missing of the test run, note, model (ADR 0041) |
 | `observation` | id, channel_id, event_id, raw_hash, extract_json, extractor, model, confidence, observed_at, echo: a second entry of the same source, was: event before a merger (ADR 0032) |
@@ -70,7 +66,8 @@ Besides invitations there are reminders (`reminders.rs`): two weeks before an ex
 | `merged` | old_id, event_id: where the number of a merged event leads |
 | `profile` | name, secret, is_owner, settings; `follow`, `feedback`, `weight` and `invitation` belong to one |
 | `follow` | target_type (venue, artist, tag, area), target_id, priority |
-| `taste` | artist_id, score, plugin, period |
+| `taste_source` | plugin (the music service), account, next_at, read_at, error |
+| `taste` | plugin, place (0 is whom they hear most), name, mbid, listens |
 | `feedback` | event_id, answer, channel, answered_at |
 | `mute` | words in titles one person does not want to see, at a venue_id or everywhere |
 | `reminded` | event_id, what (last day, sale, artist), sent_at: what one person was reminded of by mail |
@@ -79,7 +76,7 @@ Besides invitations there are reminders (`reminders.rs`): two weeks before an ex
 | `saw` | event_id, artist_id: whom somebody saw on stage |
 | `peer` | actor_id, kind (friend, instance), trust, muted |
 
-**Genre inheritance:** genres named by the source apply; otherwise the headliners' genres; otherwise the venue profile. `origin` makes suggestions explainable.
+**Genre inheritance:** genres named by the page or the text of an event apply; otherwise those of its artists. They are worked out when needed, and which genre belongs to which is a list in the code ([ADR 0042](adr/0042-a-small-tree-of-genres.md)).
 
 ## Plugin system
 

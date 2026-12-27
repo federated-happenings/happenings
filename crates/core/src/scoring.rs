@@ -14,6 +14,8 @@ pub enum Cause {
     FollowsVenue(String),
     /// Saw them on stage before.
     SawArtist(String),
+    /// Among those they listen to most.
+    Hears(String),
     /// What earlier answers say about something this event has.
     Answers(Opinion),
     /// An exhibition at this venue was good.
@@ -44,6 +46,8 @@ pub struct Signals {
     pub artists_followed: Vec<(i64, String)>,
     /// Seen on stage, but not followed.
     pub artists_seen: Vec<(i64, String)>,
+    /// Whom they listen to, but do not follow, and how much: 1 is the most.
+    pub artists_heard: Vec<(i64, String, f64)>,
     /// What earlier answers say, with the keys of [`crate::learning::Learned::about`].
     pub answers: Vec<(String, Opinion)>,
     pub km: Option<f64>,
@@ -73,6 +77,16 @@ pub fn reasons(s: &Signals, weights: &Weights) -> Vec<Reason> {
     // At a festival people see many. One of them says something, ten do not say ten times more.
     for (id, name) in s.artists_seen.iter().take(2) {
         add(format!("saw:{id}"), 12.0, Cause::SawArtist(name.clone()));
+    }
+    let mut heard: Vec<_> = s.artists_heard.iter().collect();
+    heard.sort_by(|a, b| b.2.total_cmp(&a.2));
+    for (id, name, much) in heard.into_iter().take(2) {
+        // Never as much as a heart, which somebody gave on purpose.
+        add(
+            format!("hears:{id}"),
+            12.0 + 18.0 * much,
+            Cause::Hears(name.clone()),
+        );
     }
     if let (true, Some((id, name))) = (s.follows_venue, &s.venue) {
         add(

@@ -4,6 +4,7 @@
 //! Every page and every partial answer uses the same ones.
 
 use crate::area::{Area, Spot};
+use crate::listens::Ears;
 use crate::taste::Taste;
 use crate::{labels, App};
 use askama::filters::HtmlSafe;
@@ -149,6 +150,7 @@ pub struct Person {
     /// How far they look around. Only where they browse: everything else keeps to the radius.
     area: Area,
     pub taste: Taste,
+    ears: Ears,
 }
 
 impl Person {
@@ -165,6 +167,7 @@ impl Person {
             liked_places: app.store.liked_places(id).await?,
             visiting: None,
             area: Area::Near,
+            ears: Ears::load(app, id).await?,
             taste: Taste::load(app, id, Utc::now()).await?,
             profile,
         })
@@ -299,6 +302,12 @@ impl Person {
                 .filter(|a| !self.follows.artists.contains(&a.id))
                 .filter(|a| self.saw.iter().any(|s| s.1 == a.id))
                 .map(|a| (a.id, a.name.clone()))
+                .collect(),
+            artists_heard: e
+                .artists
+                .iter()
+                .filter(|a| !self.follows.artists.contains(&a.id))
+                .filter_map(|a| Some((a.id, a.name.clone(), self.ears.hear(a)?)))
                 .collect(),
             organisers_followed: e
                 .organisers
@@ -916,7 +925,7 @@ impl Presenter<'_> {
 
     pub fn line(&self, e: &EventRow) -> Line {
         let known = |c: &Cause| match c {
-            Cause::FollowsArtist(_) | Cause::SawArtist(_) => self.host.is_none(),
+            Cause::FollowsArtist(_) | Cause::SawArtist(_) | Cause::Hears(_) => self.host.is_none(),
             Cause::FollowsVenue(_) => true,
             _ => false,
         };
@@ -926,6 +935,7 @@ impl Presenter<'_> {
             p: self.poster(e),
             why: why.map(|r| match &r.cause {
                 Cause::SawArtist(name) => format!("Du hast {name} schon gesehen"),
+                Cause::Hears(name) => format!("Du hörst viel {name}"),
                 Cause::FollowsArtist(name) | Cause::FollowsVenue(name) => {
                     format!("Du folgst {name}")
                 }
