@@ -84,6 +84,27 @@ git pull && docker compose up -d --build   # migrations run by themselves
 docker compose down -v                     # removes everything, including the database
 ```
 
+### Copies before an update
+
+When a new version has to change the database, it first writes a copy to `backups/` in the data volume, for example `happenings-20261227T145239Z-schema-26.db`. That also covers updates that come by themselves at night. Without a copy nothing is changed: if there is no space for one, the program stops and its log says why.
+
+Starts that change nothing make no copy. The last three stay, older ones are deleted once an update went well. They hold everything the database holds, and have the same file permissions. They are on the same disk, so they help against a bad update, not against a broken disk: keep making copies elsewhere.
+
+**Going back** loses everything since the copy, and needs the version from before the update, because the new one would update the copy again. With the release image:
+
+```sh
+docker compose -f docker-compose.release.yml stop
+docker run --rm -v happenings_data:/data alpine ls -l /data/backups                # choose one
+docker run --rm -v happenings_data:/data alpine sh -ec '
+  cp /data/happenings.db /data/backups/before-going-back.db
+  if [ -e /data/happenings.db-wal ]; then cp /data/happenings.db-wal /data/backups/before-going-back.db-wal; fi
+  cp /data/backups/happenings-20261227T145239Z-schema-26.db /data/happenings.db
+  rm -f /data/happenings.db-wal /data/happenings.db-shm'
+HAPPENINGS_VERSION=0.12.0 docker compose -f docker-compose.release.yml up -d
+```
+
+The two files that are removed belong to the database that is replaced and would damage the older one. Keep `HAPPENINGS_VERSION` in `.env` until a fixed version is out, or the next update brings the same one again. `before-going-back.db` is never deleted by the program; remove it when all is well.
+
 ### Without building: the release image
 
 Every release (a tag like `v0.12.0`) publishes an image for amd64 and arm64 to `ghcr.io/federated-happenings/happenings`. [docker-compose.release.yml](../docker-compose.release.yml) runs it, so the machine never compiles anything:

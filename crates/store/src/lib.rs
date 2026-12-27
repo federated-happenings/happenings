@@ -5,6 +5,7 @@
 //! and [`exchange`]. The matching stage in [`Store::observe`] and its second stage in [`pairs`] are the only writers of events.
 
 mod accounts;
+mod backup;
 mod events;
 mod exchange;
 mod houses;
@@ -42,6 +43,10 @@ pub enum StoreError {
     Database(#[from] sqlx::Error),
     #[error("migration: {0}")]
     Migration(#[from] sqlx::migrate::MigrateError),
+    #[error(
+        "no copy of the database could be made before the update, so nothing was changed: {0}"
+    )]
+    Backup(std::io::Error),
     #[error("stored JSON: {0}")]
     Json(#[from] serde_json::Error),
 }
@@ -54,6 +59,8 @@ pub struct Store {
 }
 
 impl Store {
+    /// Opens or creates the file. If an update has to change it, a copy is made first, in
+    /// `backups` beside it.
     pub async fn open(path: &Path) -> Result<Self> {
         let options = SqliteConnectOptions::new()
             .filename(path)
@@ -64,7 +71,12 @@ impl Store {
             // as migrations, need a scratch file otherwise and fail.
             .pragma("temp_store", "MEMORY")
             .busy_timeout(std::time::Duration::from_secs(10));
-        Self::connect(SqlitePoolOptions::new().max_connections(4), options).await
+        let db = SqlitePoolOptions::new()
+            .max_connections(4)
+            .connect_with(options)
+            .await?;
+        backup::migrate(&db, path, &sqlx::migrate!()).await?;
+        Ok(Store { db })
     }
 
     /// An empty database that disappears with the process. For tests.
@@ -73,15 +85,12 @@ impl Store {
             .in_memory(true)
             .foreign_keys(true);
         // Every connection to :memory: is its own database, so there must be exactly one.
-        let pool = SqlitePoolOptions::new()
+        let db = SqlitePoolOptions::new()
             .max_connections(1)
             .idle_timeout(None)
-            .max_lifetime(None);
-        Self::connect(pool, options).await
-    }
-
-    async fn connect(pool: SqlitePoolOptions, options: SqliteConnectOptions) -> Result<Self> {
-        let db = pool.connect_with(options).await?;
+            .max_lifetime(None)
+            .connect_with(options)
+            .await?;
         sqlx::migrate!().run(&db).await?;
         Ok(Store { db })
     }
