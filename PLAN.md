@@ -70,7 +70,7 @@ All tasks are listed in [docs/roadmap/issues.tsv](docs/roadmap/issues.tsv). `scr
 - Visibility levels and circles
 - Friends and RSVP sharing
 - Fediverse bridge
-- Venue suggestions
+- Venue suggestions (done, ADR 0033)
 
 ## Phase 5 · Instagram
 

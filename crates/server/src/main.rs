@@ -30,6 +30,7 @@ mod publish;
 mod reader;
 mod research;
 mod schedule;
+mod scout;
 mod share;
 mod style;
 #[cfg(test)]

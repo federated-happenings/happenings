@@ -3,6 +3,7 @@
 use crate::progress::Step;
 use chrono::{DateTime, NaiveDate, Utc};
 use chrono_tz::Tz;
+use happenings_core::affinity::Tie;
 use happenings_core::look::Face;
 use happenings_core::scoring::Cause;
 use happenings_core::{Sale, SchemaType, Stock};
@@ -132,6 +133,30 @@ pub fn cause(c: &Cause, kind: SchemaType) -> String {
         Cause::Near(m) => format!("Zu Fuß sind es {m} Minuten."),
         Cause::Far => "Liegt außerhalb deines Umkreises. Es hängt hier, weil du folgst.".into(),
     }
+}
+
+/// Why a venue could be something for somebody.
+pub fn tie(t: &Tie) -> String {
+    match t {
+        Tie::Follows(names) => ended(format!("Du folgst {}", people(names, 2))),
+        Tie::Shares(names, at) => ended(format!("Auch bei {at}: {}", people(names, 2))),
+        Tie::Genres(names) => format!("Viel {}, wie bei deinen Orten.", names.join(" und ")),
+        Tie::Kind(k) => format!("Oft {}, wie bei deinen Orten.", self::kind(*k)),
+    }
+}
+
+/// A house as the map calls it, and a venue of that kind the person follows.
+pub fn house(sort: &str, like: &str) -> String {
+    let word = match sort {
+        "nightclub" => "Club",
+        "music_venue" => "Konzertort",
+        "theatre" => "Theater",
+        "cinema" => "Kino",
+        "museum" => "Museum",
+        "gallery" => "Galerie",
+        _ => "Kulturzentrum",
+    };
+    ended(format!("{word}, passt zu {like}"))
 }
 
 pub fn extractor(e: &str) -> &'static str {

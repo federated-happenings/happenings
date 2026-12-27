@@ -4,6 +4,7 @@ use crate::{Result, Store};
 use chrono::{DateTime, Utc};
 use happenings_core::Details;
 use sqlx::FromRow;
+use std::collections::HashMap;
 
 #[derive(Debug, Clone, FromRow)]
 pub struct Job {
@@ -95,6 +96,16 @@ impl Store {
             .bind(event)
             .fetch_optional(&self.db)
             .await?)
+    }
+
+    /// Genres as the events' own pages name them, one per line.
+    pub async fn researched_genres(&self) -> Result<HashMap<i64, String>> {
+        let rows: Vec<(i64, String)> = sqlx::query_as(
+            "SELECT event_id, genres FROM research WHERE state = 'done' AND genres != ''",
+        )
+        .fetch_all(&self.db)
+        .await?;
+        Ok(rows.into_iter().collect())
     }
 
     /// Found out for another date of the same event on the same page.

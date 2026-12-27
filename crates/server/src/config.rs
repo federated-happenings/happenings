@@ -59,6 +59,8 @@ pub struct Config {
     pub geocoder_url: String,
     /// API of MusicBrainz or a mirror; `off` asks nobody.
     pub musicbrainz_url: Option<String>,
+    /// Knows which clubs, theatres and museums are around (Overpass API); `off` asks nobody.
+    pub places_url: Option<String>,
     pub home: Option<(f64, f64)>,
     pub radius_km: Option<f64>,
     pub smtp_url: Option<String>,
@@ -141,6 +143,11 @@ impl Config {
                 var("MUSICBRAINZ_URL").unwrap_or_else(|| "https://musicbrainz.org/ws/2".into()),
             )
             .filter(|u| u != "off"),
+            places_url: Some(
+                var("PLACES_URL")
+                    .unwrap_or_else(|| "https://overpass-api.de/api/interpreter".into()),
+            )
+            .filter(|u| u != "off"),
             home: parsed("HOME_LAT")?.zip(parsed("HOME_LON")?),
             radius_km: parsed("RADIUS_KM")?,
             smtp_url: var("SMTP_URL"),
@@ -180,6 +187,7 @@ impl Config {
             allow_private: true,
             geocoder_url: "http://127.0.0.1:9/".into(),
             musicbrainz_url: None,
+            places_url: None,
             home: None,
             radius_km: None,
             smtp_url: None,

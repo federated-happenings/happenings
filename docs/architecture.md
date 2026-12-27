@@ -19,6 +19,7 @@ One Rust service in Docker: source plugins deliver event candidates, a matching 
 5. **Entities:** artists get MusicBrainz IDs, venues OSM or Wikidata IDs.
 6. **Enrichment:** plugins attach annotations in their own namespace (e.g. `sdg`).
 7. **Scoring:** explainable features (artist affinity, genre, followed venue, distance, friends, past answers) plus embedding similarity to your accepted events (local model, stored in sqlite-vec).
+   Venues to follow are suggested the same way, by what is on there ([ADR 0033](adr/0033-suggested-venues.md)).
 8. **Outputs:** home page, iCal feeds, invitations via iMIP, later the event network and a Fediverse bridge.
 9. **Configuration:** `.env` plus TOML for the instance, settings in the database for each person. The owner signs in with the admin token, others with a personal link ([ADR 0014](adr/0014-profiles-by-link.md)). Shared instances can switch on accounts with roles, passkeys and links by mail ([ADR 0021](adr/0021-accounts-same-program.md)).
 10. **Web UI:** server-rendered components ([ADR 0015](adr/0015-server-rendered-components.md)), designed after [DESIGN.md](../DESIGN.md).

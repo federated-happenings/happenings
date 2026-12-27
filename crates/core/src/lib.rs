@@ -4,6 +4,7 @@
 //! [`EventCandidate`]s; only the matching stage turns them into stored events (ADR 0007).
 
 pub mod address;
+pub mod affinity;
 pub mod billing;
 pub mod choice;
 pub mod classify;

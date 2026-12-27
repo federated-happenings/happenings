@@ -23,6 +23,7 @@ mod mutes;
 mod posters;
 mod sources;
 mod tickets;
+mod tips;
 mod wall;
 mod whereabouts;
 

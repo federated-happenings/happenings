@@ -102,6 +102,7 @@ pub fn router(store: Store, settings: Settings) -> Router {
         .route("/favicon.ico", get(event::favicon))
         .route("/net/v1/deliver", post(deliver))
         .route("/net/v1/instances", get(instances))
+        .route("/net/v1/venues", get(venues))
         .route("/net/v1/offers", get(offers))
         .route("/net/v1/wishes/{key}", get(wishes))
         .route("/net/v1/answers/{key}", get(answers))
@@ -234,6 +235,23 @@ async fn records(
 
 async fn instances(State(app): State<App>, Query(ask): Query<Ask>) -> Result<Response> {
     Ok(Json(app.store.neighbours(ask.area()).await?).into_response())
+}
+
+#[derive(Deserialize)]
+struct Around {
+    near: String,
+    /// Key of whoever asks: they know their own venues.
+    #[serde(default)]
+    but: String,
+}
+
+/// Venues in an area and what is on there (ADR 0033). Which of them fit somebody is worked out
+/// by whoever asks; nothing about that person comes here.
+async fn venues(State(app): State<App>, Query(q): Query<Around>) -> Result<Response> {
+    let Ok(area) = q.near.parse() else {
+        return Ok(StatusCode::BAD_REQUEST.into_response());
+    };
+    Ok(Json(app.store.venues(area, &q.but).await?).into_response())
 }
 
 // Instances that read for others (ADR 0022). Everything here is about public pages, so
@@ -443,7 +461,7 @@ mod tests {
     use axum::body::Body as Http;
     use axum::http::Request;
     use happenings_core::EventCandidate;
-    use happenings_network::{Identity, Signed, Snapshot, Venue};
+    use happenings_network::{Identity, Passed, Signed, Snapshot, Venue};
     use tower::ServiceExt;
 
     fn settings(open: bool) -> Settings {
@@ -594,6 +612,34 @@ mod tests {
         assert_eq!(status, StatusCode::BAD_REQUEST);
         let near = read(&r, "/net/v1/instances?near=51.3,7.2,50").await.1;
         assert!(near.contains(&tal.key()) && near.contains(r#""venues":1"#));
+    }
+
+    #[tokio::test]
+    async fn venues_come_with_what_is_on_there() {
+        let store = Store::in_memory().await.unwrap();
+        let r = router(store.clone(), settings(true));
+        let tal = Identity::from_seed(&"0a".repeat(32)).unwrap();
+        let mut all = vec![
+            say(&tal, "venue/a", 9, venue("Hof", 51.2)),
+            say(&tal, "venue/far", 9, venue("Kubus", 48.1)),
+            say(&tal, "event/far", 9, event("venue/far", "Weit weg")),
+        ];
+        all.extend((0..20).map(|i| {
+            let id = format!("event/{i}");
+            say(&tal, &id, 9, event("venue/a", "Chor"))
+        }));
+        send(&r, &tal, all).await;
+        let ask = |but: String| format!("/net/v1/venues?near=51.3,7.2,50&but={but}");
+        let told = |body: String| -> Vec<Passed> { serde_json::from_str(&body).unwrap() };
+        let found = told(read(&r, &ask(String::new())).await.1);
+        assert_eq!(found.len(), 13, "one venue, its next twelve events");
+        let first = found[0].signed.open(&tal.key()).unwrap();
+        assert!(matches!(first.body, Body::Venue(v) if v.name == "Hof"));
+        assert!(told(read(&r, &ask(tal.key())).await.1).is_empty());
+        let (status, _) = read(&r, "/net/v1/venues?near=hier").await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        store.set_state(&tal.key(), "waiting").await.unwrap();
+        assert!(told(read(&r, &ask(String::new())).await.1).is_empty());
     }
 
     #[tokio::test]

@@ -3,8 +3,8 @@
 use crate::progress::{Claim, Step};
 use crate::reader::ReadError;
 use crate::{
-    agent, demo, doubles, invites, lend, musicbrainz, network, plugins, publish, research, tour,
-    whereabouts, App,
+    agent, demo, doubles, invites, lend, musicbrainz, network, plugins, publish, research, scout,
+    tour, whereabouts, App,
 };
 use chrono::{DateTime, Utc};
 use happenings_core::EventCandidate;
@@ -119,6 +119,16 @@ pub fn start(app: App) {
                 tracing::error!("homes: {e:#}");
             }
             tokio::time::sleep(Duration::from_secs(6 * 3600)).await;
+        }
+    });
+    let scouting = app.clone();
+    tokio::spawn(async move {
+        loop {
+            if let Err(e) = scout::round(&scouting).await {
+                tracing::error!("venues around: {e:#}");
+            }
+            // Cheap unless it is time to ask, and whoever has just said where they live waits.
+            tokio::time::sleep(Duration::from_secs(60)).await;
         }
     });
     let tidying = app.clone();
