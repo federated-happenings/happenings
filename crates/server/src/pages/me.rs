@@ -1,16 +1,16 @@
 //! The person: what they said yes to, their settings and first start.
 
 use super::mutes::{self, Hidden};
-use super::{feeds, html, return_path, slug, Page};
+use super::{feeds, html, return_path, slug, wall, Page};
 use crate::auth::Me;
 use crate::community::{self, Community};
 use crate::error::{AppError, Result};
-use crate::present::{Person, Poster, Presenter, World, CITY_RADIUS_KM};
-use crate::{geocode, labels, whereabouts, App};
+use crate::present::{Person, Poster, Presenter, Ticket, World, CITY_RADIUS_KM};
+use crate::{geocode, labels, network, whereabouts, App};
 use askama::Template;
 use axum::extract::{Path, Query, State};
 use axum::http::HeaderMap;
-use axum::response::{Html, Redirect};
+use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::Form;
 use chrono::{NaiveDate, Utc};
 use happenings_core::{geo, Answer};
@@ -156,40 +156,50 @@ fn overlap(minutes: i64) -> Option<String> {
 #[template(path = "pages/settings.html")]
 struct SettingsPage {
     page: Page,
-    /// Which one is open; empty shows the list.
+    /// Which one is open, and its name.
     section: String,
+    label: &'static str,
     s: Settings,
     saved: bool,
     place_unknown: bool,
     mail: bool,
     feed: String,
-    artists: Vec<(i64, String)>,
-    venues: Vec<(String, String)>,
     hidden: Vec<Hidden>,
     /// Name, name in addresses, radius and days.
     cities: Vec<(String, String, String)>,
-    following: String,
-    name: String,
-    about: bool,
+    /// What hangs first on the wall, to show what a choice does.
+    sample: Vec<Ticket>,
 }
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct Saved {
-    gespeichert: Option<u8>,
+    pub gespeichert: Option<u8>,
 }
 
 pub async fn settings(State(app): State<App>, Me(me): Me) -> Result<Html<String>> {
     show(&app, me, "", false).await
 }
 
+/// Areas that moved. Following is done with the hearts under Orte.
+const MOVED: [(&str, &str); 4] = [
+    ("ort", "/einstellungen/wand"),
+    ("ausgeblendet", "/einstellungen/wand#ausgeblendet"),
+    ("folgst", "/orte"),
+    ("app", "/einstellungen/ansicht#app"),
+];
+
 pub async fn section(
     State(app): State<App>,
     Me(me): Me,
     Path(key): Path<String>,
     Query(q): Query<Saved>,
-) -> Result<Html<String>> {
-    show(&app, me, &key, q.gespeichert.is_some()).await
+) -> Result<Response> {
+    if let Some((_, to)) = MOVED.iter().find(|(old, _)| *old == key) {
+        return Ok(Redirect::permanent(to).into_response());
+    }
+    let page = show(&app, me, &key, q.gespeichert.is_some()).await?;
+    Ok(page.into_response())
 }
 
 fn city_line(c: &City, today: NaiveDate) -> (String, String, String) {
@@ -204,54 +214,111 @@ fn city_line(c: &City, today: NaiveDate) -> (String, String, String) {
     (c.name.clone(), slug(&c.name), about)
 }
 
+/// How each area stands, in a few words.
+async fn standing(app: &App, person: &Person, key: &str) -> Result<String> {
+    let s = &person.profile.settings;
+    Ok(match key {
+        "wand" => {
+            let mut all = vec![match s.place.is_empty() {
+                true => "Noch kein Ort".to_owned(),
+                false => format!("{}, {} km", s.place, s.radius_km),
+            }];
+            if !s.elsewhere.is_empty() {
+                all.push(labels::count(s.elsewhere.len(), "Stadt", "Städte"));
+            }
+            if !person.mutes.is_empty() {
+                all.push(format!("{} ausgeblendet", person.mutes.len()));
+            }
+            all.join(", ")
+        }
+        "ansicht" => {
+            let light = match s.theme.as_str() {
+                "tag" => "Tag",
+                "nacht" => "Nacht",
+                _ => "Hell oder dunkel wie das Gerät",
+            };
+            let quiet = if s.quiet { ", ruhige Farben" } else { "" };
+            format!("{light}{quiet}")
+        }
+        "kalender" => match app.mailer.is_some() && !s.invite_to.is_empty() {
+            true => format!("Einladungen an {}", s.invite_to),
+            false => "Abonnieren".into(),
+        },
+        "konto" => person.profile.name.clone(),
+        "betreiben" => network::name(app).await?,
+        "mitglieder" => {
+            let n = app.store.profiles().await?.len();
+            labels::count(n, "Person", "Personen")
+        }
+        "quellen" => {
+            let all = app.store.channels().await?;
+            let own = all.iter().filter(|c| c.is_own());
+            let stuck = own.clone().filter(|c| c.last_error.is_some()).count();
+            let all = labels::count(own.count(), "Quelle", "Quellen");
+            match stuck {
+                0 => all,
+                1 => format!("{all}, eine klemmt"),
+                n => format!("{all}, {n} klemmen"),
+            }
+        }
+        "agenten" => app.model().map_or("Aus".into(), |m| m.name.clone()),
+        "netzwerk" => {
+            let peers = match app.store.peers().await?.len() {
+                0 => "niemandem".into(),
+                n => labels::count(n, "Instanz", "Instanzen"),
+            };
+            let shares = network::sharing(app).await?;
+            format!(
+                "Folgt {peers}, teilt {}",
+                if shares { "mit" } else { "nicht" }
+            )
+        }
+        "plugins" => match app.store.plugins().await?.len() {
+            0 => "Keine".into(),
+            n => format!("{n} installiert"),
+        },
+        _ => String::new(),
+    })
+}
+
+/// Without a key: the list, and beside it the first area where there is room for both.
 async fn show(app: &App, me: Profile, key: &str, saved: bool) -> Result<Html<String>> {
     let feed = feeds::address(app, &me, "me");
     let person = Person::load(app, me).await?;
-    let mut page = Page::settings("Einstellungen", key, &person);
-    if key.is_empty() {
+    let list = key.is_empty();
+    let sample = wall::first(app, &person).await?;
+    let mut page = Page::section("Einstellungen", if list { "wand" } else { key }, &person)
+        .lit(&person, sample.first().and_then(|t| t.p.paper()));
+    // The others have their own addresses.
+    let open = page
+        .sections
+        .iter()
+        .find(|s| s.current && s.href.starts_with("/einstellungen/"))
+        .ok_or(AppError::NotFound)?;
+    let (section, label) = (open.key, open.label);
+    if list {
         page.back = None;
+        for s in &mut page.sections {
+            s.about = standing(app, &person, s.key).await?;
+        }
     } else {
-        // Account and running the instance have their own addresses.
-        page.title = page
-            .sections
-            .iter()
-            .find(|s| s.current && s.href.starts_with("/einstellungen/"))
-            .ok_or(AppError::NotFound)?
-            .label
-            .into();
+        page.title = label.into();
     }
-    let mut artists = Vec::new();
-    for id in &person.follows.artists {
-        artists.extend(app.store.artist(*id).await?.map(|a| (a.id, a.name)));
-    }
-    artists.sort_by(|a, b| a.1.cmp(&b.1));
     let world = World::load(app, Some(person.profile.id)).await?;
-    let followed = person.follows.venues.iter();
-    let mut venues: Vec<(String, String)> = followed
-        .filter_map(|id| Some((id.clone(), world.venue(id)?.name.clone())))
-        .collect();
-    venues.sort_by_key(|v| v.1.to_lowercase());
     let s = person.profile.settings.clone();
     let today = Utc::now().with_timezone(&app.config.tz).date_naive();
     html(&SettingsPage {
         page,
-        section: key.to_owned(),
+        section: section.into(),
+        label,
+        sample,
         hidden: mutes::hidden(&world, &person),
         cities: s.elsewhere.iter().map(|c| city_line(c, today)).collect(),
         saved,
         place_unknown: !s.place.is_empty() && s.lat.is_none(),
         mail: app.mailer.is_some(),
-        name: person.profile.name.clone(),
-        about: Community::load(app).await?.door(app) != community::Signup::Closed,
-        following: format!(
-            "{}, {}",
-            labels::count(venues.len(), "Ort", "Orte"),
-            labels::count(artists.len(), "Künstler*in", "Künstler*innen")
-        ),
-        venues,
         s,
         feed,
-        artists,
     })
 }
 
@@ -264,7 +331,7 @@ pub struct SettingsForm {
     radius_km: Option<f64>,
     theme: String,
     text: String,
-    quiet: Option<String>,
+    quiet: String,
     invite_to: String,
     suggest: Option<String>,
     weekly_cap: Option<i64>,
@@ -273,7 +340,7 @@ pub struct SettingsForm {
 async fn apply(app: &App, me: &mut Profile, f: SettingsForm) -> Result<()> {
     let s = &mut me.settings;
     match f.section.as_str() {
-        "ort" => {
+        "wand" => {
             let place = f.place.trim().chars().take(120).collect::<String>();
             if place != s.place || s.lat.is_none() {
                 let found = geocode::look(app, &place).await;
@@ -300,7 +367,7 @@ async fn apply(app: &App, me: &mut Profile, f: SettingsForm) -> Result<()> {
             };
             s.theme = pick(f.theme, &["auto", "tag", "nacht"], &s.theme);
             s.text = pick(f.text, &["s", "m", "l"], &s.text);
-            s.quiet = f.quiet.is_some();
+            s.quiet = !f.quiet.is_empty();
         }
         "kalender" => {
             let mail = f.invite_to.trim().to_owned();
@@ -332,7 +399,7 @@ pub async fn save_settings(
     Path(section): Path<String>,
     Form(mut f): Form<SettingsForm>,
 ) -> Result<Redirect> {
-    if !["ort", "ansicht", "kalender"].contains(&section.as_str()) {
+    if !["wand", "ansicht", "kalender"].contains(&section.as_str()) {
         return Err(AppError::NotFound);
     }
     f.section.clone_from(&section);
@@ -417,7 +484,7 @@ pub async fn add_city(
     Ok(Redirect::to(&if from_venue || f.hin.is_some() {
         there
     } else {
-        "/einstellungen/ort#staedte".into()
+        "/einstellungen/wand#staedte".into()
     }))
 }
 
@@ -428,7 +495,7 @@ pub async fn remove_city(
 ) -> Result<Redirect> {
     me.settings.elsewhere.retain(|c| c.name != f.name);
     app.store.save_settings(me.id, &me.settings).await?;
-    Ok(Redirect::to("/einstellungen/ort#staedte"))
+    Ok(Redirect::to("/einstellungen/wand#staedte"))
 }
 
 #[derive(Template)]

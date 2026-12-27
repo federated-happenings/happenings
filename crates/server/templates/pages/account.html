@@ -1,37 +1,30 @@
 {% extends "layout.html" %}
 {% import "components/macros.html" as ui %}
 {% block main %}
-<div class="narrow"><h1 class="m">Konto</h1>
+<div class="area"><h1 class="m">Konto</h1>
 {% if saved %}<p class="strip" role="status">Gespeichert</p>{% endif %}
 {% if new %}<p class="strip"><span>Willkommen, {{ name }}. Richte noch einen Weg herein ein, sonst kennt dich nur dieses Gerät.</span></p>{% endif %}
-<form class="stack-form" method="post" action="/konto/name"><label class="hp-field">Name<input name="name" value="{{ name }}" maxlength="40" required></label>
-<p class="hint">Du bist hier {{ role }}.</p>
-<div><button class="hp-btn"{% if !new %} data-main{% endif %}>Speichern</button></div></form>
-<h2 id="anmelden">Anmelden</h2>
-{% if no_door %}<p class="p">Diese Instanz hat keinen Zugangsschlüssel. Wer die Adresse erreicht, ist wie du angemeldet.</p>{% else %}
-{% if owner %}<p class="p" style="margin-bottom:12px">Mit dem Zugangsschlüssel kommst du immer herein. Ein Passkey ist bequemer.</p>{% endif %}
+<section class="set"><header><h2>Name</h2><p>Du bist hier {{ role }}.</p></header>
+<form class="stack-form" method="post" action="/konto/name"{% if !new %} data-auto{% endif %}><label class="hp-field">So nennen wir dich<input name="name" value="{{ name }}" maxlength="40" required></label>
+<div data-save><button class="hp-btn"{% if !new %} data-main{% endif %}>Speichern</button></div></form></section>
+<section class="set" id="anmelden"><header><h2>Anmelden</h2>{% if !no_door %}<p>Ein Passkey ist Fingerabdruck, Gesicht oder Bildschirmsperre. Es gibt kein Passwort.{% if owner %} Der Zugangsschlüssel geht immer.{% endif %}</p>{% endif %}</header>
+<div class="gap">{% if no_door %}<p class="p">Diese Instanz hat keinen Zugangsschlüssel. Wer die Adresse erreicht, ist wie du angemeldet.</p>{% else %}
 {% if !passkeys.is_empty() %}<div class="tight">{% for p in passkeys %}<div class="row"><div><b>{{ p.name }}</b><small>Passkey, {{ p.when }}</small></div><form class="inline" method="post" action="/konto/passkey/entfernen"><input type="hidden" name="id" value="{{ p.id }}"><button class="hp-btn" aria-label="Passkey entfernen: {{ p.name }}">Entfernen</button></form></div>{% endfor %}</div>{% endif %}
-{% if can_passkey %}<div data-passkey-box hidden style="margin-top:12px"><button type="button" class="hp-btn"{% if new || passkeys.is_empty() %} data-main{% endif %} data-passkey="neu">Passkey einrichten</button><p class="hint" style="margin-top:8px">Dann meldest du dich mit Fingerabdruck, Gesicht oder Bildschirmsperre an. Es gibt kein Passwort.</p></div>
+{% if can_passkey %}<div data-passkey-box hidden><button type="button" class="hp-btn"{% if new || passkeys.is_empty() %} data-main{% endif %} data-passkey="neu">Passkey einrichten</button></div>
 <p class="p" data-passkey-none>Dieser Browser kann keine Passkeys.</p>
 {% else %}<p class="p">Passkeys gehen nur über eine Adresse mit https und einem Namen.</p>{% endif %}
-{% if mail %}<form class="stack-form" method="post" action="/konto/email" style="margin-top:24px"><label class="hp-field">E-Mail<input name="email" type="email" autocomplete="email" value="{% if let Some(e) = email %}{{ e }}{% endif %}" required></label>
-<p class="hint">{% if email.is_some() %}Bestätigt. An diese Adresse schicken wir dir einen Link, wenn du dich anmelden willst.{% else %}Für einen Link zum Anmelden, wenn du kein Gerät mit Passkey hast.{% endif %}</p>
-<div><button class="hp-btn">{% if email.is_some() %}Ändern{% else %}Bestätigen{% endif %}</button></div></form>{% endif %}
-{% if new %}<div style="margin-top:24px"><a class="hp-btn" href="/">Später, zur Wand</a></div>{% endif %}
-<h2 id="geraete">Geräte</h2>
-{% if devices.is_empty() %}<p class="p">Du bist mit deinem persönlichen Link hier. Geräte stehen hier, sobald du dich mit Passkey oder Mail anmeldest.</p>{% endif %}
+{% if mail %}<div><form class="put" method="post" action="/konto/email"><label class="hp-field">E-Mail<input name="email" type="email" autocomplete="email" value="{% if let Some(e) = email %}{{ e }}{% endif %}" required></label><button class="hp-btn">{% if email.is_some() %}Ändern{% else %}Bestätigen{% endif %}</button></form>
+<p class="hint">{% if email.is_some() %}Bestätigt. An diese Adresse schicken wir dir einen Link, wenn du dich anmelden willst.{% else %}Für einen Link zum Anmelden, wenn du kein Gerät mit Passkey hast.{% endif %}</p></div>{% endif %}
+{% if new %}<div><a class="hp-btn" href="/">Später, zur Wand</a></div>{% endif %}{% endif %}</div></section>
+{% if !no_door %}<section class="set" id="geraete"><header><h2>Geräte</h2>{% if way_in %}<p>Überall abmelden ändert auch die Adresse deines Kalender-Feeds.</p>{% endif %}</header>
+<div>{% if devices.is_empty() %}<p class="p">Du bist mit deinem persönlichen Link hier. Geräte stehen hier, sobald du dich mit Passkey oder Mail anmeldest.</p>{% endif %}
 <div class="tight">{% for d in devices %}<div class="row"><div><b>{{ d.name }}</b><small>{% if d.here %}Dieses Gerät{% else %}{{ d.when }}{% endif %}</small></div>{% if !d.here %}<form class="inline" method="post" action="/konto/geraet/abmelden"><input type="hidden" name="id" value="{{ d.id }}"><button class="hp-btn" aria-label="Abmelden: {{ d.name }}">Abmelden</button></form>{% endif %}</div>{% endfor %}</div>
-{% if way_in %}<div class="flex" style="margin-top:12px"><form method="post" action="/konto/abmelden"><button class="hp-btn">Abmelden</button></form><form method="post" action="/konto/ueberall-abmelden"><button class="hp-btn">Überall abmelden</button></form></div>
-<p class="hint" style="margin-top:8px">Überall abmelden ändert auch die Adresse deines Kalender-Feeds.</p>{% endif %}
-{% endif %}
-<h2 id="mitnehmen">Mitnehmen</h2>
-<p class="p" style="margin-bottom:12px">Eine Datei mit deinen Einstellungen, Antworten und allem, dem du folgst. Damit ziehst du auf eine andere Instanz um, auch auf eine eigene bei dir zu Hause.</p>
-<div style="margin-bottom:24px"><a class="hp-btn" href="/konto/daten.json" download="happenings-profil.json">Alles herunterladen</a></div>
-<form class="stack-form" method="post" action="/konto/mitbringen" enctype="multipart/form-data"><label class="hp-field">Von einer anderen Instanz mitbringen<input name="datei" type="file" accept="application/json,.json" required></label>
-<div><button class="hp-btn" data-wait="Wird eingeräumt">Einräumen</button></div></form>
-{% if !owner %}<h2 id="loeschen">Löschen</h2>
-<form class="stack-form" method="post" action="/konto/loeschen"><p class="p">Löscht alles, was diese Instanz über dich weiß, sofort und endgültig.</p>
-<label class="check"><input type="checkbox" name="sure" value="1" required><span>Ja, alles löschen</span></label>
-<div><button class="hp-btn">Konto löschen</button></div></form>{% endif %}
+{% if way_in %}<div class="flex"><form method="post" action="/konto/abmelden"><button class="hp-btn">Abmelden</button></form><form method="post" action="/konto/ueberall-abmelden"><button class="hp-btn">Überall abmelden</button></form></div>{% endif %}</div></section>{% endif %}
+<section class="set" id="mitnehmen"><header><h2>Umziehen</h2><p>Eine Datei mit deinen Einstellungen, Antworten und allem, dem du folgst. Damit ziehst du auf eine andere Instanz um.</p></header>
+<div class="gap"><div><a class="hp-btn" href="/konto/daten.json" download="happenings-profil.json">Alles herunterladen</a></div>
+<details class="fold"><summary>Von einer anderen Instanz mitbringen</summary><form class="put" method="post" action="/konto/mitbringen" enctype="multipart/form-data"><label class="hp-field">Datei<input name="datei" type="file" accept="application/json,.json" required></label><button class="hp-btn" data-wait="Wird eingeräumt">Einräumen</button></form></details></div></section>
+{% if !owner %}<section class="set" id="loeschen"><header><h2>Löschen</h2><p>Alles, was diese Instanz über dich weiß, sofort und endgültig.</p></header>
+<details class="fold"><summary>Konto löschen</summary><form class="stack-form" method="post" action="/konto/loeschen"><label class="check"><input type="checkbox" name="sure" value="1" required><span>Ja, alles löschen</span></label>
+<div><button class="hp-btn">Konto löschen</button></div></form></details></section>{% endif %}
 </div>
 {% endblock %}

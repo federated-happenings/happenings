@@ -76,7 +76,7 @@ async fn the_model_makes_one_of_two() {
 
     let page = open(&app, &format!("/event/{a}")).await.body;
     assert!(page.contains("Aus 2 Quellen") && page.contains("Abtrennen"));
-    let log = open(&app, "/betreiben").await.body;
+    let log = open(&app, "/quellen").await.body;
     assert!(log.contains("m-8b: Beides ist das Quiz"), "{log}");
 
     // It was wrong after all.

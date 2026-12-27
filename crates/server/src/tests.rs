@@ -158,7 +158,7 @@ fn feed(day: i64) -> String {
 /// Past the first start.
 async fn started(app: &App) -> i64 {
     assert_eq!(open(app, "/").await.location, "/start");
-    post(app, "/start", "section=ort&place=Wuppertal&radius_km=10").await;
+    post(app, "/start", "section=wand&place=Wuppertal&radius_km=10").await;
     assert_eq!(post(app, "/start", "section=kalender").await.location, "/");
     app.store.owner().await.unwrap().unwrap().id
 }
@@ -344,7 +344,7 @@ async fn a_token_closes_the_door_and_links_open_it() {
 #[tokio::test]
 async fn foreign_pages_cannot_answer_for_you() {
     let app = app(|_| {}).await;
-    let r = Request::post("/einstellungen/ort")
+    let r = Request::post("/einstellungen/wand")
         .header(header::ORIGIN, "https://evil.example")
         .header(header::HOST, "happenings.test")
         .body(Body::empty())
@@ -776,12 +776,11 @@ async fn every_page_renders_with_sample_data() {
         "/kuenstler/neu",
         "/ort/hof-12",
         "/einstellungen",
-        "/einstellungen/ort",
+        "/einstellungen/wand",
         "/einstellungen/ansicht",
         "/einstellungen/kalender",
-        "/einstellungen/folgst",
-        "/einstellungen/app",
         "/betreiben",
+        "/quellen",
         "/agenten",
         "/netzwerk",
         "/mitglieder",
@@ -801,6 +800,15 @@ async fn every_page_renders_with_sample_data() {
         assert_eq!(open(&app, path).await.status, StatusCode::OK, "{path}");
     }
     assert_eq!(open(&app, "/mehr").await.location, "/einstellungen");
+    for (old, new) in [
+        ("ort", "/einstellungen/wand"),
+        ("ausgeblendet", "/einstellungen/wand#ausgeblendet"),
+        ("folgst", "/orte"),
+        ("app", "/einstellungen/ansicht#app"),
+    ] {
+        let old = format!("/einstellungen/{old}");
+        assert_eq!(open(&app, &old).await.location, new);
+    }
     for path in ["/event/99999", "/einstellungen/konto", "/einstellungen/nix"] {
         assert_eq!(
             open(&app, path).await.status,
@@ -1401,14 +1409,11 @@ async fn invited_people_get_a_role_and_suggest_venues() {
         .await;
     assert_eq!(early.status, StatusCode::UNPROCESSABLE_ENTITY);
     // Open needs a mailbox.
-    let r = admin
-        .post("/mitglieder/beitreten", &format!("signup=open&{DOOR}"))
-        .await;
+    admin.post("/betreiben/angaben", DOOR).await;
+    let r = admin.post("/mitglieder/beitreten", "signup=open").await;
     assert!(r.body.contains("HAPPENINGS_SMTP_URL"));
 
-    admin
-        .post("/mitglieder/beitreten", &format!("signup=invite&{DOOR}"))
-        .await;
+    admin.post("/mitglieder/beitreten", "signup=invite").await;
     admin
         .post("/mitglieder/einladung", "role=member&uses=1")
         .await;
@@ -1446,6 +1451,7 @@ async fn invited_people_get_a_role_and_suggest_venues() {
     // A member may do nothing to others.
     for path in [
         "/betreiben",
+        "/quellen",
         "/mitglieder",
         "/agenten",
         "/netzwerk",
@@ -1457,7 +1463,9 @@ async fn invited_people_get_a_role_and_suggest_venues() {
     for (path, form) in [
         ("/orte/neu", "url=https%3A%2F%2Fx.example"),
         (&format!("/mitglieder/{id}/rolle"), "role=admin"),
-        ("/mitglieder/beitreten", DOOR),
+        ("/mitglieder/beitreten", "signup=invite"),
+        ("/betreiben/angaben", DOOR),
+        ("/quellen/bilder", ""),
         ("/betreiben/person", "name=X"),
         ("/betreiben/person/1/entfernen", ""),
         ("/orte/vorschlaege/1/ablehnen", ""),
@@ -1522,10 +1530,12 @@ async fn an_open_door_needs_a_confirmed_address() {
     assert!(!open(&app, "/login").await.body.contains("/beitreten"));
     let mut admin = Browser::new(&app);
     admin.post("/login", "token=richtig").await;
-    admin
-        .post("/mitglieder/beitreten", &format!("signup=open&{DOOR}"))
-        .await;
+    admin.post("/betreiben/angaben", DOOR).await;
+    admin.post("/mitglieder/beitreten", "signup=open").await;
     assert!(open(&app, "/login").await.body.contains("/beitreten"));
+    // As long as everybody may join, it has to say who runs it.
+    let r = admin.post("/betreiben/angaben", "name=Verein").await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
     assert!(open(&app, "/ueber").await.body.contains("Verein, Weg 1"));
 
     let mut kim = Browser::new(&app);

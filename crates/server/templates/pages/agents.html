@@ -1,19 +1,16 @@
 {% extends "layout.html" %}
 {% import "components/macros.html" as ui %}
 {% block main %}
-<div class="narrow"><h1 class="m">Agenten</h1>
-<p class="p">Viele Orte haben keinen Kalender-Feed. Für sie gibt es drei Wege: Diese Instanz liest die Website selbst mit einem Sprachmodell, eine andere Instanz tut es für sie, oder ein Agent von dir bringt die Events.</p>
-<h2>Wartet auf einen Agenten</h2>
-{% if waiting.is_empty() %}<p class="p">Niemand. Alle Orte werden gelesen.</p>{% endif %}
-<div class="tight">{% for v in waiting %}<a class="row" href="/ort/{{ v.id }}#quelle"><div><b>{{ v.name }}</b><small>{{ v.problem }}</small></div></a>{% endfor %}</div>
-<h2 id="modell">Sprachmodell</h2>
+<div class="area"><h1 class="m">Sprachmodell</h1>
+<p class="p">Viele Orte haben keinen Kalender-Feed. Dann liest diese Instanz die Website selbst mit einem Sprachmodell, eine andere tut es für sie, oder ein Agent von dir bringt die Events.</p>
+<section class="set" id="modell"><header><h2>Modell</h2><p>Liest mit, wenn eine Website weder Feed noch Event-Daten hat. Gefragt wird es nur, wenn sich die Seite geändert hat.</p></header><div>
 {% if !note.is_empty() %}<p class="strip" role="status">{{ note }}</p>{% endif %}
 {% if let Some(name) = model %}
-<p class="p">{{ name }} liest mit, wenn eine Website weder Feed noch Event-Daten hat. Gefragt wird es nur, wenn sich die Seite geändert hat.</p>
-<div class="facts" style="margin-top:12px"><div><small>Orte</small><b>{{ read_by_model }}</b></div><div><small>Fragen heute</small><b>{{ used }}</b></div><div><small>Höchstens</small><b>{{ limit }}</b></div></div>
+<p class="big-name">{{ name }}</p>
+<div class="facts"><div><small>Orte</small><b>{{ read_by_model }}</b></div><div><small>Fragen heute</small><b>{{ used }}</b></div><div><small>Höchstens</small><b>{{ limit }}</b></div></div>
 <form method="post" action="/agenten/modell/testen" style="margin-top:12px"><button class="hp-btn" data-wait="Wird gefragt">Verbindung testen</button></form>
-{% else %}<p class="p">Aus. Es liest Websites ohne Feed und Event-Daten. Du brauchst einen Dienst mit OpenAI-Schnittstelle, zum Beispiel Ollama oder Melli bei dir zu Hause.</p>{% endif %}
-<details class="under" style="padding-inline:0"{% if model.is_none() || bad %} open{% endif %}><summary>{% if model.is_some() %}Ändern{% else %}Einrichten{% endif %}</summary>
+{% else %}<p class="p">Aus. Du brauchst einen Dienst mit OpenAI-Schnittstelle, zum Beispiel Ollama oder Melli bei dir zu Hause.</p>{% endif %}
+<details class="fold"{% if model.is_none() || bad %} open{% endif %}><summary>{% if model.is_some() %}Ändern{% else %}Einrichten{% endif %}</summary>
 <form class="stack-form" method="post" action="/agenten/modell">
 <label class="hp-field">Adresse<input type="url" name="url" value="{{ form.url }}" placeholder="http://192.168.1.20:11434/v1" required></label>
 <p class="hint">Dorthin gehen die Texte der Websites. Läuft das Modell auf demselben Rechner wie Happenings in Docker, heißt der Rechner host.docker.internal statt localhost.</p>
@@ -26,31 +23,29 @@
 <p class="hint">Ein Ort braucht eine bis acht, und nur wenn sich seine Website geändert hat.</p>
 <div><button class="hp-btn" data-main data-wait="Moment">Speichern</button></div></form>
 {% if model.is_some() || (chosen && env) %}<form class="flex" method="post" action="/agenten/modell" style="margin-top:12px">{% if model.is_some() %}<button class="hp-btn" name="set" value="off">Ausschalten</button>{% endif %}{% if chosen && env %}<button class="hp-btn" name="set" value="env">Aus der .env nehmen</button>{% endif %}</form>{% endif %}
-</details>
+</details></div></section>
 {% include "components/websearch.html" %}
-{% if model.is_some() %}<h2 id="helfen">Anderen helfen</h2>
-<p class="p" style="margin-bottom:12px">Nicht jede Instanz hat ein Sprachmodell. Deins kann für andere Websites von Orten lesen. Sie nennen nur die Adresse, die Frage stellt immer deine Instanz. Für etwas anderes lässt sich dein Modell so nicht benutzen.</p>
-{% if index %}<form class="stack-form" method="post" action="/agenten/verleihen"><label class="check"><input type="checkbox" name="on" value="1"{% if lending.on %} checked{% endif %}><span>Für andere lesen<small>{% if lending.on %}Heute {{ lent }} von {{ lending.per_day }} Fragen{% else %}Gerade aus{% endif %}</small></span></label>
+{% if model.is_some() %}<section class="set" id="helfen"><header><h2>Anderen helfen</h2><p>Nicht jede Instanz hat ein Sprachmodell. Deins kann für andere Websites von Orten lesen. Sie nennen nur die Adresse, die Frage stellt immer deine Instanz. Für etwas anderes lässt sich dein Modell so nicht benutzen.</p></header>
+{% if index %}<form class="stack-form" method="post" action="/agenten/verleihen" data-auto><label class="check"><input type="checkbox" name="on" value="1"{% if lending.on %} checked{% endif %}><span>Für andere lesen<small id="verliehen" data-live>{% if lending.on %}Heute {{ lent }} von {{ lending.per_day }} Fragen{% else %}Gerade aus{% endif %}</small></span></label>
 <label class="hp-field">Fragen am Tag für andere<input type="number" name="per_day" min="1" max="1000" value="{{ lending.per_day }}"></label><p class="hint">Eine Website braucht eine bis acht. Sie zählen zu deinem Tageslimit von {{ limit }} dazu.</p>
-<div><button class="hp-btn" data-main data-wait="Moment">Speichern</button></div></form>
+<div data-save><button class="hp-btn" data-main data-wait="Moment">Speichern</button></div></form>
 {% else %}<p class="p">Dafür braucht deine Instanz einen <a href="/netzwerk">Index</a>, der sie eingelassen hat.</p>{% endif %}
-{% else %}<h2 id="hilfe">Hilfe von anderen</h2>
-<p class="p" style="margin-bottom:12px">Instanzen mit Sprachmodell können Websites für dich lesen. Sie erfahren Name und Adresse der Orte, sonst nichts. Was sie finden, prüft deine Instanz auf der Website nach.</p>
+</section>{% else %}<section class="set" id="hilfe"><header><h2>Hilfe von anderen</h2><p>Instanzen mit Sprachmodell können Websites für dich lesen. Sie erfahren Name und Adresse der Orte, sonst nichts. Was sie finden, prüft deine Instanz auf der Website nach.</p></header><div>
 {% if !index %}<p class="p">Dafür braucht deine Instanz einen <a href="/netzwerk">Index</a>, der sie eingelassen hat.</p>
 {% else if offers.is_empty() %}<p class="p">Auf deinem Index bietet das gerade niemand an.</p>{% endif %}
 <div class="tight">{% for o in offers %}<div class="row"><div><b>{{ o.name }}</b><small>{% if o.model.is_empty() %}bietet gerade nichts an{% else %}{{ o.model }}{% endif %}<br>Kennung {{ o.fingerprint }}</small></div><form class="inline" method="post" action="/agenten/helfer"><input type="hidden" name="key" value="{{ o.key }}"><input type="hidden" name="name" value="{{ o.name }}"><button class="hp-btn"{% if !o.accepted %} data-main{% endif %} name="on" value="{% if o.accepted %}0{% else %}1{% endif %}" data-wait="Moment">{% if o.accepted %}Nicht mehr{% else %}Annehmen{% endif %}</button></form></div>{% endfor %}</div>
-{% if wishes > 0 %}<p class="hint" style="margin-top:8px">Gerade gefragt: {{ wishes }} {% if wishes == 1 %}Ort{% else %}Orte{% endif %}.</p>{% endif %}
+{% if wishes > 0 %}<p class="hint" style="margin-top:8px">Gerade gefragt: {{ wishes }} {% if wishes == 1 %}Ort{% else %}Orte{% endif %}.</p>{% endif %}</div></section>
 {% endif %}
-<h2 id="eigene">Eigener Agent</h2>
-<p class="p" style="margin-bottom:12px">Hermes, Claude oder ein anderer Agent mit Browser schafft auch Seiten, die erst im Browser entstehen. Er fragt hier nach, welche Orte warten, und gibt die Events ab.</p>
+<section class="set" id="eigene"><header><h2>Eigener Agent</h2><p>Hermes, Claude oder ein anderer Agent mit Browser schafft auch Seiten, die erst im Browser entstehen. Er fragt hier nach, welche Orte warten, und gibt die Events ab.</p></header><div class="gap">
+{% if !waiting.is_empty() %}<div><p class="sm">Diese Orte warten auf einen</p><div class="tight">{% for v in waiting %}<a class="row" href="/ort/{{ v.id }}#quelle"><div><b>{{ v.name }}</b><small>{{ v.problem }}</small></div></a>{% endfor %}</div></div>{% endif %}
 {% if let Some(k) = key %}
-<div class="gap"><div><p class="sm" style="margin-bottom:4px">MCP-Adresse</p>{% call ui::copy("MCP-Adresse", mcp) %}</div>
+<div><p class="sm" style="margin-bottom:4px">MCP-Adresse</p>{% call ui::copy("MCP-Adresse", mcp) %}</div>
 <div><p class="sm" style="margin-bottom:4px">Schlüssel, als Authorization: Bearer</p>{% call ui::copy("Schlüssel", k) %}</div>
-<div><p class="sm" style="margin-bottom:4px">Auftrag, zum Beispiel jeden Morgen</p>{% call ui::copy("Auftrag", task) %}</div></div>
-<form class="flex" method="post" action="/agenten/schluessel" style="margin-top:12px"><button class="hp-btn" name="key" value="new">Neuer Schlüssel</button><button class="hp-btn" name="key" value="none">Zugang schließen</button></form>
-<p class="hint" style="margin-top:8px">Wer den Schlüssel hat, kann Events und Orte eintragen, aber nichts über Personen lesen.</p>
+<div><p class="sm" style="margin-bottom:4px">Auftrag, zum Beispiel jeden Morgen</p>{% call ui::copy("Auftrag", task) %}</div>
+<form class="flex" method="post" action="/agenten/schluessel"><button class="hp-btn" name="key" value="new">Neuer Schlüssel</button><button class="hp-btn" name="key" value="none">Zugang schließen</button></form>
+<p class="hint">Wer den Schlüssel hat, kann Events und Orte eintragen, aber nichts über Personen lesen.</p>
 {% else %}
-<form method="post" action="/agenten/schluessel"><button class="hp-btn" data-main name="key" value="new">Zugang öffnen</button></form>
-{% endif %}
+<form method="post" action="/agenten/schluessel"><button class="hp-btn" name="key" value="new">Zugang öffnen</button></form>
+{% endif %}</div></section>
 </div>
 {% endblock %}

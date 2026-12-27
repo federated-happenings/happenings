@@ -16,6 +16,9 @@ use serde::Deserialize;
 /// Comes so often that a venue's page offers to hide it.
 const OFTEN: usize = 3;
 
+/// Where everything hidden is listed.
+const LIST: &str = "/einstellungen/wand#ausgeblendet";
+
 /// One line about something hidden.
 pub struct Hidden {
     pub id: i64,
@@ -92,8 +95,9 @@ pub async fn add(
         known.ok_or(AppError::NotFound)?;
     }
     app.store.mute(me.id, venue, &words).await?;
-    let back = return_path(&headers, "/einstellungen/ausgeblendet");
+    let back = return_path(&headers, LIST);
     let to = match venue {
+        None if back.starts_with("/einstellungen") => LIST.to_owned(),
         Some(id) if back.starts_with("/ort/") => format!("/ort/{id}#wiederholt"),
         _ => back,
     };
@@ -118,10 +122,11 @@ pub async fn change(
         "ueberall" => app.store.mute_everywhere(me.id, id).await?,
         _ => return Err(AppError::NotFound),
     }
-    Ok(Redirect::to(&return_path(
-        &headers,
-        "/einstellungen/ausgeblendet",
-    )))
+    let back = return_path(&headers, LIST);
+    Ok(Redirect::to(match back.starts_with("/einstellungen") {
+        true => LIST,
+        false => &back,
+    }))
 }
 
 /// The button on an event. We work out the words, people can correct them afterwards.

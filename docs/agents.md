@@ -4,7 +4,7 @@ For venues without a calendar feed and without event data on their website. The 
 
 ## The built-in agent
 
-Admins set it on the page *Agenten*: an address with the OpenAI chat API, a model, a key if the service wants one, and a daily limit. It counts at once. *Verbindung testen* has the model read a small sample and costs one question.
+Admins set it on the page *Sprachmodell*: an address with the OpenAI chat API, a model, a key if the service wants one, and a daily limit. It counts at once. *Verbindung testen* has the model read a small sample and costs one question.
 
 The same as starting values in `.env`, read at the start:
 
@@ -28,7 +28,7 @@ What it does on a visit:
 3. Throws away every event whose title or day is not on the page. If only the time is missing there, the event counts as all day.
 4. Remembers the pages that had events. Next time it opens only those, and asks the model only if their text has changed.
 
-A visit takes one to eight questions. The daily limit (300, `HAPPENINGS_LLM_DAILY_LIMIT`) caps them; *Einstellungen → Betreiben → Agenten* shows how many were used. Page texts go to the server you configured, so a cloud service sees which venues you read.
+A visit takes one to eight questions. The daily limit (300, `HAPPENINGS_LLM_DAILY_LIMIT`) caps them; *Einstellungen → Sprachmodell* shows how many were used. Page texts go to the server you configured, so a cloud service sees which venues you read.
 
 ### Pages of single events
 
@@ -66,7 +66,7 @@ If somebody follows an artist whose website is entered, it is read too, every th
 
 MusicBrainz knows musicians. For everybody else the model reads up to five pages from the web and picks a few sentences for the artist's page, which costs one question per artist. If a page is linked from the event or names the venue, the text appears by itself. Otherwise curators find the question "Ist das …?" on the artist's page and under *Jobs*. They can also start a search there with *Im Netz suchen*. Details: [ADR 0034](adr/0034-artists-on-the-web.md).
 
-Without further setup only event pages, their links and Wikipedia are used. To search the whole web, choose an engine under *Einstellungen → Betreiben → Agenten → Websuche*:
+Without further setup only event pages, their links and Wikipedia are used. To search the whole web, choose an engine under *Einstellungen → Sprachmodell → Websuche*:
 
 - **SearXNG** on your own machine: `deploy/search/docker-compose.yml` starts it next to Happenings. Enter `http://searxng:8080`. If its container cannot resolve names, give it the same `dns:` entry as Happenings. If you have one already, its `settings.yml` must allow `json` under `search: formats:`.
 - **Brave Search** with a key from [api-dashboard.search.brave.com](https://api-dashboard.search.brave.com). Each artist takes two searches.
@@ -75,14 +75,14 @@ Without further setup only event pages, their links and Wikipedia are used. To s
 
 Instances on the same [index](index-node.md) can help each other.
 
-- **You have a model:** *Einstellungen → Betreiben → Agenten → Anderen helfen*. Set how many questions a day others may cost you (20 to start with). They count towards your daily limit.
+- **You have a model:** *Einstellungen → Sprachmodell → Anderen helfen*. Set how many questions a day others may cost you (20 to start with). They count towards your daily limit.
 - **You have none:** *Hilfe von anderen* lists who offers help. Compare the fingerprint and press *Annehmen*. Venues that wait are asked for at once; answers take up to an hour.
 
 Whoever asks sends only name and address of a venue, never a question, so your model cannot be used for anything else. Whoever is helped checks every event against the page. Details: [ADR 0022](adr/0022-lending-a-model.md).
 
 ## Your own agent
 
-Any agent with a browser can do that. Open the door under *Einstellungen → Betreiben → Agenten* and copy address and key.
+Any agent with a browser can do that. Open the door under *Einstellungen → Sprachmodell* and copy address and key.
 
 ### MCP
 

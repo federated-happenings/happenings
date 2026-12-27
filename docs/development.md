@@ -60,7 +60,7 @@ In debug builds static files are read from disk: reload to see a change in CSS o
 
 **A personal setting.** A field with a default in `store::Settings` (no migration needed), an input in `settings.html`, a line in `me::apply`.
 
-**An area of the settings.** A line in `SECTIONS` in `pages/mod.rs`, an icon in `labels::sign`, a branch in `settings.html` for its content and one for its sentence in the list. If it has a form, name it in `me::save_settings`. A page with its own address uses `Page::settings`.
+**An area of the settings.** A line in `YOURS` or `INSTANCE` in `pages/mod.rs`, an icon in `labels::sign`, a branch in `settings.html` for its content and one in `me::standing` for its sentence in the list. A form with `data-auto` is sent as soon as something changes; what depends on it has an id and `data-live`. If it has a form, name it in `me::save_settings`. A page with its own address uses `Page::settings`.
 
 **A table or column.** A new file in `crates/store/migrations`. Never change an old one.
 
