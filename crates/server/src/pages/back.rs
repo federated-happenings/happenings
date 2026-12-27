@@ -34,6 +34,8 @@ pub struct Back {
     /// Rounds of the sale that are not over.
     pub sales: Vec<(String, Option<String>)>,
     pub text: Option<String>,
+    /// Heads the list of `acts`.
+    pub people: &'static str,
     pub acts: Vec<Act>,
     pub crowd: bool,
     pub venue: Venue,
@@ -128,6 +130,7 @@ impl Back {
                 .map(|s| (labels::sale(s, now, tz), s.note.clone()))
                 .collect(),
             text: told.text,
+            people: happenings_poster::words::people(e.kind()),
             acts,
             crowd,
             distance: person

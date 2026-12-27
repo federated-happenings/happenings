@@ -25,6 +25,7 @@ mod passkey;
 mod picture;
 mod plugins;
 mod present;
+mod preview;
 mod profile;
 mod progress;
 mod publish;

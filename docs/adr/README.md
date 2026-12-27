@@ -36,5 +36,6 @@
 | [0032](0032-pairs-are-compared.md) | Pairs that may be one event are compared, and every merger can be undone | accepted |
 | [0033](0033-suggested-venues.md) | Suggested venues: programmes are compared, no model is asked | accepted |
 | [0034](0034-artists-on-the-web.md) | The web says who artists are, and it has to prove it | accepted |
+| [0035](0035-exhibitions-show-their-preview.md) | Exhibitions show the preview of their page | accepted |
 
 New ADR: copy the shape of an existing one, take the next number, open a pull request.

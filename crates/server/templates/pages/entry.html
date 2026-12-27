@@ -22,7 +22,7 @@
 <details class="under"{% if !several && edit.is_some() %} open{% endif %}><summary>Mehr Angaben</summary><div class="gap">
 <label class="hp-field">Art<select name="kind"><option value="">Von allein erkennen</option>{% for (value, name) in kinds %}<option value="{{ value }}"{% if d.kind == *value %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
 <label class="hp-field">Eintritt<input name="price" value="{{ d.price }}" maxlength="40" placeholder="12 €, frei, Hut"></label>
-<label class="hp-field">Wer spielt, mit Komma getrennt<input name="artists" value="{{ d.artists }}"></label>
+<label class="hp-field">Künstler*innen, mit Komma getrennt<input name="artists" value="{{ d.artists }}"></label>
 <label class="hp-field">Beschreibung<textarea name="description" rows="3">{{ d.description }}</textarea></label>
 <label class="hp-field">Website<input name="url" value="{{ d.url }}" inputmode="url" autocapitalize="off" autocorrect="off"></label>
 <label class="hp-field">Tickets<input name="ticket_url" value="{{ d.ticket_url }}" inputmode="url" autocapitalize="off" autocorrect="off"></label>

@@ -3,8 +3,8 @@
 use crate::progress::{Claim, Step};
 use crate::reader::ReadError;
 use crate::{
-    agent, demo, doubles, invites, lend, musicbrainz, network, plugins, profile, publish, research,
-    scout, tour, whereabouts, App,
+    agent, demo, doubles, invites, lend, musicbrainz, network, plugins, preview, profile, publish,
+    research, scout, tour, whereabouts, App,
 };
 use chrono::{DateTime, Utc};
 use happenings_core::EventCandidate;
@@ -80,6 +80,19 @@ pub fn start(app: App) {
                 Ok(rest) => rest,
                 Err(e) => {
                     tracing::error!("duplicates: {e:#}");
+                    Duration::from_secs(60)
+                }
+            };
+            tokio::time::sleep(rest).await;
+        }
+    });
+    let previewing = app.clone();
+    tokio::spawn(async move {
+        loop {
+            let rest = match preview::next(&previewing).await {
+                Ok(rest) => rest,
+                Err(e) => {
+                    tracing::error!("previews: {e:#}");
                     Duration::from_secs(60)
                 }
             };

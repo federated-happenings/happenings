@@ -38,6 +38,20 @@ pub fn kind(t: SchemaType) -> &'static str {
     }
 }
 
+/// What the names at an event are: heads their list.
+pub fn people(t: SchemaType) -> &'static str {
+    match t {
+        SchemaType::MusicEvent
+        | SchemaType::DanceEvent
+        | SchemaType::Festival
+        | SchemaType::TheaterEvent
+        | SchemaType::ComedyEvent => "Wer spielt",
+        SchemaType::LiteraryEvent => "Wer liest",
+        SchemaType::ExhibitionEvent => "Künstler*innen",
+        _ => "Mit dabei",
+    }
+}
+
 /// "Sa 26.12."
 pub fn date(t: DateTime<Utc>, tz: Tz) -> String {
     let t = t.with_timezone(&tz);
