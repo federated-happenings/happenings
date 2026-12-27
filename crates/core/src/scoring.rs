@@ -3,6 +3,7 @@
 //! Every point comes from a [`Reason`] the person can read and turn up or down. There is no
 //! hidden number. Later signals (music taste, friends, embeddings) are further reasons.
 
+use crate::genre;
 use crate::learning::{About, Opinion};
 use std::collections::HashMap;
 
@@ -96,17 +97,19 @@ pub fn reasons(s: &Signals, weights: &Weights) -> Vec<Reason> {
     }
     let mut answers: Vec<_> = s.answers.iter().collect();
     answers.sort_by(|a, b| b.1.lean().abs().total_cmp(&a.1.lean().abs()));
-    let (mut genres, mut artists) = (0, 0);
+    let (mut genres, mut artists): (Vec<&str>, _) = (Vec::new(), 0);
     for (key, opinion) in answers {
         // A page with five genres, or a bill with ten names, says the same thing many times.
         let most = match opinion.about {
             About::Kind(_) => 20.0,
             About::Venue(_) => 14.0,
-            About::Genre(_) => {
-                genres += 1;
-                if genres > 2 {
+            About::Genre(ref name) => {
+                // Techno and electronic music are one reason, not two.
+                let akin = |g: &&str| genre::within(g, name) || genre::within(name, g);
+                if genres.len() == 2 || genres.iter().any(akin) {
                     continue;
                 }
+                genres.push(name);
                 16.0
             }
             About::Artist(_) => {
@@ -208,9 +211,14 @@ mod tests {
     #[test]
     fn a_page_with_many_genres_does_not_count_many_times() {
         let s = Signals {
-            answers: answered(Answer::Yes, 5, &["Techno", "Ambient", "Dub", "House"]),
+            answers: answered(Answer::Yes, 5, &["Techno", "Jazz", "Dub", "Folk"]),
             ..Signals::default()
         };
         assert_eq!(reasons(&s, &Weights::new()).len(), 3);
+        let s = Signals {
+            answers: answered(Answer::Yes, 5, &["Techno", "Dub Techno"]),
+            ..Signals::default()
+        };
+        assert_eq!(reasons(&s, &Weights::new()).len(), 2);
     }
 }

@@ -57,6 +57,8 @@ In debug builds static files are read from disk: reload to see a change in CSS o
 **A way to read sources.** Implement `Extractor` in its own crate, with fixtures. Call it at the right step in `Reader::read` (cheap and precise first) and give it a name in `labels::extractor`.
 
 **A website that is hard to read.** Write a [recipe](../recipes/README.md): a folder in `recipes/`, no code. The program takes in every folder there. On a running instance the model proposes one itself (`extract-recipe/src/draft.rs`, `server/src/recipes.rs`).
+**A website that is hard to read.** Write a [recipe](../recipes/README.md): a folder in `recipes/`, no code. The program takes in every folder there.
+**A genre.** A line in `TREE` in `core/src/genre.rs`: the German name, what it belongs to, other words for it. Words to recognise it by in plain text go into `server/src/genres.rs`.
 
 **A reason for the wall.** Add a `Cause` and its points in `core/src/scoring.rs`, the data it needs in `Person::reasons`, the sentence in `labels::cause`. It appears on tickets and on the event page, and people can turn it up and down.
 

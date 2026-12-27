@@ -12,12 +12,14 @@ use crate::present::{
     NEAR_DAYS,
 };
 use crate::reminders;
+use crate::taste::Genres;
 use crate::App;
 use askama::Template;
 use axum::extract::{Query, State};
 use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::Form;
 use chrono::{Datelike, Days, NaiveDate, Utc};
+use happenings_core::genre;
 use happenings_core::{Answer, SchemaType, Stock};
 use happenings_store::{City, EventRow, Venue};
 use serde::Deserialize;
@@ -965,6 +967,28 @@ struct SearchPage {
     /// Kinds of events to start with, while nothing is typed.
     /// Name, stock and pictogram.
     kinds: Vec<(&'static str, &'static str, &'static str)>,
+    /// What there is most of, with how often.
+    genres: Vec<(String, usize)>,
+}
+
+/// So many genres to start with, and none that is on just once.
+const GENRES: usize = 14;
+
+/// The genres of these events, with what they belong to, the most common first.
+fn common(all: &HashMap<i64, Vec<String>>) -> Vec<(String, usize)> {
+    let mut counted: HashMap<String, (String, usize)> = HashMap::new();
+    for genres in all.values() {
+        let own = genres.iter().map(|g| genre::known(g).unwrap_or(g));
+        let above = genres.iter().flat_map(|g| genre::above(g));
+        let names: HashMap<String, &str> = own.chain(above).map(|n| (genre::key(n), n)).collect();
+        for (key, name) in names {
+            counted.entry(key).or_insert((name.to_owned(), 0)).1 += 1;
+        }
+    }
+    let mut most: Vec<_> = counted.into_values().filter(|c| c.1 > 1).collect();
+    most.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    most.truncate(GENRES);
+    most
 }
 
 pub async fn search(
@@ -1004,7 +1028,14 @@ pub async fn search(
         .cloned()
         .collect();
     venues.sort_by(|a, b| a.name.cmp(&b.name));
+    let genres = Genres::load(&app).await?;
+    let genres = world.events.iter().map(|e| (e.id, genres.of_event(e)));
+    let genres: HashMap<i64, Vec<String>> = genres.collect();
     let mut hits = world.events.iter().filter(|e| {
+        // Whoever looks for electronic music means techno, too.
+        if !q.is_empty() && genres[&e.id].iter().any(|g| genre::within(g, &q)) {
+            return true;
+        }
         let v = world.place(e);
         let names: Vec<&str> = e.artists.iter().map(|a| a.name.as_str()).collect();
         hit(&[
@@ -1015,6 +1046,7 @@ pub async fn search(
             e.price.as_deref().unwrap_or_default(),
             e.description.as_deref().unwrap_or_default(),
             &names.join(" "),
+            &genres[&e.id].join(" "),
         ])
     });
     let lines = show.lines(hits.by_ref().take(ROWS));
@@ -1044,6 +1076,10 @@ pub async fn search(
             kinds
         } else {
             Vec::new()
+        },
+        genres: match q.is_empty() {
+            true => common(&genres),
+            false => Vec::new(),
         },
         q: s.q.trim().to_owned(),
         artists,

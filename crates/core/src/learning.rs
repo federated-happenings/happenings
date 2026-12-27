@@ -4,7 +4,7 @@
 //! Nothing here is a black box. Every [`Opinion`] counts answers people gave themselves, and
 //! [`crate::scoring`] turns it into a reason they can read and switch off.
 
-use crate::{Answer, SchemaType};
+use crate::{genre, Answer, SchemaType};
 use std::collections::HashMap;
 
 /// Half as much after a year: tastes change.
@@ -54,10 +54,18 @@ impl Traits {
             all.push((key, About::Kind(self.kind), 1.0));
         }
         for g in &self.genres {
-            let key = genre_key(g);
+            let key = format!("genre:{}", genre::key(g));
             // "Hip-Hop" and "Hip Hop" on one page are one.
             if !all.iter().any(|(k, ..)| *k == key) {
-                all.push((key, About::Genre(g.clone()), 1.0));
+                let name = genre::known(g).unwrap_or(g);
+                all.push((key, About::Genre(name.to_owned()), 1.0));
+            }
+        }
+        // A yes to techno is half a yes to electronic music.
+        for up in self.genres.iter().flat_map(|g| genre::above(g)) {
+            let key = format!("genre:{}", genre::key(up));
+            if !all.iter().any(|(k, ..)| *k == key) {
+                all.push((key, About::Genre(up.to_owned()), 0.5));
             }
         }
         if let Some((id, name)) = &self.venue {
@@ -69,12 +77,6 @@ impl Traits {
         }
         all
     }
-}
-
-fn genre_key(name: &str) -> String {
-    let letters = name.chars().filter(|c| c.is_alphanumeric()).take(40);
-    let plain: String = letters.flat_map(char::to_lowercase).collect();
-    format!("genre:{plain}")
 }
 
 /// One answer somebody gave.
@@ -249,6 +251,19 @@ mod tests {
         assert!(lean(&l, &night(&["Schlager"], &[]), "genre:schlager") < -0.4);
         // Yes and no to concerts cancel each other out.
         assert_eq!(lean(&l, &techno, "kind:MusicEvent"), 0.0);
+    }
+
+    #[test]
+    fn techno_speaks_for_electronic_music_but_less() {
+        let l = Learned::from([
+            given(1, Answer::Yes, 0.0, night(&["Techno"], &[])),
+            given(2, Answer::Yes, 0.0, night(&["Dub Techno"], &[])),
+            given(3, Answer::Yes, 0.0, night(&["techno"], &[])),
+        ]);
+        let ambient = lean(&l, &night(&["Ambient"], &[]), "genre:elektronisch");
+        let techno = lean(&l, &night(&["Techno"], &[]), "genre:techno");
+        assert!(ambient > 0.0 && ambient < techno);
+        assert_eq!(lean(&l, &night(&["Jazz"], &[]), "genre:elektronisch"), 0.0);
     }
 
     #[test]
