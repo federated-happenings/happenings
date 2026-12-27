@@ -107,12 +107,12 @@ The two files that are removed belong to the database that is replaced and would
 
 ### Without building: the release image
 
-Every release (a tag like `v0.12.0`) publishes an image for amd64 and arm64 to `ghcr.io/federated-happenings/happenings`. [docker-compose.release.yml](../docker-compose.release.yml) runs it, so the machine never compiles anything:
+Every release (a tag like `v0.13.0`) publishes an image for amd64 and arm64 to `ghcr.io/federated-happenings/happenings`. [docker-compose.release.yml](../docker-compose.release.yml) runs it, so the machine never compiles anything:
 
 ```sh
 docker compose -f docker-compose.release.yml up -d                       # newest release
-HAPPENINGS_VERSION=0.12.0 docker compose -f docker-compose.release.yml up -d   # a fixed one
+HAPPENINGS_VERSION=0.13.0 docker compose -f docker-compose.release.yml up -d   # a fixed one
 docker compose -f docker-compose.release.yml pull && docker compose -f docker-compose.release.yml up -d   # update
 ```
 
-It uses the same `data` volume as the build variant, so switching keeps the database. Maintainers: raise `version` in `Cargo.toml`, merge, then publish a release with the new tag `v0.12.0` on GitHub, or `git tag v0.12.0 && git push origin v0.12.0`. The workflow refuses a tag that does not match the crate version.
+It uses the same `data` volume as the build variant, so switching keeps the database. Maintainers: raise `version` in `Cargo.toml`, merge, then publish a release with the new tag `v0.13.0` on GitHub, or `git tag v0.13.0 && git push origin v0.13.0`. The workflow refuses a tag that does not match the crate version.
