@@ -740,16 +740,7 @@ pub async fn discover(
         tz: app.config.tz,
         host: None,
     };
-    let open: Vec<&EventRow> = world
-        .events
-        .iter()
-        .filter(|e| {
-            !e.cancelled()
-                && person.answer(e.id) == Answer::Open
-                && person.in_reach(e, world.place(e))
-                && !person.hides(e)
-        })
-        .collect();
+    let open = open(&world, &person);
     let left = count(open.len(), "Plakat", "Plakate");
     let ranked = show.news_first(show.ranked(open), &show.fresh());
     // Turning a poster over must not deal the next one.
@@ -779,6 +770,33 @@ pub async fn discover(
         back,
         next,
     })
+}
+
+/// What hangs first on this person's wall, a few small sheets of it.
+pub async fn first(app: &App, person: &Person) -> Result<Vec<Ticket>> {
+    let world = World::load(app, Some(person.profile.id)).await?;
+    let mut person = Person::load(app, person.profile.clone()).await?;
+    person.look_around();
+    let show = Presenter {
+        world: &world,
+        person: &person,
+        tz: app.config.tz,
+        host: None,
+    };
+    let ranked = show.news_first(show.ranked(open(&world, &person)), &show.fresh());
+    let few = ranked.iter().take(4);
+    Ok(few.map(|e| show.ticket(e, Size::A6)).collect())
+}
+
+/// Within reach, not hidden and still without an answer.
+fn open<'w>(world: &'w World, person: &Person) -> Vec<&'w EventRow> {
+    let open = |e: &&EventRow| {
+        !e.cancelled()
+            && person.answer(e.id) == Answer::Open
+            && person.in_reach(e, world.place(e))
+            && !person.hides(e)
+    };
+    world.events.iter().filter(open).collect()
 }
 
 #[derive(Debug, Default, Deserialize)]

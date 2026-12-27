@@ -1,12 +1,11 @@
-<h2 id="suche">Websuche</h2>
+<section class="set" id="suche"><header><h2>Websuche</h2><p>Damit findet das Sprachmodell heraus, wer Künstler*innen sind, die MusicBrainz nicht kennt. Der Suchdienst erfährt Namen und Orte aus öffentlichen Events, aber nicht, wer wem folgt.</p></header><div>
 {% if !engine.note.is_empty() %}<p class="strip" role="status"><span>{{ engine.note }}</span></p>{% endif %}
-<p class="p">Damit findet das Sprachmodell heraus, wer Künstler*innen sind, die MusicBrainz nicht kennt. {% if engine.searxng %}Gesucht wird über dein SearXNG{% else if engine.brave %}Gesucht wird über Brave{% else %}Gerade gibt es keinen Suchdienst{% endif %}{% if engine.wikipedia %}{% if engine.searxng || engine.brave %} und in der Wikipedia{% else %}, nur Wikipedia und die Links der Eventseiten{% endif %}{% endif %}.</p>
-<details class="under" style="padding-inline:0"><summary>{% if engine.searxng || engine.brave %}Ändern{% else %}Suchdienst einrichten{% endif %}</summary>
+<p class="p">{% if engine.searxng %}Gesucht wird über dein SearXNG{% else if engine.brave %}Gesucht wird über Brave{% else %}Gerade gibt es keinen Suchdienst{% endif %}{% if engine.wikipedia %}{% if engine.searxng || engine.brave %} und in der Wikipedia{% else %}, nur Wikipedia und die Links der Eventseiten{% endif %}{% endif %}.</p>
+<details class="fold"><summary>{% if engine.searxng || engine.brave %}Ändern{% else %}Suchdienst einrichten{% endif %}</summary>
 <form class="stack-form" method="post" action="/agenten/suche">
 <fieldset class="choice"><legend>Suchdienst</legend><label><input type="radio" name="kind" value=""{% if !engine.searxng && !engine.brave %} checked{% endif %}><span>Keiner</span></label><label><input type="radio" name="kind" value="searxng"{% if engine.searxng %} checked{% endif %}><span>SearXNG</span></label><label><input type="radio" name="kind" value="brave"{% if engine.brave %} checked{% endif %}><span>Brave</span></label></fieldset>
 <label class="hp-field">Adresse von SearXNG<input type="url" name="url" value="{{ engine.url }}" placeholder="http://searxng:8080"></label>
 <p class="hint">Läuft auf deinem Rechner und kostet nichts. Eine fertige Datei für Docker liegt unter deploy/search.</p>
 <label class="hp-field">Schlüssel für Brave<input type="password" name="key" autocomplete="new-password"{% if engine.has_key %} placeholder="Leer lassen behält ihn"{% endif %}></label>
 <p class="hint">Gibt es bei api-dashboard.search.brave.com, mit einem Freibetrag im Monat. Zu jeder Person fragen wir zweimal.</p>
-<p class="hint">Der Suchdienst erfährt Namen und Orte aus öffentlichen Events, aber nicht, wer wem folgt.</p>
-<div><button class="hp-btn" data-main data-wait="Wird getestet">Speichern und testen</button></div></form></details>
+<div><button class="hp-btn" data-main data-wait="Wird getestet">Speichern und testen</button></div></form></details></div></section>

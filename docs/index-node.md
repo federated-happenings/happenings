@@ -19,7 +19,7 @@ The build needs about 2 GB of memory. On a smaller server, build elsewhere: `doc
 
 ## Let instances in
 
-In an instance: *Einstellungen → Betreiben → Netzwerk*, enter the domain as *Index*, tick *Meine Events teilen*, save. It then says that it is waiting and shows its fingerprint.
+In an instance: *Einstellungen → Netzwerk*, enter the domain as *Index*, tick *Meine Events teilen*, save. It then says that it is waiting and shows its fingerprint.
 
 On the index's page, sign in with the token under *Betreiben*, compare the fingerprint and press *Freischalten*. From then on the instance delivers by itself. Others find it under *Auch in deiner Gegend* and follow with one tap.
 

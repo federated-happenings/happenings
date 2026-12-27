@@ -150,7 +150,9 @@ pub fn router(app: App) -> Router {
         .route("/doppelt", post(doubles::decide))
         .route("/event/{id}/trennen", post(doubles::separate))
         .route("/betreiben", get(operate::show))
-        .route("/betreiben/bilder", post(operate::pictures))
+        .route("/betreiben/angaben", post(operate::save))
+        .route("/quellen", get(operate::sources))
+        .route("/quellen/bilder", post(operate::pictures))
         .route("/betreiben/person", post(members::add))
         .route("/betreiben/person/{id}/entfernen", post(members::remove))
         .route("/app.webmanifest", get(app::manifest))
@@ -216,21 +218,23 @@ pub struct MenuItem {
 }
 
 /// The areas of the settings: key, address, name. A new one is a line here, an icon in
-/// `labels::sign` and, if it lives
-/// in `settings.html`, a branch there. The order is the order of the list.
-const SECTIONS: [(&str, &str, &str); 8] = [
-    ("konto", "/konto", "Konto"),
-    ("ort", "/einstellungen/ort", "Ort und Umkreis"),
+/// `labels::sign` and, if it lives in `settings.html`, a branch there. The order is the
+/// order of the list. The first is open when somebody comes to the settings.
+const YOURS: [(&str, &str, &str); 4] = [
+    ("wand", "/einstellungen/wand", "Deine Wand"),
     ("ansicht", "/einstellungen/ansicht", "Darstellung"),
     ("kalender", "/einstellungen/kalender", "Kalender"),
-    ("folgst", "/einstellungen/folgst", "Wem du folgst"),
-    (
-        "ausgeblendet",
-        "/einstellungen/ausgeblendet",
-        "Ausgeblendet",
-    ),
-    ("app", "/einstellungen/app", "Als App"),
-    ("betreiben", "/betreiben", "Betreiben"),
+    ("konto", "/konto", "Konto"),
+];
+
+/// The same for whoever runs the instance.
+const INSTANCE: [(&str, &str, &str); 6] = [
+    ("betreiben", "/betreiben", "Instanz"),
+    ("mitglieder", "/mitglieder", "Mitglieder"),
+    ("quellen", "/quellen", "Quellen"),
+    ("agenten", "/agenten", "Sprachmodell"),
+    ("netzwerk", "/netzwerk", "Netzwerk"),
+    ("plugins", "/plugins", "Plugins"),
 ];
 
 /// One entry in the list of settings.
@@ -239,6 +243,10 @@ pub struct Section {
     pub key: &'static str,
     pub href: &'static str,
     pub label: &'static str,
+    /// Heading of the group that begins here.
+    pub group: Option<&'static str>,
+    /// How it stands, for the list on a phone.
+    pub about: String,
     pub current: bool,
 }
 
@@ -294,24 +302,46 @@ impl Page {
         }
     }
 
-    /// A page of the settings, with their list beside it. `section` is a key of `SECTIONS`,
-    /// or empty for the list itself.
-    pub fn settings(title: impl Into<String>, section: &str, person: &Person) -> Page {
+    /// A page of the settings, with their list beside it. `section` is a key of `YOURS` or
+    /// `INSTANCE`.
+    pub fn section(title: impl Into<String>, section: &str, person: &Person) -> Page {
         let admin = person.profile.role == Role::Admin;
-        Page {
-            sections: SECTIONS
-                .into_iter()
-                .filter(|(key, ..)| admin || *key != "betreiben")
-                .map(|(key, href, label)| Section {
+        let group = |name, all: &'static [(&'static str, &'static str, &'static str)]| {
+            all.iter()
+                .enumerate()
+                .map(move |(i, &(key, href, label))| Section {
                     key,
                     href,
                     label,
-                    current: key == section,
+                    group: (i == 0).then_some(name),
+                    about: String::new(),
+                    current: false,
                 })
-                .collect(),
+        };
+        let mut sections: Vec<Section> = group("Du", &YOURS).collect();
+        if admin {
+            sections.extend(group("Diese Instanz", &INSTANCE));
+        }
+        for s in &mut sections {
+            s.current = s.key == section;
+        }
+        Page {
+            sections,
             ..Page::new(title, "einstellungen", person)
         }
         .back("/einstellungen", "Einstellungen")
+    }
+
+    /// The same in the colour of the wall somebody comes from.
+    pub async fn settings(
+        app: &App,
+        title: impl Into<String>,
+        section: &str,
+        person: &Person,
+    ) -> Result<Page> {
+        let first = wall::first(app, person).await?;
+        let paper = first.first().and_then(|t| t.p.paper());
+        Ok(Page::section(title, section, person).lit(person, paper))
     }
 
     pub fn bare(title: impl Into<String>) -> Page {

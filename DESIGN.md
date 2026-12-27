@@ -310,11 +310,20 @@ Buttons, toggles and fields for everything that is not an answer to an event.
 - One main button per view, filled with `ink`. Never orange.
 - What the hand can do without a button is said once in small print, until the person has done it.
 - The rest of a long list comes by itself near its end. *Mehr zeigen* stays for everybody without a script.
-- Toggles filter at once, without a button to confirm. *Darstellung* saves at once, too.
+- Toggles filter at once, without a button to confirm. So do the settings, see there.
 - *Folgen* is a heart: outlined, and filled once pressed. In rows and on signs it stands alone, among the tools of a page it has its word (*Folgen*, *Gefolgt*).
 - Fields, buttons and choices have a surface. Checkboxes, folded parts and lists of names stand on the wall without one.
 - What is ticked has a tick.
 - Labels stay visible above the field.
+
+### Settings
+
+One thing to set is one part of the page: what it is about on the left, the controls on the right, on a phone below each other.
+
+- **Each setting lives in one place.** What is done where it belongs has no second page here: following is the heart, how far to look around is the name of the place above the wall. The settings only link there.
+- **Saved at once.** A choice, a tick or a field counts as soon as it is left, and a message says *Gespeichert*. What was refused goes back to what it was. A button is only for what has to be complete first (address and key of a model), what everybody can read (who runs the instance), and what adds or deletes something.
+- **Show what it does.** Under *Farben* hang the next sheets of the person's own wall and change with the choice.
+- Whatever cannot be undone, and long lists, are folded.
 
 ### VenueSign
 
@@ -351,7 +360,7 @@ Five places and the settings, in words. The current one gets a bar in `ink` and 
 - **Neu** stands beside *Suche* at the top right on every page and leads to the form for an event of your own. They are no part of *Aktuell*: on their pages the bar stays away and the word at the top is underlined.
 - **Museen** has a card per house instead of a wall: exhibitions last for months, so dates do not sort them. A strip in `paste` says *Neu* or *Noch 9 Tage*. What somebody has seen gets smaller and moves down, it does not vanish.
 - **Other cities** are chips above the headline of the wall and of *Museen*. Without any there are no chips.
-- **Settings** have a list of their own. On a phone it is a page that leads to each area and back. On a desktop it also stays beside the open area.
+- **Settings** open with their list, in two groups: *Du* and, for admins, *Diese Instanz*. On a phone the list is a page that says how each area stands and leads there and back. On a desktop it stays beside the open area, and the first area is open already. The pages have the colour of the wall somebody comes from.
 
 ## App icon and shared pictures
 

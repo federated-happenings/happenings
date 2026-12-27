@@ -4,7 +4,7 @@
 #   echo "SEARXNG_SECRET=$(openssl rand -hex 32)" >> .env
 #   docker compose -f docker-compose.yml -f deploy/search/docker-compose.yml up -d
 #
-# Then enter http://searxng:8080 in the app under Agenten > Websuche. No port is opened: only
+# Then enter http://searxng:8080 in the app under Sprachmodell > Websuche. No port is opened: only
 # Happenings can reach it. It passes questions on to public search engines.
 # Needs Docker Compose 2.23.1 or newer. If the container cannot resolve names, give it the same
 # `dns:` entry as Happenings.

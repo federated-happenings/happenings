@@ -45,11 +45,11 @@ a.row:hover b{text-decoration:underline;text-underline-offset:3px}
 .sw{display:grid;grid-template-columns:1fr 1fr;width:92px;height:44px;background:var(--wall);font-weight:700}
 .sw span{display:grid;place-items:center}.sw[aria-checked=true] span:last-child,.sw[aria-checked=false] span:first-child{background:var(--ink);color:var(--on-ink)}
 select{font:600 16px/1.2 var(--font-text);color:var(--ink);background:var(--paper);border:0;border-radius:0;min-height:var(--hit);padding:0 10px;max-width:46vw}
-.hp-field input{border-radius:0}
 .hp-field textarea{font:400 16px/24px var(--font-text);color:var(--ink);background:var(--paper);border:0;border-radius:0;padding:8px 12px;width:100%;resize:vertical}.hp-field textarea::placeholder{color:var(--ink-2);opacity:1}
 .hp-field select{background:var(--paper);min-height:max(40px,var(--hit));max-width:none;padding:0 12px}
 ul.plain{list-style:disc;margin:0 0 12px;padding-left:20px;line-height:1.5;max-width:62ch}ul.plain li{margin:4px 0}
 input[type=range]{appearance:none;-webkit-appearance:none;width:100%;height:36px;background:linear-gradient(var(--ink),var(--ink)) center/100% 4px no-repeat;margin:0}
+.hp-field input[type=range]{padding:0;box-shadow:none}
 input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:28px;background:var(--ink);border-radius:0}
 input[type=range]::-moz-range-thumb{width:16px;height:28px;background:var(--ink);border:0;border-radius:0}
 input[type=color]{-webkit-appearance:none;appearance:none;border:0;padding:0;width:100%;height:40px;background:none}
@@ -234,7 +234,7 @@ details>summary::-webkit-details-marker{display:none}
 .app:not(.bare){transition:grid-template-columns .18s var(--e-paste)}
 .tabs{background:none;position:sticky;top:var(--bar);align-self:start;z-index:5;display:flex;flex-direction:column;gap:2px;height:calc(100dvh - var(--bar));padding:8px 0 12px 12px}
 .tabs a{padding:0 0 0 10px;white-space:nowrap}
-.tabs .on,.sections .on{inset:0 auto 0 0;width:4px}
+.tabs .on{inset:0 auto 0 0;width:4px}
 .foot{display:flex;gap:2px;margin-top:auto}[data-side=slim] .foot{flex-direction:column-reverse}.foot a{flex:1}
 #fold{display:grid;place-items:center;width:var(--hit);height:var(--hit);color:var(--ink-2)}#fold[hidden]{display:none}#fold:hover{color:var(--ink)}
 [data-side=slim] .tabs a{width:44px;flex:none}
@@ -291,17 +291,44 @@ details>summary::-webkit-details-marker{display:none}
 /* Search begins with the kinds, in the colours of the wall. */
 .tiles{display:grid;gap:6px;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));margin-top:16px}
 .tiles a{display:flex;flex-direction:column;justify-content:space-between;gap:20px;padding:12px;background:var(--st);color:var(--si);font-family:var(--font-narrow);font-weight:800;font-size:25px;line-height:1;text-decoration:none}.tiles a:hover{text-decoration:underline}.tiles .hp-pic{width:26px;height:26px}
-/* The list of settings stays beside the open area as soon as both fit. */
-.sections{display:none}
-@media(min-width:900px){
-main.beside{display:grid;grid-template-columns:180px minmax(0,1fr);grid-template-rows:auto 1fr;column-gap:24px;align-items:start}
-main.beside>*{grid-column:2}.beside>.crumb{display:none}
-.beside>.sections{display:grid;gap:2px;grid-column:1;grid-row:1/3;position:sticky;top:calc(var(--bar) + 8px)}
-.sections a{position:relative;display:flex;align-items:center;gap:10px;min-height:var(--hit);padding:0 12px;font-weight:600;text-decoration:none}
-.sections .ico{width:16px;height:16px}
-.sections a:hover{text-decoration:underline;text-underline-offset:4px}
-.sections a[aria-current]{background:var(--paper)}
+/* Settings. The list is a page of its own on a phone, with how each area stands. As soon as
+   both fit, it stays beside the open area, and the first one is open already. */
+.sections{display:none}.sections h1{margin-bottom:0}
+.sections h2{margin:24px 0 4px;font:700 var(--small)/1.3 var(--font-text);color:var(--ink-2)}
+.sections a:not(p a){position:relative;display:flex;align-items:center;text-decoration:none}
+.sections p{margin-top:24px;font-size:var(--small);line-height:1.6;color:var(--ink-2)}
+.list>.sections{display:block}
+@media(max-width:899px){
+.list>.area,.sections .on{display:none}
+.sections a:not(p a){gap:14px;min-height:56px;padding:6px 0;font-family:var(--font-narrow);font-weight:800;font-size:23px;line-height:1.05}
+.sections .ico{width:26px;height:26px}
+.sections small{display:block;margin-top:3px;font:400 var(--small)/1.3 var(--font-text);color:var(--ink-2);overflow-wrap:anywhere}
 }
+@media(min-width:900px){
+main.beside{display:grid;grid-template-columns:190px minmax(0,1fr);grid-template-rows:auto 1fr;column-gap:40px;align-items:start}
+main.beside>*{grid-column:2}.beside>.crumb,.sections h1,.sections small{display:none}
+.beside>.sections{display:block;grid-column:1;grid-row:1/3;position:sticky;top:calc(var(--bar) + 8px)}
+.sections h2:first-child,.sections h1+h2{margin-top:6px}.sections h2{padding-left:12px}.sections p{padding-left:12px}
+.sections a:not(p a){gap:10px;min-height:var(--hit);padding:0 12px;font-weight:600;border-radius:var(--radius-key)}
+.sections .ico{width:16px;height:16px}
+.sections a:not(p a):hover{background:color-mix(in srgb,var(--ink) 7%,transparent)}
+.sections a[aria-current]{background:none!important;color:var(--on-ink);isolation:isolate}.sections .on{inset:0;width:auto;z-index:-1;border-radius:var(--radius-key);background:var(--ink)}
+}
+/* One thing to set: what it is about on the left, the controls on the right. */
+.area{max-width:920px}.area>.p{margin-bottom:8px}
+.set{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:20px 0;scroll-margin-top:var(--bar)}
+.set>header h2{margin:0}.set>header p{margin-top:6px;max-width:62ch;font-size:var(--small);line-height:1.4;color:var(--ink-2)}
+.set>*{min-width:0;align-self:start}.set .fold{margin:0}.set .fold>summary{min-height:var(--hit)}.set .tight+.fold,.set .tight+.put,.set .tight+.flex,.set .facts~form,.set .facts~.fold{margin-top:12px}
+.set .hint{margin-top:8px}.stack-form>.hint{margin-top:-6px}.set .copy{max-width:520px}
+@media(min-width:1100px){.set{grid-template-columns:260px minmax(0,1fr);column-gap:40px;padding:22px 0}}
+/* A field and what to do with it. */
+.put{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end;max-width:520px}.put .hp-btn{min-height:max(40px,var(--hit))}
+/* Choices share one strip here, too. */
+.area .set .choice{width:fit-content;max-width:100%;gap:2px;padding:3px;border-radius:calc(var(--radius-key) + 2px);background:color-mix(in srgb,var(--paper) 68%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--paper) 80%,transparent),0 1px 2px rgb(0 0 0/.08),0 6px 16px -8px rgb(0 0 0/.22)}
+.area .set .choice span{min-height:calc(var(--hit) - 6px);border-radius:calc(var(--radius-key) - 1px);background:none;box-shadow:none}
+.area .set .choice input:checked+span{background:var(--ink)}.area .set .choice input:not(:checked)+span:hover{background:color-mix(in srgb,var(--ink) 8%,transparent)}
+.big-name{font-family:var(--font-narrow);font-weight:800;font-size:34px;line-height:1;overflow-wrap:anywhere;margin-bottom:10px}
+.sample{max-width:520px;margin-top:20px}
 
 /* From page to page: the new one is pasted over the old, the frame stays where it is and the
    bar slides to the new place. Browsers without view transitions just change the page. */
@@ -323,7 +350,7 @@ html:active-view-transition-type(open)::view-transition-new(root){animation:vt-i
 @keyframes vt-out{to{opacity:0}}@keyframes vt-in{from{opacity:0}}
 ::view-transition-old(mark){display:none}::view-transition-new(mark){animation:none}
 }
-@media(prefers-reduced-motion:no-preference) and (min-width:900px){.sections{view-transition-name:sections}.sections .on{view-transition-name:section-on}}
+@media(prefers-reduced-motion:no-preference) and (min-width:900px){.sections{view-transition-name:sections}}
 
 .meter{height:8px;background:var(--wall-bare);margin-top:2px}.meter i{display:block;height:100%;background:var(--ink)}
 

@@ -75,7 +75,7 @@ impl Community {
                 out.push("Wenn alle beitreten dürfen, müssen Adressen bestätigt werden. Dafür braucht die Instanz ein Postfach (HAPPENINGS_SMTP_URL).");
             }
             if self.operator.trim().is_empty() || self.contact.trim().is_empty() {
-                out.push("Wer beitritt, muss wissen, wer die Instanz betreibt. Trag Namen, Anschrift und Kontakt ein.");
+                out.push("Wer beitritt, muss wissen, wer die Instanz betreibt. Trag Namen, Anschrift und Kontakt unter Instanz ein.");
             }
         }
         out

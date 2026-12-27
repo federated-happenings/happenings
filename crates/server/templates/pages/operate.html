@@ -1,25 +1,15 @@
 {% extends "layout.html" %}
-{% import "components/macros.html" as ui %}
-{% macro source(s) %}<a class="row" href="/ort/{{ s.venue }}#quelle"><div><b>{{ s.name }}</b><small>{{ s.how }}</small></div><small>{% if s.trouble %}klemmt: {% endif %}{{ s.state }}</small></a>{% endmacro %}
 {% block main %}
-<div class="narrow"><h1 class="m">Betreiben</h1>
-<p class="p" style="margin-bottom:16px">Für die Person, die diese Instanz betreut. Wer nur ausgehen will, braucht das nie.</p>
+<div class="area"><h1 class="m">Instanz</h1>
+{% if saved %}<p class="strip" role="status">Gespeichert</p>{% endif %}
 {% for w in warnings %}<p class="strip"><span>{{ w }}</span></p>{% endfor %}
-<div class="tight"><a class="row pic" href="/mitglieder">{% call ui::icon(page.icon("konto")) %}<div><b>Mitglieder</b><small>{{ people }} hier. Einladen, Rollen, persönliche Links.</small></div></a>
-<a class="row pic" href="/agenten">{% call ui::icon(page.icon("agenten")) %}<div><b>Agenten und Sprachmodell</b><small>{% if let Some(m) = model %}{{ m }} liest mit.{% else %}Kein Sprachmodell eingerichtet.{% endif %}{% if waiting > 0 %} {{ waiting }} {% if waiting == 1 %}Ort wartet{% else %}Orte warten{% endif %}.{% endif %}</small></div></a>
-<a class="row pic" href="/jobs">{% call ui::icon(page.icon("jobs")) %}<div><b>Jobs</b><small>Was gerade gelesen wird, was wartet und was klemmt.</small></div></a>
-<a class="row pic" href="/netzwerk">{% call ui::icon(page.icon("netzwerk")) %}<div><b>Netzwerk</b><small>Du folgst {{ peers }}. Teilen ist {% if sharing %}an{% else %}aus{% endif %}.</small></div></a>
-<a class="row pic" href="/plugins">{% call ui::icon(page.icon("plugins")) %}<div><b>Plugins</b><small>{% if plugins == 0 %}Keine installiert.{% else %}{{ plugins }} installiert.{% endif %}</small></div></a></div>
-<h2>Quellen</h2>
-{% if sources.is_empty() %}<p class="p">Noch keine. <a href="/orte/neu">Ort hinzufügen</a></p>{% else %}
-<div class="tight">{% for s in sources %}{% if s.trouble %}{% call source(s) %}{% endif %}{% endfor %}</div>
-<details class="fold"><summary>{% if self.stuck() %}Alle{% else %}Alles wird gelesen,{% endif %} {{ sources.len() }} {% if sources.len() == 1 %}Quelle{% else %}Quellen{% endif %}</summary><div class="tight">{% for s in sources %}{% call source(s) %}{% endfor %}</div></details>{% endif %}
-<h2 id="bilder">Bilder der Ausstellungen</h2>
-<div class="row"><div>{% if pictures %}<b>An, {{ shown }} {% if shown == 1 %}Bild{% else %}Bilder{% endif %}</b>{% else %}<b>Aus</b>{% endif %}<small>Das Vorschaubild, das die Seite einer Ausstellung zum Teilen anbietet. Fehlt es, das Bild direkt unter der Überschrift. Es steht klein und mit Quelle nur auf dieser Instanz und geht nie an andere.{% if pictures %} Beim Ausschalten werden alle gelöscht.{% endif %}</small></div><form class="inline" method="post" action="/betreiben/bilder"><button class="hp-btn" name="on" value="{% if pictures %}0{% else %}1{% endif %}">{% if pictures %}Ausschalten{% else %}Einschalten{% endif %}</button></form></div>
-<h2>Kalender-Mail</h2>
-<p class="p">{% if mail && replies %}Einladungen gehen raus, Antworten kommen zurück.{% elif mail %}Einladungen gehen raus. Antworten brauchen HAPPENINGS_IMAP_URL.{% else %}Aus. Dafür braucht die Instanz ein Postfach (HAPPENINGS_SMTP_URL). Kalender-Feeds gehen auch ohne.{% endif %}</p>
-<h2>Doppelte</h2>
-{% if decisions.is_empty() %}<p class="p">Noch nichts zusammengeführt.</p>{% endif %}
-<ul class="steps tight">{% for (d, when) in decisions %}<li><span><a href="/event/{{ d.event_id }}"><b>{{ d.title }}</b></a><br><small>{% if d.decision == "same" %}zusammengeführt mit „{{ d.candidate }}“{% else if d.decision == "split" %}wieder getrennt von „{{ d.candidate }}“{% else %}ähnlich wie „{{ d.candidate }}“, als zwei Events behalten{% endif %}{% if d.decided_by == "person" %}, von Hand{% else if d.decided_by != "rules" %}, {{ d.decided_by }}{% if !d.reason.is_empty() %}: {{ d.reason }}{% endif %}{% endif %}</small></span><small>{{ when }}</small></li>{% endfor %}</ul>
+<section class="set" id="angaben"><header><h2>Wer dahintersteht</h2><p>Steht öffentlich unter <a href="/ueber">Über diese Instanz</a>, zusammen mit einem Text zum Datenschutz. Der beschreibt, was das Programm tut, und ist keine Rechtsberatung.</p></header>
+<form class="stack-form" method="post" action="/betreiben/angaben">
+<label class="hp-field">Name dieser Instanz<input name="name" value="{{ name }}" maxlength="60"></label>
+<label class="hp-field">Wer sie betreibt<textarea name="operator" rows="3" maxlength="500" placeholder="Name, Anschrift">{{ c.operator }}</textarea></label>
+<label class="hp-field">Kontakt<input name="contact" value="{{ c.contact }}" maxlength="200" placeholder="hallo@example.org"></label>
+<label class="hp-field">Regeln<textarea name="rules" rows="4" maxlength="5000" placeholder="Leer lassen, wenn es keine gibt">{{ c.rules }}</textarea></label>
+<div><button class="hp-btn" data-main data-wait="Moment">Speichern</button></div></form></section>
+<section class="set"><header><h2>Kalender-Mail</h2></header><p class="p">{% if mail && replies %}Einladungen gehen raus, Antworten kommen zurück.{% elif mail %}Einladungen gehen raus. Antworten brauchen HAPPENINGS_IMAP_URL.{% else %}Aus. Dafür braucht die Instanz ein Postfach (HAPPENINGS_SMTP_URL). Kalender-Feeds gehen auch ohne.{% endif %}</p></section>
 </div>
 {% endblock %}

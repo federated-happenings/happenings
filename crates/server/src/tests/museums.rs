@@ -185,12 +185,12 @@ async fn exhibitions_bring_a_picture_and_words_without_a_model() {
     assert_eq!((small.width(), small.height()), (1000, 750));
 
     // Whoever runs the instance can do without. Then nothing of them stays.
-    post(&app, "/betreiben/bilder", "on=0").await;
+    post(&app, "/quellen/bilder", "on=0").await;
     assert!(!open(&app, "/museen").await.body.contains("show-pic"));
     assert_eq!(open(&app, &picture).await.status, StatusCode::NOT_FOUND);
     crate::preview::next(&app).await.unwrap();
     assert_eq!(open(&app, &picture).await.status, StatusCode::NOT_FOUND);
-    post(&app, "/betreiben/bilder", "on=1").await;
+    post(&app, "/quellen/bilder", "on=1").await;
     while app.store.due_preview(Utc::now()).await.unwrap().is_some() {
         crate::preview::next(&app).await.unwrap();
     }

@@ -2,14 +2,14 @@
 {% import "components/macros.html" as ui %}
 {% block main %}
 {% for (id, title, when) in sales %}<p class="strip"><span>{{ title }}: {{ when }}</span><a href="/event/{{ id }}#vorverkauf">Ansehen</a></p>{% endfor %}
-{% if let Some(place) = lost %}<p class="strip"><span>„{{ place }}“ steht nicht auf der Karte. Deshalb können Events fehlen.</span><a href="/einstellungen/ort">Ändern</a></p>{% endif %}
+{% if let Some(place) = lost %}<p class="strip"><span>„{{ place }}“ steht nicht auf der Karte. Deshalb können Events fehlen.</span><a href="/einstellungen/wand">Ändern</a></p>{% endif %}
 <div class="hero">
   <div class="top"><details class="where"><summary aria-label="{{ heading }}, Gebiet oder Stadt wählen"><h1>{{ heading }}</h1></summary>
     <div class="reach">{% if !steps.is_empty() %}<form method="post" action="/gebiet"><input type="hidden" name="zu" value="{{ here }}">{% for s in steps %}<button name="gebiet" value="{{ s.key }}"{% if s.on %} aria-current="true"{% endif %}><b>{{ s.name }}</b>{% if !s.about.is_empty() %}<small>{{ s.about }}</small>{% endif %}<span>{{ s.events }}</span></button>{% endfor %}</form>{% endif %}
     <h2>Andere Stadt</h2>
     {% if !places.is_empty() %}<nav aria-label="Andere Stadt">{% for c in places %}<a href="{{ c.href }}"{% if c.on %} aria-current="true"{% endif %}><b>{{ c.name }}</b><span>{{ c.events }}</span></a>{% endfor %}</nav>{% endif %}
     <form class="go hp-field" method="post" action="/staedte"><input type="hidden" name="hin" value="1"><input name="name" required maxlength="80" placeholder="Stadt eingeben" aria-label="Stadt" autocomplete="off"><button class="hp-btn">Hin</button></form>
-    <a class="crumb" href="/einstellungen/ort">Wohnort, Umkreis und Städte ändern</a></div></details>
+    <a class="crumb" href="/einstellungen/wand">Wohnort, Umkreis und Städte ändern</a></div></details>
     <div class="view" role="group" aria-label="Ansicht"><a class="hp-tog" href="{{ wall_href }}" data-swap{% if !list && calendar.is_none() %} aria-current="true"{% endif %}>Wand</a><a class="hp-tog" href="{{ list_href }}" data-swap{% if list %} aria-current="true"{% endif %}>Liste</a><a class="hp-tog" href="{{ calendar_href }}" data-swap{% if calendar.is_some() %} aria-current="true"{% endif %}>Kalender</a></div>
     <p class="b">{{ summary }}</p>
     {% if let Some(home) = home %}<div class="away"><a class="crumb" href="/">{% if home.is_empty() %}Zurück nach Hause{% else %}Zurück nach {{ home }}{% endif %}</a>{% if let Some(name) = keep %}<form method="post" action="/staedte"><input type="hidden" name="hin" value="1"><button class="hp-btn" name="name" value="{{ name }}">{{ name }} merken</button></form>{% endif %}</div>{% endif %}</div>
@@ -24,7 +24,7 @@
   {% else if home.is_some() %}
   <p class="lead">Von hier kennen wir gerade nichts Neues. <a href="/orte/neu">Füge einen Ort in {{ heading }} hinzu</a>, dann wird er gleich gelesen.</p>
   {% else %}
-  <p class="lead">Hier hängt gerade nichts Neues. <a href="/einstellungen/ort">Vergrößere den Umkreis</a> oder <a href="/orte">folge einem Ort</a>.</p>
+  <p class="lead">Hier hängt gerade nichts Neues. <a href="/einstellungen/wand">Vergrößere den Umkreis</a> oder <a href="/orte">folge einem Ort</a>.</p>
   {% endif %}
 {% elif list %}{% call ui::days(lines) %}
 {% else if calendar.is_none() %}{% call ui::wall(tickets) %}{% endif %}

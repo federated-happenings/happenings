@@ -1,15 +1,19 @@
-//! For whoever runs the instance: sources, duplicates, warnings.
+//! For whoever runs the instance: what it is and who answers for it, and its sources.
 
+use super::me::Saved;
 use super::{html, Page};
 use crate::auth::Admin;
-use crate::error::Result;
+use crate::community::Community;
+use crate::error::{AppError, Result};
 use crate::present::Person;
-use crate::{labels, App};
+use crate::{labels, network, publish, App};
 use askama::Template;
-use axum::extract::State;
+use axum::extract::{Query, State};
 use axum::response::{Html, Redirect};
 use axum::Form;
+use happenings_network::line;
 use happenings_store::DedupeDecision;
+use serde::Deserialize;
 
 struct SourceRow {
     venue: String,
@@ -24,28 +28,90 @@ struct SourceRow {
 struct OperatePage {
     page: Page,
     warnings: Vec<&'static str>,
-    sources: Vec<SourceRow>,
-    people: String,
-    decisions: Vec<(DedupeDecision, String)>,
-    peers: String,
-    waiting: usize,
-    model: Option<String>,
-    sharing: bool,
+    name: String,
+    c: Community,
     mail: bool,
     replies: bool,
-    plugins: usize,
+    saved: bool,
+}
+
+pub async fn show(
+    State(app): State<App>,
+    Admin(me): Admin,
+    Query(q): Query<Saved>,
+) -> Result<Html<String>> {
+    let mut warnings = Vec::new();
+    if app.config.admin_token.is_none() {
+        warnings.push("Ohne HAPPENINGS_ADMIN_TOKEN ist jede Person, die diese Adresse erreicht, wie du angemeldet.");
+    }
+    if app.config.public_url.contains("localhost") {
+        warnings.push("HAPPENINGS_PUBLIC_URL steht noch auf localhost. Links für andere und Kalender-Feeds funktionieren so nur auf diesem Gerät.");
+    }
+    let person = Person::load(&app, me).await?;
+    html(&OperatePage {
+        page: Page::settings(&app, "Instanz", "betreiben", &person).await?,
+        warnings,
+        name: network::name(&app).await?,
+        c: Community::load(&app).await?,
+        mail: app.mailer.is_some(),
+        replies: app.config.imap_url.is_some(),
+        saved: q.gespeichert.is_some(),
+    })
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct AboutForm {
+    name: String,
+    operator: String,
+    contact: String,
+    rules: String,
+}
+
+/// What everybody may read about the instance.
+pub async fn save(State(app): State<App>, _: Admin, Form(f): Form<AboutForm>) -> Result<Redirect> {
+    let short = |s: String, n: usize| -> String { s.trim().chars().take(n).collect() };
+    let before = Community::load(&app).await?;
+    let ready = before.missing(&app).is_empty();
+    let c = Community {
+        signup: before.signup,
+        operator: short(f.operator, 500),
+        contact: short(f.contact, 200),
+        rules: short(f.rules, 5000),
+    };
+    // Whoever lets people in stays reachable for them.
+    if let (true, Some(m)) = (ready, c.missing(&app).first()) {
+        return Err(AppError::Invalid((*m).into()));
+    }
+    c.save(&app).await?;
+    if let Some(name) = line(&f.name, 60) {
+        if name != network::name(&app).await? {
+            app.store.set_instance("name", &name).await?;
+            // Others see the name, too.
+            publish::publish(&app).await?;
+        }
+    }
+    Ok(Redirect::to("/betreiben?gespeichert=1"))
+}
+
+#[derive(Template)]
+#[template(path = "pages/sources.html")]
+struct SourcesPage {
+    page: Page,
+    sources: Vec<SourceRow>,
+    decisions: Vec<(DedupeDecision, String)>,
     /// Exhibitions with a picture from their page (ADR 0035).
     pictures: bool,
     shown: usize,
 }
 
-impl OperatePage {
+impl SourcesPage {
     fn stuck(&self) -> bool {
         self.sources.iter().any(|s| s.trouble)
     }
 }
 
-pub async fn show(State(app): State<App>, Admin(me): Admin) -> Result<Html<String>> {
+pub async fn sources(State(app): State<App>, Admin(me): Admin) -> Result<Html<String>> {
     let venues = app.store.venues().await?;
     let sources = app
         .store
@@ -76,52 +142,32 @@ pub async fn show(State(app): State<App>, Admin(me): Admin) -> Result<Html<Strin
         let when = labels::ago(d.decided_at);
         (d, when)
     });
-    let mut warnings = Vec::new();
-    if app.config.admin_token.is_none() {
-        warnings.push("Ohne HAPPENINGS_ADMIN_TOKEN ist jede Person, die diese Adresse erreicht, wie du angemeldet.");
-    }
-    if app.config.public_url.contains("localhost") {
-        warnings.push("HAPPENINGS_PUBLIC_URL steht noch auf localhost. Links für andere und Kalender-Feeds funktionieren so nur auf diesem Gerät.");
-    }
     let person = Person::load(&app, me).await?;
     let previews = app.store.previews(None).await?;
-    html(&OperatePage {
+    html(&SourcesPage {
+        page: Page::settings(&app, "Quellen", "quellen", &person).await?,
+        sources,
+        decisions: decisions.collect(),
         pictures: crate::preview::pictures(&app).await?,
         shown: previews
             .values()
             .filter(|p| !p.picture_from.is_empty())
             .count(),
-        page: Page::settings("Betreiben", "betreiben", &person),
-        warnings,
-        sources,
-        people: labels::count(
-            app.store.profiles().await?.len(),
-            "Mensch ist",
-            "Menschen sind",
-        ),
-        decisions: decisions.collect(),
-        waiting: app
-            .store
-            .channels()
-            .await?
-            .iter()
-            .filter(|c| c.kind == "web" && c.last_error.is_some())
-            .count(),
-        model: app.model().as_ref().map(|m| m.name.clone()),
-        peers: labels::count(app.store.peers().await?.len(), "Instanz", "Instanzen"),
-        sharing: crate::network::sharing(&app).await?,
-        plugins: app.store.plugins().await?.len(),
-        mail: app.mailer.is_some(),
-        replies: app.config.imap_url.is_some(),
     })
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct PicturesForm {
+    on: u8,
 }
 
 /// Shows the pictures exhibitions offer, or deletes all of them.
 pub async fn pictures(
     State(app): State<App>,
     _: Admin,
-    Form(f): Form<super::events::FollowForm>,
+    Form(f): Form<PicturesForm>,
 ) -> Result<Redirect> {
     crate::preview::set_pictures(&app, f.on == 1).await?;
-    Ok(Redirect::to("/betreiben#bilder"))
+    Ok(Redirect::to("/quellen#bilder"))
 }
