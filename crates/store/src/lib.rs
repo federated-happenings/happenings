@@ -2,13 +2,14 @@
 //!
 //! The only place that contains SQL. World facts live in [`events`] and [`venues`], what event pages say in [`research`],
 //! everything personal in [`people`], other instances in [`network`]
-//! and [`exchange`]. The matching stage in [`Store::observe`] is the only writer of events.
+//! and [`exchange`]. The matching stage in [`Store::observe`] and its second stage in [`pairs`] are the only writers of events.
 
 mod accounts;
 mod events;
 mod exchange;
 mod matches;
 mod network;
+mod pairs;
 mod people;
 mod plugins;
 mod research;
@@ -19,6 +20,7 @@ pub use accounts::*;
 pub use events::*;
 pub use matches::*;
 pub use network::*;
+pub use pairs::*;
 pub use people::*;
 pub use plugins::*;
 pub use research::*;

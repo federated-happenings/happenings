@@ -33,5 +33,6 @@
 | [0029](0029-people-say-how-to-read-a-source.md) | People say how to read a source | accepted |
 | [0030](0030-sales-are-data.md) | Sales are data, and festivals are read again | accepted |
 | [0031](0031-posters-of-our-own.md) | Posters are built from our own shapes | accepted |
+| [0032](0032-pairs-are-compared.md) | Pairs that may be one event are compared, and every merger can be undone | accepted |
 
 New ADR: copy the shape of an existing one, take the next number, open a pull request.

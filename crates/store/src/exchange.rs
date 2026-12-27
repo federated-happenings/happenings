@@ -35,6 +35,7 @@ impl Store {
             .bind(&peer.url)
             .execute(&self.db)
             .await?;
+            self.answer_for_echoes(event).await?;
             sqlx::query(
                 "DELETE FROM event WHERE id = ?1
                     AND NOT EXISTS (SELECT 1 FROM observation WHERE event_id = ?1)",
@@ -90,7 +91,7 @@ impl Store {
         Ok(sqlx::query_as(
             "SELECT c.kind, c.url, o.source_uid FROM observation o
              JOIN channel c ON c.id = o.channel_id
-             WHERE o.event_id = ? ORDER BY CASE c.kind WHEN 'peer' THEN 2 WHEN 'tour' THEN 1 WHEN 'hand' THEN 1 ELSE 0 END, o.id",
+             WHERE o.event_id = ? ORDER BY o.echo, CASE c.kind WHEN 'peer' THEN 2 WHEN 'tour' THEN 1 WHEN 'hand' THEN 1 ELSE 0 END, o.id",
         )
         .bind(event)
         .fetch_all(&self.db)

@@ -52,6 +52,8 @@ pub async fn take_reply(app: &App, uid: &str, from: &str, answer: Answer) -> any
     let Some((event, profile)) = parse_uid(uid) else {
         return Ok(false);
     };
+    // Invited to one of two that turned out to be the same.
+    let event = app.store.merged_into(event).await?.unwrap_or(event);
     let known = app
         .store
         .profiles()

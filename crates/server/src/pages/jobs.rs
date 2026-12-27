@@ -10,7 +10,7 @@ use askama::Template;
 use axum::extract::{Path, State};
 use axum::response::{Html, Redirect};
 use chrono::Utc;
-use happenings_store::Job;
+use happenings_store::{EventRow, Job};
 use std::collections::HashMap;
 
 /// Rows of one kind on the page.
@@ -26,6 +26,19 @@ struct Row {
     again: Option<String>,
 }
 
+/// Two events that may be one.
+struct Double {
+    sides: [Side; 2],
+    state: String,
+}
+
+struct Side {
+    id: i64,
+    title: String,
+    /// Date, time and venue.
+    place: String,
+}
+
 #[derive(Template)]
 #[template(path = "pages/jobs.html")]
 struct JobsPage {
@@ -36,6 +49,7 @@ struct JobsPage {
     done: Vec<Row>,
     /// Artists nobody could tell from their namesakes.
     unclear: Vec<Row>,
+    doubles: Vec<Double>,
     /// How many artists are known, unclear and not to be found.
     artists: String,
     /// Something may change soon.
@@ -129,6 +143,39 @@ pub async fn show(State(app): State<App>, Curator(me): Curator) -> Result<Html<S
             again: None,
         })
         .collect();
+    let mut doubles = Vec::new();
+    for p in app.store.open_pairs().await? {
+        if doubles.len() == ROWS {
+            break;
+        }
+        let (Some(a), Some(b)) = (app.store.event(p.a).await?, app.store.event(p.b).await?) else {
+            continue;
+        };
+        let mut places = [String::new(), String::new()];
+        for (e, place) in [&a, &b].into_iter().zip(&mut places) {
+            let venue = app.store.venue(&e.venue_id).await?.unwrap_or_default();
+            let time = match e.all_day {
+                true => String::new(),
+                false => format!(", {}", labels::time(e.start_date, tz)),
+            };
+            *place = format!("{}{time}, {}", labels::date(e.start_date, tz), venue.name);
+        }
+        let [of_a, of_b] = places;
+        let side = |e: EventRow, place| Side {
+            id: e.id,
+            title: e.title,
+            place,
+        };
+        doubles.push(Double {
+            state: match (&*p.state, &model) {
+                ("open", Some(_)) => "Das Sprachmodell vergleicht sie noch.".into(),
+                ("open", None) => String::new(),
+                _ if p.note.is_empty() => "Das Sprachmodell ist nicht sicher.".into(),
+                _ => format!("Das Sprachmodell ist nicht sicher: {}", p.note),
+            },
+            sides: [side(a, of_a), side(b, of_b)],
+        });
+    }
     let of = |state: &str| -> Vec<&Job> { rest.iter().filter(|j| j.state == state).collect() };
     let (waiting, failed, mut done) = (of("waiting"), of("failed"), of("done"));
     done.sort_by_key(|j| std::cmp::Reverse(j.changed_at));
@@ -172,6 +219,7 @@ pub async fn show(State(app): State<App>, Curator(me): Curator) -> Result<Html<S
             .collect(),
         running,
         unclear,
+        doubles,
         artists,
         has_model: model.is_some(),
         used: agent::used_today(&app).await?,

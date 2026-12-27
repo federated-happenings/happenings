@@ -3,7 +3,7 @@
 use crate::progress::{Claim, Step};
 use crate::reader::ReadError;
 use crate::{
-    agent, demo, invites, lend, musicbrainz, network, plugins, publish, research, tour,
+    agent, demo, doubles, invites, lend, musicbrainz, network, plugins, publish, research, tour,
     whereabouts, App,
 };
 use chrono::{DateTime, Utc};
@@ -73,6 +73,19 @@ pub fn start(app: App) {
             }
         });
     }
+    let comparing = app.clone();
+    tokio::spawn(async move {
+        loop {
+            let rest = match doubles::next(&comparing).await {
+                Ok(rest) => rest,
+                Err(e) => {
+                    tracing::error!("duplicates: {e:#}");
+                    Duration::from_secs(60)
+                }
+            };
+            tokio::time::sleep(rest).await;
+        }
+    });
     let naming = app.clone();
     tokio::spawn(async move {
         loop {

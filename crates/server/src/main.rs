@@ -11,6 +11,7 @@ mod community;
 mod config;
 mod demo;
 mod desk;
+mod doubles;
 mod error;
 mod geocode;
 mod invites;
@@ -145,8 +146,11 @@ async fn main() -> anyhow::Result<()> {
         [] | ["serve"] => serve(config).await,
         ["index"] => serve_index(config).await,
         ["venue", "test", url] => test_venue(config, url).await,
+        ["doubles", "test"] => test_doubles(config).await,
         ["health"] => health(&config).await,
-        _ => bail!("usage: happenings [serve | index | venue test <address> | health]"),
+        _ => bail!(
+            "usage: happenings [serve | index | venue test <address> | doubles test | health]"
+        ),
     }
 }
 
@@ -240,6 +244,18 @@ async fn test_venue(config: Config, url: &str) -> anyhow::Result<()> {
         println!("{start}  {:16} {}", c.schema_type.as_str(), c.title);
     }
     Ok(())
+}
+
+/// Asks the model that is set in the app, or else in the `.env`, about the test set.
+async fn test_doubles(config: Config) -> anyhow::Result<()> {
+    let path = config.data_dir.join("happenings.db");
+    let store = match path.exists() {
+        true => Store::open(&path).await?,
+        false => Store::in_memory().await?,
+    };
+    let app = App::new(config, store)?;
+    agent::restore(&app).await?;
+    doubles::test(&app).await
 }
 
 /// Talks plain HTTP to itself, so the container needs no curl.

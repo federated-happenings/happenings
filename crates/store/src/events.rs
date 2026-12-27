@@ -159,6 +159,7 @@ pub struct Artist {
 
 #[derive(Debug, Clone, FromRow)]
 pub struct Observation {
+    pub id: i64,
     pub source: String,
     pub extractor: String,
     pub model: Option<String>,
@@ -172,7 +173,10 @@ pub struct DedupeDecision {
     pub event_id: i64,
     pub title: String,
     pub candidate: String,
+    /// `same`, `two` or `split`; `unclear` from before 0.11.
     pub decision: String,
+    /// `rules`, `person` or the name of a model.
+    pub decided_by: String,
     pub reason: String,
     pub decided_at: DateTime<Utc>,
 }
@@ -189,7 +193,7 @@ pub enum Outcome {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Voice {
+pub(crate) enum Voice {
     /// May change everything.
     Lead,
     /// Another source of ours: fills gaps and may cancel.
@@ -198,7 +202,7 @@ enum Voice {
     Peer,
 }
 
-fn sales_json(c: &EventCandidate) -> Result<String> {
+pub(crate) fn sales_json(c: &EventCandidate) -> Result<String> {
     if c.sales.is_empty() {
         return Ok(String::new());
     }
@@ -212,6 +216,9 @@ struct KnownRow {
     start_date: DateTime<Utc>,
     end_date: Option<DateTime<Utc>>,
     all_day: bool,
+    own: bool,
+    /// What its sources call it, one per line.
+    told: Option<String>,
 }
 
 const EVENT: &str =
@@ -261,7 +268,7 @@ impl Store {
         Ok(e.filter(|e| !e.private() || e.profile_id == Some(profile)))
     }
 
-    async fn any_event(&self, id: i64) -> Result<Option<EventRow>> {
+    pub(crate) async fn any_event(&self, id: i64) -> Result<Option<EventRow>> {
         let sql = format!("{EVENT} WHERE id = ?");
         let row: Vec<EventRow> = sqlx::query_as(&sql).bind(id).fetch_all(&self.db).await?;
         Ok(self.with_artists(row).await?.pop())
@@ -507,10 +514,10 @@ impl Store {
 
     pub async fn observations(&self, event: i64) -> Result<Vec<Observation>> {
         Ok(sqlx::query_as(
-            "SELECT o.source, o.extractor, o.model, p.name AS via, o.observed_at FROM observation o
+            "SELECT o.id, o.source, o.extractor, o.model, p.name AS via, o.observed_at FROM observation o
              JOIN channel c ON c.id = o.channel_id
              LEFT JOIN peer p ON c.kind = 'peer' AND p.url = c.url
-             WHERE o.event_id = ? ORDER BY CASE c.kind WHEN 'peer' THEN 2 WHEN 'tour' THEN 1 WHEN 'hand' THEN 1 ELSE 0 END, o.id",
+             WHERE o.event_id = ? ORDER BY o.echo, CASE c.kind WHEN 'peer' THEN 2 WHEN 'tour' THEN 1 WHEN 'hand' THEN 1 ELSE 0 END, o.id",
         )
         .bind(event)
         .fetch_all(&self.db)
@@ -519,7 +526,7 @@ impl Store {
 
     pub async fn decisions(&self, limit: i64) -> Result<Vec<DedupeDecision>> {
         Ok(sqlx::query_as(
-            "SELECT d.event_id, e.title, d.candidate, d.decision, d.reason, d.decided_at
+            "SELECT d.event_id, e.title, d.candidate, d.decision, d.decided_by, d.reason, d.decided_at
              FROM dedupe_decision d JOIN event e ON e.id = d.event_id ORDER BY d.id DESC LIMIT ?",
         )
         .bind(limit)
@@ -547,14 +554,19 @@ impl Store {
         by: Option<i64>,
     ) -> Result<(Outcome, i64)> {
         if let Some(uid) = &c.source_uid {
-            let known: Option<i64> = sqlx::query_scalar(
-                "SELECT event_id FROM observation WHERE channel_id = ? AND source_uid = ?",
+            let known: Option<(i64, i64, bool)> = sqlx::query_as(
+                "SELECT event_id, id, echo FROM observation WHERE channel_id = ? AND source_uid = ?
+                 ORDER BY echo",
             )
             .bind(channel)
             .bind(uid)
             .fetch_optional(&self.db)
             .await?;
-            if let Some(id) = known {
+            if let Some((id, observation, true)) = known {
+                self.hear_echo(observation, c).await?;
+                return Ok((Outcome::Seen, id));
+            }
+            if let Some((id, ..)) = known {
                 let voice = self.voice(channel, id).await?;
                 let changed = self.update(id, c, voice).await?;
                 self.record(channel, id, c).await?;
@@ -565,19 +577,15 @@ impl Store {
                 return Ok((outcome, id));
             }
         }
-        // Two entries of one source are two events, however similar they look.
-        #[derive(FromRow)]
-        struct Row {
-            #[sqlx(flatten)]
-            known: KnownRow,
-            own: bool,
-        }
         let run = matching::is_run(c.start_date, c.end_date);
-        let known: Vec<Row> = sqlx::query_as(
+        let rows: Vec<KnownRow> = sqlx::query_as(
             "SELECT id, title, start_date, end_date, all_day,
-                EXISTS (SELECT 1 FROM observation o WHERE o.event_id = event.id AND o.channel_id = ?1) AS own
-             FROM event WHERE venue_id = ?2 AND visibility != 'private' AND (start_date BETWEEN ?3 AND ?4
-                OR (?5 AND start_date <= ?6 AND end_date >= ?7))",
+                EXISTS (SELECT 1 FROM observation o WHERE o.event_id = event.id AND o.channel_id = ?1) AS own,
+                (SELECT group_concat(json_extract(o.extract_json, '$.title'), char(10))
+                    FROM observation o WHERE o.event_id = event.id) AS told
+             FROM event WHERE visibility != 'private'
+                AND (venue_id = ?2 OR id IN (SELECT event_id FROM observation WHERE channel_id = ?1))
+                AND (start_date BETWEEN ?3 AND ?4 OR (?5 AND start_date <= ?6 AND end_date >= ?7))",
         )
         .bind(channel)
         .bind(venue)
@@ -588,32 +596,39 @@ impl Store {
         .bind(c.start_date)
         .fetch_all(&self.db)
         .await?;
-        let known: Vec<Known> = known
-            .into_iter()
-            .filter(|k| !(k.own && c.source_uid.is_some()))
-            .map(|k| Known {
-                id: k.known.id,
-                title: k.known.title,
-                start_date: k.known.start_date,
-                end_date: k.known.end_date,
-                all_day: k.known.all_day,
-            })
-            .collect();
+        let mut known = Vec::new();
+        // Two entries of one source are two events, however similar they look.
+        for k in rows.iter().filter(|k| !(k.own && c.source_uid.is_some())) {
+            let mut names = vec![k.title.as_str()];
+            for told in k.told.iter().flat_map(|t| t.lines()) {
+                if !names.contains(&told) {
+                    names.push(told);
+                }
+            }
+            known.extend(names.into_iter().map(|title| Known {
+                id: k.id,
+                title: title.to_owned(),
+                start_date: k.start_date,
+                end_date: k.end_date,
+                all_day: k.all_day,
+                own: k.own,
+            }));
+        }
         if c.visibility == Visibility::Private {
             // Nobody else may learn of it, not even by a merger.
             return Ok((Outcome::New, self.insert(channel, venue, c, by).await?));
         }
         match matching::decide(c, &known) {
             Decision::Same { id, reason } => {
+                if self.is_echo(channel, id, c).await? {
+                    return Ok((Outcome::Seen, id));
+                }
                 self.record(channel, id, c).await?;
                 let voice = self.voice(channel, id).await?;
                 self.update(id, c, voice).await?;
-                self.log_decision(id, c, "same", &reason).await?;
+                self.log_decision(id, &c.title, "same", "rules", &reason)
+                    .await?;
                 Ok((Outcome::Merged, id))
-            }
-            Decision::Unclear { id, reason } => {
-                self.log_decision(id, c, "unclear", &reason).await?;
-                Ok((Outcome::New, self.insert(channel, venue, c, by).await?))
             }
             Decision::New => Ok((Outcome::New, self.insert(channel, venue, c, by).await?)),
         }
@@ -626,12 +641,31 @@ impl Store {
         c: &EventCandidate,
         by: Option<i64>,
     ) -> Result<i64> {
+        let id = self.create(None, venue, c, by).await?;
+        self.record(channel, id, c).await?;
+        Ok(id)
+    }
+
+    /// The event alone. Whoever calls this gives it an observation.
+    /// `number`: it had this one before.
+    pub(crate) async fn create(
+        &self,
+        number: Option<i64>,
+        venue: &str,
+        c: &EventCandidate,
+        by: Option<i64>,
+    ) -> Result<i64> {
         let now = Utc::now();
+        // A number that went into another event is never given again: calendars, addresses and
+        // other instances still know it.
         let id = sqlx::query(
-            "INSERT INTO event (title, schema_type, start_date, end_date, all_day, door_time, status,
+            "INSERT INTO event (id, title, schema_type, start_date, end_date, all_day, door_time, status,
                 venue_id, description, url, ticket_url, price, visibility, profile_id, sales, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+             VALUES (coalesce(?, (SELECT max(coalesce((SELECT max(id) FROM event), 0),
+                coalesce((SELECT max(old_id) FROM merged), 0)) + 1)),
+                ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
+        .bind(number)
         .bind(&c.title)
         .bind(c.schema_type.as_str())
         .bind(c.start_date)
@@ -653,7 +687,6 @@ impl Store {
         .await?
         .last_insert_rowid();
         self.add_artists(id, &c.performers).await?;
-        self.record(channel, id, c).await?;
         Ok(id)
     }
 
@@ -743,10 +776,10 @@ impl Store {
     }
 
     /// Who speaks here? The venue itself comes before a tour or a person, those before peers, then the first source.
-    async fn voice(&self, channel: i64, event: i64) -> Result<Voice> {
+    pub(crate) async fn voice(&self, channel: i64, event: i64) -> Result<Voice> {
         let first: Option<i64> = sqlx::query_scalar(
             "SELECT o.channel_id FROM observation o JOIN channel c ON c.id = o.channel_id
-             WHERE o.event_id = ? ORDER BY CASE c.kind WHEN 'peer' THEN 2 WHEN 'tour' THEN 1 WHEN 'hand' THEN 1 ELSE 0 END, o.id LIMIT 1",
+             WHERE o.event_id = ? ORDER BY o.echo, CASE c.kind WHEN 'peer' THEN 2 WHEN 'tour' THEN 1 WHEN 'hand' THEN 1 ELSE 0 END, o.id LIMIT 1",
         )
         .bind(event)
         .fetch_optional(&self.db)
@@ -764,7 +797,7 @@ impl Store {
         })
     }
 
-    async fn update(&self, id: i64, c: &EventCandidate, voice: Voice) -> Result<bool> {
+    pub(crate) async fn update(&self, id: i64, c: &EventCandidate, voice: Voice) -> Result<bool> {
         let owner = voice == Voice::Lead;
         let Some(old) = self.any_event(id).await? else {
             return Ok(false);
@@ -877,7 +910,7 @@ impl Store {
         sqlx::query(
             "INSERT INTO observation (channel_id, event_id, source_uid, source, extractor, model,
                 raw_hash, extract_json, observed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-             ON CONFLICT (channel_id, event_id) DO UPDATE SET source_uid = excluded.source_uid,
+             ON CONFLICT (channel_id, event_id) WHERE NOT echo DO UPDATE SET source_uid = excluded.source_uid,
                 source = excluded.source, extractor = excluded.extractor, model = excluded.model,
                 raw_hash = excluded.raw_hash, extract_json = excluded.extract_json,
                 observed_at = excluded.observed_at",
@@ -896,20 +929,55 @@ impl Store {
         Ok(())
     }
 
-    async fn log_decision(
+    /// The second entry of a source for the same event says what it says, without a say.
+    async fn hear_echo(&self, observation: i64, c: &EventCandidate) -> Result<()> {
+        sqlx::query("UPDATE observation SET extract_json = ?, observed_at = ? WHERE id = ?")
+            .bind(serde_json::to_string(c)?)
+            .bind(Utc::now())
+            .bind(observation)
+            .execute(&self.db)
+            .await?;
+        Ok(())
+    }
+
+    /// The same for sources that give their entries no name: is this the one that is an echo?
+    async fn is_echo(&self, channel: i64, event: i64, c: &EventCandidate) -> Result<bool> {
+        let entries: Vec<(i64, bool, String)> = sqlx::query_as(
+            "SELECT id, echo, extract_json FROM observation WHERE channel_id = ? AND event_id = ?
+             ORDER BY echo",
+        )
+        .bind(channel)
+        .bind(event)
+        .fetch_all(&self.db)
+        .await?;
+        for (id, echo, json) in entries {
+            let entry: EventCandidate = serde_json::from_str(&json)?;
+            if entry.title == c.title && entry.start_date == c.start_date {
+                if echo {
+                    self.hear_echo(id, c).await?;
+                }
+                return Ok(echo);
+            }
+        }
+        Ok(false)
+    }
+
+    pub(crate) async fn log_decision(
         &self,
         event: i64,
-        c: &EventCandidate,
+        other: &str,
         what: &str,
+        who: &str,
         why: &str,
     ) -> Result<()> {
         sqlx::query(
             "INSERT INTO dedupe_decision (event_id, candidate, decision, decided_by, reason, decided_at)
-             VALUES (?, ?, ?, 'rules', ?, ?)",
+             VALUES (?, ?, ?, ?, ?, ?)",
         )
         .bind(event)
-        .bind(&c.title)
+        .bind(other)
         .bind(what)
+        .bind(who)
         .bind(why)
         .bind(Utc::now())
         .execute(&self.db)

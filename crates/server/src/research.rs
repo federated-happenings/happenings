@@ -331,7 +331,7 @@ async fn with_poster(
 }
 
 /// The day's questions are counted anew after midnight here.
-fn midnight(app: &App) -> DateTime<Utc> {
+pub fn midnight(app: &App) -> DateTime<Utc> {
     let now = Utc::now();
     let today = now.with_timezone(&app.config.tz).date_naive();
     today

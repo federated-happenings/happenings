@@ -19,10 +19,13 @@ use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::{Form, Json};
 use chrono_tz::Tz;
 use happenings_core::look::{self, Face};
-use happenings_core::{Answer, SchemaType};
+use happenings_core::{matching, Answer, SchemaType};
 use happenings_poster::Format;
 use happenings_store::{EventRow, Role, Venue, Wears};
 use serde::{Deserialize, Serialize};
+
+/// Events offered as the same, at most.
+const TWINS: usize = 6;
 
 /// Times and price as a row of tiles: (label, value).
 pub struct Facts(pub Vec<(&'static str, String)>);
@@ -56,6 +59,15 @@ struct Source {
     name: String,
     href: Option<String>,
     how: String,
+    when: String,
+    /// The observation, if it can be taken out of this event.
+    apart: Option<i64>,
+}
+
+/// Another event of that day at that place.
+struct Twin {
+    id: i64,
+    title: String,
     when: String,
 }
 
@@ -93,6 +105,8 @@ struct EventPage {
     saw: Vec<(i64, String, bool)>,
     /// For exhibitions: seen, and liked.
     seen: Option<Seen>,
+    /// For curators only: what it may be the same as.
+    twins: Vec<Twin>,
     /// For curators only.
     dress: Option<Dress>,
 }
@@ -156,6 +170,7 @@ pub async fn told(app: &App, event: &EventRow) -> Result<Told> {
             href: link,
             how,
             when: labels::ago(r.changed_at),
+            apart: None,
         });
     }
     if longer {
@@ -164,12 +179,13 @@ pub async fn told(app: &App, event: &EventRow) -> Result<Told> {
     Ok(told)
 }
 
-pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Result<Html<String>> {
-    let event = app
-        .store
-        .event_for(id, me.id)
-        .await?
-        .ok_or(AppError::NotFound)?;
+pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Result<Response> {
+    let Some(event) = app.store.event_for(id, me.id).await? else {
+        // It may have turned out to be the same as another one.
+        let now = app.store.merged_into(id).await?.ok_or(AppError::NotFound)?;
+        return Ok(Redirect::temporary(&format!("/event/{now}")).into_response());
+    };
+    let curates = me.role >= Role::Curator;
     let world = World::load(&app, Some(me.id)).await?;
     let person = Person::load(&app, me.clone()).await?;
     let show = Presenter {
@@ -204,7 +220,8 @@ pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
         .observations(id)
         .await?
         .into_iter()
-        .map(|o| {
+        .enumerate()
+        .map(|(i, o)| {
             let link = happenings_core::web_url(&o.source);
             let host = link
                 .as_deref()
@@ -224,6 +241,7 @@ pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
                     how
                 },
                 when: labels::ago(o.observed_at),
+                apart: (curates && i > 0).then_some(o.id),
             }
         })
         .collect();
@@ -246,10 +264,35 @@ pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
                 href: m.mbid.as_deref().map(super::artists::address_of),
                 how: format!("Genre von {}", a.name),
                 when: labels::ago(m.changed_at),
+                apart: None,
             });
             break;
         }
     }
+    let mut twins: Vec<&EventRow> = world
+        .events
+        .iter()
+        .filter(|e| curates && e.id != id && e.venue_id == event.venue_id)
+        .filter(|e| !e.private() && !event.private() && e.is_run() == event.is_run())
+        .filter(|e| {
+            let day = |e: &EventRow| (e.start_date, e.all_day);
+            e.is_run() || matching::same_day(day(e), day(&event))
+        })
+        .collect();
+    let alike = |e: &EventRow| matching::similarity(&e.title, &event.title);
+    twins.sort_by(|a, b| alike(b).total_cmp(&alike(a)));
+    let twins = twins
+        .into_iter()
+        .take(TWINS)
+        .map(|e| Twin {
+            id: e.id,
+            title: e.title.clone(),
+            when: match e.all_day || e.is_run() {
+                true => labels::date(e.start_date, app.config.tz),
+                false => labels::time(e.start_date, app.config.tz),
+            },
+        })
+        .collect();
     let now = chrono::Utc::now();
     let been = if event.ends() < now && !event.cancelled() {
         let been = app.store.been(me.id, now).await?;
@@ -306,7 +349,8 @@ pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
             motifs,
         }
     });
-    html(&EventPage {
+    Ok(html(&EventPage {
+        twins,
         page: Page::new(event.title.clone(), "aktuell", &person).back("/", "Aktuell"),
         ticket,
         facts: Facts::of(&event, app.config.tz),
@@ -357,7 +401,8 @@ pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
         dress,
         venue,
         event,
-    })
+    })?
+    .into_response())
 }
 
 #[derive(Debug, Default, Deserialize)]

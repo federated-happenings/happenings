@@ -19,6 +19,6 @@
 <p class="p">{% if mail && replies %}Einladungen gehen raus, Antworten kommen zurück.{% elif mail %}Einladungen gehen raus. Antworten brauchen HAPPENINGS_IMAP_URL.{% else %}Aus. Dafür braucht die Instanz ein Postfach (HAPPENINGS_SMTP_URL). Kalender-Feeds gehen auch ohne.{% endif %}</p>
 <h2>Doppelte</h2>
 {% if decisions.is_empty() %}<p class="p">Noch nichts zusammengeführt.</p>{% endif %}
-<ul class="steps tight">{% for (d, when) in decisions %}<li><span><a href="/event/{{ d.event_id }}"><b>{{ d.title }}</b></a><br><small>{% if d.decision == "same" %}zusammengeführt mit „{{ d.candidate }}“{% else %}ähnlich wie „{{ d.candidate }}“, als zwei Events behalten{% endif %}</small></span><small>{{ when }}</small></li>{% endfor %}</ul>
+<ul class="steps tight">{% for (d, when) in decisions %}<li><span><a href="/event/{{ d.event_id }}"><b>{{ d.title }}</b></a><br><small>{% if d.decision == "same" %}zusammengeführt mit „{{ d.candidate }}“{% else if d.decision == "split" %}wieder getrennt von „{{ d.candidate }}“{% else %}ähnlich wie „{{ d.candidate }}“, als zwei Events behalten{% endif %}{% if d.decided_by == "person" %}, von Hand{% else if d.decided_by != "rules" %}, {{ d.decided_by }}{% if !d.reason.is_empty() %}: {{ d.reason }}{% endif %}{% endif %}</small></span><small>{{ when }}</small></li>{% endfor %}</ul>
 </div>
 {% endblock %}

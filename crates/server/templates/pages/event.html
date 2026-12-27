@@ -35,9 +35,10 @@
 {% for r in reasons %}<div class="row"><div><b>{{ r.text }}</b>{% if !r.key.is_empty() %}<small>{{ r.weight }}</small>{% endif %}</div>
 {% if !r.key.is_empty() %}<form class="flex" method="post" action="/event/{{ event.id }}/gewicht"><input type="hidden" name="key" value="{{ r.key }}">
 <button class="hp-btn" name="value" value="{% if r.less %}1{% else %}0{% endif %}" aria-pressed="{{ r.less }}">Weniger</button><button class="hp-btn" name="value" value="{% if r.more %}1{% else %}2{% endif %}" aria-pressed="{{ r.more }}">Mehr</button></form>{% endif %}</div>{% endfor %}</div>{% endif %}
-<h2>Quelle</h2>
-<ul class="steps tight">{% for s in sources %}<li><span>{% if let Some(url) = s.href %}<a href="{{ url }}" rel="noopener noreferrer"><b>{{ s.name }}</b></a>{% else %}<b>{{ s.name }}</b>{% endif %}<br><small>{{ s.how }}</small></span><small>gelesen {{ s.when }}</small></li>{% endfor %}</ul>
+<h2 id="quelle">Quelle</h2>
+<ul class="steps tight">{% for s in sources %}<li><span>{% if let Some(url) = s.href %}<a href="{{ url }}" rel="noopener noreferrer"><b>{{ s.name }}</b></a>{% else %}<b>{{ s.name }}</b>{% endif %}<br><small>{{ s.how }}</small></span><div style="display:grid;justify-items:end;align-content:start"><small>gelesen {{ s.when }}</small>{% if let Some(o) = s.apart %}<form method="post" action="/event/{{ event.id }}/trennen" style="margin-top:4px"><button class="hp-btn sub" name="quelle" value="{{ o }}">Abtrennen</button></form>{% endif %}</div></li>{% endfor %}</ul>
 {% if merged > 1 %}<p class="hp-imprint" style="margin-top:8px">Aus {{ merged }} Quellen zusammengeführt.</p>{% endif %}
+{% if !twins.is_empty() %}<details class="under" style="padding-inline:0"><summary>Hängt es doppelt?</summary><p class="p" style="margin-bottom:12px">Das hier ist am selben Tag am selben Ort. Beim Zusammenführen bleiben alle Quellen und Antworten erhalten.</p><div class="tight">{% for t in twins %}<div class="row"><div><a href="/event/{{ t.id }}"><b>{{ t.title }}</b></a><small>{{ t.when }}</small></div><form class="inline" method="post" action="/doppelt"><input type="hidden" name="a" value="{{ event.id }}"><input type="hidden" name="b" value="{{ t.id }}"><button class="hp-btn" name="was" value="eins">Ist dasselbe</button></form></div>{% endfor %}</div></details>{% endif %}
 {% if let Some(d) = dress %}<h2 id="aussehen">Aussehen</h2>
 <p class="p" style="margin-bottom:12px">{{ d.state }} Was du hier wählst, gilt nur für dieses Event.</p>
 <form method="post" action="/event/{{ event.id }}/aussehen" class="look">

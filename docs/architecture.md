@@ -15,7 +15,7 @@ One Rust service in Docker: source plugins deliver event candidates, a matching 
 1. **Source plugins** (trait `Source`): ics, jsonld, recipe, llm, instagram. Each returns an `EventCandidate` with source, timestamp and raw-data hash.
 2. **External agents:** HTTP/MCP interface `submit_candidates`. Agents (Hermes, opencode …) handle browsers and logins; Happenings validates and stores. This is the project's most important contract.
 3. **LLM interface** (trait `ExtractionModel`): text and image extraction against a JSON schema derived from Rust types (`schemars`). Providers via configuration: OpenAI, Anthropic, Ollama or any OpenAI-compatible endpoint (vLLM, Melli). Roles map to models: `extraction`, `vision`, `matching`; `auto` lets a router like Melli decide.
-4. **Matching:** stage 1 in code (same day ±1, same or nearby venue, title similarity) forms candidate pairs; stage 2 lets an LLM decide unclear pairs: merge, enrich or new. Every decision is logged.
+4. **Matching:** stage 1 in code merges while reading what is clear (same venue, day and similar title). Stage 2 looks for pairs among the stored events that may be one and lets an LLM or a person decide ([ADR 0032](adr/0032-pairs-are-compared.md)). Every decision is logged and can be undone.
 5. **Entities:** artists get MusicBrainz IDs, venues OSM or Wikidata IDs.
 6. **Enrichment:** plugins attach annotations in their own namespace (e.g. `sdg`).
 7. **Scoring:** explainable features (artist affinity, genre, followed venue, distance, friends, past answers) plus embedding similarity to your accepted events (local model, stored in sqlite-vec).
@@ -55,12 +55,14 @@ Invitations are ordinary iMIP emails (`METHOD:REQUEST`) to your calendar address
 | `venue_genre` | venue_id, genre_id, weight |
 | `event_genre` | event_id, genre_id, origin (source, artist, venue, llm) |
 | `source` / `channel` | id, venue_id, kind, url, extractor, recipe, interval, last_run, tdm_reservation, share; rules of the people who look after it: only_with, cities, hint, roams, pictures (ADR 0029) |
-| `observation` | id, channel_id, event_id, raw_hash, extract_json, extractor, model, confidence, observed_at |
+| `observation` | id, channel_id, event_id, raw_hash, extract_json, extractor, model, confidence, observed_at, echo: a second entry of the same source, was: event before a merger (ADR 0032) |
 | `annotation` | id, event_id, namespace, body_json, plugin, plugin_version, model, created_at |
 | `research` | event_id, url, state, description, genres, sales, lineup, source, model, raw_hash, via, links (ADR 0025, 0030), poster (ADR 0031) |
 | `event_look` | event_id, channel_id (the peer who said so), paper, ink, face, motif |
 | `artist_match` | artist_id, state, mbid, how, genres, url, links, options, via (ADR 0026) |
-| `dedupe_decision` | candidate_a, candidate_b, decision, decided_by, reason |
+| `dedupe_decision` | event_id, candidate, decision (same, two, split), decided_by, reason |
+| `pair` | a, b: two events that may be one, state, reason, note, decided_by (ADR 0032) |
+| `merged` | old_id, event_id: where the number of a merged event leads |
 | `profile` | name, secret, is_owner, settings; `follow`, `feedback`, `weight` and `invitation` belong to one |
 | `follow` | target_type (venue, artist, tag, area), target_id, priority |
 | `taste` | artist_id, score, plugin, period |

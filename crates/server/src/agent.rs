@@ -322,6 +322,21 @@ pub async fn ask_details(
         .await
 }
 
+/// Are these two the same event? One question.
+pub async fn ask_same(
+    app: &App,
+    model: &Model,
+    a: &llm::doubles::Entry,
+    b: &llm::doubles::Entry,
+) -> Result<String> {
+    let _my_turn = model.my_turn(None).await?;
+    spend(app, model, None).await?;
+    let question = llm::doubles::question(a, b, app.config.tz);
+    model
+        .ask(llm::doubles::system(), llm::doubles::schema(), &question)
+        .await
+}
+
 /// The words on a picture (picture.rs).
 pub async fn look(app: &App, model: &Model, picture: &str) -> Result<String> {
     let _my_turn = model.my_turn(None).await?;
