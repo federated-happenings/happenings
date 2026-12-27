@@ -3,7 +3,7 @@
 use super::events::FollowForm;
 use super::mutes::{self, Hidden};
 use super::tips::{self, Tips};
-use super::{feeds, html, return_path, slug, Page};
+use super::{artists, feeds, html, return_path, slug, Page};
 use crate::auth::{Curator, Me};
 use crate::error::{AppError, Result};
 use crate::present::{
@@ -11,8 +11,9 @@ use crate::present::{
 };
 use crate::progress::Claim;
 use crate::reader::parse_address;
+use crate::recognise::{self, Seen, What};
 use crate::style::{self, Style};
-use crate::{labels, network, schedule, whereabouts, App};
+use crate::{houses, labels, network, schedule, whereabouts, App};
 use askama::Template;
 use axum::extract::{Path, Query, State};
 use axum::http::{header, HeaderMap};
@@ -800,31 +801,93 @@ pub async fn delete(
 const GLANCE: Duration = Duration::from_secs(4);
 
 #[derive(Template)]
-#[template(path = "pages/venue_new.html")]
+#[template(path = "pages/link_new.html")]
 struct NewPage {
     page: Page,
     url: String,
-    name: String,
-    city: String,
-    mark: bool,
     problem: String,
     /// The suggestion this comes from.
     wish: Option<i64>,
+    found: Option<Found>,
+}
+
+/// What we think a link is, as a form to confirm.
+struct Found {
+    /// "Ein Museum mit 2 Häusern. Stimmt das?"
+    says: String,
+    /// One of `KINDS`, or empty: then the person has to choose.
+    kind: &'static str,
+    name: String,
+    city: String,
+    houses: String,
+    mark: bool,
     rules: Rules,
+    /// It came back with a problem: show all fields.
+    open: bool,
+    /// It is a profile of somebody, which we link to but do not read.
+    profile: bool,
+}
+
+/// The words of the form, and what they mean.
+const KINDS: [(&str, &str); 4] = [
+    ("ort", "Ein Ort"),
+    ("haeuser", "Mehrere Häuser"),
+    ("unterwegs", "Wechselnde Orte"),
+    ("person", "Künstler*in"),
+];
+
+impl Found {
+    fn of(seen: Seen, address: &str) -> Found {
+        let (kind, says) = match seen.what {
+            Some(What::Place) if seen.museum => ("ort", "Ein Museum. Stimmt das?".into()),
+            Some(What::Place) => ("ort", "Ein Ort mit Programm. Stimmt das?".into()),
+            Some(What::Houses) => {
+                let what = if seen.museum { "Museum" } else { "Ort" };
+                let n = seen.houses.len();
+                (
+                    "haeuser",
+                    format!("Ein {what} mit {n} Häusern. Stimmt das?"),
+                )
+            }
+            Some(What::OnTheRoad) => (
+                "unterwegs",
+                "Veranstaltet Events an wechselnden Orten. Stimmt das?".into(),
+            ),
+            Some(What::Artist) => ("person", "Künstler*in oder Band. Stimmt das?".into()),
+            None => (
+                "",
+                "Was ist das? Die Website sagt es nicht eindeutig.".into(),
+            ),
+        };
+        let host = parse_address(address).map(|u| (site_name(&u), recognise::is_profile(&u)));
+        let (host, profile) = host.unwrap_or_default();
+        Found {
+            says,
+            kind,
+            // Somebody's profile is not called like the platform.
+            name: match seen.name.is_empty() && !profile && kind != "person" {
+                true => host,
+                false => seen.name,
+            },
+            // Not where the person lives: a wrong city is worse than none, and we look it up.
+            city: String::new(),
+            houses: houses::lines(&seen.houses),
+            mark: true,
+            rules: Rules::default(),
+            open: false,
+            profile,
+        }
+    }
 }
 
 impl NewPage {
     fn new(person: &Person, url: String) -> NewPage {
         NewPage {
-            page: Page::new("Ort hinzufügen", "orte", person).back("/orte", "Orte"),
+            page: Page::new("Link hinzufügen", "orte", person).back("/orte", "Orte"),
             url,
-            name: String::new(),
-            // Not where the person lives: a wrong city is worse than none, and we look it up.
-            city: String::new(),
-            mark: true,
             problem: String::new(),
             wish: None,
-            rules: Rules::default(),
+            found: None,
         }
     }
 }
@@ -846,7 +909,8 @@ impl Shared {
             .into_iter()
             .flat_map(|t| t.split_whitespace())
             .find(|w| w.starts_with("https://") || w.starts_with("http://"))
-            .unwrap_or_default()
+            // Typed by hand: "hof12.de".
+            .unwrap_or(self.url.trim())
             .to_owned()
     }
 }
@@ -855,15 +919,35 @@ pub async fn new(
     State(app): State<App>,
     Me(me): Me,
     Query(shared): Query<Shared>,
-) -> Result<Html<String>> {
+) -> Result<Response> {
     if me.role < Role::Curator {
-        return super::suggest::form(&app, me, shared.address()).await;
+        let form = super::suggest::form(&app, me, shared.address()).await?;
+        return Ok(form.into_response());
     }
+    let address = shared.address();
     let person = Person::load(&app, me).await?;
-    html(&NewPage {
-        wish: shared.vorschlag,
-        ..NewPage::new(&person, shared.address())
-    })
+    let mut page = NewPage::new(&person, address.clone());
+    page.wish = shared.vorschlag;
+    if !address.is_empty() {
+        if let Some(id) = known(&app, &address).await?.filter(|_| page.wish.is_none()) {
+            return Ok(Redirect::to(&format!("/ort/{id}")).into_response());
+        }
+        match recognise::look(&app, &address).await {
+            Ok(seen) => page.found = Some(Found::of(seen, &address)),
+            Err(e) => page.problem = e.to_string(),
+        }
+    }
+    Ok(html(&page)?.into_response())
+}
+
+/// The venue whose programme we read at this address already.
+async fn known(app: &App, address: &str) -> Result<Option<String>> {
+    let Ok(address) = parse_address(address) else {
+        return Ok(None);
+    };
+    let mut channels = app.store.channels().await?.into_iter();
+    let own = channels.find(|c| c.is_own() && c.url == address.as_str());
+    Ok(own.map(|c| c.venue_id))
 }
 
 /// "https://www.hof12.de/x" → "hof12.de"
@@ -875,6 +959,12 @@ fn site_name(address: &url::Url) -> String {
 #[derive(Deserialize)]
 pub struct CreateForm {
     url: String,
+    /// One of `KINDS`. Empty: a venue.
+    #[serde(default)]
+    art: String,
+    /// The houses of the venue, one per line.
+    #[serde(default)]
+    haeuser: String,
     /// Empty: whatever the website says.
     #[serde(default)]
     name: String,
@@ -901,11 +991,16 @@ pub async fn create(
     Curator(me): Curator,
     Form(f): Form<CreateForm>,
 ) -> Result<Response> {
+    let roams = f.roams.or((f.art == "unterwegs").then(String::new));
+    let houses = match f.art == "haeuser" {
+        true => houses::parse(&f.haeuser),
+        false => Vec::new(),
+    };
     let rules = RulesForm {
         only_with: f.only_with,
         cities: f.cities,
         hint: f.hint,
-        roams: f.roams,
+        roams,
         pictures: f.pictures,
     }
     .rules();
@@ -914,6 +1009,13 @@ pub async fn create(
     } else {
         Some("/start?schritt=2")
     };
+    if f.art == "person" {
+        let url = parse_address(&f.url)?;
+        let profile = recognise::is_profile(&url);
+        let id = artists::add(&app, &me, &f.name, url.as_str(), profile).await?;
+        let to = done.unwrap_or(&format!("/kuenstler/{id}")).to_owned();
+        return Ok(Redirect::to(&to).into_response());
+    }
     let person_id = me.id;
     let to = |id: &str| Redirect::to(done.unwrap_or(&format!("/ort/{id}"))).into_response();
     let typed = f.name.trim();
@@ -943,13 +1045,21 @@ pub async fn create(
         // A slip or a closed door: say so before there is a venue nobody can read.
         (Err(e), _) | (_, Ok(Err(e))) => {
             let person = Person::load(&app, me).await?;
+            let known = KINDS.iter().find(|(k, _)| *k == f.art);
             return Ok(html(&NewPage {
-                name: f.name,
-                city: f.city,
-                mark: f.mark.is_some(),
                 problem: e.to_string(),
                 wish: f.vorschlag,
-                rules,
+                found: Some(Found {
+                    says: String::new(),
+                    kind: known.map_or("ort", |k| k.0),
+                    name: f.name,
+                    city: f.city,
+                    houses: f.haeuser,
+                    mark: f.mark.is_some(),
+                    rules,
+                    open: true,
+                    profile: false,
+                }),
                 ..NewPage::new(&person, f.url)
             })?
             .into_response());
@@ -993,11 +1103,19 @@ pub async fn create(
     if rules.any() {
         app.store.set_rules(channel, &rules).await?;
     }
+    // Before it is read, so that its events find their house at once.
+    if let Some(whole) = app.store.venue(&id).await?.filter(|_| !rules.roams) {
+        for (name, street, city) in houses {
+            houses::add(&app, &whole, &name, &street, &city).await?;
+        }
+    }
     let claim = app.progress.claim(channel);
     app.store.set_follow(person_id, "venue", &id, true).await?;
     if let Some(w) = f.vorschlag {
         app.store.fulfil_suggestion(w, &id).await?;
     }
+    // Several houses, but which? The website may say so.
+    let which = f.art == "haeuser" && app.store.houses(&id).await?.is_empty();
     if let (Some(claim), Some(c)) = (claim, app.store.channel(channel).await?) {
         let mark = f.mark.is_some();
         tokio::spawn(async move {
@@ -1007,7 +1125,10 @@ pub async fn create(
         });
     }
     tracing::info!("venue {id} added at {}", Utc::now());
-    Ok(to(&id))
+    Ok(match which {
+        true => Redirect::to(&format!("/ort/{id}/haeuser?suchen=1")).into_response(),
+        false => to(&id),
+    })
 }
 
 /// Everything about a new venue that takes time: its looks, its events, where it is.

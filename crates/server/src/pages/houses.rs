@@ -14,9 +14,6 @@ use happenings_core::houses::{together, House, Where};
 use happenings_store::Venue;
 use serde::Deserialize;
 
-/// More are no houses but a list of partners.
-const MOST: usize = 20;
-
 #[derive(Template)]
 #[template(path = "pages/houses.html")]
 struct HousesPage {
@@ -53,13 +50,13 @@ pub async fn show(
 ) -> Result<Html<String>> {
     let venue = whole(&app, &id).await?;
     let known = app.store.houses(&id).await?;
-    let mut lines = Vec::new();
+    let mut offered = Vec::new();
     if let (Some(_), Some(url)) = (q.suchen, &venue.url) {
-        for (name, a) in houses::on_website(&app, url).await.into_iter().take(MOST) {
-            if known.iter().all(|h| h.name != name && h.street != a.street) {
-                lines.push(format!("{name}, {}, {}", a.street, a.city));
-            }
-        }
+        offered = houses::on_website(&app, url).await;
+        offered.retain(|(name, a)| {
+            let same = |h: &House| h.name == *name || h.street == a.street;
+            !known.iter().any(same)
+        });
     }
     let mut open = Vec::new();
     if !known.is_empty() {
@@ -74,7 +71,7 @@ pub async fn show(
         page: Page::new("Häuser", "orte", &person).back(format!("/ort/{id}"), venue.name.clone()),
         open,
         houses: known,
-        lines: lines.join("\n"),
+        lines: houses::lines(&offered),
         searched: q.suchen.is_some(),
         venue,
     })
@@ -92,7 +89,7 @@ pub async fn add(
     Form(f): Form<Lines>,
 ) -> Result<Redirect> {
     let venue = whole(&app, &id).await?;
-    for (name, street, city) in f.lines.lines().filter_map(houses::line).take(MOST) {
+    for (name, street, city) in houses::parse(&f.lines) {
         houses::add(&app, &venue, &name, &street, &city).await?;
     }
     venues::read_now(State(app), curator, Path(id)).await

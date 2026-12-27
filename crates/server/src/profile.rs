@@ -27,7 +27,7 @@ const SHOWN: usize = 5;
 const LINKS: usize = 6;
 
 /// Places where artists have a profile. We link to them, but do not read them.
-const PLACES: [&str; 14] = [
+pub const PLACES: [&str; 14] = [
     "instagram.com",
     "facebook.com",
     "tiktok.com",

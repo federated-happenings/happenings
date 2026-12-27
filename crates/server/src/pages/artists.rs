@@ -13,7 +13,7 @@ use axum::Form;
 use chrono::{Duration, Utc};
 use happenings_core::matching::same_day;
 use happenings_core::EventCandidate;
-use happenings_store::{EventRow, Follows, Match, Namesake, Role};
+use happenings_store::{EventRow, Follows, Match, Namesake, Profile, Role};
 use serde::Deserialize;
 
 const MAX_NAME: usize = 120;
@@ -63,17 +63,51 @@ pub async fn create(
     Me(me): Me,
     Form(f): Form<ArtistForm>,
 ) -> Result<Redirect> {
-    let name = f.name.split_whitespace().collect::<Vec<_>>().join(" ");
-    if name.is_empty() || name.chars().count() > MAX_NAME {
-        return Err(AppError::Invalid(format!(
-            "Der Name braucht 1 bis {MAX_NAME} Zeichen."
-        )));
-    }
     let (url, links) = match me.role >= Role::Curator {
         true => (website(&f.url)?, profiles(&f.links)?),
         false => (None, String::new()),
     };
-    let id = app.store.artist_named(&name).await?;
+    let id = enter(&app, &me, &f.name, url, links).await?;
+    Ok(Redirect::to(&format!("/kuenstler/{id}")))
+}
+
+/// From a link a curator added. A profile is linked to, a website is read.
+pub async fn add(app: &App, me: &Profile, name: &str, link: &str, profile: bool) -> Result<i64> {
+    match profile {
+        true => {
+            let id = app.store.artist_named(&proper(name)?).await?;
+            let old = app.store.artist(id).await?.ok_or(AppError::NotFound)?;
+            enter(
+                app,
+                me,
+                name,
+                None,
+                profiles(&format!("{}\n{link}", old.links))?,
+            )
+            .await
+        }
+        false => enter(app, me, name, website(link)?, String::new()).await,
+    }
+}
+
+fn proper(name: &str) -> Result<String> {
+    let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+    match (1..=MAX_NAME).contains(&name.chars().count()) {
+        true => Ok(name),
+        false => Err(AppError::Invalid(format!(
+            "Der Name braucht 1 bis {MAX_NAME} Zeichen."
+        ))),
+    }
+}
+
+async fn enter(
+    app: &App,
+    me: &Profile,
+    name: &str,
+    url: Option<String>,
+    links: String,
+) -> Result<i64> {
+    let id = app.store.artist_named(&proper(name)?).await?;
     if url.is_some() || !links.is_empty() {
         // Somebody we know already keeps what is not entered anew.
         let old = app.store.artist(id).await?.ok_or(AppError::NotFound)?;
@@ -85,7 +119,7 @@ pub async fn create(
     app.store
         .set_follow(me.id, "artist", &id.to_string(), true)
         .await?;
-    Ok(Redirect::to(&format!("/kuenstler/{id}")))
+    Ok(id)
 }
 
 pub async fn links(

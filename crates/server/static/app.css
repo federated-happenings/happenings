@@ -460,3 +460,4 @@ html[data-theme=nacht]{--tint:9%}@media(prefers-color-scheme:dark){html:not([dat
 .hp-ticket:has(.hp-pull,.hp-torn)>.sheen,.disc[data-turning="1"] .sheen,.hp-loose-paper>.cast{visibility:hidden}
 /* That light lies on the wall, not on the words that follow. */
 :where(#main h2,#main .signs+*){position:relative;z-index:1}
+.ask{display:flex;gap:8px;align-items:end;max-width:560px}.ask .hp-field{flex:1;min-width:0;margin:0}
