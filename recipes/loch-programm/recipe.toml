@@ -1,0 +1,26 @@
+# LOCH, Wuppertal. The page lists the archive first and then what is to come.
+
+[recipe]
+id = "loch-programm"
+version = "1.0.0"
+source_url = "https://loch-wuppertal.de/programm"
+strategy = "css"
+saved = "2026-12-27"
+# The start page shows only the next three.
+instead_of = ["https://loch-wuppertal.de", "https://loch-wuppertal.de/programm/kalender"]
+
+[css]
+item = ".card-event"
+title = ".headline-title"
+start = ".event-date-time"
+url = "a@href"
+ticket_url = ".event-button@data-link"
+# The series: "Jazz Club", "OFFEN:BAR"
+description = ".headline-project"
+venue = ".venue"
+kind = ".event-categories"
+cancelled = ".canceled"
+
+[kinds]
+Klubkultur = "DanceEvent"
+Musik = "MusicEvent"

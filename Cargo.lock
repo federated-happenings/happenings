@@ -307,6 +307,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "bstr"
+version = "1.14.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a680398c10c7bc0488067c4612226ea905a85f607134b69f3068d505d58c4214"
+dependencies = [
+ "memchr",
+ "serde_core",
+]
+
+[[package]]
 name = "bumpalo"
 version = "3.20.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1055,6 +1065,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "globset"
+version = "0.4.22"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "71217a07f20b48b4938c14203b77b610f8a7fa6762c3f75394a10c5f31e5aee0"
+dependencies = [
+ "aho-corasick",
+ "bstr 1.14.0",
+ "log",
+ "regex-automata 0.4.19",
+ "regex-syntax",
+]
+
+[[package]]
 name = "happenings-core"
 version = "0.13.0"
 dependencies = [
@@ -1101,6 +1124,21 @@ dependencies = [
 [[package]]
 name = "happenings-extract-recipe"
 version = "0.13.0"
+dependencies = [
+ "chrono",
+ "chrono-tz",
+ "happenings-core",
+ "happenings-extract-ical",
+ "happenings-extract-jsonld",
+ "happenings-plugin-api",
+ "regex",
+ "rust-embed",
+ "scraper",
+ "serde",
+ "serde_json",
+ "toml",
+ "url",
+]
 
 [[package]]
 name = "happenings-index"
@@ -1213,6 +1251,7 @@ dependencies = [
  "happenings-extract-ical",
  "happenings-extract-jsonld",
  "happenings-extract-llm",
+ "happenings-extract-recipe",
  "happenings-index",
  "happenings-network",
  "happenings-output-ical",
@@ -2611,6 +2650,7 @@ version = "8.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "915e33dccbe7deb2b8a342dc4c517503fe85e0230ddbae40a4fb0220493dad9b"
 dependencies = [
+ "globset",
  "sha2 0.11.3",
  "walkdir",
 ]
@@ -3330,7 +3370,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5b82a718a28dda2e67ad6e0464597b58eae39e2e4d0451e03d1028d71e81bb4a"
 dependencies = [
  "anyhow",
- "bstr",
+ "bstr 0.2.17",
  "lazy_static",
  "nom 7.1.3",
  "percent-encoding",

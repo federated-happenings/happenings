@@ -163,6 +163,7 @@ pub fn extractor(e: &str) -> &'static str {
     match e {
         "ical" => "Kalender-Feed",
         "jsonld" => "Daten auf der Website",
+        "recipe" => "Rezept für diese Website",
         "llm" => "Sprachmodell auf der Website",
         "agent" => "Agent",
         "hand" => "Von Hand eingetragen",

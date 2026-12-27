@@ -17,7 +17,7 @@ Thanks for your interest in Happenings! Phase 1 runs and needs real venues: the 
 
 ## Recipes
 
-Recipes for reading venue websites live in [`recipes/`](recipes/). They are declarative only (no code) and must include a saved test page and the expected events. See [recipes/README.md](recipes/README.md).
+Recipes for reading venue websites live in [`recipes/`](recipes/). They are declarative only (no code) and must include a saved test page, cut down to the list of events, and the expected events. See [recipes/README.md](recipes/README.md).
 
 ## Decisions
 

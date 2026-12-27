@@ -251,6 +251,8 @@ struct KnownRow {
     end_date: Option<DateTime<Utc>>,
     all_day: bool,
     own: bool,
+    /// That source told of it in the way it is read now.
+    listed: bool,
     /// What its sources call it, one per line.
     told: Option<String>,
 }
@@ -651,6 +653,9 @@ impl Store {
         let rows: Vec<KnownRow> = sqlx::query_as(
             "SELECT id, title, start_date, end_date, all_day,
                 EXISTS (SELECT 1 FROM observation o WHERE o.event_id = event.id AND o.channel_id = ?1) AS own,
+                -- A recipe gives other names to its entries than what read the page before (ADR 0040).
+                EXISTS (SELECT 1 FROM observation o WHERE o.event_id = event.id AND o.channel_id = ?1
+                    AND (o.extractor = 'recipe') = ?8) AS listed,
                 (SELECT group_concat(json_extract(o.extract_json, '$.title'), char(10))
                     FROM observation o WHERE o.event_id = event.id) AS told
              FROM event WHERE visibility != 'private'
@@ -667,11 +672,15 @@ impl Store {
         .bind(run)
         .bind(c.end_date)
         .bind(c.start_date)
+        .bind(c.provenance.extractor == "recipe")
         .fetch_all(&self.db)
         .await?;
         let mut known = Vec::new();
         // Two entries of one source are two events, however similar they look.
-        for k in rows.iter().filter(|k| !(k.own && c.source_uid.is_some())) {
+        for k in rows
+            .iter()
+            .filter(|k| !(k.listed && c.source_uid.is_some()))
+        {
             let mut names = vec![k.title.as_str()];
             for told in k.told.iter().flat_map(|t| t.lines()) {
                 if !names.contains(&told) {

@@ -24,6 +24,7 @@ mod museums;
 mod mutes;
 mod posters;
 mod profiles;
+mod recipes;
 mod sources;
 mod tickets;
 mod tips;

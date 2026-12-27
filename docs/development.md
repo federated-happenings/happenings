@@ -9,7 +9,7 @@ crates/poster          events as pictures, German words and dates
 crates/store           all SQL; events.rs holds the matching stage
 crates/output-*        calendars and invitations
 crates/server/src
-  reader.rs            web address → candidates (feed, page, event pages)
+  reader.rs            web address → candidates (recipe, feed, page, event pages)
   agent.rs             the built-in agent: opens pages, asks the model
   area.rs              how far somebody looks around, from the city to the continent
   auth.rs              who is asking: sessions, roles, cookies
@@ -40,6 +40,7 @@ crates/server/templates
   components/          ticket, row, stack, macros
   pages/               one file per page
 crates/server/static   design system (happenings.*), page layout (app.*)
+recipes/               how to read single websites, with a saved page and what it must give
 ```
 
 The way of an event: `reader` → `Store::observe` (recognise, match or add) → `World` + `Person` → `Presenter` → template.
@@ -51,6 +52,8 @@ In debug builds static files are read from disk: reload to see a change in CSS o
 **A category.** Add the variant with its paper in `core/src/model.rs`. The compiler then asks for a word and a pictogram in `labels.rs`. Words to recognise it by go into `classify.rs`.
 
 **A way to read sources.** Implement `Extractor` in its own crate, with fixtures. Call it at the right step in `Reader::read` (cheap and precise first) and give it a name in `labels::extractor`.
+
+**A website that is hard to read.** Write a [recipe](../recipes/README.md): a folder in `recipes/`, no code. The program takes in every folder there.
 
 **A reason for the wall.** Add a `Cause` and its points in `core/src/scoring.rs`, the data it needs in `Person::reasons`, the sentence in `labels::cause`. It appears on tickets and on the event page, and people can turn it up and down.
 
