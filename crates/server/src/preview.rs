@@ -1,5 +1,5 @@
 //! What the page of an exhibition offers for links to it: a few sentences and a picture
-//! (ADR 0035). Asks no model, so there is something to see and to read without one.
+//! (ADR 0035), or else what stands below its title (ADR 0037). Asks no model, so there is something to see and to read without one.
 
 use crate::reader::{ReadError, PAUSE};
 use crate::{picture, App};
@@ -68,10 +68,14 @@ async fn look(app: &App, event: &EventRow, url: &str) -> Result<Found, ReadError
         return Ok(Found::default());
     }
     let mut found = Found {
-        text: page.intro().unwrap_or_default(),
+        text: page.intro(&event.title).unwrap_or_default(),
         picture: None,
     };
-    if let (Some(from), true) = (page.preview(), pictures(app).await.unwrap_or(false)) {
+    if !pictures(app).await.unwrap_or(false) {
+        return Ok(found);
+    }
+    // What is offered for links comes first (ADR 0037).
+    for from in page.preview().into_iter().chain(page.leads(&event.title)) {
         found.picture = match app.reader.allowed_bytes(from.clone()).await {
             Ok(bytes) => small(bytes, from).await,
             Err(e) => {
@@ -79,6 +83,9 @@ async fn look(app: &App, event: &EventRow, url: &str) -> Result<Found, ReadError
                 None
             }
         };
+        if found.picture.is_some() {
+            break;
+        }
     }
     Ok(found)
 }

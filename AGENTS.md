@@ -45,7 +45,7 @@ All three must pass before a pull request. CI runs the same.
 3. **Only matching writes events:** Sources and agents deliver candidates; the matching stage is the only writer of `event` rows.
 4. **No code from the network, with one exception:** What peers, indexes and shared recipes send is data and never run. The exception are plugins an admin installs; they run in `plugin-host` without imports and with limits (ADR 0023). Never give them more than that without a new ADR.
 5. **Manifests:** Every plugin declares what it reads, writes and needs. The core enforces the declaration.
-6. **Privacy:** Circle and private events never reach an index node. Images (flyers, story screenshots) are deleted after extraction and never shared. The one exception is the preview picture an exhibition's page offers for links: kept small, shown with its source, never handed on (ADR 0035).
+6. **Privacy:** Circle and private events never reach an index node. Images (flyers, story screenshots) are deleted after extraction and never shared. The one exception is the preview picture an exhibition's page offers for links, or else the one right below its title: kept small, shown with its source, never handed on (ADR 0035, 0037).
 7. **Respect sources:** Honor robots.txt and machine-readable text-and-data-mining reservations. Keep fetch intervals polite (default: once every three days per page).
 8. **LLMs are optional:** Everything in phase 1 works without any model. LLM calls go through the `ExtractionModel` trait and the configured provider roles, never a hard-coded vendor.
 
