@@ -21,6 +21,7 @@ mod festivals;
 mod museums;
 mod mutes;
 mod posters;
+mod profiles;
 mod sources;
 mod tickets;
 mod tips;

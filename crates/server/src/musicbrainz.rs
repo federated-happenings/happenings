@@ -172,13 +172,19 @@ impl Entry {
     }
 }
 
+/// "Support" is on a bill, but it is nobody's name.
+pub fn nobody(name: &str) -> bool {
+    let name = plain(name);
+    name.is_empty() || NOBODY.contains(&name.as_str())
+}
+
 fn plain(s: &str) -> String {
     let letters = s.chars().filter(|c| c.is_alphanumeric());
     letters.flat_map(char::to_lowercase).collect()
 }
 
 /// Do two addresses lead to the same profile or website? `ours` is the one at MusicBrainz.
-fn same_page(ours: &str, theirs: &str) -> bool {
+pub fn same_page(ours: &str, theirs: &str) -> bool {
     let parts = |s: &str| {
         let u = Url::parse(s).ok()?;
         let host = u.host_str()?.to_lowercase();
@@ -255,8 +261,7 @@ async fn look_up(
     }
 
     m.state = "none".into();
-    let plain_name = plain(name);
-    if plain_name.is_empty() || NOBODY.contains(&plain_name.as_str()) {
+    if nobody(name) {
         return Ok(Ok(m));
     }
     let quoted = name.replace('\\', "\\\\").replace('"', "\\\"");

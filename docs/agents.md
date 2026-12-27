@@ -62,6 +62,15 @@ docker compose exec happenings happenings doubles test
 
 If somebody follows an artist whose website is entered, it is read too, every three days. Dates near a follower go on the wall, the others stand on the artist's page. For that, every date needs its city on the page, and the followers have to say where they are. Enter the address of the tour page if there is one. Details: [ADR 0024](adr/0024-tours-bring-their-places.md).
 
+## Who artists are
+
+MusicBrainz knows musicians. For everybody else the model reads up to five pages from the web and picks a few sentences for the artist's page, which costs one question per artist. If a page is linked from the event or names the venue, the text appears by itself. Otherwise curators find the question "Ist das …?" on the artist's page and under *Jobs*. They can also start a search there with *Im Netz suchen*. Details: [ADR 0034](adr/0034-artists-on-the-web.md).
+
+Without further setup only event pages, their links and Wikipedia are used. To search the whole web, choose an engine under *Einstellungen → Betreiben → Agenten → Websuche*:
+
+- **SearXNG** on your own machine: `deploy/search/docker-compose.yml` starts it next to Happenings. Enter `http://searxng:8080`. If you have one already, its `settings.yml` must allow `json` under `search: formats:`.
+- **Brave Search** with a key from [api-dashboard.search.brave.com](https://api-dashboard.search.brave.com). Each artist takes two searches.
+
 ## Lend your model, or borrow one
 
 Instances on the same [index](index-node.md) can help each other.

@@ -27,6 +27,7 @@
 <div><button class="hp-btn" data-main data-wait="Moment">Speichern</button></div></form>
 {% if model.is_some() || (chosen && env) %}<form class="flex" method="post" action="/agenten/modell" style="margin-top:12px">{% if model.is_some() %}<button class="hp-btn" name="set" value="off">Ausschalten</button>{% endif %}{% if chosen && env %}<button class="hp-btn" name="set" value="env">Aus der .env nehmen</button>{% endif %}</form>{% endif %}
 </details>
+{% include "components/websearch.html" %}
 {% if model.is_some() %}<h2 id="helfen">Anderen helfen</h2>
 <p class="p" style="margin-bottom:12px">Nicht jede Instanz hat ein Sprachmodell. Deins kann für andere Websites von Orten lesen. Sie nennen nur die Adresse, die Frage stellt immer deine Instanz. Für etwas anderes lässt sich dein Modell so nicht benutzen.</p>
 {% if index %}<form class="stack-form" method="post" action="/agenten/verleihen"><label class="check"><input type="checkbox" name="on" value="1"{% if lending.on %} checked{% endif %}><span>Für andere lesen<small>{% if lending.on %}Heute {{ lent }} von {{ lending.per_day }} Fragen{% else %}Gerade aus{% endif %}</small></span></label>

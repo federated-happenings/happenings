@@ -53,12 +53,15 @@ struct AgentsPage {
     lent: u32,
     offers: Vec<lend::Offered>,
     wishes: usize,
+    engine: super::websearch::Engine,
 }
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct Note {
     modell: String,
+    /// The search engine is a new one: try it.
+    suche: String,
 }
 
 pub async fn show(
@@ -73,7 +76,11 @@ pub async fn show(
         "env" => "Jetzt gilt wieder die .env.",
         _ => "",
     };
-    page(&app, me, None, note.into()).await
+    let found = match n.suche.is_empty() {
+        true => String::new(),
+        false => super::websearch::found(&app).await,
+    };
+    page(&app, me, None, note.into(), found).await
 }
 
 /// `typed`: what somebody entered and we did not take.
@@ -82,6 +89,7 @@ async fn page(
     me: Profile,
     typed: Option<ModelForm>,
     note: String,
+    found: String,
 ) -> Result<Html<String>> {
     let model = app.model();
     let person = Person::load(app, me).await?;
@@ -143,6 +151,7 @@ async fn page(
             Some(_) => Vec::new(),
         },
         wishes: app.store.wishes().await?.len(),
+        engine: super::websearch::engine(app, found).await?,
     })
 }
 
@@ -185,11 +194,15 @@ pub async fn set_model(
             let name = f.name.trim().to_owned();
             let Some(url) = model_address(&f.url) else {
                 let note = "Die Adresse muss mit http:// oder https:// beginnen.";
-                return Ok(page(&app, me, Some(f), note.into()).await?.into_response());
+                return Ok(page(&app, me, Some(f), note.into(), String::new())
+                    .await?
+                    .into_response());
             };
             if name.is_empty() {
                 let note = "Trag ein, wie das Modell heißt.";
-                return Ok(page(&app, me, Some(f), note.into()).await?.into_response());
+                return Ok(page(&app, me, Some(f), note.into(), String::new())
+                    .await?
+                    .into_response());
             }
             let old = app.model();
             // A key goes only to the server it was entered for.
@@ -237,7 +250,7 @@ pub async fn test_model(State(app): State<App>, Admin(me): Admin) -> Result<Html
             }
         }
     };
-    page(&app, me, None, note).await
+    page(&app, me, None, note, String::new()).await
 }
 
 #[derive(Deserialize)]

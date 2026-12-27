@@ -47,11 +47,11 @@ pub struct Clues {
 }
 
 /// Of an artist `a`: plays music here soon.
-const PLAYING: &str = "FROM event_artist ea JOIN event e ON e.id = ea.event_id
+pub(crate) const PLAYING: &str = "FROM event_artist ea JOIN event e ON e.id = ea.event_id
     WHERE ea.artist_id = a.id AND (e.start_date >= ?1 OR e.end_date >= ?1)
         AND e.status != 'cancelled' AND e.visibility != 'private'
         AND EXISTS (SELECT 1 FROM observation o WHERE o.event_id = e.id AND o.extractor != 'demo')";
-const MUSIC: &str = "e.schema_type IN ('MusicEvent', 'DanceEvent', 'Festival')";
+pub(crate) const MUSIC: &str = "e.schema_type IN ('MusicEvent', 'DanceEvent', 'Festival')";
 
 impl Store {
     /// Artists to look up: who is followed first, then who plays soonest. An open question is
@@ -136,11 +136,16 @@ impl Store {
         .bind(m.artist_id)
         .execute(&mut *tx)
         .await?;
-        sqlx::query("UPDATE artist SET url = coalesce(url, ?) WHERE id = ?")
-            .bind(&m.url)
-            .bind(m.artist_id)
-            .execute(&mut *tx)
-            .await?;
+        // A search on the web may have found the same one (profiles.rs).
+        sqlx::query(
+            "UPDATE artist SET url = coalesce(url, ?2,
+                (SELECT url FROM artist_profile WHERE artist_id = ?1 AND state = 'done'))
+             WHERE id = ?1",
+        )
+        .bind(m.artist_id)
+        .bind(&m.url)
+        .execute(&mut *tx)
+        .await?;
         // The artist may be gone by now, which is no reason to complain.
         sqlx::query(
             "INSERT OR REPLACE INTO artist_match (artist_id, state, mbid, how, genres, url, links,
