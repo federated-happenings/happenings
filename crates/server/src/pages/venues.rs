@@ -5,7 +5,9 @@ use super::mutes::{self, Hidden};
 use super::{feeds, html, return_path, slug, Page};
 use crate::auth::{Curator, Me};
 use crate::error::{AppError, Result};
-use crate::present::{emblem, mark_style, Line, Person, Poster, Presenter, Size, Ticket, World};
+use crate::present::{
+    self, emblem, mark_style, Line, Person, Poster, Presenter, Size, Ticket, World,
+};
 use crate::progress::Claim;
 use crate::reader::parse_address;
 use crate::style::{self, Style};
@@ -34,6 +36,8 @@ pub struct Row {
     pub style: String,
     pub face: &'static str,
     pub motif: String,
+    /// Its logo, instead of the name: a style with its address and shape.
+    pub mark: Option<String>,
     /// The longest word of the name, so that it fits.
     pub word: usize,
     pub distance: String,
@@ -106,6 +110,7 @@ pub async fn list(State(app): State<App>, Me(me): Me) -> Result<Html<String>> {
                         .unwrap_or_default()
                         .as_str(),
                     motif: emblem(&v.name, paper, v.ink.as_deref(), quiet),
+                    mark: present::mark(v).filter(|_| !quiet),
                     word: look::fit(&v.name).0,
                     next: next
                         .map(|e| {

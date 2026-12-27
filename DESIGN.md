@@ -10,7 +10,7 @@ happenings is a wall of posters. Events are pasted up, news is pasted over, and 
 
 1. **What, then when, then the rest.** The headline is the picture and fills the sheet: the people at concerts and club nights, otherwise the title (see Who comes first). The date is second and always sits at the foot. Time follows the date at about half its size. Category, distance and price are small.
 2. **Size says how well it fits you.** Sheets are A-series paper. The best match is A4, good matches are A5, the rest is A6. Two A6 make one A5, two A5 make one A4, so the wall always closes without holes. Every A4 sheet says in one sentence why it is big. Only fit decides the size, never the quality of a venue's design.
-3. **Orange is yours.** `tear` appears with your decision: while you tear the Yes stub, on "Dabei", in the stack and in your evening. Before that every stub is glass in the colour of its poster, so the events stay the loudest thing on the wall.
+3. **Orange is yours.** `tear` appears with your decision: while you tear the Yes stub, on the word *Dabei* at an event, in the stack and in the calendar. Pointing at a stub is not a decision: it fills *Ja*, *Vielleicht* and *Nein* alike with the ink of the poster. Before that every stub is glass in the colour of its poster, so the events stay the loudest thing on the wall.
 4. **Paste over, never erase.** A cancelled event or a new date gets a strip in `paste`. The old date stays readable below it. The interface does what the data model does: annotate, never overwrite.
 5. **The wall is ours, the posters are theirs.** Venues, organizers and artists bring their own colours, mark and motif. Format, type, the place of the date and the stubs never change. See Guests.
 6. **Every poster has an imprint.** Source and age are always one line at the foot of the detail view, in words.
@@ -59,13 +59,13 @@ Every club has a "Clubnight". What differs are the people, so they are the headl
 ## Shape and space
 
 - **A sheet is one pane of sandblasted, dyed glass** (`radius`, 4px, cut straight), from the top edge to the stubs. Two dyes lie next to its colour, one on each side of the hue circle, at the same lightness. The stubs are cut from the same pane and carry its colour on; they are never white. Matt, without reflections. Where this file says paper, it means the colour and the size of a sheet.
-- **The glass is computed, not painted on.** `glass.js` works it out for every pixel on the graphics card (WebGL 2): absorption by the length of the way through the dye, sixteen scattered rays to the shapes behind, light on the cut edges, holes and breaks. The dye only gets thicker towards the side on which the print stays readable. A pane is computed once and then only moved, and again while it is turned, pressed or breaks. Without a graphics card or without a script `app.css` draws a simpler pane in the same colours.
-- **The sun stands in front of the wall, upper left.** Its light falls through every sheet and sign and lies on the wall beside it, in the colour of the glass and with a soft edge. That is the shadow; there is no grey one. The matt surface reflects the sun as a wide, faint glow, and edges turned to it glint. Scrolling moves the panes under the light, tilting the phone or moving the mouse moves the light. It has to stay so faint that you notice it only when you move: the glow covers at most a quarter, on low contrast 6 percent.
+- **The glass is computed, not painted on.** `glass.js` works it out for every pixel on the graphics card (WebGL 2): absorption by the length of the way through the dye, sixteen scattered rays to the shapes behind (out of focus, but you still see what they are), light on the cut edges, holes and breaks. The dye only gets thicker towards the side on which the print stays readable. A pane is computed once and then only moved, and again while it is turned, pressed or breaks. Without a graphics card or without a script `app.css` draws a simpler pane in the same colours.
+- **The sun stands in front of the wall, upper left.** Its light falls through every sheet and sign and lies on the wall close beside it (2 and 5px), in the colour of the glass and with a soft edge. That is the shadow; there is no grey one, and it does not move. The matt surface reflects the sun as a wide, faint glow, and edges turned to it glint. Scrolling moves the panes under the light, the mouse moves the light. The tilt of a phone does nothing: browsers send it only over https, and it is not missed. It has to stay so faint that you notice it only when you move: the glow covers at most 15 percent, on low contrast 5.
 - **A row is milk glass:** `paper` with a breath of the poster's colour.
 - **Keys have round corners** (`radius-key`, 10px). Buttons, choices, tools, hearts and fields are clear surfaces with a hairline and a small shadow (`key`). They give way under the finger (scale 0.97). Straight is paper, round is a key, so the two are never mixed up. No circles.
 - **Choices share one strip**, the chosen one is filled with `ink`.
 - No outlines. Separate things by gaps: `fold` (12px) between sheets, 10px between rows.
-- **The wall catches the colour.** The first sheet of a page throws its colour on the wall behind it, running out after 900px. How strongly is computed (`look::flood`): secondary text keeps 4.5:1, and by night it is a breath only. *Ruhige Wand* turns it off. Pages of venues and artists without colours of their own take it from their next date. The heading of a day stands on the wall and turns into a label in `ink` only while it sticks.
+- **The wall catches the colour.** The first sheet of a page throws its colour on the wall behind it, running out after 900px. How strongly is computed (`look::flood`): secondary text keeps 4.5:1, and by night it is a breath only. *Ruhige Wand* turns it off. Pages of venues and artists without colours of their own take it from their next date. The heading of a day stands on the wall. While it sticks a clear pane fades in around it, the word stays where it is, and the next day pushes it away.
 - **Perforation means: this can be torn.** Never use it as decoration. A plain 2px gap is a scissor cut.
 - **Holes are holes.** They are cut out of sheet and stubs with a mask, so whatever lies behind shows through: the wall and its colour, the next sheet of a pile, the answer below a swiped row. Never paint a dot. Both halves use the same pitch over the same width and overlap by a pixel, so they always meet. What is left after tearing has a torn edge and nothing beside it.
 - **A surface means you can press or tear it.** What is only read (who plays, where, the text) stands on the wall without a box and gets its rank by size and room. A page of grey boxes of the same size looks unfinished, because nothing in it is more important than the rest.
@@ -93,7 +93,7 @@ Between hand and screen: **glass, not rubber.** It does not bend. It holds, a cr
 
 - **Nothing waits for a movement.** Copies of the paper fly above the page, the page below has moved on already.
 - Only `transform`, `opacity` and `filter` move, so that it stays smooth on an old phone.
-- Movement answers the hand, also the one that holds the phone: only a change of tilt counts, small tremors do nothing. Nothing moves by itself except the column in the mark (see Mark). No loading shimmer: an empty wall says what is being read right now.
+- Movement answers the hand. Nothing moves by itself except the column in the mark (see Mark). No loading shimmer: an empty wall says what is being read right now.
 - With reduced motion every state appears at once and nothing vibrates.
 
 ## Words
@@ -188,7 +188,7 @@ The mark is the Litfaßsäule: the place where posters are pasted up, pasted ove
 | `ink` | `#141414` | `#f5f6f3` | All text on wall and paper. Fill of the one main button and the pressed toggle. Focus ring. |
 | `ink-2` | `#524e47` | `#b9bebb` | Secondary text on wall, wall-bare and paper: venue in a row, source, placeholder. Not on stock colours. |
 | `on-ink` | `#ffffff` | `#000000` | Text on ink. |
-| `tear` | `#ff4f00` | `#ff4f00` | Signal orange. Appears with your decision: tearing the Yes stub, Dabei, your slips in the stack, your evening. A fill, never a text colour. |
+| `tear` | `#ff4f00` | `#ff4f00` | Signal orange. Appears with your decision: tearing the Yes stub, the word Dabei, your slips in the stack. A fill, never a text colour. |
 | `on-tear` | `#000000` | `#000000` | Text on tear. White on orange is not allowed (3.3:1). |
 | `stock-loud` | `#ffd43b` | `#ffd43b` | House poster paper for listening and dancing: Konzert, Party. |
 | `stock-watch` | `#9db8f2` | `#9db8f2` | House poster paper for sitting and watching: Film, Lesung, Ausstellung. |
@@ -292,11 +292,12 @@ All coming days side by side, as one band that scrolls sideways.
 
 ### Evening
 
-The stubs you tore off, in order.
+The stubs you tore off, in order: panes in the colours of their posters, holes on top, with time, title and venue. On a wide window the day stands beside its evening.
 
 - State the walk between two events in minutes.
-- A clash is a paste strip that says by how much. Do not block it: people leave early.
-- A maybe lies in between on plain paper.
+- A clash says by how much, between the two. Do not block it: people leave early.
+- A maybe lies in between as milk glass and says *Vielleicht*. A missing ticket is said on the stub.
+- What goes on for weeks has no evening. It comes last, whatever ends first on top.
 
 ### Band
 
@@ -317,7 +318,7 @@ Buttons, toggles and fields for everything that is not an answer to an event.
 
 ### VenueSign
 
-In a list a venue hangs out its sign: its colours, typeface and shapes, its name as large as fits, below it place, distance and number of events. Two beside each other on a phone. Those somebody follows take the full width and say what is next. A venue without colours has paper.
+In a list a venue hangs out its sign: its colours, typeface and shapes, its logo or its name as large as fits, below it (with a logo also the name) place, distance and number of events. Two beside each other on a phone. Those somebody follows take the full width and say what is next. A venue without colours has paper.
 
 ### Masthead
 

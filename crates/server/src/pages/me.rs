@@ -5,7 +5,7 @@ use super::{feeds, html, return_path, slug, Page};
 use crate::auth::Me;
 use crate::community::{self, Community};
 use crate::error::{AppError, Result};
-use crate::present::{Person, Presenter, World};
+use crate::present::{Person, Poster, Presenter, World};
 use crate::{geocode, labels, App};
 use askama::Template;
 use axum::extract::{Path, Query, State};
@@ -18,12 +18,9 @@ use happenings_store::{City, EventRow, Profile, Role, Settings, Venue};
 use serde::Deserialize;
 
 struct Slip {
-    event: i64,
+    p: Poster,
     title: String,
-    time: String,
-    venue: String,
     maybe: bool,
-    cancelled: bool,
     ticket: Option<bool>,
     /// When tickets go on sale.
     sale: Option<String>,
@@ -45,6 +42,8 @@ struct Been {
 struct GoingPage {
     page: Page,
     days: Vec<(String, Vec<Slip>)>,
+    /// What goes on for weeks. It has no evening of its own.
+    running: Vec<Slip>,
     been: Vec<Been>,
     feed: String,
     invite_to: String,
@@ -63,8 +62,10 @@ pub async fn going(State(app): State<App>, Me(me): Me) -> Result<Html<String>> {
         host: None,
     };
     let mut days: Vec<(String, Vec<Slip>)> = Vec::new();
+    let mut running = Vec::new();
     let mut before: Option<&EventRow> = None;
     let now = Utc::now();
+    let today = labels::date(now, tz);
     let been = app.store.been(person.profile.id, now).await?;
     let been = been
         .iter()
@@ -85,31 +86,41 @@ pub async fn going(State(app): State<App>, Me(me): Me) -> Result<Html<String>> {
         .filter(|e| matches!(person.answer(e.id), Answer::Yes | Answer::Maybe));
     for e in mine {
         let p = show.poster(e);
-        if days.last().is_none_or(|(d, _)| *d != p.date) {
-            days.push((p.date.clone(), Vec::new()));
+        let day = match p.date == today {
+            true => format!("Heute, {}", today.replace(' ', "\u{a0}")),
+            false => p.date.clone(),
+        };
+        if !e.is_run() && days.last().is_none_or(|(d, _)| *d != day) {
+            days.push((day, Vec::new()));
             before = None;
         }
-        let gap = before.filter(|b| !b.all_day && !e.all_day && !b.is_run() && !e.is_run());
+        let gap = before.filter(|b| !b.all_day && !e.all_day && !b.is_run());
         let slip = Slip {
-            event: e.id,
             walk: gap.and_then(|b| walk(world.venue(&b.venue_id)?, world.venue(&e.venue_id)?)),
             clash: gap.and_then(|b| overlap((b.end_date? - e.start_date).num_minutes())),
-            title: p.head(),
-            venue: p.place(),
-            time: p.time,
+            title: p.first(4),
             ticket: person.ticket(e).filter(|bought| *bought || !p.cancelled),
             sale: person.sale(e, now).map(|s| labels::sale(s, now, tz)),
             maybe: p.answer == "maybe",
-            cancelled: p.cancelled,
+            p,
         };
+        if e.is_run() {
+            running.push((e.end_date, slip));
+            continue;
+        }
         if let Some((_, slips)) = days.last_mut() {
             slips.push(slip);
         }
         before = Some(e);
     }
+    running.sort_by_key(|(end, _)| *end);
+    let running: Vec<Slip> = running.into_iter().map(|(_, s)| s).collect();
+    let first = days.first().and_then(|(_, s)| s.first());
+    let paper = first.or(running.first()).and_then(|s| s.p.paper());
     html(&GoingPage {
-        page: Page::new("Dabei", "dabei", &person),
+        page: Page::new("Dabei", "dabei", &person).lit(&person, paper),
         days,
+        running,
         been,
         feed,
         invite_to: person.profile.settings.invite_to.clone(),
@@ -131,10 +142,10 @@ fn walk(a: &Venue, b: &Venue) -> Option<String> {
 fn overlap(minutes: i64) -> Option<String> {
     match minutes {
         ..=0 => None,
-        1..=59 => Some(format!("überschneidet sich um {minutes} Minuten")),
-        _ if minutes % 60 == 0 => Some(format!("überschneidet sich um {} Std.", minutes / 60)),
+        1..=59 => Some(format!("Überschneidet sich um {minutes} Minuten")),
+        _ if minutes % 60 == 0 => Some(format!("Überschneidet sich um {} Std.", minutes / 60)),
         _ => Some(format!(
-            "überschneidet sich um {} Std. {} Min.",
+            "Überschneidet sich um {} Std. {} Min.",
             minutes / 60,
             minutes % 60
         )),

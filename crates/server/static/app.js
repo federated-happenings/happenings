@@ -67,7 +67,7 @@ function knows(what){try{return localStorage.getItem("knows-"+what)}catch(e){ret
 function learnt(what){try{localStorage.setItem("knows-"+what,1)}catch(e){}}
 function tip(what,before,words){if(!touch||!before||knows(what)||document.querySelector("[data-tip="+what+"]"))return;var p=document.createElement("p");p.className="hint";p.dataset.tip=what;p.textContent=words;before.before(p)}
 function tips(){
-  var l=document.querySelector("main>.hp-lines .hp-line button[value=yes]");tip("swipe",l&&l.closest(".hp-lines"),"Wisch eine Zeile nach rechts für Vielleicht, weiter für Ja, nach links für Nein.");
+  var l=document.querySelector("main>.hp-dayset .hp-line button[value=yes]");tip("swipe",l&&l.closest(".hp-lines"),"Wisch eine Zeile nach rechts für Vielleicht, weiter für Ja, nach links für Nein.");
   if(narrow.matches)tip("turn",document.querySelector(".disc .flip"),"Tipp das Plakat an oder dreh es mit dem Finger um.");
   var d=document.querySelector(".disc");if(d)d.classList.add("turns");
   later();

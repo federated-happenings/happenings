@@ -112,6 +112,7 @@ input[type=color]::-webkit-color-swatch-wrapper{padding:0}input[type=color]::-we
 .disc{grid-template-columns:min(40%,520px,max(300px,calc((100dvh - var(--bar) - 124px)/1.414))) minmax(0,1fr) 320px}
 .disc-next h2{line-height:var(--hit);margin:0 0 12px}.disc-poster{grid-row:auto}
 }
+@media(min-width:1700px){.disc{max-width:1600px;grid-template-columns:min(40%,560px,max(300px,calc((100dvh - var(--bar) - 124px)/1.414))) minmax(0,1fr) 420px}}
 .map{display:block;width:100%;background:var(--paper)}
 .bars{display:grid;gap:2px}.bars div{display:grid;grid-template-columns:158px minmax(0,1fr) 24px;gap:10px;align-items:center;min-height:32px;font-weight:600;font-size:14px;line-height:17px}
 .bars i{height:20px;background:var(--ink)}
@@ -120,7 +121,9 @@ input[type=color]::-webkit-color-swatch-wrapper{padding:0}input[type=color]::-we
 .steps li{padding:7px 0;display:flex;justify-content:space-between;gap:12px}
 .steps li small{color:var(--ink-2);font-size:var(--small)}
 .day{display:flex;justify-content:space-between;align-items:baseline;margin:18px 0 6px}.day b{font-family:var(--font-narrow);font-size:32px;line-height:1;font-weight:800}
-.hp-own{text-decoration:none}.hp-eve .hp-own b{font-family:var(--font-narrow);font-weight:800;font-size:23px;line-height:24px}
+/* What you go to: on a wide window the day stands beside its evening. */
+.evening{max-width:820px}.evening .hp-dayset+.hp-dayset{margin-top:26px}
+@media(min-width:760px){.evening .hp-dayset{display:grid;grid-template-columns:132px minmax(0,1fr);align-items:start}.evening .hp-date{top:calc(var(--bar) + 12px);margin-top:14px}}
 .bar nav .wide{display:none}
 @media(min-width:760px){
 html{--bar:56px}
@@ -254,7 +257,7 @@ details>summary::-webkit-details-marker{display:none}
 .sign{container-type:inline-size;display:grid}
 .sign>div{position:relative;isolation:isolate;overflow:hidden;min-height:128px;display:flex;flex-direction:column;padding:12px 12px 10px;background:var(--gp,var(--paper));color:var(--gi,var(--ink))}
 .sign h3{margin:0 0 auto;padding-right:36px;font-family:var(--font-guest);font-weight:var(--fw);line-height:var(--lh);font-size:min(34px,calc((100cqi - 74px)/(var(--word)*1.12*var(--cw))));overflow-wrap:break-word}
-.sign p{margin-top:16px;font-weight:700;line-height:1.25;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.sign .hp-mark{height:min(calc(46px*var(--ms,1)),72px);max-width:calc(100cqi - 78px)}.sign.mine .hp-mark{height:min(calc(54px*var(--ms,1)),80px)}.sign small b{display:block}.sign p{margin-top:16px;font-weight:700;line-height:1.25;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .sign small{margin-top:6px;font-size:var(--small);line-height:1.3;font-weight:600}.sign .heart{position:absolute;top:2px;right:2px;margin:0}
 .sign:has(.whole:hover) .whole{text-decoration:underline;text-decoration-thickness:.06em;text-underline-offset:.1em}
 @media(max-width:759px){.signs{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.sign.mine{grid-column:1/-1}.sign.mine h3{font-size:min(44px,calc((100cqi - 78px)/(var(--word)*1.12*var(--cw))))}}
@@ -313,7 +316,6 @@ html:active-view-transition-type(open)::view-transition-new(root){animation:vt-i
 .fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.fields.three{grid-template-columns:repeat(2,minmax(0,1fr)) minmax(0,1.6fr);gap:8px}.fields .hp-field,.fields input{min-width:0}.plain{border:0;padding:0;margin:0}.plain legend{font-weight:600;padding:0;margin-bottom:8px}@media(max-width:480px){.fields.three{grid-template-columns:repeat(2,minmax(0,1fr))}.fields.three>:last-child{grid-column:1/-1;margin-bottom:8px}}
 input[type=file]{min-width:0;max-width:100%}
 /* Festivals and other days without a time need no empty column for it */
-.hp-own>span:empty{display:none}.hp-own>span:empty+div{grid-column:1/-1;padding-left:12px}.hp-eve .hp-own small b{font:inherit;font-weight:700}
 
 /* Paper and keys, see Shape and Keys in happenings.css. */
 .strip{border-radius:var(--radius-key)}.kinds,.sign>div,.tiles a{border-radius:var(--radius)}.sign>div,.tiles a{box-shadow:var(--lift)}
@@ -353,20 +355,21 @@ details::details-content{height:0;overflow:clip;opacity:0;transition:height .2s 
 
 /* Glass: sheets are sandblasted, tinted glass. Light comes through, so the colour runs from one
    hue to its neighbour, the edge catches light and the shadow is coloured. Matt: no reflections. */
-.hp-ticket,.hp-line,.hp-slip,.kinds,.sign,.tiles a,.show,.next{--g:var(--gp,var(--st,var(--paper)));--gk:var(--gi,var(--si,var(--ink)));
+.hp-ticket,.hp-line,.hp-own,.hp-slip,.kinds,.sign,.tiles a,.show,.next{--g:var(--gp,var(--st,var(--paper)));--gk:var(--gi,var(--si,var(--ink)));
   --clear:oklch(from var(--g) .82 c h);
   --glass:radial-gradient(110% 70% at 100% 0,color-mix(in oklab,var(--gk) 9%,transparent),transparent 70%),linear-gradient(155deg,oklch(from var(--g) l c calc(h + 22)),var(--g) 46%,oklch(from var(--g) l calc(c*1.08) calc(h - 30)));
   --rim:inset 0 0 0 1px rgb(255 255 255/.28),inset 0 1.5px 0 rgb(255 255 255/.5)}
-.hp-sheet,.hp-line .hp-line-when,.hp-slip,.kinds,.sign>div,.tiles a,.show-sheet{background:var(--glass)}
+.hp-sheet,.hp-line .hp-line-when,.hp-slip,.kinds,.sign>div,.tiles a,.show-sheet,.hp-own>a{background:var(--glass)}
+.hp-own[data-maybe] .hp-motif{display:none}.hp-own[data-maybe]>a{background:linear-gradient(90deg,color-mix(in oklab,var(--g) 34%,var(--paper)),color-mix(in oklab,var(--clear) var(--tint,24%),var(--paper)) 40%)}
 .guest .kinds{background:var(--ink)}
 [data-answer=no] .hp-sheet{background:var(--wall-bare)}
-.hp-sheet::after,.hp-line-when::after,.kinds::after,.sign>div::after,.show-sheet::after,.tiles a::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;border-radius:inherit;background:url(/static/sand.svg) 0 0/150px;mix-blend-mode:soft-light;opacity:.42}
+.hp-sheet::after,.hp-line-when::after,.kinds::after,.sign>div::after,.hp-own>a::after,.show-sheet::after,.tiles a::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;border-radius:inherit;background:url(/static/sand.svg) 0 0/150px;mix-blend-mode:soft-light;opacity:.42}
 .tiles a{position:relative;isolation:isolate}
 .hp-sheet,.kinds,.sign>div,.show-sheet,.tiles a{box-shadow:var(--rim)}
 /* What lies behind the glass is out of focus. */
-.hp-motif{filter:blur(9px)}.hp-line-when .hp-motif{filter:blur(3px)}
-.hp-ticket,.show{filter:drop-shadow(0 1px 1px rgb(0 0 0/.10)) drop-shadow(0 10px 16px color-mix(in oklab,var(--g) 45%,rgb(0 0 0/.28)))}[data-answer=no]{filter:none}
-.sign>div,.tiles a{box-shadow:var(--rim),0 10px 22px -10px color-mix(in oklab,var(--g) 70%,#000)}
+.hp-motif{filter:blur(4px)}.hp-line-when .hp-motif{filter:blur(1.5px)}
+.hp-ticket,.show{filter:drop-shadow(0 1px 1px rgb(0 0 0/.10)) drop-shadow(0 4px 8px color-mix(in oklab,var(--g) 45%,rgb(0 0 0/.24)))}[data-answer=no]{filter:none}
+.sign>div,.tiles a{box-shadow:var(--rim),0 5px 12px -7px color-mix(in oklab,var(--g) 70%,#000)}
 /* The stubs are the same pane, cut into three. */
 .hp-stubs>.hp-stub,.show .hp-stub{position:relative;isolation:isolate;color:var(--gk);background:linear-gradient(165deg,oklch(from var(--g) l c calc(h - 18)),oklch(from var(--g) l calc(c*1.08) calc(h - 34)));box-shadow:inset 0 -1px 0 rgb(255 255 255/.4),inset 1px 0 0 rgb(255 255 255/.3)}
 .hp-stubs>.hp-stub+.hp-stub,.show .hp-stub+.hp-stub,.show form+form .hp-stub{border-left:0}
@@ -375,8 +378,12 @@ details::details-content{height:0;overflow:clip;opacity:0;transition:height .2s 
 .glass{position:absolute;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
 html[data-theme=nacht]{--tint:9%}@media(prefers-color-scheme:dark){html:not([data-theme=tag]){--tint:9%}}
 /* A row is milk glass with a breath of the poster's colour. */
-.hp-line:not(.hp-swipe){--milk:color-mix(in oklab,var(--clear) var(--tint,24%),var(--paper))}.hp-line :is(.hp-line-main,.hp-stub:not([value=yes]:is(:hover,:active,.hp-torn))){background-color:var(--milk,var(--paper))}
-.hp-stub[value=yes]:is(:active,.hp-pull,.hp-torn),.show .hp-stub[aria-pressed=true]{background:linear-gradient(155deg,oklch(from var(--tear) l c calc(h + 14)),var(--tear) 60%,oklch(from var(--tear) l c calc(h - 18)));color:var(--on-tear)}
+.hp-line:not(.hp-swipe){--milk:color-mix(in oklab,var(--clear) var(--tint,24%),var(--paper))}.hp-line :is(.hp-line-main,.hp-stub){background-color:var(--milk,var(--paper))}
+/* A stub that is pointed at or taken is filled with the ink of its poster, all three alike. */
+:is(.hp-stubs,.hp-line) .hp-stub:not(.hp-hang,[aria-pressed=true]):is(:active,.hp-pull,.hp-torn){background:var(--gk);color:var(--g)}
+@media(hover:hover){:is(.hp-stubs,.hp-line) .hp-stub:not(.hp-hang,[aria-pressed=true]):hover{background:var(--gk);color:var(--g)}}
+/* A yes that is taken is orange. */
+:is(.hp-stubs,.hp-line) .hp-stub[value=yes]:not(.hp-hang,[aria-pressed=true]):is(:active,.hp-pull,.hp-torn),.show .hp-stub[aria-pressed=true]{background:linear-gradient(155deg,oklch(from var(--tear) l c calc(h + 14)),var(--tear) 60%,oklch(from var(--tear) l c calc(h - 18)));color:var(--on-tear)}
 /* Loose glass lets through what it flies over. */
 .hp-loose-paper{filter:drop-shadow(0 8px 14px rgb(0 0 0/.22))}
 /* Keys: a clear matt pane. */
@@ -389,13 +396,13 @@ html[data-theme=nacht]{--tint:9%}@media(prefers-color-scheme:dark){html:not([dat
 .crack{position:absolute;z-index:49;overflow:visible;pointer-events:none;fill:none;stroke:#fff;stroke-width:1.4;stroke-dasharray:1;stroke-linejoin:bevel}
 .crack path{stroke-dashoffset:calc(1 - var(--open,0))}.crack path:first-child{stroke:rgb(0 0 0/.55);stroke-width:2.4;transform:translateY(1px)}
 .splinter{position:fixed;overflow:hidden;z-index:51;pointer-events:none;background-image:linear-gradient(135deg,rgb(255 255 255/.75),transparent 60%)}
-/* The back is milk glass with a breath of the same tint. */
-.disc-about{background:linear-gradient(165deg,color-mix(in oklab,var(--flood,var(--paper)) 14%,var(--paper)),color-mix(in oklab,var(--flood,var(--paper)) 30%,var(--paper)))}
+/* The back is milk glass with a breath of the same tint. Beside the sheet it needs no surface. */
+@media(max-width:759px){.disc-about{background:linear-gradient(165deg,color-mix(in oklab,var(--flood,var(--paper)) 14%,var(--paper)),color-mix(in oklab,var(--flood,var(--paper)) 30%,var(--paper)))}}
 /* A heart on a sign is cut into its glass. */
 .heart{background:color-mix(in srgb,var(--paper) 68%,transparent)}
 .sign .heart{background:rgb(255 255 255/.16);box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 24%,transparent)}
 /* The sun: its light through the pane on the wall, and what the matt surface reflects. */
-.sun{position:relative;isolation:isolate;filter:none}.cast,.sheen{position:absolute;pointer-events:none}.cast{z-index:-1}.sheen{z-index:1;border-radius:var(--radius)}
+.sun{position:relative;isolation:isolate;filter:none}.cast,.sheen{position:absolute;pointer-events:none}.cast{z-index:-1;transform:translate(2px,5px)}.sheen{z-index:1;border-radius:var(--radius)}
 .hp-ticket:has(.hp-pull,.hp-torn)>.sheen,.disc[data-turning="1"] .sheen,.hp-loose-paper>.cast{visibility:hidden}
 /* That light lies on the wall, not on the words that follow. */
 :where(#main h2,#main .signs+*){position:relative;z-index:1}
