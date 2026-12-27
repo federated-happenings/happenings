@@ -320,6 +320,8 @@ Buttons, toggles and fields for everything that is not an answer to an event.
 
 In a list a venue hangs out its sign: its colours, typeface and shapes, its logo or its name as large as fits, below it (with a logo also the name) place, distance and number of events. Two beside each other on a phone. Those somebody follows take the full width and say what is next. A venue without colours has paper.
 
+A suggested venue has the same sign. Instead of the next event it says why it is suggested, then the evening that speaks for it, and has its two answers below: *Folgen* or *Hinzufügen*, and *Nichts für mich*.
+
 ### Masthead
 
 The page of a venue or an artist begins with the name as large as on a poster, on shapes thrown from the name. Below it the tools as a row of icons: *Folgen*, *Website*, *Route*, *Abonnieren*.

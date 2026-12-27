@@ -31,6 +31,7 @@ mod publish;
 mod reader;
 mod research;
 mod schedule;
+mod scout;
 mod search;
 mod share;
 mod style;

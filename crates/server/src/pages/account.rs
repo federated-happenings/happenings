@@ -464,6 +464,12 @@ pub async fn import(
             .filter_map(City::checked)
             .take(City::MOST)
             .collect(),
+        not_these: new
+            .not_these
+            .into_iter()
+            .take(super::tips::MOST_REFUSED)
+            .map(|n| n.chars().take(80).collect())
+            .collect(),
     };
     app.store.save_settings(me.id, &me.settings).await?;
 

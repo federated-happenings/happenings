@@ -32,6 +32,8 @@ pub struct Settings {
     pub weekly_cap: i64,
     /// Cities they look at now and then, for a holiday or because friends live there.
     pub elsewhere: Vec<City>,
+    /// Suggested venues they do not want to see again, see `pages/tips.rs`.
+    pub not_these: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -92,6 +94,7 @@ impl Default for Settings {
             suggest: false,
             weekly_cap: 5,
             elsewhere: Vec::new(),
+            not_these: Vec::new(),
         }
     }
 }

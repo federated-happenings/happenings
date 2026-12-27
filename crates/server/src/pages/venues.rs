@@ -2,6 +2,7 @@
 
 use super::events::FollowForm;
 use super::mutes::{self, Hidden};
+use super::tips::{self, Tips};
 use super::{feeds, html, return_path, slug, Page};
 use crate::auth::{Curator, Me};
 use crate::error::{AppError, Result};
@@ -71,6 +72,7 @@ struct VenuesPage {
     artists: Vec<(i64, String)>,
     curator: bool,
     wishes: usize,
+    tips: Tips,
 }
 
 pub async fn list(State(app): State<App>, Me(me): Me) -> Result<Html<String>> {
@@ -136,6 +138,7 @@ pub async fn list(State(app): State<App>, Me(me): Me) -> Result<Html<String>> {
     let others: Vec<Row> = others;
     let first = followed.first().or(others.first());
     html(&VenuesPage {
+        tips: tips::of(&app, &world, &person, &channels).await?,
         page: Page::new("Orte", "orte", &person)
             .lit(&person, first.and_then(|r| r.venue.paper.as_deref())),
         followed,

@@ -20,6 +20,7 @@ mod operate;
 mod plugins;
 mod profiles;
 mod suggest;
+mod tips;
 pub mod venues;
 mod wall;
 mod websearch;
@@ -125,6 +126,7 @@ pub fn router(app: App) -> Router {
         .route("/mitglieder/{id}/rolle", post(members::set_role))
         .route("/orte", get(venues::list))
         .route("/orte/neu", get(venues::new).post(venues::create))
+        .route("/orte/nicht-fuer-mich", post(tips::refuse))
         .route("/orte/vorschlagen", post(suggest::suggest))
         .route("/orte/vorschlaege", get(suggest::list))
         .route("/orte/vorschlaege/{id}/ablehnen", post(suggest::decline))

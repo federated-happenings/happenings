@@ -24,6 +24,7 @@ mod posters;
 mod profiles;
 mod sources;
 mod tickets;
+mod tips;
 mod wall;
 mod whereabouts;
 

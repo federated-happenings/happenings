@@ -13,6 +13,10 @@ pub type Result<T> = std::result::Result<T, sqlx::Error>;
 
 /// Records per answer. Small enough for a phone's connection, large enough to be done soon.
 const PAGE: usize = 500;
+/// Venues per answer, events of each, and bytes in all. Instances refuse more than 5 MB.
+const VENUES: i64 = 150;
+const PROGRAMME: i64 = 12;
+const MAX_VENUES: usize = 2 * 1024 * 1024;
 
 #[derive(Debug, Clone, FromRow)]
 pub struct Author {
@@ -396,6 +400,58 @@ impl Store {
         .bind(Utc::now().timestamp_millis())
         .fetch_all(&self.db)
         .await
+    }
+
+    /// Venues in the area with their sources and next events, by everybody but `but`; those
+    /// with the most events first. An answer has a limit, however many venues there are.
+    pub async fn venues(&self, area: Area, but: &str) -> Result<Vec<Passed>> {
+        let b = area.bounds();
+        let now = Utc::now().timestamp_millis();
+        let venues: Vec<(String, String, String, String, String)> = sqlx::query_as(
+            "SELECT v.author, a.name, v.id, v.payload, v.sig FROM record v JOIN author a ON a.key = v.author
+             WHERE v.kind = 'venue' AND a.state = 'open' AND v.author != ?1
+                AND v.lat BETWEEN ?2 AND ?3 AND v.lon BETWEEN ?4 AND ?5
+             ORDER BY (SELECT count(*) FROM record e WHERE e.kind = 'event' AND e.author = v.author
+                AND e.venue = v.id AND e.ends > ?6) DESC, v.seq LIMIT ?7",
+        )
+        .bind(but)
+        .bind(b.0)
+        .bind(b.1)
+        .bind(b.2)
+        .bind(b.3)
+        .bind(now)
+        .bind(VENUES)
+        .fetch_all(&self.db)
+        .await?;
+        let mut out = Vec::new();
+        let mut size = 0;
+        for (author, name, id, payload, sig) in venues {
+            let mut about = vec![(payload, sig)];
+            let next: Vec<(String, String)> = sqlx::query_as(
+                "SELECT payload, sig FROM (SELECT payload, sig FROM record
+                    WHERE kind = 'source' AND author = ?1 AND venue = ?2 AND ends > ?3 LIMIT 3)
+                 UNION ALL SELECT payload, sig FROM (SELECT payload, sig FROM record
+                    WHERE kind = 'event' AND author = ?1 AND venue = ?2 AND ends > ?3
+                    ORDER BY ends LIMIT ?4)",
+            )
+            .bind(&author)
+            .bind(&id)
+            .bind(now)
+            .bind(PROGRAMME)
+            .fetch_all(&self.db)
+            .await?;
+            about.extend(next);
+            size += about.iter().map(|(p, _)| p.len() + 400).sum::<usize>();
+            if size > MAX_VENUES {
+                break;
+            }
+            out.extend(about.into_iter().map(|(payload, sig)| Passed {
+                author: author.clone(),
+                name: name.clone(),
+                signed: Signed { payload, sig },
+            }));
+        }
+        Ok(out)
     }
 
     /// Open instances that know venues in the area, most venues first.
