@@ -7,7 +7,8 @@ use crate::auth::Me;
 use crate::error::Result;
 use crate::labels::{self, count};
 use crate::present::{
-    is_free, Calendar, Line, Person, Pile, Presenter, Size, Stack, Ticket, World, NEAR_DAYS,
+    is_free, lies_in, Calendar, Line, Person, Pile, Presenter, Size, Stack, Ticket, World,
+    NEAR_DAYS,
 };
 use crate::App;
 use askama::Template;
@@ -16,15 +17,16 @@ use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::Form;
 use chrono::{Datelike, Days, NaiveDate, Utc};
 use happenings_core::{Answer, SchemaType, Stock};
-use happenings_store::{EventRow, Venue};
+use happenings_store::{City, EventRow, Venue};
 use serde::Deserialize;
+use std::collections::HashMap;
 
 /// Everything that narrows the wall lives in the address: it can be shared, bookmarked and
 /// works without JavaScript.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default)]
 pub struct Filter {
-    /// One of the person's other cities, instead of home.
+    /// Another city, instead of home.
     stadt: String,
     /// `heute`, `wochenende`, `naechstes`
     wann: String,
@@ -206,6 +208,60 @@ struct Step {
     on: bool,
 }
 
+/// Another city to go to.
+struct Elsewhere {
+    href: String,
+    name: String,
+    events: usize,
+    on: bool,
+}
+
+/// Cities offered besides those the person has chosen.
+const CITIES: usize = 6;
+
+/// Their own cities, then those with the most events, as long as they are not around the corner.
+fn elsewhere(
+    world: &World,
+    person: &Person,
+    current: Option<&City>,
+    today: NaiveDate,
+) -> Vec<City> {
+    let s = &person.profile.settings;
+    let mut all: Vec<City> = s
+        .elsewhere
+        .iter()
+        .filter(|c| !c.over(today))
+        .cloned()
+        .collect();
+    if let Some(c) = current.filter(|c| !all.contains(c)) {
+        all.push(c.clone());
+    }
+    let mut most: HashMap<String, usize> = HashMap::new();
+    for v in world.events.iter().filter_map(|e| world.place(e)) {
+        if !Area::City.holds(s, v.into()) && !Area::Near.holds(s, v.into()) {
+            *most.entry(slug(&v.city)).or_default() += 1;
+        }
+    }
+    let mut most: Vec<_> = most.into_iter().collect();
+    most.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    let room = all.len() + CITIES;
+    for city in most.iter().filter_map(|(slug, _)| world.city(slug)) {
+        if all.len() == room {
+            break;
+        }
+        // A district or a suburb is on the wall of its city.
+        let at = Venue {
+            lat: Some(city.lat),
+            lon: Some(city.lon),
+            ..Venue::default()
+        };
+        if !all.iter().any(|c| lies_in(c, Some(&at))) {
+            all.push(city);
+        }
+    }
+    all
+}
+
 #[derive(Debug, Deserialize)]
 pub struct AreaForm {
     gebiet: String,
@@ -237,7 +293,11 @@ struct WallPage {
     /// The filters, for home.
     here: String,
     /// Other cities.
-    places: Vec<Chip>,
+    places: Vec<Elsewhere>,
+    /// Where home is, while they look at another city.
+    home: Option<String>,
+    /// The name of the city they look at, if it is not one of theirs yet.
+    keep: Option<String>,
     /// Far away and worth it: event, date and place, why.
     trips: Vec<(i64, String, String, String)>,
     /// Sales that begin these days or have begun: event, its title, when.
@@ -279,7 +339,7 @@ pub async fn wall(
     let city = match filter.stadt.as_str() {
         "" => None,
         // Removed meanwhile, or somebody else's address.
-        slug => match person.visit(slug) {
+        slug => match person.visit(&world, slug) {
             None => return Ok(Redirect::to("/").into_response()),
             c => c,
         },
@@ -294,7 +354,7 @@ pub async fn wall(
     let today = Utc::now().with_timezone(&tz).date_naive();
     let day = |e: &EventRow| e.start_date.with_timezone(&tz).date_naive();
     let trip = city.as_ref().and_then(|c| c.trip(today));
-    let while_there = |e: &EventRow| {
+    let during = |e: &EventRow, trip: Option<(NaiveDate, NaiveDate)>| {
         let last = if e.is_run() {
             e.ends().with_timezone(&tz).date_naive()
         } else {
@@ -302,6 +362,7 @@ pub async fn wall(
         };
         trip.is_none_or(|(from, until)| last >= from && day(e) <= until)
     };
+    let while_there = |e: &EventRow| during(e, trip);
 
     let reach: Vec<&EventRow> = world
         .events
@@ -514,18 +575,29 @@ pub async fn wall(
         })
         .collect();
     let here = filter.with(|f| f.stadt.clear());
-    let mut places = places(&person, &filter.stadt, today, |stadt| {
-        Filter {
-            stadt,
-            ansicht: filter.ansicht.clone(),
-            ..Filter::default()
-        }
-        .href()
-    });
-    if !steps.is_empty() && !places.is_empty() {
-        // Home is one of the steps.
-        places.remove(0);
-    }
+    let places = elsewhere(&world, &person, city.as_ref(), today)
+        .into_iter()
+        .map(|c| {
+            let there = world.events.iter().filter(|e| {
+                lies_in(&c, world.place(e))
+                    && during(e, c.trip(today))
+                    && !person.hides(e)
+                    && !e.cancelled()
+            });
+            let stadt = slug(&c.name);
+            Elsewhere {
+                events: there.count(),
+                on: stadt == filter.stadt,
+                href: Filter {
+                    stadt,
+                    ansicht: filter.ansicht.clone(),
+                    ..Filter::default()
+                }
+                .href(),
+                name: c.name,
+            }
+        })
+        .collect();
     let now = Utc::now();
     let mut sales: Vec<_> = world
         .events
@@ -590,6 +662,11 @@ pub async fn wall(
         steps,
         here,
         places,
+        home: city.as_ref().map(|_| home(&person).to_owned()),
+        keep: city.as_ref().map(|c| c.name.clone()).filter(|name| {
+            let mut theirs = person.profile.settings.elsewhere.iter();
+            !theirs.any(|c| c.name == *name)
+        }),
         trips,
         sales,
         lost: Some(home(&person).to_owned())

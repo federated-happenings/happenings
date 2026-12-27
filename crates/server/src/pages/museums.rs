@@ -161,7 +161,7 @@ pub async fn list(
     let today = now.with_timezone(&tz).date_naive();
     let world = World::load(&app, Some(me.id)).await?;
     let mut person = Person::load(&app, me).await?;
-    let city = person.visit(&f.stadt);
+    let city = person.visit(&world, &f.stadt);
     let trip = city.as_ref().and_then(|c| c.trip(today));
     let there = |e: &EventRow| {
         let venue = world.place(e);

@@ -21,6 +21,9 @@ use std::collections::{HashMap, HashSet};
 /// Followed artists may play further away than the everyday radius.
 pub const ARTIST_RADIUS_KM: f64 = 40.0;
 
+/// What belongs to another city, unless somebody chose otherwise.
+pub const CITY_RADIUS_KM: f64 = 15.0;
+
 /// So long an event counts as new.
 const FRESH_DAYS: i64 = 3;
 /// Sheets of one venue on the wall, as long as others have something too.
@@ -60,6 +63,36 @@ impl World {
 
     pub fn venue(&self, id: &str) -> Option<&Venue> {
         self.venues.get(id)
+    }
+
+    /// A city where something is on, by its name in an address: the middle of what is there.
+    pub fn city(&self, slug: &str) -> Option<City> {
+        let there = self.events.iter().filter_map(|e| self.place(e));
+        let there: Vec<_> = there
+            .filter(|v| !v.city.is_empty() && crate::pages::slug(&v.city) == slug)
+            .filter_map(|v| Some((&v.city, v.point()?)))
+            .collect();
+        let n = there.len() as f64;
+        Some(City {
+            name: there.first()?.0.clone(),
+            lat: there.iter().map(|t| t.1.lat).sum::<f64>() / n,
+            lon: there.iter().map(|t| t.1.lon).sum::<f64>() / n,
+            radius_km: CITY_RADIUS_KM,
+            ..City::default()
+        })
+    }
+}
+
+/// Does it hang on the wall of this city?
+pub fn lies_in(city: &City, venue: Option<&Venue>) -> bool {
+    let Some(v) = venue else { return false };
+    let middle = Point {
+        lat: city.lat,
+        lon: city.lon,
+    };
+    match v.point() {
+        Some(at) => geo::distance_km(middle, at) <= city.radius_km,
+        None => v.city.to_lowercase() == city.name.to_lowercase(),
     }
 }
 
@@ -129,14 +162,12 @@ impl Person {
         self.answers.get(&event).copied().unwrap_or_default()
     }
 
-    /// The same person in one of their other cities, by its name in an address.
-    pub fn visit(&mut self, slug: &str) -> Option<City> {
-        let s = &self.profile.settings;
-        let city = s
-            .elsewhere
-            .iter()
-            .find(|c| crate::pages::slug(&c.name) == slug)?;
-        self.visiting = Some(city.clone());
+    /// The same person in another city, by its name in an address: one of theirs, or any where
+    /// something is on.
+    pub fn visit(&mut self, world: &World, slug: &str) -> Option<City> {
+        let mut theirs = self.profile.settings.elsewhere.iter();
+        let saved = theirs.find(|c| crate::pages::slug(&c.name) == slug);
+        self.visiting = Some(saved.cloned().or_else(|| world.city(slug))?);
         self.visiting.clone()
     }
 
@@ -299,18 +330,16 @@ impl Person {
     }
 
     fn within(&self, area: Area, e: &EventRow, venue: Option<&Venue>) -> bool {
-        let km = self.km(venue);
-        let in_city =
-            |c: &City| venue.is_some_and(|v| v.city.to_lowercase() == c.name.to_lowercase());
         if let Some(c) = &self.visiting {
-            return km.map_or_else(|| in_city(c), |km| km <= c.radius_km);
+            return lies_in(c, venue);
         }
+        let km = self.km(venue);
         let s = &self.profile.settings;
         let inside = venue.is_some_and(|v| area.holds(s, Spot::from(v)));
         if inside || area == Area::City {
             return inside;
         }
-        if km.is_none() && s.elsewhere.iter().any(in_city) {
+        if km.is_none() && s.elsewhere.iter().any(|c| lies_in(c, venue)) {
             return false;
         }
         km.is_none_or(|km| {

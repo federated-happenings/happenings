@@ -1,4 +1,4 @@
-# 35. An event may name only its city, and people choose how far to look
+# 36. An event may name only its city, and people choose how far to look
 
 - Status: accepted
 - Date: 2026-12-27
@@ -14,6 +14,8 @@ An organiser is a venue that roams (ADR 0029). Many print only the city of an ev
 **The page of the event may know the hall.** When it is read for details (ADR 0025) and declares its place for machines, the event moves there, with an observation of its own. Whoever organised it stays named.
 
 **How far is a choice of the person.** Steps go from the city over the radius, 50 km, the state, a part of Germany and the country to Europe, and each holds the one before. The map tells to which state and country a home belongs. The choice is remembered and counts for "Aktuell" and "Entdecken". Invitations, museums and everything else keep to the radius.
+
+**Another city is one step away.** The same menu leads to the walls of other cities: those the person has kept, those where something is on, and any they type. Looking at one does not change home. A typed or kept city is remembered.
 
 **What is chosen is also taken in.** Dates of tours and organisers in the chosen area become events, not only those within the radius.
 

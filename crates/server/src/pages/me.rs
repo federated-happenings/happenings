@@ -5,7 +5,7 @@ use super::{feeds, html, return_path, slug, Page};
 use crate::auth::Me;
 use crate::community::{self, Community};
 use crate::error::{AppError, Result};
-use crate::present::{Person, Presenter, World};
+use crate::present::{Person, Presenter, World, CITY_RADIUS_KM};
 use crate::{geocode, labels, whereabouts, App};
 use askama::Template;
 use axum::extract::{Path, Query, State};
@@ -341,6 +341,8 @@ pub struct CityForm {
     /// Empty fields arrive as empty text.
     from: String,
     until: String,
+    /// Sent from the wall: show me what is on there.
+    hin: Option<u8>,
 }
 
 /// The same name again changes it.
@@ -355,6 +357,19 @@ pub async fn add_city(
     if key.is_empty() {
         return Err(wrong("Welche Stadt?"));
     }
+    let there = format!("/?stadt={key}");
+    let today = Utc::now().with_timezone(&app.config.tz).date_naive();
+    if f.hin.is_some() {
+        if key == slug(&me.settings.city) {
+            return Ok(Redirect::to("/"));
+        }
+        let mut cities = me.settings.elsewhere.iter();
+        // Going there does not change what they said about it.
+        if cities.any(|c| slug(&c.name) == key && !c.over(today)) {
+            return Ok(Redirect::to(&there));
+        }
+    }
+    let world = World::load(&app, Some(me.id)).await?;
     let cities = &mut me.settings.elsewhere;
     let old = cities.iter().position(|c| slug(&c.name) == key);
     if old.is_none() && cities.len() >= City::MOST {
@@ -364,16 +379,19 @@ pub async fn add_city(
     }
     let at = match old {
         Some(i) => (cities[i].lat, cities[i].lon),
-        None => geocode::find(&app, f.name.trim())
-            .await
-            .map(|p| (p.lat, p.lon))
-            .ok_or_else(|| wrong("Diese Stadt haben wir nicht gefunden."))?,
+        None => match world.city(&key) {
+            Some(c) => (c.lat, c.lon),
+            None => geocode::find(&app, f.name.trim())
+                .await
+                .map(|p| (p.lat, p.lon))
+                .ok_or_else(|| wrong("Diese Stadt haben wir nicht gefunden."))?,
+        },
     };
     let city = City {
         name: f.name,
         lat: at.0,
         lon: at.1,
-        radius_km: f.radius_km.unwrap_or(15.0),
+        radius_km: f.radius_km.unwrap_or(CITY_RADIUS_KM),
         from: f.from.parse().ok(),
         until: f.until.parse().ok(),
     };
@@ -385,8 +403,8 @@ pub async fn add_city(
     app.store.save_settings(me.id, &me.settings).await?;
     // From the page of a club there, people want to see what else there is.
     let from_venue = return_path(&headers, "").starts_with("/ort/");
-    Ok(Redirect::to(&if from_venue {
-        format!("/?stadt={key}")
+    Ok(Redirect::to(&if from_venue || f.hin.is_some() {
+        there
     } else {
         "/einstellungen/ort#staedte".into()
     }))

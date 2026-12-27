@@ -166,3 +166,48 @@ async fn how_far_to_look_around() {
     assert_eq!(r.location, "/");
     assert_eq!(hangs(&open(&app, "/").await.body), 2);
 }
+
+#[tokio::test]
+async fn off_to_another_city() {
+    let app = app(|_| {}).await;
+    let me = started(&app).await;
+    let mut p = app.store.owner().await.unwrap().unwrap();
+    (p.settings.lat, p.settings.lon) = (Some(51.25), Some(7.1));
+    (p.settings.place, p.settings.city) = ("Wuppertal".into(), "Wuppertal".into());
+    app.store.save_settings(me, &p.settings).await.unwrap();
+    for (id, city, lat, who) in [
+        ("hof", "Wuppertal", 51.25, "Cleo"),
+        ("gloria", "Köln", 50.94, "Dora"),
+        ("blau", "Köln-Ehrenfeld", 50.95, "Emil"),
+        ("club", "Berlin", 52.51, "Ada"),
+    ] {
+        let c = at(&app, id, city, lat).await;
+        play(&app, c, id, "Abend", 3, who).await;
+        if id == "gloria" {
+            play(&app, c, id, "Morgen", 4, "Finn").await;
+        }
+    }
+    // Every city where something is on is one step away, a district is part of its city.
+    let home = open(&app, "/").await.body;
+    assert!(home.contains(r#"href="/?stadt=koeln"><b>Köln</b><span>3</span>"#));
+    assert!(home.contains("stadt=berlin") && !home.contains("ehrenfeld"));
+    assert!(!home.contains("Zurück nach") && !home.contains("Dora"));
+
+    let cologne = open(&app, "/?stadt=koeln").await.body;
+    assert!(cologne.contains("<h1>Köln</h1>") && cologne.contains("Dora"));
+    assert!(cologne.contains("Emil") && !cologne.contains("Cleo"));
+    assert!(cologne.contains(r#"href="/">Zurück nach Wuppertal"#));
+    assert!(cologne.contains("Köln merken"));
+
+    // Typed or kept: it is one of theirs now, and going there again changes nothing.
+    let go = post(&app, "/staedte", "name=K%C3%B6ln&hin=1").await;
+    assert_eq!(go.location, "/?stadt=koeln");
+    post(&app, "/staedte", "name=K%C3%B6ln&radius_km=30").await;
+    post(&app, "/staedte", "name=k%C3%B6ln&hin=1").await;
+    let theirs = app.store.owner().await.unwrap().unwrap().settings.elsewhere;
+    assert_eq!((theirs.len(), theirs[0].radius_km), (1, 30.0));
+    let cologne = open(&app, "/?stadt=koeln").await.body;
+    assert!(!cologne.contains("Köln merken") && cologne.contains("Zurück nach"));
+    let go = post(&app, "/staedte", "name=Wuppertal&hin=1").await;
+    assert_eq!(go.location, "/");
+}

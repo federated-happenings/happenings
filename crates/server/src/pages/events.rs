@@ -502,7 +502,7 @@ pub async fn answer(
     // The answer replaces a sheet on the wall of another city, with the distances there.
     let from = return_path(&headers, "/");
     if let Some((_, city)) = from.split_once("stadt=") {
-        person.visit(city.split('&').next().unwrap_or_default());
+        person.visit(&world, city.split('&').next().unwrap_or_default());
     } else if ["/", "/entdecken"].contains(&from.split('?').next().unwrap_or_default()) {
         person.look_around();
     }
