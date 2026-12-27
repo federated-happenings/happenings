@@ -17,7 +17,7 @@ pub struct Page {
     pub summary: Option<String>,
     /// It asks not to be shown with a picture.
     pub no_preview: bool,
-    /// The first picture below each main heading, with the heading.
+    /// The first pictures below each main heading, with the heading.
     pub leads: Vec<(String, Url)>,
     /// The main heading just read, and where in the text it ends.
     heading: (String, usize),
@@ -65,7 +65,7 @@ fn month(word: &str) -> Option<usize> {
 }
 
 /// What names pictures that show nothing of an exhibition.
-const NO_PICTURE: [&str; 9] = [
+const NO_PICTURE: [&str; 11] = [
     "logo",
     "favicon",
     "icon",
@@ -73,6 +73,8 @@ const NO_PICTURE: [&str; 9] = [
     "popup",
     "sponsor",
     "banner",
+    "button",
+    "faq",
     ".svg",
     ".gif",
 ];
@@ -178,7 +180,11 @@ impl Page {
             }
         }
         if name == "h1" {
-            let words = e.text().flat_map(str::split_whitespace);
+            // A subtitle often is a second one.
+            let near = self.text.len().saturating_sub(self.heading.1) <= NEAR;
+            let title = near.then_some(self.heading.0.as_str());
+            let words = title.into_iter().chain(e.text());
+            let words = words.flat_map(str::split_whitespace);
             self.heading = (words.collect::<Vec<_>>().join(" "), self.text.len());
         }
         if block {
@@ -211,8 +217,7 @@ impl Page {
         let near = self.text.len().saturating_sub(self.heading.1) <= NEAR;
         let sign = NO_PICTURE.iter().any(|w| name.contains(w));
         if near && !sign && !self.heading.0.is_empty() {
-            let heading = std::mem::take(&mut self.heading.0);
-            self.leads.push((heading, url.clone()));
+            self.leads.push((self.heading.0.clone(), url.clone()));
         }
         if !self.pictures.iter().any(|(u, _)| *u == url) {
             self.pictures.push((url, name));
@@ -321,12 +326,14 @@ impl Page {
         (!plain).then_some(cover)
     }
 
-    /// The picture right below the heading that names `title`, for pages that offer none.
-    pub fn lead(&self, title: &str) -> Option<&Url> {
-        let mut leads = self.leads.iter().filter(|_| !self.no_preview);
-        leads
-            .find(|(heading, _)| printed(title, &tokens(heading)))
+    /// The pictures right below the heading that names `title`, for pages that offer none.
+    pub fn leads(&self, title: &str) -> Vec<&Url> {
+        let named = self.leads.iter().filter(|_| !self.no_preview);
+        named
+            .filter(|(heading, _)| printed(title, &tokens(heading)))
             .map(|(_, url)| url)
+            .take(3)
+            .collect()
     }
 
     /// The first sentences about what the page shows: its own summary, or the paragraphs that
@@ -334,8 +341,9 @@ impl Page {
     /// none. Then it is what stands below the title. Works without a model.
     pub fn intro(&self, title: &str) -> Option<String> {
         const PARAGRAPH: usize = 80;
-        /// Without a summary only long ones are sure to be no caption and no notice.
-        const LONG: usize = 200;
+        /// Without a summary longer ones, and so much together, are sure to be no notice.
+        const LONG: usize = 120;
+        const TOGETHER: usize = 200;
         /// Dates, a subtitle and a caption may stand between a title and its text.
         const BELOW: usize = 12;
         const SUMMARY: usize = 40;
@@ -359,14 +367,19 @@ impl Page {
         let text = match told {
             Some(first) => paragraphs(&lines[first..], PARAGRAPH),
             None => {
-                let long = |l: &String| size(l) >= LONG && !l.to_lowercase().contains("cookie");
-                // The title also stands in menus, where no text follows.
-                let below = lines.iter().enumerate().find_map(|(i, l)| {
-                    let names = size(l) < LONG && printed(title, &tokens(l));
-                    let mut next = lines.iter().enumerate().skip(i + 1).take(BELOW);
-                    next.find(|(_, l)| names && long(l)).map(|(at, _)| at)
+                // The title also stands in menus, where no text follows. It may take two lines.
+                let below = (0..lines.len()).find_map(|i| {
+                    let title_ends = lines.len().min(i + 2);
+                    let heading = lines[i..title_ends].iter().filter(|l| size(l) < LONG);
+                    let heading = heading.cloned().collect::<Vec<_>>().join(" ");
+                    if size(&lines[i]) >= LONG || !printed(title, &tokens(&heading)) {
+                        return None;
+                    }
+                    let next = (i + 1..lines.len()).take(BELOW);
+                    next.map(|at| paragraphs(&lines[at..], LONG))
+                        .find(|t| size(t) >= TOGETHER)
                 });
-                below.map_or(String::new(), |first| paragraphs(&lines[first..], LONG))
+                below.unwrap_or_default()
             }
         };
         let text = match summary {
@@ -428,14 +441,17 @@ impl Page {
     }
 }
 
-/// Up to three paragraphs from the first of `lines` on, none shorter than `least`.
+/// Up to three paragraphs from the first of `lines` on, none shorter than `least`, no captions
+/// and nothing about cookies.
 fn paragraphs(lines: &[String], least: usize) -> String {
     const MOST: usize = 900;
     let mut text = String::new();
     for l in lines.iter().take(3) {
         let size = l.chars().count();
         let full = !text.is_empty() && text.chars().count() + size > MOST;
-        if size < least || full {
+        let lower = l.to_lowercase();
+        let other = ["©", "foto:", "photo:", "cookie"];
+        if size < least || full || other.iter().any(|w| lower.contains(w)) {
             break;
         }
         if !text.is_empty() {
@@ -492,15 +508,34 @@ mod tests {
         let p = page(&html);
         assert_eq!(p.intro("Mira Lehn").unwrap(), long.trim());
         assert!(p.cover.is_none() && p.preview().is_none());
-        assert_eq!(p.lead("Mira Lehn").unwrap().path(), "/lehn.jpg");
-        assert!(p.lead("Alma Nil").is_none());
+        assert_eq!(p.leads("Mira Lehn")[0].path(), "/lehn.jpg");
+        assert!(p.leads("Alma Nil").is_empty());
         // Without a text of its own the summary is all there is.
         assert!(p.intro("Alma Nil").unwrap().starts_with("Hier finden"));
         let p = page(&html.replace(
             "<head>",
             r#"<head><meta name="robots" content="noimageindex">"#,
         ));
-        assert!(p.lead("Mira Lehn").is_none());
+        assert!(p.leads("Mira Lehn").is_empty());
+    }
+
+    #[test]
+    fn a_title_in_two_headings_and_short_paragraphs() {
+        let short = "Die Ausstellung zeigt ab Herbst monumentale Fotografien aus fünf Jahrzehnten, viele davon zum ersten Mal in dieser Stadt.";
+        let p = page(&format!(
+            r#"<h1>Alma Nil</h1><h1>Die Welt von oben</h1><img src="/fragen.png" alt="FAQ"><img src="/nil.jpg">
+            <p>Foto: Alma Nil, mit freundlicher Genehmigung der Künstlerin und ihrer Galerie, aus der Reihe der großen Konzerte, 2025, Leihgabe</p>
+            <p>{short}</p><p>{short} Mehr.</p><p>Gefördert durch</p>"#
+        ));
+        for title in [
+            "Alma Nil",
+            "Alma Nil. Die Welt von oben",
+            "Die Welt von oben",
+        ] {
+            assert_eq!(p.leads(title)[0].path(), "/nil.jpg", "{title}");
+            let text = format!("{short}\n\n{short} Mehr.");
+            assert_eq!(p.intro(title).unwrap(), text, "{title}");
+        }
     }
 
     #[test]

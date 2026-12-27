@@ -75,7 +75,7 @@ async fn look(app: &App, event: &EventRow, url: &str) -> Result<Found, ReadError
         return Ok(found);
     }
     // What is offered for links comes first (ADR 0037).
-    for from in page.preview().into_iter().chain(page.lead(&event.title)) {
+    for from in page.preview().into_iter().chain(page.leads(&event.title)) {
         found.picture = match app.reader.allowed_bytes(from.clone()).await {
             Ok(bytes) => small(bytes, from).await,
             Err(e) => {

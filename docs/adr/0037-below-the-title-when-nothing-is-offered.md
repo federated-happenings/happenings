@@ -10,9 +10,9 @@ Some houses leave the preview of their pages empty. On most pages of the Kunstsa
 
 ## Decision
 
-**What is offered comes first.** Only if a page offers no picture, or one that cannot be used, the first picture right below the main heading that names the exhibition is taken. It has to stand close to it. Signs of sponsors, pop-ups and small pictures are left out. No second picture is taken.
+**What is offered comes first.** Only if a page offers no picture, or one that cannot be used, the first picture right below the main heading that names the exhibition is taken. It has to stand close to it. Signs of sponsors, pop-ups and small pictures are left out. Only one picture is kept.
 
-**A text likewise.** If no paragraph belongs to the summary, the long paragraphs below the title are taken, at most three. Captions and notices are too short to count. The summary stands only where there is no such text.
+**A text likewise.** If no paragraph belongs to the summary, the long paragraphs below the title are taken, at most three. Captions, notices and short lines do not count. The summary stands only where there is no such text.
 
 **Everything else of ADR 0035 holds for them:** robots.txt, reservations, `noimageindex`, small, with the source, only on this instance, deleted when it goes there, and one switch for all.
 
