@@ -58,9 +58,10 @@ Every club has a "Clubnight". What differs are the people, so they are the headl
 
 ## Shape and space
 
-- **Soft to the touch.** Whatever can be taken in the hand has round corners: sheets and signs `radius`, rows `radius-row`, fields `radius-field`, buttons and toggles `round`. Nothing else is rounded.
-- **Two heights.** What lies on the wall has the shadow `lift`. What floats above the page while it scrolls (navigation on a phone, message) has `float`. A ticket casts its shadow as it is, so a torn stub shows in it.
-- No outlines, no gloss. Separate things by gaps: `fold` (12px) between sheets, 8px between rows. Stubs are divided by a hairline.
+- **Paper is cut straight** (`radius`, 3px, only takes the sharpness off) and lies on the wall with the shadow `lift`. Light falls on sheets from the upper left, the wall has a fine grain. A ticket casts its shadow as it is, so a torn stub shows in it.
+- **Keys look pressable.** Buttons, choices, tools, hearts and checkboxes are keys: paper with `radius-key`, standing on an edge 3px high (`key`), and going down under the finger (`key-down`). Stubs have the edge inside. What cannot be pressed never has one. Keys are never round.
+- **Choices lie on one strip**, divided by hairlines; the chosen one is `ink` and pressed in.
+- No outlines, no gloss. Separate things by gaps: `fold` (12px) between sheets, 10px between rows.
 - **The wall catches the colour.** The first sheet of a page throws its colour on the wall behind it, running out after 900px. How strongly is computed (`look::flood`): secondary text keeps 4.5:1, and by night it is a breath only. *Ruhige Wand* turns it off.
 - **Perforation means: this can be torn.** Never use it as decoration. A plain 2px gap is a scissor cut.
 - **One row of holes.** The perforation is punched through sheet and stubs at once: whole holes in the colour behind them, never two rows of halves that have to meet.
@@ -168,11 +169,11 @@ The mark is the Litfaßsäule: the place where posters are pasted up, pasted ove
 
 | Token | Day | Night | Use |
 | --- | --- | --- | --- |
-| `wall` | `#f4f2ed` | `#161818` | The ground everything is pasted on. Page background, gaps, punched holes. Never a text box. |
-| `wall-bare` | `#e6e3dc` | `#222525` | Glue mark left by a poster you tore down (answer: no). Nowhere else. |
+| `wall` | `#ece9e2` | `#161818` | The ground everything is pasted on. Page background, gaps, punched holes. Never a text box. |
+| `wall-bare` | `#dcd8cf` | `#222525` | Glue mark left by a poster you tore down (answer: no). Nowhere else. |
 | `paper` | `#ffffff` | `#303434` | Paper without a category: timetable, stubs, bands, fields, secondary buttons. |
 | `ink` | `#141414` | `#f5f6f3` | All text on wall and paper. Fill of the one main button and the pressed toggle. Focus ring. |
-| `ink-2` | `#57534c` | `#b9bebb` | Secondary text on wall, wall-bare and paper: venue in a row, source, placeholder. Not on stock colours. |
+| `ink-2` | `#524e47` | `#b9bebb` | Secondary text on wall, wall-bare and paper: venue in a row, source, placeholder. Not on stock colours. |
 | `on-ink` | `#ffffff` | `#000000` | Text on ink. |
 | `tear` | `#ff4f00` | `#ff4f00` | Signal orange. Appears with your decision: tearing the Yes stub, Dabei, your slips in the stack, your evening. A fill, never a text colour. |
 | `on-tear` | `#000000` | `#000000` | Text on tear. White on orange is not allowed (3.3:1). |
@@ -193,8 +194,9 @@ The mark is the Litfaßsäule: the place where posters are pasted up, pasted ove
 | `block` | `24px` | Between sections. |
 | `edge-wide` | `24px` | Page margin and column gap on a desktop. |
 | `hit` | `44px`, with a mouse `36px` | Height of everything you press: buttons, toggles, navigation. |
-| `radius`, `radius-row`, `radius-field`, `round` | `18px`, `14px`, `12px`, `999px` | See Shape and space. |
+| `radius`, `radius-key` | `3px`, `5px` | Paper, and what is pressed. |
 | `lift`, `float` | shadows | On the wall, and above the page. |
+| `key`, `key-down` | shadows | A key, and a key under the finger. |
 | `format-ratio` | `1.414` | Long side divided by short side, for every sheet. |
 | `perf-hole` | `3px` | Radius of a perforation hole. |
 | `perf-pitch` | `10px` | Distance between holes. |
@@ -318,10 +320,10 @@ Categories, their pictogram and the paper they are printed on. Konzert to Markt 
 
 ### Navigation
 
-Five places and the settings, in words. The current one gets a bar in `ink`, on a phone a soft field, and `aria-current="page"`.
+Five places and the settings, in words. The current one gets a bar in `ink` and `aria-current="page"`.
 
 - **Desktop:** in a column on the left, icon and word. The places are at the top, *Einstellungen* stands apart at the bottom left. Beside it the column folds to its icons; the device remembers that.
-- **Phone:** in one floating row at the bottom, the page shimmers through it. Icon above word, *Einstellungen* last. The words get smaller on narrow phones, the row never wraps or scrolls.
+- **Phone:** in one row at the bottom, icon above word, *Einstellungen* last. The words get smaller on narrow phones, the row never wraps or scrolls.
 - **Jobs** appears on a desktop for whoever may add venues, below the five places. A phone has no room for it; the way there leads over *Orte*.
 - **Neu** stands beside *Suche* at the top right on every page and leads to the form for an event of your own. They are no part of *Aktuell*: on their pages the bar stays away and the word at the top is underlined.
 - **Museen** has a card per house instead of a wall: exhibitions last for months, so dates do not sort them. A strip in `paste` says *Neu* or *Noch 9 Tage*. What somebody has seen gets smaller and moves down, it does not vanish.

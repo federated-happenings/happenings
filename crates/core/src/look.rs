@@ -184,14 +184,14 @@ mod tests {
     #[test]
     fn a_flooded_wall_stays_readable() {
         for paper in ["#ffe600", "#111111", "#ffffff", "#0b3d91", "#e30613"] {
-            for (wall, ink) in [("#f4f2ed", "#57534c"), ("#161818", "#b9bebb")] {
+            for (wall, ink) in [("#ece9e2", "#524e47"), ("#161818", "#b9bebb")] {
                 assert!(
                     contrast(&flood(paper, wall, ink, 0.55), ink).unwrap() >= 4.5,
                     "{paper}"
                 );
             }
         }
-        assert_ne!(flood("#ffe600", "#f4f2ed", "#57534c", 0.55), "#f4f2ed");
+        assert_ne!(flood("#ffe600", "#ece9e2", "#524e47", 0.55), "#ece9e2");
     }
 
     #[test]

@@ -334,7 +334,7 @@ impl Page {
             .filter(|p| !person.profile.settings.quiet && look::is_colour(p))
             .map(|p| {
                 (
-                    look::flood(p, "#f4f2ed", "#57534c", 0.55),
+                    look::flood(p, "#ffffff", "#524e47", 0.55),
                     look::flood(p, "#161818", "#b9bebb", 0.15),
                 )
             });
