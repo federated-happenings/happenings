@@ -394,3 +394,6 @@ html[data-theme=nacht]{--tint:9%}@media(prefers-color-scheme:dark){html:not([dat
 /* A heart on a sign is cut into its glass. */
 .heart{background:color-mix(in srgb,var(--paper) 68%,transparent)}
 .sign .heart{background:rgb(255 255 255/.16);box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 24%,transparent)}
+/* The sun: its light through the pane on the wall, and what the matt surface reflects. */
+.sun{position:relative;isolation:isolate;filter:none}.cast,.sheen{position:absolute;pointer-events:none}.cast{z-index:-1}.sheen{z-index:1;border-radius:var(--radius)}
+.hp-ticket:has(.hp-pull,.hp-torn)>.sheen,.disc[data-turning="1"] .sheen,.hp-loose-paper>.cast{visibility:hidden}

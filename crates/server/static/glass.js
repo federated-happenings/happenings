@@ -20,6 +20,8 @@ uniform vec3 holes;                 /* 1 below, 2 above; pitch; phase */
 uniform float radius;
 uniform vec2 crack[${POINTS}];uniform int points;
 uniform sampler2D shapes;
+uniform int layer;                  /* 0 the pane, 1 its light on the wall, 2 what it reflects */
+uniform vec2 corner,place,sun;             /* where it is drawn; place of the pane, seen from the middle of the window; tilt of the light */
 out vec4 color;
 const float PI=3.14159265;
 float hash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
@@ -43,8 +45,42 @@ float cut(vec2 p,out float line,out float under){
     if(p.x>=a.x&&p.x<=b.x)under=p.y-mix(a.y,b.y,(p.x-a.x)/max(b.x-a.x,.001));}
   if(loose>.5)d=min(d,line);
   return d;}
+float contrast;
+/* What is left of white light behind the pane. */
+vec3 through(vec2 q,float nz){
+  vec2 uv=q/pane;
+  /* How far light travels through the dye. Always to the side on which the print stays readable. */
+  float wave=noise(q/90.+3.)*.6+noise(q/38.+9.)*.25+length(uv-vec2(.85,.1))*.35;
+  float li=dot(ink,vec3(.2126,.7152,.0722)),lb=dot(base,vec3(.2126,.7152,.0722));
+  contrast=(max(li,lb)+.05)/(min(li,lb)+.05);
+  float way=1.+(dark>.5?mix(-.10,.42,smoothstep(6.,11.,contrast))*wave-.05*clear:.08-.05*smoothstep(5.,8.,contrast)+.24*wave+.08*clear);
+  way/=max(.72,nz);
+  float side=clamp(dot(uv-.5,vec2(.42,.9))*1.15+.5+.22*(noise(q/120.+20.)-.5),0.,1.);
+  vec3 dye=mix(mix(log(beside(base,.52)),log(max(base,.0015)),smoothstep(0.,.5,side)),log(beside(base,-.60)),smoothstep(.5,1.,side));
+  return exp(dye*way);
+}
+const float REACH=30.;
+/* The sun stands in front of the wall. Its light goes through the pane and falls on the wall in the
+   colour of the glass; the sun is a disc, so the edge is soft. */
+vec4 wall(vec2 p){
+  vec2 h=pane*.5,e=abs(p-h)-h+10.;float d=-(length(max(e,0.))+min(max(e.x,e.y),0.)-10.);
+  vec3 t=through(clamp(p,vec2(0),pane),1.);t+=sqrt(t)*.22*(1.-t)*exp(-abs(d-3.)/7.);
+  float a=smoothstep(-20.,16.,d)*.7;
+  vec3 s=mix(t*12.92,1.055*pow(t,vec3(1./2.4))-.055,step(.0031308,t));return vec4(s*a,a);}
+/* The sun on the rough surface: a broad matt glow (GGX), seen from in front of the window, and a
+   glint on the edges that are turned to it. */
+vec4 sheen(vec2 p){
+  through(p,1.);vec3 v=normalize(vec3(-(place+p),560.)),l=normalize(vec3(-.2+sun.x,-.4+sun.y,1.)),m=normalize(l+v);
+  float a2=.012,g=m.z*m.z*(a2-1.)+1.,glow=a2*a2/(g*g);
+  vec2 e=min(p,pane-p);float d=min(e.x,e.y);vec2 out_=e.x<e.y?vec2(sign(p.x-pane.x*.5),0):vec2(0,sign(p.y-pane.y*.5));
+  float glint=(1.-smoothstep(.3,1.9,d))*pow(max(dot(out_,normalize(l.xy)),0.),2.)*.5;
+  float most=dark>.5?.24:mix(.06,.17,smoothstep(5.,9.,contrast));
+  float a=glow*most*(.86+.28*noise(p*2.1))+glint;a+=(hash(p+.5)-.5)/255.;a=clamp(a,0.,1.);return vec4(a);}
 void main(){
-  vec2 p=vec2(gl_FragCoord.x,size.y*scale-gl_FragCoord.y)/scale,q=p+origin,uv=q/pane;
+  vec2 at=gl_FragCoord.xy-corner,p=vec2(at.x,size.y*scale-at.y)/scale;
+  if(layer==1){color=wall(p-REACH);return;}
+  if(layer==2){color=sheen(p);return;}
+  vec2 q=p+origin,uv=q/pane;
   float line,under,d=cut(p,line,under);
   if(loose>.5&&under<0.){color=vec4(0);return;}
   vec2 lean=vec2(dFdx(d),-dFdy(d));lean/=max(length(lean),.001);
@@ -53,14 +89,7 @@ void main(){
   float h0=noise(q*2.3)+.5*noise(q*5.1),hx=noise((q+vec2(.35,0))*2.3)+.5*noise((q+vec2(.35,0))*5.1),hy=noise((q+vec2(0,.35))*2.3)+.5*noise((q+vec2(0,.35))*5.1);
   vec2 rough=vec2(hx-h0,hy-h0);
   vec3 n=normalize(vec3(-rough*.3-lean*bevel*1.1,1.));
-  /* How far light travels through the dye. Always to the side on which the print stays readable. */
-  float wave=noise(q/90.+3.)*.6+noise(q/38.+9.)*.25+length(uv-vec2(.85,.1))*.35;
-  float li=dot(ink,vec3(.2126,.7152,.0722)),lb=dot(base,vec3(.2126,.7152,.0722)),contrast=(max(li,lb)+.05)/(min(li,lb)+.05);
-  float way=1.+(dark>.5?mix(-.10,.42,smoothstep(6.,11.,contrast))*wave-.05*clear:.08-.05*smoothstep(5.,8.,contrast)+.24*wave+.08*clear);
-  way/=max(.72,n.z);
-  float side=clamp(dot(uv-.5,vec2(.42,.9))*1.15+.5+.22*(noise(q/120.+20.)-.5),0.,1.);
-  vec3 dye=mix(mix(log(beside(base,.52)),log(max(base,.0015)),smoothstep(0.,.5,side)),log(beside(base,-.60)),smoothstep(.5,1.,side));
-  vec3 light=exp(dye*way);
+  vec3 light=through(q,n.z);
   /* What lies behind, seen through a rough surface. */
   float depth=min(84.,pane.x*.24),spin=6.2831853*hash(gl_FragCoord.xy),jitter=hash(gl_FragCoord.yx+7.),seen=0.;
   for(int i=0;i<${RAYS};i++){float u=(float(i)+jitter)/${RAYS}.,a=spin+float(i)*2.3999632,t=atan(.36*sqrt(u/(1.001-u)));
@@ -94,7 +123,7 @@ function start(){
   [[gl.VERTEX_SHADER,VERTEX],[gl.FRAGMENT_SHADER,FRAGMENT]].forEach(function(s){var x=gl.createShader(s[0]);gl.shaderSource(x,s[1]);gl.compileShader(x);if(!gl.getShaderParameter(x,gl.COMPILE_STATUS))console.warn("glass",gl.getShaderInfoLog(x));gl.attachShader(program,x)});
   gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS)){broken=true;gl=null;return null}
   gl.useProgram(program);at={};
-  ["size","origin","pane","scale","dark","clear","turn","cracked","loose","base","ink","open","holes","radius","crack","points","shapes"].forEach(function(n){at[n]=gl.getUniformLocation(program,n)});
+  ["size","origin","pane","scale","dark","clear","turn","cracked","loose","base","ink","open","holes","radius","crack","points","shapes","layer","corner","place","sun"].forEach(function(n){at[n]=gl.getUniformLocation(program,n)});
   gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
   var a=gl.getAttribLocation(program,"a");gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,2,gl.FLOAT,false,0,0);
   gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
@@ -152,15 +181,65 @@ function paint(m){
   var base=rgb(m.base),ink=rgb(m.ink),lum=function(c){return.2126*c[0]+.7152*c[1]+.0722*c[2]},cr=k.crack,pts=new Float32Array(POINTS*2);
   shapes(m.svg,m.W,m.H);
   if(cr)cr.points.slice(0,POINTS).forEach(function(p,i){pts[2*i]=p[0];pts[2*i+1]=p[1]});
-  gl.viewport(0,0,w,h);gl.uniform2f(at.size,m.w,m.h);gl.uniform2f(at.origin,m.x,m.y);gl.uniform2f(at.pane,m.W,m.H);gl.uniform1f(at.scale,z);
+  gl.uniform1i(at.layer,0);gl.uniform2f(at.corner,0,0);gl.viewport(0,0,w,h);gl.uniform2f(at.size,m.w,m.h);gl.uniform2f(at.origin,m.x,m.y);gl.uniform2f(at.pane,m.W,m.H);gl.uniform1f(at.scale,z);
   gl.uniform3fv(at.base,base);gl.uniform3fv(at.ink,ink);gl.uniform1f(at.dark,lum(ink)<lum(base)?1:0);gl.uniform1f(at.clear,m.clear);gl.uniform1f(at.turn,k.turn||0);
   gl.uniform4fv(at.open,m.open);gl.uniform3fv(at.holes,m.holes);gl.uniform1f(at.radius,m.radius);
   gl.uniform2fv(at.crack,pts);gl.uniform1i(at.points,cr?Math.min(POINTS,cr.points.length):0);gl.uniform1f(at.cracked,cr?cr.open:0);gl.uniform1f(at.loose,cr&&cr.loose?1:0);
   gl.drawArrays(gl.TRIANGLES,0,3);
   var x=c.getContext("2d");x.globalCompositeOperation="copy";x.drawImage(surface,0,surface.height-h,w,h,0,0,w,h);
   k.w=m.w;k.h=m.h;if(!e.classList.contains("gpu"))e.classList.add("gpu");
+  if(!e.classList.contains("hp-stub")&&!e.classList.contains("hp-line-when"))sunlight(m,base,ink,lum(ink)<lum(base)?1:0);
 }
-function drop(e){var k=kept.get(e);if(k&&k.canvas)k.canvas.remove();kept.delete(e);e.classList.remove("gpu")}
+/* Two more layers for a sheet or a sign: below it the light it lets through, above it what it
+   reflects. The first is moved, only the second is computed again when the light moves. */
+var REACH=30,lit=new Map(),light={x:0,y:0},due=false;
+function layer(host,name,first){var c=host.querySelector(":scope>canvas."+name);if(!c){c=document.createElement("canvas");c.className=name;c.setAttribute("aria-hidden","true");if(first)host.prepend(c);else host.append(c)}return c}
+function room(w,h){if(surface.width<w||surface.height<h){surface.width=Math.max(surface.width,w);surface.height=Math.max(surface.height,h)}}
+function draw(o,w,h,W,H,n,x,y){
+  gl.viewport(x,y,W,H);gl.uniform1i(at.layer,n);gl.uniform2f(at.corner,x,y);gl.uniform2f(at.size,w,h);gl.uniform2f(at.pane,o.W,o.H);gl.uniform1f(at.scale,.5);gl.uniform1f(at.clear,0);
+  gl.uniform3fv(at.base,o.base);gl.uniform3fv(at.ink,o.ink);gl.uniform1f(at.dark,o.dark);gl.drawArrays(gl.TRIANGLES,0,3);
+}
+function take(c,W,H,x,y){if(c.width!==W||c.height!==H){c.width=W;c.height=H}var t=c.getContext("2d");t.globalCompositeOperation="copy";t.drawImage(surface,x,surface.height-y-H,W,H,0,0,W,H)}
+function sunlight(m,base,ink,dark){
+  var host=m.e.parentNode,whole=host.querySelector(".hp-stub:not(.hp-hang)"),o={W:m.w,H:whole?m.H:m.h,base:base,ink:ink,dark:dark,x:m.e.offsetLeft,y:m.e.offsetTop};
+  if(m.e.offsetParent!==host)o.x=o.y=0;
+  o.cast=layer(host,"cast",true);o.sheen=layer(host,"sheen");
+  o.cast.style.cssText="left:"+(o.x-REACH)+"px;top:"+(o.y-REACH)+"px;width:"+(o.W+2*REACH)+"px;height:"+(o.H+2*REACH)+"px";
+  o.sheen.style.cssText="left:"+o.x+"px;top:"+o.y+"px;width:"+o.W+"px;height:"+o.H+"px";
+  var w=o.W+2*REACH,h=o.H+2*REACH,W=Math.round(w/2),H=Math.round(h/2);
+  room(W,H);draw(o,w,h,W,H,1,0,0);take(o.cast,W,H,0,0);lit.set(host,o);host.classList.add("sun");shine([[host,o]]);
+}
+/* All reflections of a frame are drawn side by side first and then taken in one go. */
+function shine(all){
+  var x=0,y=0,row=0,wide=Math.max(surface.width,400),seen=[];
+  all.forEach(function(a){
+    var o=a[1],r=a[0].getBoundingClientRect();if(!r.width||r.bottom<-40||r.top>innerHeight+40)return;
+    var W=Math.round(o.W/2),H=Math.round(o.H/2);if(x&&x+W>wide){x=0;y+=row;row=0}
+    seen.push({o:o,W:W,H:H,x:x,y:y,left:r.left+o.x-innerWidth/2,top:r.top+o.y-innerHeight/2});x+=W;row=Math.max(row,H);wide=Math.max(wide,W);
+  });
+  if(!seen.length)return;room(wide,y+row);gl.uniform2f(at.sun,light.x,light.y);
+  seen.forEach(function(q){gl.uniform2f(at.place,q.left,q.top);draw(q.o,q.o.W,q.o.H,q.W,q.H,2,q.x,q.y)});
+  seen.forEach(function(q){take(q.o.sheen,q.W,q.H,q.x,q.y);q.o.cast.style.transform="translate("+(14-light.x*26).toFixed(1)+"px,"+(22-light.y*26).toFixed(1)+"px)"});
+}
+/* Scrolling moves the panes under the light, tilting the phone or moving the mouse moves the light. */
+function shift(){if(due||broken||!lit.size)return;due=true;requestAnimationFrame(function(){due=false;if(broken)return;var all=[];lit.forEach(function(o,host){if(host.isConnected)all.push([host,o]);else lit.delete(host)});shine(all)})}
+var still=matchMedia("(prefers-reduced-motion: reduce)"),level=null;
+function toward(x,y,k){
+  /* A hand is never quite still: small tremors cost nothing. */
+  if(still.matches||Math.abs(x-light.x)+Math.abs(y-light.y)<.02)return;light.x+=(x-light.x)*k;light.y+=(y-light.y)*k;shift();
+}
+addEventListener("scroll",function(){if(!still.matches)shift()},{passive:true,capture:true});
+/* The way the phone is held is level, so only a change of it counts. Browsers send this only over
+   https. */
+addEventListener("deviceorientation",function(e){
+  if(e.beta===null||e.gamma===null||document.hidden)return;var b=e.beta,g=Math.max(-80,Math.min(80,e.gamma));
+  if(!level||Math.abs(b-level.b)>60){level={b:b,g:g}}level.b+=(b-level.b)*.006;level.g+=(g-level.g)*.006;
+  var c=function(d){return Math.max(-1,Math.min(1,d/28))*.3};toward(c(g-level.g),c(b-level.b),.16);
+});
+if(matchMedia("(hover:hover) and (pointer:fine)").matches)addEventListener("pointermove",function(e){toward((e.clientX/innerWidth-.5)*.34,(e.clientY/innerHeight-.5)*.34,.12)},{passive:true});
+function drop(e){
+  var o=lit.get(e.parentNode);if(o&&!e.classList.contains("hp-stub")){o.cast.remove();o.sheen.remove();lit.delete(e.parentNode);e.parentNode.classList.remove("sun")}
+  var k=kept.get(e);if(k&&k.canvas)k.canvas.remove();kept.delete(e);e.classList.remove("gpu")}
 /* Only what is near the window has a picture. It is there before it can be seen. */
 var NEAR=900,near=new IntersectionObserver(function(all){
   if(broken)return;var on=[];
@@ -177,7 +256,7 @@ function fill(root){
 function again(){document.querySelectorAll(".gpu").forEach(function(e){paint(measure(e))})}
 /* A copy of an element has empty pictures: they are carried over. */
 function copy(from,to){
-  var a=from.querySelectorAll("canvas.glass"),b=to.querySelectorAll("canvas.glass");
+  var a=from.querySelectorAll("canvas"),b=to.querySelectorAll("canvas");
   b.forEach(function(c,i){if(a[i]&&a[i].width)c.getContext("2d").drawImage(a[i],0,0)});
 }
 /* The pane is held against the light at another angle, in degrees. */

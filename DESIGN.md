@@ -60,6 +60,7 @@ Every club has a "Clubnight". What differs are the people, so they are the headl
 
 - **A sheet is one pane of sandblasted, dyed glass** (`radius`, 4px, cut straight), from the top edge to the stubs. Two dyes lie next to its colour, one on each side of the hue circle, at the same lightness. The stubs are cut from the same pane and carry its colour on; they are never white. Matt, without reflections. Where this file says paper, it means the colour and the size of a sheet.
 - **The glass is computed, not painted on.** `glass.js` works it out for every pixel on the graphics card (WebGL 2): absorption by the length of the way through the dye, sixteen scattered rays to the shapes behind, light on the cut edges, holes and breaks. The dye only gets thicker towards the side on which the print stays readable. A pane is computed once and then only moved, and again while it is turned, pressed or breaks. Without a graphics card or without a script `app.css` draws a simpler pane in the same colours.
+- **The sun stands in front of the wall, upper left.** Its light falls through every sheet and sign and lies on the wall beside it, in the colour of the glass and with a soft edge. That is the shadow; there is no grey one. The matt surface reflects the sun as a wide, faint glow, and edges turned to it glint. Scrolling moves the panes under the light, tilting the phone or moving the mouse moves the light. It has to stay so faint that you notice it only when you move: the glow covers at most a quarter, on low contrast 6 percent.
 - **A row is milk glass:** `paper` with a breath of the poster's colour.
 - **Keys have round corners** (`radius-key`, 10px). Buttons, choices, tools, hearts and fields are clear surfaces with a hairline and a small shadow (`key`). They give way under the finger (scale 0.97). Straight is paper, round is a key, so the two are never mixed up. No circles.
 - **Choices share one strip**, the chosen one is filled with `ink`.
@@ -92,7 +93,7 @@ Between hand and screen: **glass, not rubber.** It does not bend. It holds, a cr
 
 - **Nothing waits for a movement.** Copies of the paper fly above the page, the page below has moved on already.
 - Only `transform`, `opacity` and `filter` move, so that it stays smooth on an old phone.
-- Movement answers the hand. Nothing moves by itself except the column in the mark (see Mark). No loading shimmer: an empty wall says what is being read right now.
+- Movement answers the hand, also the one that holds the phone: only a change of tilt counts, small tremors do nothing. Nothing moves by itself except the column in the mark (see Mark). No loading shimmer: an empty wall says what is being read right now.
 - With reduced motion every state appears at once and nothing vibrates.
 
 ## Words
