@@ -13,7 +13,7 @@ use axum::http::request::Parts;
 use axum::http::{header, StatusCode};
 use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::{Form, Json};
-use happenings_store::Profile;
+use happenings_store::{Asked, Profile, Usage};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use url::Url;
@@ -24,6 +24,70 @@ struct Waiting {
     id: String,
     name: String,
     problem: String,
+}
+
+/// What one source has cost.
+struct Cost {
+    name: String,
+    /// The page of the venue or artist.
+    href: Option<String>,
+    /// "3 Programm, 12 Eventseiten"
+    parts: String,
+    week: u32,
+    week_before: u32,
+}
+
+/// Sources shown before the rest is folded.
+const COSTS: usize = 6;
+
+fn costs(usage: Vec<Usage>) -> [Vec<Cost>; 2] {
+    let mut all: Vec<(String, Cost)> = Vec::new();
+    for u in usage {
+        let what = labels::question(&u.what);
+        // What belongs to no venue and no artist stands for itself.
+        let (key, name, href) = match u.source.split_once(':') {
+            Some((kind, id)) => {
+                let path = if kind == "venue" { "ort" } else { "kuenstler" };
+                let known = !u.name.is_empty();
+                let name = match known {
+                    true => u.name,
+                    false => "Nicht mehr da".into(),
+                };
+                let href = known.then(|| format!("/{path}/{id}"));
+                (u.source.clone(), name, href)
+            }
+            None => (u.what, what.to_owned(), None),
+        };
+        let part = match u.week {
+            0 => String::new(),
+            _ if u.source.is_empty() => String::new(),
+            n => format!("{what} {n}"),
+        };
+        match all.last_mut().filter(|(k, _)| *k == key) {
+            Some((_, c)) => {
+                if !c.parts.is_empty() && !part.is_empty() {
+                    c.parts.push_str(", ");
+                }
+                c.parts.push_str(&part);
+                c.week += u.week;
+                c.week_before += u.week_before;
+            }
+            None => all.push((
+                key,
+                Cost {
+                    name,
+                    href,
+                    parts: part,
+                    week: u.week,
+                    week_before: u.week_before,
+                },
+            )),
+        }
+    }
+    let mut all: Vec<Cost> = all.into_iter().map(|(_, c)| c).collect();
+    all.sort_by_key(|c| std::cmp::Reverse((c.week, c.week_before)));
+    let rest = all.split_off(all.len().min(COSTS));
+    [all, rest]
 }
 
 #[derive(Template)]
@@ -40,8 +104,14 @@ struct AgentsPage {
     chosen: bool,
     env: bool,
     note: String,
-    used: u32,
+    asked: Asked,
     limit: u32,
+    /// Questions a week.
+    week: Option<u32>,
+    /// Percent of them.
+    percent: u32,
+    /// What cost the most, most first, and the rest.
+    usage: [Vec<Cost>; 2],
     key: Option<String>,
     mcp: String,
     task: String,
@@ -50,7 +120,6 @@ struct AgentsPage {
     /// An index lets us in: only then can instances help each other.
     index: bool,
     lending: lend::Lending,
-    lent: u32,
     offers: Vec<lend::Offered>,
     wishes: usize,
     engine: super::websearch::Engine,
@@ -108,6 +177,8 @@ async fn page(
         })
         .collect();
     let channels = app.store.channels().await?;
+    let asked = agent::asked(app).await?;
+    let week = model.as_ref().and_then(|m| m.week);
     html(&AgentsPage {
         page: Page::settings(app, "Sprachmodell", "agenten", &person).await?,
         bad: typed.is_some(),
@@ -122,6 +193,11 @@ async fn page(
                 .unwrap_or_default(),
             name: model.as_ref().map(|m| m.name.clone()).unwrap_or_default(),
             limit: model.as_ref().map_or(app.config.llm_daily, |m| m.limit),
+            week: match &model {
+                Some(m) => m.week,
+                None => app.config.llm_weekly,
+            }
+            .map_or(String::new(), |w| w.to_string()),
             ..ModelForm::default()
         }),
         has_key: model.as_ref().is_some_and(|m| m.key.is_some()),
@@ -129,8 +205,14 @@ async fn page(
         env: app.config.llm_url.is_some(),
         note,
         model: model.as_ref().map(|m| m.name.clone()),
-        used: agent::used_today(app).await?,
+        percent: match week {
+            Some(w) => (asked.week * 100 / w.max(1)).min(100),
+            None => 0,
+        },
+        asked,
         limit: model.as_ref().map_or(0, |m| m.limit),
+        week,
+        usage: costs(agent::usage(app).await?),
         key: desk::key(app).await?,
         mcp: format!("{}/mcp", app.config.public_url),
         task: labels::AGENT_TASK.into(),
@@ -145,7 +227,6 @@ async fn page(
                 None | Some("" | "open")
             ),
         lending: lend::lending(app).await?,
-        lent: agent::lent_today(app).await?,
         offers: match model {
             None => lend::offers(app).await?,
             Some(_) => Vec::new(),
@@ -165,6 +246,8 @@ pub struct ModelForm {
     no_key: Option<String>,
     vision: String,
     limit: u32,
+    /// Empty: only the day counts.
+    week: String,
     /// `off` or `env`; otherwise the fields count.
     set: String,
 }
@@ -204,6 +287,19 @@ pub async fn set_model(
                     .await?
                     .into_response());
             }
+            let week = match f.week.trim() {
+                "" => None,
+                n => match n.parse::<u32>() {
+                    Ok(n) => Some(n.clamp(1, 100_000)),
+                    // Taken for "no budget", a slip could become expensive.
+                    Err(_) => {
+                        let note = "Trag beim Wochenbudget eine Zahl ein, oder lass es leer.";
+                        return Ok(page(&app, me, Some(f), note.into(), String::new())
+                            .await?
+                            .into_response());
+                    }
+                },
+            };
             let old = app.model();
             // A key goes only to the server it was entered for.
             let same = old
@@ -222,6 +318,7 @@ pub async fn set_model(
                 name,
                 key,
                 limit: f.limit.clamp(1, 10_000),
+                week,
                 vision: Some(f.vision.trim().to_owned()).filter(|v| !v.is_empty()),
             };
             (Choice::Use(setup), note)

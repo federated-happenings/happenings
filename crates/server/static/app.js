@@ -183,9 +183,11 @@ document.addEventListener("submit",function(e){if(e.target.querySelector(".heart
 /* Filters: exchange the content, keep the place. */
 function swap(url,push){
   return fetch(url,{headers:{"X-Requested-With":"happenings"}}).then(function(r){if(!r.ok)throw r;return r.text()}).then(function(html){
-    var next=new DOMParser().parseFromString(html,"text/html"),y=scrollY,day=place(),was=M.before();
+    var next=new DOMParser().parseFromString(html,"text/html"),y=scrollY,day=place(),was=M.before(),menu=document.querySelector(".says[open]");
     if(day)memory("day",day);
     $("main").innerHTML=next.getElementById("main").innerHTML;
+    /* Several hints can be chosen in a row. */
+    if(menu)document.querySelectorAll(".says").forEach(function(d){d.open=d.dataset.says===menu.dataset.says});
     var root=document.documentElement,lit=next.documentElement;if(!root.classList.contains("guest")){root.classList.toggle("lit",lit.classList.contains("lit"));root.setAttribute("style",lit.getAttribute("style")||"")}
     if(push){history.pushState({swap:1},"",url)}
     calendar(day||location.hash.slice(1)||(push?"":memory("day")));
@@ -232,9 +234,10 @@ tips();
 function unfold(){var t=location.hash.length>1&&$(decodeURIComponent(location.hash.slice(1))),d=t&&t.closest("details:not([open])");if(d){d.open=true;d.scrollIntoView()}}
 unfold();addEventListener("hashchange",unfold);
 
-/* The choice of the area closes like a menu. */
-document.addEventListener("click",function(e){var d=document.querySelector(".where[open]");if(d&&!d.contains(e.target))d.open=false});
-document.addEventListener("keydown",function(e){var d=document.querySelector(".where[open]");if(d&&e.key==="Escape"){d.open=false;d.firstElementChild.focus()}});
+/* The choices of area and hints close like a menu. */
+var MENU=".where[open],.says[open]";
+document.addEventListener("click",function(e){document.querySelectorAll(MENU).forEach(function(d){if(!d.contains(e.target))d.open=false})});
+document.addEventListener("keydown",function(e){var d=document.querySelector(MENU);if(d&&e.key==="Escape"){d.open=false;d.firstElementChild.focus()}});
 
 /* What needs no button to confirm: sent as soon as it is changed. The page stays, only what
    depends on it (data-live) is exchanged, so nobody loses the field they are in. */

@@ -57,14 +57,37 @@ pub enum ReadError {
     Unseen,
     #[error("Das Sprachmodell hilft gerade nicht ({0})")]
     Model(String),
-    #[error("Das Tageslimit für das Sprachmodell ist erreicht")]
-    Budget,
+    #[error("{}", .0.used_up())]
+    Budget(Period),
+}
+
+/// How long a number of questions has to last.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Period {
+    Day,
+    Week,
+}
+
+impl Period {
+    pub fn used_up(self) -> &'static str {
+        match self {
+            Period::Day => "Das Tageslimit für das Sprachmodell ist erreicht",
+            Period::Week => "Das Wochenbudget für das Sprachmodell ist aufgebraucht",
+        }
+    }
 }
 
 impl ReadError {
     /// Is this kept message about the model, not the page? Then trying again soon may help.
     pub fn is_outage(message: &str) -> bool {
         message.starts_with("Das Sprachmodell hilft gerade nicht")
+    }
+
+    /// Is this kept message about questions running out?
+    pub fn is_budget(message: &str) -> bool {
+        [Period::Day, Period::Week]
+            .iter()
+            .any(|p| message == p.used_up())
     }
 }
 

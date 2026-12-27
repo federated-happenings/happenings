@@ -157,6 +157,7 @@ A plugin gets a **band**: one strip of `paper` with the plugin's name first. It 
 - **Tools are folded.** What only curators need (*Aussehen*, *Quelle*, *Angaben*) are closed rows under *Verwalten*. A link into one opens it, and one with a problem is open already.
 - **Fill the width.** On a desktop short rows stand in columns, and what belongs to a page (calendar address, tools) stands beside its list.
 - **When and what combine.** Days and kinds of evening are separate filters. The kind filters carry their paper colour, so they are also the key to the stack.
+- **What plugins say is a filter, too.** Each plugin with a note about something here gets a key of its own after the kinds, with its name. With tags it opens a menu, each tag with the number of events it would leave; without tags it is a simple toggle. Tags of one plugin add up, different plugins have to agree. On a desktop the menu lies above the wall, on a phone it opens in place. It stays open while you choose.
 - **Back means back:** to the page you came from, at the same scroll position, and the link names it. To take back an answer the words are "Ändern" on the ticket and "Rückgängig" in the message.
 
 ## Accessibility
@@ -301,7 +302,7 @@ The stubs you tore off, in order: panes in the colours of their posters, holes o
 
 ### Band
 
-A plugin's note about an event, and the imprint below it. Name first, then one sentence. Several bands stack with 2px between them.
+A plugin's note about an event, and the imprint below it. Name first, then one sentence, then its tags as links to everything else that has them. Several bands stack with 2px between them.
 
 ### Controls
 

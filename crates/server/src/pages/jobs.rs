@@ -67,8 +67,8 @@ struct JobsPage {
     why: String,
     more: usize,
     has_model: bool,
-    used: u32,
-    limit: u32,
+    /// How many questions were asked, and how many may be.
+    questions: String,
 }
 
 pub async fn show(State(app): State<App>, Curator(me): Curator) -> Result<Html<String>> {
@@ -209,6 +209,19 @@ pub async fn show(State(app): State<App>, Curator(me): Curator) -> Result<Html<S
     };
     let looking = app.config.musicbrainz_url.is_some()
         && !app.store.due_matches(Utc::now()).await?.is_empty();
+    let questions = match &model {
+        Some(m) => {
+            let asked = agent::asked(&app).await?;
+            let week = m.week.map_or(String::new(), |w| {
+                format!(", diese Woche {} von {w}", asked.week)
+            });
+            format!(
+                "Heute {} von {} Fragen ans Sprachmodell{week}.",
+                asked.today, m.limit
+            )
+        }
+        None => String::new(),
+    };
     html(&JobsPage {
         live: looking || !running.is_empty() || !waiting.is_empty() || !queued.is_empty(),
         page: Page::new("Jobs", "jobs", &person),
@@ -255,8 +268,7 @@ pub async fn show(State(app): State<App>, Curator(me): Curator) -> Result<Html<S
         doubles,
         artists,
         has_model: model.is_some(),
-        used: agent::used_today(&app).await?,
-        limit: model.as_ref().map_or(0, |m| m.limit),
+        questions,
     })
 }
 

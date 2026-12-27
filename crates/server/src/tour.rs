@@ -50,7 +50,10 @@ pub async fn round(app: &App) -> anyhow::Result<bool> {
         let Some(mut tour) = app.store.tour(artist.id).await? else {
             continue;
         };
-        if tour.is_due(Utc::now()) {
+        let error = tour.last_error.as_deref();
+        let error = error.filter(|_| tour.last_run.is_some());
+        let due = agent::due_again(app, error).await?;
+        if due.unwrap_or_else(|| tour.is_due(Utc::now())) {
             let before = tour.found.clone();
             read(app, &artist, &mut tour).await?;
             if tour.found != before {
@@ -75,6 +78,7 @@ async fn read(app: &App, artist: &Artist, tour: &mut Tour) -> anyhow::Result<()>
             pages: tour.pages.as_deref(),
             hash: tour.raw_hash.as_deref(),
             tour: true,
+            cause: agent::Cause::tour(artist.id),
             ..Memory::default()
         };
         reading = agent::visit(app, model, &tour.url, &artist.name, memory).await;

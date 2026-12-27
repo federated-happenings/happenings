@@ -6,12 +6,12 @@
 
 use crate::config::Config;
 use crate::progress::{Claim, Step};
-use crate::reader::{ReadError, Reading};
+use crate::reader::{Period, ReadError, Reading};
 use crate::{picture, App};
-use chrono::{Duration, NaiveDate, Utc};
+use chrono::{DateTime, Duration, NaiveDate, Utc, Weekday};
 use happenings_core::motif::Print;
 use happenings_extract_llm::{self as llm, Page};
-use happenings_store::Rules;
+use happenings_store::{Asked, Limits, Rules, Usage, LENT};
 use reqwest::StatusCode;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -61,6 +61,9 @@ pub struct Setup {
     pub key: Option<String>,
     /// Questions a day.
     pub limit: u32,
+    /// Questions from Monday to Sunday. `None`: only the day counts.
+    #[serde(default)]
+    pub week: Option<u32>,
     /// Another model of the same server for pictures. `None`: the same one.
     #[serde(default)]
     pub vision: Option<String>,
@@ -73,6 +76,7 @@ impl Setup {
             name: c.llm_model.clone()?,
             key: c.llm_key.clone(),
             limit: c.llm_daily,
+            week: c.llm_weekly,
             vision: c.llm_vision.clone(),
         })
     }
@@ -101,7 +105,7 @@ pub async fn restore(app: &App) -> anyhow::Result<()> {
         .map(|s| Model::new(s, app.config.llm_window, app.config.llm_parallel))
         .transpose()?;
     app.set_model(model);
-    Ok(())
+    wake(app).await
 }
 
 pub enum Choice {
@@ -131,6 +135,8 @@ pub struct Model {
     pub key: Option<String>,
     /// Questions a day.
     pub limit: u32,
+    /// Questions a week.
+    pub week: Option<u32>,
     /// Reads pictures, if it is not the same model.
     pub vision: Option<String>,
     /// Characters of page text per question.
@@ -157,6 +163,7 @@ impl Model {
             name: setup.name,
             key: setup.key,
             limit: setup.limit,
+            week: setup.week,
             vision: setup.vision,
             window: window.max(2000),
             turn: Semaphore::new(parallel.clamp(1, 16)),
@@ -323,17 +330,12 @@ fn is_misformed(error: &str) -> bool {
     error.contains("structured_output")
 }
 
-/// Questions a day for the pages of single events. The rest is kept for programmes: without
-/// them there are no events.
-pub fn for_details(model: &Model) -> u32 {
-    model.limit - model.limit / 4
-}
-
 /// One question about the page of one event.
 pub async fn ask_details(
     app: &App,
     model: &Model,
     question: &str,
+    venue: &str,
     claim: &Claim,
 ) -> Result<String> {
     let _my_turn = model.my_turn(Some(claim)).await?;
@@ -343,7 +345,7 @@ pub async fn ask_details(
         parts: 1,
         found: 0,
     });
-    spend(app, model, None).await?;
+    spend(app, model, &Cause::event(venue), None).await?;
     model
         .ask(llm::details::system(), llm::details::schema(), question)
         .await
@@ -357,7 +359,7 @@ pub async fn ask_same(
     b: &llm::doubles::Entry,
 ) -> Result<String> {
     let _my_turn = model.my_turn(None).await?;
-    spend(app, model, None).await?;
+    spend(app, model, &Cause::of("double", String::new()), None).await?;
     let question = llm::doubles::question(a, b, app.config.tz);
     model
         .ask(llm::doubles::system(), llm::doubles::schema(), &question)
@@ -368,12 +370,13 @@ pub async fn ask_same(
 pub async fn ask_json(
     app: &App,
     model: &Model,
+    cause: Cause,
     system: &str,
     schema: Value,
     question: &str,
 ) -> Result<String> {
     let _my_turn = model.my_turn(None).await?;
-    spend(app, model, None).await?;
+    spend(app, model, &cause, None).await?;
     model.ask(system, schema, question).await
 }
 
@@ -397,7 +400,7 @@ pub async fn ask_at_once(
     }
     let asked = async {
         let _my_turn = model.my_turn(None).await?;
-        spend(app, model, None).await?;
+        spend(app, model, &Cause::link(), None).await?;
         model.ask_with(system, schema, question, &[]).await
     };
     let reply = tokio::time::timeout(patience, asked)
@@ -411,7 +414,7 @@ pub async fn ask_at_once(
 /// The words on a picture (picture.rs).
 pub async fn look(app: &App, model: &Model, picture: &str) -> Result<String> {
     let _my_turn = model.my_turn(None).await?;
-    spend(app, model, None).await?;
+    spend(app, model, &Cause::of("note", String::new()), None).await?;
     model.see(picture, llm::note::transcribe(), None).await
 }
 
@@ -420,11 +423,12 @@ pub async fn ask_poster(
     app: &App,
     model: &Model,
     picture: &str,
+    venue: &str,
     claim: &Claim,
 ) -> Result<Option<Print>> {
     let _my_turn = model.my_turn(Some(claim)).await?;
     claim.step(Step::Poster);
-    spend(app, model, None).await?;
+    spend(app, model, &Cause::poster(venue), None).await?;
     let reply = model
         .see(picture, &llm::poster::question(), Some(POSTER))
         .await?;
@@ -434,7 +438,7 @@ pub async fn ask_poster(
 /// What somebody wrote or photographed, as entries for a form.
 pub async fn read_note(app: &App, model: &Model, text: &str) -> Result<Vec<llm::note::Note>> {
     let _my_turn = model.my_turn(None).await?;
-    spend(app, model, None).await?;
+    spend(app, model, &Cause::of("note", String::new()), None).await?;
     let today = Utc::now().with_timezone(&app.config.tz).date_naive();
     let text: String = text.chars().take(model.window).collect();
     let question = llm::note::question(today, &text);
@@ -444,45 +448,166 @@ pub async fn read_note(app: &App, model: &Model, text: &str) -> Result<Vec<llm::
     llm::note::answer(&reply).ok_or_else(|| ReadError::Model("Antwort ohne Daten".into()))
 }
 
-/// Questions asked today, all of them or those for others.
-pub async fn used_today(app: &App) -> anyhow::Result<u32> {
-    counted(app, "model_day").await
+/// What a question is for. The numbers are shown by source.
+#[derive(Debug, Clone, Default)]
+pub struct Cause {
+    what: &'static str,
+    /// `venue:<id>`, `artist:<id>`, or empty.
+    source: String,
 }
 
-pub async fn lent_today(app: &App) -> anyhow::Result<u32> {
-    counted(app, "lent_day").await
+impl Cause {
+    /// The programme of a venue.
+    pub fn programme(venue: &str) -> Cause {
+        Cause::of("programme", format!("venue:{venue}"))
+    }
+
+    /// The dates of an artist.
+    pub fn tour(artist: i64) -> Cause {
+        Cause::of("tour", format!("artist:{artist}"))
+    }
+
+    /// The page of one event at this venue.
+    pub fn event(venue: &str) -> Cause {
+        Cause::of("event", format!("venue:{venue}"))
+    }
+
+    fn poster(venue: &str) -> Cause {
+        Cause::of("poster", format!("venue:{venue}"))
+    }
+
+    pub fn profile(artist: i64) -> Cause {
+        Cause::of("profile", format!("artist:{artist}"))
+    }
+
+    /// What is behind an address somebody has entered.
+    pub fn link() -> Cause {
+        Cause::of("link", String::new())
+    }
+
+    /// Another instance has asked.
+    pub fn lent() -> Cause {
+        Cause::of(LENT, String::new())
+    }
+
+    fn of(what: &'static str, source: String) -> Cause {
+        Cause { what, source }
+    }
 }
 
-async fn counted(app: &App, counter: &str) -> anyhow::Result<u32> {
-    let today = Utc::now().with_timezone(&app.config.tz).date_naive();
-    let counted = app.store.instance(counter).await?.unwrap_or_default();
-    Ok(match counted.split_once(' ') {
-        Some((day, n)) if day == today.to_string() => n.parse().unwrap_or(0),
-        _ => 0,
+/// How much of the questions somebody may take.
+#[derive(Debug, Clone, Copy)]
+pub enum Share {
+    All,
+    /// Pages of single events and pairs: a quarter is kept for programmes. Without them there
+    /// are no events.
+    Details,
+    /// Who artists are, unless a person asks.
+    Half,
+}
+
+impl Share {
+    fn of(self, limit: u32) -> u32 {
+        match self {
+            Share::All => limit,
+            Share::Details => limit - limit / 4,
+            Share::Half => limit / 2,
+        }
+    }
+}
+
+fn today(app: &App) -> NaiveDate {
+    Utc::now().with_timezone(&app.config.tz).date_naive()
+}
+
+/// When the week of this day began.
+fn monday(day: NaiveDate) -> NaiveDate {
+    day.week(Weekday::Mon).first_day()
+}
+
+/// Questions asked today and this week.
+pub async fn asked(app: &App) -> anyhow::Result<Asked> {
+    let today = today(app);
+    Ok(app.store.asked(today, monday(today)).await?)
+}
+
+pub async fn usage(app: &App) -> anyhow::Result<Vec<Usage>> {
+    Ok(app.store.usage(monday(today(app))).await?)
+}
+
+/// What is used up, if this share is. The week, if both are: it takes longer.
+pub async fn used_up(app: &App, model: &Model, share: Share) -> anyhow::Result<Option<Period>> {
+    let asked = asked(app).await?;
+    let week = model.week.is_some_and(|w| asked.week >= share.of(w));
+    Ok(match week {
+        true => Some(Period::Week),
+        false => (asked.today >= share.of(model.limit)).then_some(Period::Day),
     })
 }
 
-/// Counts a question before it is asked. Those for others count twice: they have a limit of
-/// their own, and they never go beyond ours.
-async fn spend(app: &App, model: &Model, lent: Option<u32>) -> Result<()> {
-    let internal = |_| ReadError::Model("Zähler nicht lesbar".into());
-    let today = Utc::now().with_timezone(&app.config.tz).date_naive();
-    let counters = [("model_day", Some(model.limit)), ("lent_day", lent)];
-    let mut next = Vec::new();
-    for (counter, limit) in counters {
-        let Some(limit) = limit else { continue };
-        let used = counted(app, counter).await.map_err(internal)?;
-        if used >= limit {
-            return Err(ReadError::Budget);
-        }
-        next.push((counter, format!("{today} {}", used + 1)));
+/// When questions are counted anew: just after midnight here, or on Monday.
+pub fn renewed(app: &App, period: Period) -> DateTime<Utc> {
+    let today = today(app);
+    let day = match period {
+        Period::Day => today + Duration::days(1),
+        Period::Week => monday(today) + Duration::days(7),
+    };
+    day.and_hms_opt(0, 1, 0)
+        .and_then(|t| t.and_local_timezone(app.config.tz).earliest())
+        .map_or(Utc::now() + Duration::days(1), |t| t.with_timezone(&Utc))
+}
+
+/// Somebody may have raised a limit. Then nothing waits for midnight or Monday any longer.
+async fn wake(app: &App) -> anyhow::Result<()> {
+    let Some(model) = app.model() else {
+        return Ok(());
+    };
+    if used_up(app, &model, Share::All).await?.is_none() {
+        let put_off = [Period::Day, Period::Week].map(|p| renewed(app, p));
+        app.store.wake(put_off, Utc::now()).await?;
     }
-    for (counter, value) in next {
-        app.store
-            .set_instance(counter, &value)
-            .await
-            .map_err(|e| internal(e.into()))?;
+    Ok(())
+}
+
+/// A page could not be read because the questions had run out. Is it due? `None`: that was not
+/// the reason, or there is no model any more.
+pub async fn due_again(app: &App, error: Option<&str>) -> anyhow::Result<Option<bool>> {
+    match (error.is_some_and(ReadError::is_budget), app.model()) {
+        (true, Some(m)) => Ok(Some(used_up(app, &m, Share::All).await?.is_none())),
+        _ => Ok(None),
     }
+}
+
+/// Counts a question before it is asked. Those for others have a limit of their own, too, and
+/// never go beyond ours.
+async fn spend(app: &App, model: &Model, cause: &Cause, lent: Option<u32>) -> Result<()> {
+    let unclear = |e: anyhow::Error| {
+        tracing::error!("counting questions: {e:#}");
+        ReadError::Model("Zähler nicht lesbar".into())
+    };
+    let day = today(app);
+    let limits = Limits {
+        day: model.limit,
+        week: model.week,
+        lent,
+    };
+    let (what, source) = (cause.what, cause.source.as_str());
+    let counted = app
+        .store
+        .count_question(day, monday(day), what, source, limits)
+        .await
+        .map_err(|e| unclear(e.into()))?;
+    if !counted {
+        let period = used_up(app, model, Share::All).await.map_err(unclear)?;
+        // Otherwise it is what others may ask in a day.
+        return Err(ReadError::Budget(period.unwrap_or(Period::Day)));
+    }
+    let asked = asked(app).await.map_err(unclear)?;
+    tracing::info!(
+        "question {} today, {} this week: {what} {source}",
+        asked.today,
+        asked.week
+    );
     Ok(())
 }
 
@@ -496,7 +621,7 @@ pub async fn check(app: &App, model: &Model) -> Result<bool> {
         url,
         &format!("<h1>Programm</h1><p>Plattenabend, {day}, 20 Uhr, Eintritt frei</p>"),
     );
-    spend(app, model, None).await?;
+    spend(app, model, &Cause::of("test", String::new()), None).await?;
     let question = llm::question("Beispiel", today, page.url.as_str(), &page.text);
     let busy = model.turn.available_permits() == 0;
     let trial = async {
@@ -521,6 +646,8 @@ pub struct Memory<'a> {
     pub hash: Option<&'a str>,
     /// We read for somebody else, with this many questions a day.
     pub lent: Option<u32>,
+    /// Whose questions these are.
+    pub cause: Cause,
     /// Where to say how far we are.
     pub claim: Option<&'a Claim>,
     /// It is the website of an artist: every date has its own place (ADR 0024).
@@ -679,7 +806,7 @@ async fn browse(
                     found: reading.candidates.len(),
                 });
             }
-            spend(app, model, lent).await?;
+            spend(app, model, &memory.cause, lent).await?;
             questions += 1;
             let (address, tz) = (page.url.as_str(), app.config.tz);
             let question = match tour {
@@ -711,7 +838,8 @@ async fn browse(
                 looked = true;
                 let urls = memory.pictures(&page, today);
                 let room = MAX_QUESTIONS.saturating_sub(questions + 1);
-                let (words, asked) = on_pictures(app, model, urls, room, sure).await?;
+                let (words, asked) =
+                    on_pictures(app, model, &memory.cause, urls, room, sure).await?;
                 questions += asked;
                 pieces.extend(words.pieces(model.window));
             }
@@ -764,6 +892,7 @@ async fn browse(
 async fn on_pictures(
     app: &App,
     model: &Model,
+    cause: &Cause,
     urls: Vec<Url>,
     room: usize,
     sure: bool,
@@ -781,7 +910,7 @@ async fn on_pictures(
                 continue;
             }
         };
-        spend(app, model, None).await?;
+        spend(app, model, cause, None).await?;
         asked += 1;
         match model.see(&picture, llm::note::transcribe(), None).await {
             // The name often says which month it is.
@@ -835,7 +964,11 @@ pub fn fingerprint<'a>(texts: impl Iterator<Item = &'a str>) -> String {
 pub async fn read(app: &App, address: &str, venue: &str) -> Result<Reading> {
     match (app.reader.read(address).await, &app.model()) {
         (Err(ReadError::Nothing), Some(model)) => {
-            let found = visit(app, model, address, venue, Memory::default()).await?;
+            let memory = Memory {
+                cause: Cause::of("test", String::new()),
+                ..Memory::default()
+            };
+            let found = visit(app, model, address, venue, memory).await?;
             if found.candidates.is_empty() {
                 Err(ReadError::Unseen)
             } else {

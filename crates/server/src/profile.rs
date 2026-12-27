@@ -5,6 +5,7 @@
 //! somebody is: a page counts if it is linked from an event here or names the venue. Anything
 //! else is a proposal, and a person says whether it is right.
 
+use crate::agent::{Cause, Share};
 use crate::musicbrainz::{nobody, same_page};
 use crate::reader::{ReadError, PAUSE};
 use crate::{agent, search, App};
@@ -60,9 +61,9 @@ pub async fn next(app: &App) -> anyhow::Result<Wait> {
     let Some((id, asked)) = app.store.due_profile(now, all).await? else {
         return Ok(IDLE);
     };
-    // Events come first. Half of the day's questions is out of reach unless a person asks.
-    let limit = if asked { model.limit } else { model.limit / 2 };
-    if agent::used_today(app).await? >= limit {
+    // Events come first. Half of the questions is out of reach unless a person asks.
+    let share = if asked { Share::All } else { Share::Half };
+    if agent::used_up(app, &model, share).await?.is_some() {
         return Ok(IDLE);
     }
     let Some(artist) = app.store.artist(id).await? else {
@@ -80,7 +81,7 @@ pub async fn next(app: &App) -> anyhow::Result<Wait> {
         Err(Trouble::Internal(e)) => return Err(e),
         Err(Trouble::Model(e)) => {
             let next_at = match e {
-                ReadError::Budget => crate::research::midnight(app),
+                ReadError::Budget(period) => agent::renewed(app, period),
                 _ => now + Duration::hours(1),
             };
             let state = match old.state.as_str() {
@@ -174,9 +175,16 @@ async fn look_for(
         })
         .collect();
     let question = llm::question(&artist.name, &lines(&here), &shown);
-    let reply = agent::ask_json(app, model, llm::system(), llm::schema(), &question)
-        .await
-        .map_err(Trouble::Model)?;
+    let reply = agent::ask_json(
+        app,
+        model,
+        Cause::profile(artist.id),
+        llm::system(),
+        llm::schema(),
+        &question,
+    )
+    .await
+    .map_err(Trouble::Model)?;
     let Some(said) = llm::answer(&reply, pages.len()) else {
         return Ok(ArtistProfile {
             note: "Das Sprachmodell hat nichts Brauchbares geantwortet".into(),
