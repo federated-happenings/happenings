@@ -111,6 +111,10 @@ async fn house() -> String {
         .route("/farbe", page("Farbe", r#"<meta property="og:description" content="Willi Baumeister und Franz Krause arbeiteten für eine Lackfabrik"><meta property="og:image" content="/farbe.webp">"#))
         .route("/lack", page("Lack", r#"<meta property="og:description" content="Unser Haus liegt im Grünen und hat ein Café mit Terrasse"><meta property="og:image" content="/haus.webp">"#))
         .route("/leim", page("Leim", r#"<meta property="og:description" content="Unser Haus liegt im Grünen und hat ein Café mit Terrasse"><meta property="og:image" content="/haus.webp">"#))
+        .route("/lehn", get(|| async {
+            let long = "Mira Lehn baut aus Beton und Öl Maschinen, die atmen und tropfen. ".repeat(4);
+            Html(format!(r#"<head><meta name="description" content="Hier finden Sie unsere aktuellen Ausstellungen im Haus"><meta property="og:image" content=""></head><h1>Mira Lehn</h1><p>Bis Mai</p><img src="/lehn.webp"><p>{long}</p>"#))
+        }))
         .route("/{file}", get(move || async move { picture }))
         .route("/v1/chat/completions", axum::routing::post(|| async {
             let content = r#"{"description":null,"genres":[],"sales":[],"artists":["Willi Baumeister","Franz Krause","Pablo Picasso"]}"#;
@@ -138,7 +142,12 @@ async fn exhibitions_bring_a_picture_and_words_without_a_model() {
         .add_channel("haus", &site, "web", 72)
         .await
         .unwrap();
-    for (title, path) in [("Farbe", "farbe"), ("Lack", "lack"), ("Leim", "leim")] {
+    for (title, path) in [
+        ("Farbe", "farbe"),
+        ("Lack", "lack"),
+        ("Leim", "leim"),
+        ("Mira Lehn", "lehn"),
+    ] {
         let e = EventCandidate {
             url: Some(format!("{site}/{path}")),
             performers: vec!["Franz Krause".into()],
@@ -154,12 +163,14 @@ async fn exhibitions_bring_a_picture_and_words_without_a_model() {
     let farbe = id("Farbe");
 
     let page = open(&app, "/museen").await.body;
-    assert_eq!(page.matches("show-pic").count(), 1, "the house is no work");
+    assert_eq!(page.matches("show-pic").count(), 2, "the house is no work");
+    // Nothing offered for links: what stands below the title.
+    assert!(page.contains("Maschinen, die atmen") && !page.contains("Hier finden Sie"));
     assert!(!page.contains("Café mit Terrasse"));
     // The sheet is dyed after its picture. JPEG may change a shade.
     let dyed = page.split("--gp:#").nth(1).unwrap();
     assert!(dyed.contains("--gi:#ffffff"), "white on dark green");
-    assert_eq!(page.matches("--gp:#").count(), 1);
+    assert_eq!(page.matches("--gp:#").count(), 2);
     assert!(page.contains("machten aus ihren Proben Bilder"));
     let event = open(&app, &format!("/event/{farbe}")).await.body;
     assert!(event.contains("<h2>Künstler*innen</h2>") && !event.contains("Wer spielt"));

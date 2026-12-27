@@ -705,15 +705,7 @@ async fn on_pictures(
     room: usize,
     sure: bool,
 ) -> Result<(Page, usize)> {
-    let mut page = Page {
-        url: Url::parse("about:blank").map_err(|_| ReadError::Address)?,
-        text: String::new(),
-        links: Vec::new(),
-        pictures: Vec::new(),
-        cover: None,
-        summary: None,
-        no_preview: false,
-    };
+    let mut page = Page::empty(Url::parse("about:blank").map_err(|_| ReadError::Address)?);
     let mut asked = 0;
     for url in urls.into_iter().take(room) {
         tokio::time::sleep(crate::reader::PAUSE).await;

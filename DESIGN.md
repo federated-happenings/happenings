@@ -330,7 +330,7 @@ The page of a venue or an artist begins with the name as large as on a poster, o
 
 Under *Museen* every exhibition is a sheet in its own colours with its last day, with whose work it shows, a few sentences, and three stubs: *Will ich hin*, *Hab ich gesehen* and *Nichts für mich*. Once seen it loses its colour.
 
-- The picture its page offers for links lies in the pane itself, from edge to edge at the top, without text, tint or shapes of ours on it. The glass and the stubs take the colour that leads in the picture, so both are one piece. At the foot stands where it comes from (ADR 0035).
+- The picture its page offers for links, or else the one right below its title (ADR 0037), lies in the pane itself, from edge to edge at the top, without text, tint or shapes of ours on it. The glass and the stubs take the colour that leads in the picture, so both are one piece. At the foot stands where it comes from (ADR 0035).
 - The colour goes with the exhibition wherever its sheet hangs. On its page the picture stands above the text. A quiet wall shows neither.
 - *Nichts für mich* leaves a line in the same place with *Doch zeigen*. With the next visit it is only under the choice *Nichts für mich*.
 - Nobody plays at an exhibition. The names are headed *Künstler\*innen*, at a reading *Wer liest*.

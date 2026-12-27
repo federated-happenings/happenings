@@ -1,6 +1,6 @@
 //! A web page as short text: what people read, and numbered links.
 
-use crate::answer::tokens;
+use crate::answer::{printed, tokens};
 use scraper::{ElementRef, Html, Node, Selector};
 use url::Url;
 
@@ -17,6 +17,10 @@ pub struct Page {
     pub summary: Option<String>,
     /// It asks not to be shown with a picture.
     pub no_preview: bool,
+    /// The first picture below each main heading, with the heading.
+    pub leads: Vec<(String, Url)>,
+    /// The main heading just read, and where in the text it ends.
+    heading: (String, usize),
 }
 
 /// So many pictures of one page are looked at.
@@ -60,6 +64,21 @@ fn month(word: &str) -> Option<usize> {
         .position(|names| names.iter().any(|n| word.starts_with(n)))
 }
 
+/// What names pictures that show nothing of an exhibition.
+const NO_PICTURE: [&str; 9] = [
+    "logo",
+    "favicon",
+    "icon",
+    "placeholder",
+    "popup",
+    "sponsor",
+    "banner",
+    ".svg",
+    ".gif",
+];
+/// So many bytes of text may stand between a heading and its picture: dates, a subtitle.
+const NEAR: usize = 400;
+
 const SKIP: [&str; 10] = [
     "script", "style", "noscript", "svg", "template", "iframe", "select", "form", "head", "video",
 ];
@@ -69,9 +88,9 @@ const INLINE: [&str; 14] = [
 ];
 
 impl Page {
-    pub fn of(url: Url, html: &str) -> Page {
-        let doc = Html::parse_document(html);
-        let mut p = Page {
+    /// A page with nothing on it.
+    pub fn empty(url: Url) -> Page {
+        Page {
             url,
             text: String::new(),
             links: Vec::new(),
@@ -79,11 +98,21 @@ impl Page {
             cover: None,
             summary: None,
             no_preview: false,
-        };
+            leads: Vec::new(),
+            heading: Default::default(),
+        }
+    }
+
+    pub fn of(url: Url, html: &str) -> Page {
+        let doc = Html::parse_document(html);
+        let mut p = Page::empty(url);
         p.cover = Selector::parse("meta[property='og:image']")
             .ok()
             .and_then(|s| doc.select(&s).next()?.value().attr("content"))
-            .and_then(|a| p.url.join(a.trim()).ok())
+            .map(str::trim)
+            // An empty one would be the page itself.
+            .filter(|a| !a.is_empty())
+            .and_then(|a| p.url.join(a).ok())
             .filter(|u| matches!(u.scheme(), "http" | "https"));
         let says = |which: &str| {
             let found = Selector::parse(which).ok()?;
@@ -148,6 +177,10 @@ impl Page {
                 self.words(&format!(" [{n}] "));
             }
         }
+        if name == "h1" {
+            let words = e.text().flat_map(str::split_whitespace);
+            self.heading = (words.collect::<Vec<_>>().join(" "), self.text.len());
+        }
         if block {
             self.line();
         }
@@ -174,6 +207,13 @@ impl Page {
             .collect::<String>();
         let file = bytes.rsplit('/').next().unwrap_or_default();
         let name = format!("{file} {alt}").to_lowercase();
+        // A picture far below the heading, or a sponsor's sign, is about something else.
+        let near = self.text.len().saturating_sub(self.heading.1) <= NEAR;
+        let sign = NO_PICTURE.iter().any(|w| name.contains(w));
+        if near && !sign && !self.heading.0.is_empty() {
+            let heading = std::mem::take(&mut self.heading.0);
+            self.leads.push((heading, url.clone()));
+        }
         if !self.pictures.iter().any(|(u, _)| *u == url) {
             self.pictures.push((url, name));
         }
@@ -275,47 +315,65 @@ impl Page {
     pub fn preview(&self) -> Option<&Url> {
         let cover = self.cover.as_ref().filter(|_| !self.no_preview)?;
         let name = cover.path().to_lowercase();
-        let plain = ["logo", "favicon", "placeholder"]
+        let plain = ["logo", "favicon", "placeholder", "popup"]
             .iter()
             .any(|w| name.contains(w));
         (!plain).then_some(cover)
     }
 
+    /// The picture right below the heading that names `title`, for pages that offer none.
+    pub fn lead(&self, title: &str) -> Option<&Url> {
+        let mut leads = self.leads.iter().filter(|_| !self.no_preview);
+        leads
+            .find(|(heading, _)| printed(title, &tokens(heading)))
+            .map(|(_, url)| url)
+    }
+
     /// The first sentences about what the page shows: its own summary, or the paragraphs that
-    /// begin with it if they say more. Works without a model.
-    pub fn intro(&self) -> Option<String> {
+    /// begin with it if they say more. Many houses have one summary for all their pages, or
+    /// none. Then it is what stands below the title. Works without a model.
+    pub fn intro(&self, title: &str) -> Option<String> {
         const PARAGRAPH: usize = 80;
-        const MOST: usize = 900;
-        let summary = self.summary.as_deref()?;
-        let known = tokens(summary);
+        /// Without a summary only long ones are sure to be no caption and no notice.
+        const LONG: usize = 200;
+        /// Dates, a subtitle and a caption may stand between a title and its text.
+        const BELOW: usize = 12;
+        const SUMMARY: usize = 40;
+
         let plain = |line: &str| {
             let words = line.split_whitespace();
             let link = |w: &&str| w.starts_with('[') && w.ends_with(']');
             words.filter(|w| !link(w)).collect::<Vec<_>>().join(" ")
         };
         let lines: Vec<String> = self.text.lines().map(plain).collect();
-        let first = lines.iter().position(|l| {
+        let size = |l: &str| l.chars().count();
+        let summary = self.summary.as_deref().filter(|s| size(s) >= SUMMARY);
+
+        let known = tokens(summary.unwrap_or_default());
+        let begins = |l: &String| {
             let there = tokens(l);
             let same = known.iter().filter(|w| there.contains(*w)).count();
-            l.chars().count() >= PARAGRAPH && same * 10 >= known.len() * 6
-        });
-        let mut text = String::new();
-        for l in lines.iter().skip(first.unwrap_or(lines.len())).take(3) {
-            let size = l.chars().count();
-            let full = !text.is_empty() && text.chars().count() + size > MOST;
-            if size < PARAGRAPH || full {
-                break;
+            size(l) >= PARAGRAPH && same * 10 >= known.len() * 6
+        };
+        let told = summary.and_then(|_| lines.iter().position(begins));
+        let text = match told {
+            Some(first) => paragraphs(&lines[first..], PARAGRAPH),
+            None => {
+                let long = |l: &String| size(l) >= LONG && !l.to_lowercase().contains("cookie");
+                // The title also stands in menus, where no text follows.
+                let below = lines.iter().enumerate().find_map(|(i, l)| {
+                    let names = size(l) < LONG && printed(title, &tokens(l));
+                    let mut next = lines.iter().enumerate().skip(i + 1).take(BELOW);
+                    next.find(|(_, l)| names && long(l)).map(|(at, _)| at)
+                });
+                below.map_or(String::new(), |first| paragraphs(&lines[first..], LONG))
             }
-            if !text.is_empty() {
-                text.push_str("\n\n");
-            }
-            text.push_str(l);
-        }
-        if text.chars().count() <= summary.chars().count() {
-            text = summary.to_owned();
-        }
-        let text: String = text.chars().take(2000).collect();
-        (text.chars().count() >= 40).then_some(text)
+        };
+        let text = match summary {
+            Some(s) if size(&text) <= size(s) => s.to_owned(),
+            _ => text,
+        };
+        (size(&text) >= SUMMARY).then(|| text.chars().take(2000).collect())
     }
 
     fn link(&mut self, href: &str) -> Option<usize> {
@@ -370,6 +428,24 @@ impl Page {
     }
 }
 
+/// Up to three paragraphs from the first of `lines` on, none shorter than `least`.
+fn paragraphs(lines: &[String], least: usize) -> String {
+    const MOST: usize = 900;
+    let mut text = String::new();
+    for l in lines.iter().take(3) {
+        let size = l.chars().count();
+        let full = !text.is_empty() && text.chars().count() + size > MOST;
+        if size < least || full {
+            break;
+        }
+        if !text.is_empty() {
+            text.push_str("\n\n");
+        }
+        text.push_str(l);
+    }
+    text
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -388,14 +464,43 @@ mod tests {
             <h1>Schön</h1><p>{long} <a href="/mehr">Mehr</a></p><p>Kurz</p>"#
         );
         let p = page(&html);
-        assert_eq!(p.intro().unwrap(), format!("{long} Mehr"));
+        assert_eq!(p.intro("Schön").unwrap(), format!("{long} Mehr"));
         assert_eq!(p.preview().unwrap().path(), "/bild.webp");
         // Nothing on the page belongs to the summary: it stands for itself.
         let p = page(
             r#"<meta name="description" content="Sechzig Stühle aus dem Sperrmüll, repariert von Azubis."><p>Do</p>"#,
         );
-        assert!(p.intro().unwrap().starts_with("Sechzig Stühle"));
-        assert!(page("<p>Nur Text</p>").intro().is_none());
+        assert!(p.intro("Schön").unwrap().starts_with("Sechzig Stühle"));
+        assert!(page("<p>Nur Text</p>").intro("Text").is_none());
+    }
+
+    /// As the Kunstsammlung NRW makes them: one description for all, nothing to share.
+    #[test]
+    fn a_page_without_a_preview_of_its_own() {
+        let long =
+            "Die Künstlerin baut aus Beton, Silikon und Öl Maschinen, die atmen und tropfen. "
+                .repeat(4);
+        let cookies = "Diese Website verwendet Cookies, damit alles funktioniert. ".repeat(5);
+        let html = format!(
+            r#"<head><meta name="description" content="Hier finden Sie unsere aktuellen Ausstellungen in K20 und K21">
+            <meta property="og:description" content=""><meta property="og:image" content=""></head>
+            <nav><img src="/logo.png"><h2>Mira Lehn</h2><a href="/karten">Tickets</a></nav><p>{cookies}</p>
+            <h1>Mira Lehn</h1><p>4.9.2027 bis 23.1.2028</p><img src="/lehn.jpg">
+            <p>Porträt Mira Lehn, 2023, mit freundlicher Genehmigung der Künstlerin. Foto: Mel Schriek</p>
+            <p>{long}</p><p>Medienpartner</p><img src="/partner.jpg"><h1>Wonach suchen Sie?</h1><img src="/fest.jpg">"#
+        );
+        let p = page(&html);
+        assert_eq!(p.intro("Mira Lehn").unwrap(), long.trim());
+        assert!(p.cover.is_none() && p.preview().is_none());
+        assert_eq!(p.lead("Mira Lehn").unwrap().path(), "/lehn.jpg");
+        assert!(p.lead("Alma Nil").is_none());
+        // Without a text of its own the summary is all there is.
+        assert!(p.intro("Alma Nil").unwrap().starts_with("Hier finden"));
+        let p = page(&html.replace(
+            "<head>",
+            r#"<head><meta name="robots" content="noimageindex">"#,
+        ));
+        assert!(p.lead("Mira Lehn").is_none());
     }
 
     #[test]
