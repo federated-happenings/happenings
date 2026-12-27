@@ -188,6 +188,7 @@ pub fn question(what: &str) -> &'static str {
         "programme" => "Programm",
         "event" => "Eventseiten",
         "poster" => "Plakate",
+        "recipe" => "Rezepte vorschlagen",
         "tour" => "Tourdaten",
         "profile" => "Wer ist das",
         "double" => "Doppelte Events",

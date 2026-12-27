@@ -4,7 +4,7 @@ use crate::progress::{Claim, Step};
 use crate::reader::ReadError;
 use crate::{
     agent, demo, doubles, houses, invites, lend, musicbrainz, network, plugins, preview, profile,
-    publish, research, scout, tour, whereabouts, App,
+    publish, recipes, research, scout, tour, whereabouts, App,
 };
 use chrono::{DateTime, Utc};
 use happenings_core::EventCandidate;
@@ -151,6 +151,20 @@ pub fn start(app: App) {
             tokio::time::sleep(rest).await;
         }
     });
+    let writing = app.clone();
+    tokio::spawn(async move {
+        let mut away = 0;
+        loop {
+            let rest = match recipes::next(&writing, &mut away).await {
+                Ok(rest) => rest,
+                Err(e) => {
+                    tracing::error!("recipes: {e:#}");
+                    Duration::from_secs(60)
+                }
+            };
+            tokio::time::sleep(rest).await;
+        }
+    });
     let homing = app.clone();
     tokio::spawn(async move {
         loop {
@@ -291,7 +305,15 @@ pub async fn read(
         let reach = tour::reach_state(app, channel).await?;
         // A feed found last time saves the way over the web page.
         let known = channel.feed_url.as_deref().unwrap_or(&channel.url);
-        let mut reading = app.reader.read(known).await;
+        let recipe = recipes::used(app, channel.id).await?;
+        let mut reading = match &recipe {
+            Some(r) => match app.reader.read_with(&channel.url, Some(r)).await {
+                // The programme may have moved to another page.
+                Err(e) if !matches!(e, ReadError::Nothing) => app.reader.read(known).await,
+                reading => reading,
+            },
+            None => app.reader.read(known).await,
+        };
         if reading.is_err() && channel.feed_url.is_some() {
             reading = app.reader.read(&channel.url).await;
         }
@@ -361,7 +383,12 @@ pub async fn read(
             }
         }
     };
-    settle(app, channel, candidates, &result).await.map(Ok)
+    let tally = settle(app, channel, candidates, &result).await?;
+    // Only a model helps out where a recipe was enough before.
+    if matches!(&result, RunResult::Read { extractor, .. } if extractor == "llm") {
+        app.store.recipe_broke(channel.id).await?;
+    }
+    Ok(Ok(tally))
 }
 
 /// Hands what was found to matching, whoever found it.

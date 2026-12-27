@@ -2,6 +2,8 @@
 
 A recipe tells Happenings how to read one website that has neither a calendar feed nor event data. Recipes are **declarative only** ([ADR 0006](../docs/adr/0006-declarative-recipes-only.md)): no scripts, no code. They come with the program and are used on their own for the addresses they name ([ADR 0040](../docs/adr/0040-recipes-come-first.md)).
 
+For a venue of your own you need not write one: if you have a language model, it proposes a recipe after it has read the page, and you take it over with a click ([ADR 0041](../docs/adr/0041-a-model-proposes-recipes.md)). The recipes here are for everybody.
+
 Each recipe is a folder:
 
 ```text

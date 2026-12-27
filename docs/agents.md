@@ -52,6 +52,12 @@ docker compose exec happenings happenings venue test https://example.org/program
 
 It cannot read pages that are empty without JavaScript, pictures of flyers, or Instagram.
 
+## Recipes, so that the model is not needed
+
+When the model has read a page and found at least two events, it is asked once for a [recipe](../recipes/README.md): where on the page title, day and links stand. The recipe is tried out at once and compared with what the model had read. If it finds nearly everything, the page of the venue and *Jobs* show the proposal with all events of the test run. *Übernehmen* reads this website without the model from then on, *Verwerfen* leaves everything as it is.
+
+That is one or two questions per website. If the website is rebuilt and the recipe finds nothing any more, the model reads again and proposes a new one ([ADR 0041](adr/0041-a-model-proposes-recipes.md)).
+
 ## The same event twice
 
 If two sources tell of what may be one event in different words, the model compares them: one question per pair, once. Yes makes one event of both, no keeps them apart, and what it cannot tell waits under *Jobs* for a person. Without a model all such pairs wait there. On the page of an event, curators can take a source out again (*Abtrennen*) or say that another event of that day is the same ([ADR 0032](adr/0032-pairs-are-compared.md)).

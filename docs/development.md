@@ -9,6 +9,7 @@ crates/poster          events as pictures, German words and dates
 crates/store           all SQL; events.rs holds the matching stage
 crates/output-*        calendars and invitations
 crates/server/src
+  recipes.rs           asks the model for a recipe and tries it out
   reader.rs            web address → candidates (recipe, feed, page, event pages)
   agent.rs             the built-in agent: opens pages, asks the model
   area.rs              how far somebody looks around, from the city to the continent
@@ -53,7 +54,7 @@ In debug builds static files are read from disk: reload to see a change in CSS o
 
 **A way to read sources.** Implement `Extractor` in its own crate, with fixtures. Call it at the right step in `Reader::read` (cheap and precise first) and give it a name in `labels::extractor`.
 
-**A website that is hard to read.** Write a [recipe](../recipes/README.md): a folder in `recipes/`, no code. The program takes in every folder there.
+**A website that is hard to read.** Write a [recipe](../recipes/README.md): a folder in `recipes/`, no code. The program takes in every folder there. On a running instance the model proposes one itself (`extract-recipe/src/draft.rs`, `server/src/recipes.rs`).
 
 **A reason for the wall.** Add a `Cause` and its points in `core/src/scoring.rs`, the data it needs in `Person::reasons`, the sentence in `labels::cause`. It appears on tickets and on the event page, and people can turn it up and down.
 

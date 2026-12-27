@@ -3,6 +3,7 @@
 //! Recipes never contain code (ADR 0006). See `recipes/README.md` for the format. The recipes
 //! of this repository are part of the program: [`built_in`].
 
+pub mod draft;
 mod when;
 
 use chrono::{NaiveDate, Utc};
