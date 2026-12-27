@@ -2,6 +2,10 @@
 
 use super::*;
 use axum::http::header;
+use axum::response::IntoResponse;
+
+/// As the last thing asked: the model is switched off.
+const AWAY: &str = "away";
 
 /// An organiser on the road, a venue that draws its programme, a map and a model that sees.
 async fn town() -> (String, Arc<Mutex<Vec<String>>>) {
@@ -69,8 +73,13 @@ async fn town() -> (String, Arc<Mutex<Vec<String>>>) {
                 } else {
                     r#"{"events":[],"open":[]}"#.to_owned()
                 };
-                seen.lock().unwrap().push(body);
+                let mut seen = seen.lock().unwrap();
+                if seen.last().is_some_and(|b| b == AWAY) {
+                    return StatusCode::SERVICE_UNAVAILABLE.into_response();
+                }
+                seen.push(body);
                 axum::Json(serde_json::json!({"choices": [{"message": {"content": content}}]}))
+                    .into_response()
             }),
         );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -160,6 +169,54 @@ async fn an_organiser_brings_events_to_their_places() {
     let all = app.store.upcoming(Utc::now()).await.unwrap();
     assert_eq!(all.len(), 2, "read again, it is the same event");
     assert_eq!(find(all).venue_id, "centralkomitee");
+}
+
+#[tokio::test]
+async fn events_stay_until_they_have_a_new_place() {
+    let (site, asked) = town().await;
+    let app = reads(&site).await;
+    add(&app, &format!("url={site}/tickets&name=Fakten")).await;
+    let events = || async {
+        let all = app.store.upcoming(Utc::now()).await.unwrap();
+        let mut all: Vec<_> = all.into_iter().map(|e| (e.id, e.venue_id)).collect();
+        all.sort();
+        all
+    };
+    let before = events().await;
+    assert_eq!(before.len(), 2);
+    assert!(before.iter().all(|e| e.1 == "fakten"));
+    let id = app.store.channels().await.unwrap()[0].id;
+    let own = || async { app.store.channel(id).await.unwrap().unwrap() };
+
+    asked.lock().unwrap().push(AWAY.into());
+    let to = format!("/ort/fakten/quelle/{id}");
+    let roams = "roams=1&cities=K%C3%B6ln,+Hamburg";
+    post(&app, &to, roams).await;
+    settled(&app).await;
+    assert_eq!(events().await, before, "nobody could read the page");
+    assert!(own().await.unsorted && own().await.last_error.is_some());
+    let page = open(&app, "/ort/fakten").await.body;
+    assert!(page.contains("bis die Seite neu gelesen ist"));
+    // Whoever changes their mind has lost nothing either.
+    post(&app, &to, "").await;
+    settled(&app).await;
+    assert!(!own().await.unsorted);
+    post(&app, &to, roams).await;
+    settled(&app).await;
+    assert_eq!(events().await, before);
+
+    asked.lock().unwrap().pop();
+    schedule::run(&app, &own().await).await.unwrap().unwrap();
+    let after = events().await;
+    assert_eq!(after.len(), 2, "{after:?}");
+    assert!(after.iter().any(|e| e.1 == "gloria"));
+    let all = app.store.upcoming(Utc::now()).await.unwrap();
+    let hamburg = all.iter().find(|e| e.title.contains("Hamburg")).unwrap();
+    assert!(before.contains(&(hamburg.id, "fakten".into())), "the same");
+    assert_eq!(hamburg.spot().unwrap().city, "Hamburg");
+    assert!(!own().await.unsorted);
+    schedule::run(&app, &own().await).await.unwrap().unwrap();
+    assert_eq!(events().await, after);
 }
 
 #[tokio::test]

@@ -15,7 +15,7 @@ Some pages list more than people want: all cities of a tour, all series of a the
 
 **Pictures are looked at when words are missing.** If a page has no dates, up to four pictures whose names look like a current programme are transcribed (ADR 0028). Curators can also say that the programme is in pictures; then names do not matter. Their addresses are part of what has to change before a model is asked again. robots.txt and reservations of the server that keeps the picture count.
 
-**Changed rules clean up.** Upcoming events only this source told of, which no longer fit and which nobody answered, are removed.
+**Changed rules clean up.** Upcoming events only this source told of, which no longer fit and which nobody answered, are removed. If a source becomes an organiser on the road, or stops being one, its events first stay as they are: only a reading that found events tells where they belong, and it may have to wait for a model. Then those it did not name again are removed.
 
 ## Consequences
 

@@ -693,10 +693,12 @@ pub async fn rules(
     if new.rules != old.rules {
         app.store.set_rules(channel, &new.rules).await?;
         let _one_at_a_time = app.reading.lock().await;
-        // Between a house and none, every event finds its place anew.
-        let all = old.rules.roams != new.rules.roams;
-        app.store.sort_out(&old, all).await?;
-        app.store.sort_out(&new, all).await?;
+        // Between a house and none, every event finds its place anew. That takes a reading, which
+        // may fail or wait for a model, so until then they stay (`schedule::settle`).
+        let now = app.store.channel(channel).await?;
+        if now.is_some_and(|c| !c.unsorted) {
+            app.store.sort_out(&new, None).await?;
+        }
     }
     read_now(State(app), curator, Path(id)).await
 }
