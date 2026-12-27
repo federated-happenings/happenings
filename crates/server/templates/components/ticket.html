@@ -11,7 +11,7 @@
   {% else %}
   <p class="hp-when"><span>{{ p.date }}</span><span>{{ p.time }}</span></p>
   {% endif %}
-  <p class="hp-facts"><span>{{ p.kind }}{% if !p.distance.is_empty() %}, {{ p.distance }}{% endif %}</span><span>{{ p.price }}</span></p>
+  <p class="hp-facts"><span>{% if p.fresh %}<b class="hp-new">Neu</b> {% endif %}{{ p.kind }}{% if !p.distance.is_empty() && !(p.fresh && size.eq_ignore_ascii_case("a6")) %}, {{ p.distance }}{% endif %}</span><span>{{ p.price }}</span></p>
   {% if p.id > 0 %}<a class="hp-link" href="/event/{{ p.id }}" aria-label="{{ p.label() }}"></a>{% endif %}
 </div>
 {% if p.id > 0 %}

@@ -9,7 +9,7 @@
 {%- when "ort" %}{% if s.place.is_empty() %}Noch kein Ort.{% else %}{{ s.place }}.{% endif %} Umkreis {{ s.radius_km }} km.
 {%- when "ansicht" %}Tag oder Nacht, Schriftgröße, ruhige Wand.
 {%- when "kalender" %}{% if mail %}Einladungen und dein Kalender-Feed.{% else %}Dein Kalender-Feed.{% endif %}
-{%- when "folgst" %}{% if artists.is_empty() %}Noch niemandem.{% else %}{{ following }}.{% endif %}
+{%- when "folgst" %}{% if artists.is_empty() && venues.is_empty() %}Noch niemandem.{% else %}{{ following }}.{% endif %}
 {%- when "ausgeblendet" %}{% if hidden.is_empty() %}Stichwörter, die du nicht sehen willst.{% else %}{{ hidden.len() }} {% if hidden.len() == 1 %}Stichwort{% else %}Stichwörter{% endif %}.{% endif %}
 {%- when "app" %}Auf dem Handy oder Rechner installieren.
 {%- when "betreiben" %}Mitglieder, Quellen, Netzwerk.
@@ -23,14 +23,14 @@
 <h2 id="staedte">Andere Städte</h2>
 <p class="p" style="margin-bottom:12px">Für den Urlaub oder weil du oft dort bist. Jede Stadt hat ihre eigene Wand. Zuhause hängt daraus nur, was die Reise wirklich lohnt.</p>
 {% if !cities.is_empty() %}<div class="tight" style="margin-bottom:16px">{% for (name, slug, about) in cities %}<div class="row"><a href="/?stadt={{ slug }}"><b>{{ name }}</b><small>{{ about }}</small></a><form class="inline" method="post" action="/staedte/entfernen"><input type="hidden" name="name" value="{{ name }}"><button class="hp-btn">Entfernen</button></form></div>{% endfor %}</div>{% endif %}
-<form class="stack-form" method="post" action="/staedte">
+<details class="fold"><summary>Stadt hinzufügen</summary><form class="stack-form" method="post" action="/staedte">
 <label class="hp-field">Stadt<input name="name" required maxlength="80" placeholder="Berlin"></label>
 <div class="fields"><label class="hp-field">Von<input type="date" name="from"></label><label class="hp-field">Bis<input type="date" name="until"></label></div>
 <p class="hint">Ohne Datum bleibt die Stadt immer da.</p>
 <label class="hp-field"><span>Umkreis: <output id="cv">15</output> km</span><input type="range" name="radius_km" min="1" max="50" value="15" data-output="cv"></label>
-<div><button class="hp-btn" data-main>Hinzufügen</button></div></form>
-{% when "ansicht" %}<form class="stack-form" method="post">
-<fieldset class="choice"><legend>Ansicht</legend>{% for (v, l) in [("auto", "Wie Gerät"), ("tag", "Tag"), ("nacht", "Nacht")] %}<label><input type="radio" name="theme" value="{{ v }}"{% if s.theme.as_str() == *v %} checked{% endif %}><span>{{ l }}</span></label>{% endfor %}</fieldset>
+<div><button class="hp-btn" data-main>Hinzufügen</button></div></form></details>
+{% when "ansicht" %}<form class="stack-form" method="post" data-auto>
+<fieldset class="choice"><legend>Helligkeit</legend>{% for (v, l) in [("auto", "Wie Gerät"), ("tag", "Tag"), ("nacht", "Nacht")] %}<label><input type="radio" name="theme" value="{{ v }}"{% if s.theme.as_str() == *v %} checked{% endif %}><span>{{ l }}</span></label>{% endfor %}</fieldset>
 <fieldset class="choice"><legend>Schriftgröße</legend>{% for (v, l) in [("s", "Klein"), ("m", "Mittel"), ("l", "Groß")] %}<label><input type="radio" name="text" value="{{ v }}"{% if s.text.as_str() == *v %} checked{% endif %} data-text-preview><span>{{ l }}</span></label>{% endfor %}</fieldset>
 <label class="check"><input type="checkbox" name="quiet"{% if s.quiet %} checked{% endif %}><span>Ruhige Wand<small>Alle Plakate in unseren Farben, ohne die Farben der Orte</small></span></label>
 <div><button class="hp-btn" data-main>Speichern</button></div></form>
@@ -43,8 +43,9 @@
 {% else %}<p class="p">Abonniere diese Adresse in deinem Kalender. Dort steht dann alles, wo du dabei bist.</p>{% endif %}
 {% if mail %}<div><button class="hp-btn" data-main>Speichern</button></div>{% endif %}
 {% call ui::copy("Dein Kalender-Feed", feed) %}</form>
-{% when "folgst" %}{% if artists.is_empty() %}<p class="p">Noch keinen Künstler*innen. Folgen kannst du auf ihrer Seite, die du über ein Event erreichst.</p>{% else %}<div class="tight">{% for (id, name) in artists %}<a class="row" href="/kuenstler/{{ id }}"><b>{{ name }}</b></a>{% endfor %}</div>{% endif %}
-<p class="p" style="margin-top:16px">Orte, denen du folgst, stehen unter <a href="/orte">Orte</a>.</p>
+{% when "folgst" %}{% if artists.is_empty() && venues.is_empty() %}<p class="p">Noch niemandem. Folgen kannst du auf der Seite von einem <a href="/orte">Ort</a> oder von Künstler*innen, die du über ein Event erreichst.</p>{% endif %}
+{% if !venues.is_empty() %}<h2>Orte</h2>{% call ui::names("ort", venues) %}{% endif %}
+{% if !artists.is_empty() %}<h2>Künstler*innen</h2>{% call ui::names("kuenstler", artists) %}{% endif %}
 {% when "ausgeblendet" %}<p class="p" style="margin-bottom:12px">Events mit diesen Wörtern im Titel hängen nicht an deiner Wand. Auf der Seite des Ortes und in der Suche findest du sie weiter.</p>
 {% if !hidden.is_empty() %}<div class="tight">{% for m in hidden %}{% call ui::hidden(m, true) %}{% endfor %}</div>{% endif %}
 <form class="stack-form" method="post" action="/ausblenden" style="margin-top:16px"><label class="hp-field">Stichwort<input name="words" required minlength="3" maxlength="120" placeholder="Kinderschminken"></label><div><button class="hp-btn" data-main>Überall ausblenden</button></div></form>

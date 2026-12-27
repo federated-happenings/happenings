@@ -1,5 +1,5 @@
 {% import "components/macros.html" as ui %}<!doctype html>
-<html lang="de" data-theme-setting="{{ page.theme }}"{% if page.theme == "tag" || page.theme == "nacht" %} data-theme="{{ page.theme }}"{% endif %} data-text="{{ page.text }}"{% if let Some(g) = page.guest %} class="guest" data-face="{{ page.face }}" style="--wall:{{ g.wall }};--paper:{{ g.surface }};--ink:{{ g.ink }};--ink-2:{{ g.ink_2 }};--on-ink:{{ g.wall }};--paste:{{ g.ink }};--on-paste:{{ g.wall }}"{% endif %}>
+<html lang="de" data-theme-setting="{{ page.theme }}"{% if page.theme == "tag" || page.theme == "nacht" %} data-theme="{{ page.theme }}"{% endif %} data-text="{{ page.text }}"{% if let Some(g) = page.guest %} class="guest" data-face="{{ page.face }}" style="--wall:{{ g.wall }};--paper:{{ g.surface }};--ink:{{ g.ink }};--ink-2:{{ g.ink_2 }};--on-ink:{{ g.wall }};--paste:{{ g.ink }};--on-paste:{{ g.wall }}"{% else if let Some((day, night)) = page.flood %} class="lit" style="--day:{{ day }};--night:{{ night }}"{% endif %}>
 <head>
 <meta charset="utf-8">
 <title>{{ page.title }} – happenings</title>
@@ -7,8 +7,8 @@
 <meta name="color-scheme" content="light dark">
 {% if let Some(g) = page.guest %}<meta name="theme-color" content="{{ g.wall }}">
 {% else if page.theme == "nacht" %}<meta name="theme-color" content="#161818">
-{% else if page.theme == "tag" %}<meta name="theme-color" content="#d3d7d5">
-{% else %}<meta name="theme-color" content="#d3d7d5" media="(prefers-color-scheme: light)">
+{% else if page.theme == "tag" %}<meta name="theme-color" content="#f4f2ed">
+{% else %}<meta name="theme-color" content="#f4f2ed" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#161818" media="(prefers-color-scheme: dark)">
 {% endif %}<link rel="icon" href="/static/favicon.ico" sizes="16x16 32x32 48x48">
 <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
@@ -29,6 +29,8 @@
 <link rel="stylesheet" href="/static/happenings.css?v={{ page.version() }}">
 <link rel="stylesheet" href="/static/app.css?v={{ page.version() }}">
 <script src="/static/happenings.js?v={{ page.version() }}"></script>
+<script src="/static/glass.js?v={{ page.version() }}"></script>
+<script src="/static/motion.js?v={{ page.version() }}"></script>
 </head>
 <body>
 <a class="skip" href="#main">Zum Inhalt</a>
@@ -36,7 +38,7 @@
 <header class="bar">
   <a class="brand hp-n" href="/"><span id="mark" aria-hidden="true">{% include "components/mark.html" %}</span>happenings</a>
   <script src="/static/early.js?v={{ page.version() }}"></script>
-  {% if !page.bare %}<nav aria-label="Schnellzugriff"><a href="/neu" aria-label="Event hinzufügen">{% call ui::icon(page.icon("neu")) %}Neu</a><a href="/suche">{% call ui::icon(page.icon("suche")) %}Suche</a></nav>{% endif %}
+  {% if !page.bare %}<nav aria-label="Schnellzugriff"><a href="/neu" aria-label="Event hinzufügen"{% if page.nav == "neu" %} aria-current="page"{% endif %}>{% call ui::icon(page.icon("neu")) %}Neu</a><a href="/suche"{% if page.nav == "suche" %} aria-current="page"{% endif %}>{% call ui::icon(page.icon("suche")) %}Suche</a></nav>{% endif %}
 </header>
 {% if !page.bare %}
 <nav class="hp-nav tabs" aria-label="Hauptmenü">

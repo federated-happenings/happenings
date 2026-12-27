@@ -66,7 +66,12 @@ function column(svg,angle){
   g.innerHTML=POSTERS.map(function(p){return patch(p.a+angle,p.w,p.y,p.h,p.c)+(fine?p.i:[]).map(function(b){return patch(p.a+angle+b[0],b[1],p.y+b[2],b[3],p.c==="paper"?"ink":"on-stock")}).join("")}).join("");
 }
 function calm(){return matchMedia("(prefers-reduced-motion: reduce)").matches}
-/* opts.answer(ticket, value): lets a server decide. It returns a promise of the new element. */
+/* The holes of a row run over all its stubs. Once a stub moves it needs to know which are its own. */
+function punch(b){
+  var f=b.closest(".hp-stubs");if(!f)return;var w=f.clientWidth,p=w/Math.round(w/10);f.style.setProperty("--p",p+"px");
+  f.querySelectorAll(".hp-stub").forEach(function(s){s.style.setProperty("--at",-s.offsetLeft+"px")})}
+/* opts.tear(ticket, stub, value) may move the stub itself and says when the answer can go out.
+   opts.answer(ticket, value): lets a server decide. It returns a promise of the new element. */
 function wire(root,opts){
   root=root||document;opts=opts||{};
   root.addEventListener("submit",function(ev){if(ev.target.closest(".hp-ticket,.hp-line"))ev.preventDefault()});
@@ -76,31 +81,75 @@ function wire(root,opts){
     ev.preventDefault();
     var a=b.value,f=b.closest("form"),isLine=t.classList.contains("hp-line");
     var done=function(){
-      if(opts.answer){opts.answer(t,a).then(function(n){var g=n&&n.querySelector("form button");if(g)g.focus({preventScroll:true})},function(){delete t.dataset.busy;b.style.transform=b.style.visibility="";b.classList.remove("hp-torn");delete b.dataset.pulled});return}
+      if(opts.answer){opts.answer(t,a).then(function(n){var g=n&&!b.dataset.pulled&&n.querySelector("form button");if(g)g.focus({preventScroll:true})},function(){delete t.dataset.busy;t.classList.remove("hp-swipe","hp-settle","hp-loose");b.style.transform=b.style.clipPath=b.style.visibility=t.style.visibility="";b.classList.remove("hp-torn");if(window.Glass)Glass.crack(b,null);delete b.dataset.pulled});return}
       delete t.dataset.busy;t.dataset.answer=a;f.innerHTML=isLine?lineStub(a,t.dataset.title):stubs(a,t.dataset.title);var n=f.querySelector("button");if(n)n.focus({preventScroll:true});
       t.dispatchEvent(new CustomEvent("happenings:answer",{bubbles:true,detail:{answer:a}}))};
+    if(opts.tear&&a!=="open"&&!calm()&&b.animate&&(b.speed||!b.dataset.pulled)&&(a!=="maybe"||t.closest(".disc-poster"))){t.dataset.busy=1;punch(b);opts.tear(t,b,a).then(function(){t.style.zIndex="";done()});return}
     if(a==="open"||calm()||!b.animate||b.dataset.pulled){t.dataset.busy=1;t.style.zIndex="";done();return}
-    t.dataset.busy=1;t.style.zIndex=2;b.classList.add("hp-torn");
+    t.dataset.busy=1;t.style.zIndex=2;punch(b);b.classList.add("hp-torn");
     var hang=a==="maybe";
-    b.animate(hang?[{transform:"none"},{transform:"rotate(10deg)",offset:.7},{transform:"rotate(7deg)"}]:[{transform:"none",opacity:1},{transform:"rotate(9deg)",opacity:1,offset:.45},{transform:"translateY(90px) rotate(24deg)",opacity:0}],{duration:420,easing:"cubic-bezier(.6,0,.9,.4)"}).onfinish=function(){t.style.zIndex="";if(opts.answer&&!hang)b.style.visibility="hidden";done()};
+    b.animate(hang?[{transform:"none",easing:"steps(3)"},{transform:"rotate(9deg)",offset:.75},{transform:"rotate(7deg)"}]:[{transform:"none",opacity:1},{transform:"rotate(9deg)",opacity:1,offset:.45},{transform:"translateY(90px) rotate(24deg)",opacity:0}],{duration:hang?170:420,easing:hang?"linear":"cubic-bezier(.6,0,.9,.4)"}).onfinish=function(){t.style.zIndex="";if(opts.answer&&!hang)b.style.visibility="hidden";done()};
   });
 }
-/* Tear with the finger on A4 and A5: the stub resists for 40px, comes loose, follows, and counts when let go below. */
+/* Tear with the finger on A4 and A5: the pane does not bend. A crack runs along the holes while
+   the finger pulls, after 28px it breaks off, follows, and counts when let go below. */
 function pull(root){
   root=root||document;var s=null;
-  root.addEventListener("pointerdown",function(ev){var b=ev.target.closest(".hp-stub[name=answer]"),t=b&&b.closest(".hp-ticket");if(!t||t.dataset.size==="a6"||ev.button)return;s={b:b,x:ev.clientX,y:ev.clientY,id:ev.pointerId,free:false,t:t}});
+  root.addEventListener("pointerdown",function(ev){var b=ev.target.closest(".hp-stub[name=answer]"),t=b&&b.closest(".hp-ticket");if(!t||t.dataset.size==="a6"||ev.button)return;s={b:b,x:ev.clientX,y:ev.clientY,id:ev.pointerId,free:false,t:t,way:[]}});
   root.addEventListener("pointermove",function(ev){
-    if(!s||ev.pointerId!==s.id)return;var dx=ev.clientX-s.x,dy=ev.clientY-s.y,d=Math.hypot(dx,dy);if(d<6)return;
-    if(!s.moved){s.moved=true;try{s.b.setPointerCapture(s.id)}catch(e){}s.b.classList.add("hp-pull");s.t.style.zIndex=3}
-    if(!s.free&&d>40){s.free=true;if(navigator.vibrate)navigator.vibrate(12)}
-    if(s.free&&d<24)s.free=false;
-    var k=s.free?1:.3;s.b.style.transform="translate("+dx*k+"px,"+Math.max(-10,dy*k)+"px) rotate("+Math.max(-24,Math.min(24,dx*.08+(s.free?6:d*.12)))+"deg)"});
+    if(!s||ev.pointerId!==s.id)return;var dx=ev.clientX-s.x,dy=ev.clientY-s.y,d=Math.hypot(dx,dy);s.way.push([ev.timeStamp,ev.clientX,ev.clientY]);if(s.way.length>6)s.way.shift();if(d<6)return;
+    if(!s.moved){s.moved=true;try{s.b.setPointerCapture(s.id)}catch(e){}punch(s.b);s.b.classList.add("hp-pull");s.t.style.zIndex=3}
+    var M=window.Motion;
+    if(!s.free&&!s.crack&&M&&!M.calm())s.crack=M.crack(s.b);
+    if(s.crack)s.crack.to(d/28);
+    if(!s.free&&d>28){s.free=true;if(navigator.vibrate)navigator.vibrate(20);
+      if(s.crack){s.b.style.clipPath=s.crack.edge;s.crack.off();M.splinter(s.crack.box,s.b);s.off=s.crack;s.crack=null}}
+    if(s.free&&d<14){s.free=false;s.b.style.clipPath="";if(s.off){s.off.end();s.off=null}}
+    var k=s.free?1:0;s.b.style.transform="translate("+dx*k+"px,"+Math.max(-10,dy*k)+"px) rotate("+Math.max(-24,Math.min(24,dx*.08*k+(s.free?4:0)))+"deg)"});
   function end(ev){
-    if(!s||ev.pointerId!==s.id)return;var q=s;s=null;if(!q.moved)return;
-    q.b.classList.remove("hp-pull");
-    var stop=function(e){e.stopPropagation();e.preventDefault()};q.b.addEventListener("click",stop,{capture:true,once:true});setTimeout(function(){q.b.removeEventListener("click",stop,true)},60);
-    if(q.free&&ev.type==="pointerup"){q.b.dataset.pulled=1;setTimeout(function(){q.b.click()},70)}else{q.b.style.transform="";q.t.style.zIndex=""}}
+    if(!s||ev.pointerId!==s.id)return;var q=s;s=null;if(q.crack)q.crack.end();if(!q.moved)return;if(q.off&&!(q.free&&ev.type==="pointerup"))q.off.end();
+    var stop=function(e){if(e.isTrusted){e.stopPropagation();e.preventDefault()}};q.b.addEventListener("click",stop,true);setTimeout(function(){q.b.removeEventListener("click",stop,true)},60);
+    if(q.free&&ev.type==="pointerup"){
+      /* It keeps the speed of the hand, in pixels a second. */
+      var w=q.way[0]||[0,0,0],time=Math.max(16,ev.timeStamp-w[0])/1000;q.b.speed={x:(ev.clientX-w[1])/time,y:(ev.clientY-w[2])/time};
+      q.b.dataset.pulled=1;setTimeout(function(){q.b.click();q.b.classList.remove("hp-pull")},calm()?70:0)}
+    else{
+      var rest=function(){q.b.classList.remove("hp-pull");q.t.style.zIndex=""},from=q.b.style.transform;q.b.style.transform=q.b.style.clipPath="";
+      if(calm()||!q.b.animate)rest();else q.b.animate([{transform:from},{transform:"none"}],{duration:110,easing:"cubic-bezier(.2,.7,.3,1)"}).onfinish=rest}}
   root.addEventListener("pointerup",end);root.addEventListener("pointercancel",end);
 }
-window.Happenings={pull:pull,column:column,ink:ink,contrast:ratio,ticket:ticket,line:line,stubs:stubs,pictogram:pic,fit:fit,stocks:S,pictograms:P,wire:wire};
+/* Rows are answered by swiping. To the right: maybe, further: yes. To the left: no. The buttons
+   in the row do the same, so nobody has to know this. */
+function swipe(root,done){
+  var s=null;
+  function would(dx,w){return dx>w*.42?"yes":dx>w*.17?"maybe":dx<-w*.25?"no":""}
+  root.addEventListener("pointerdown",function(ev){
+    var t=ev.target.closest(".hp-line");if(!t||ev.pointerType==="mouse"||!ev.isPrimary||t.dataset.busy||!t.querySelector("button[value=yes]"))return;
+    s={t:t,x:ev.clientX,y:ev.clientY,id:ev.pointerId,w:Math.min(t.offsetWidth,420)};
+  });
+  root.addEventListener("pointermove",function(ev){
+    if(!s||ev.pointerId!==s.id)return;
+    var dx=ev.clientX-s.x,dy=ev.clientY-s.y,t=s.t;
+    if(!s.on){
+      if(Math.abs(dx)<10)return;if(Math.abs(dy)>Math.abs(dx)){s=null;return}
+      s.on=true;t.dataset.held=1;try{t.setPointerCapture(s.id)}catch(e){}t.classList.remove("hp-settle","hp-home");t.classList.add("hp-swipe");
+    }
+    var a=would(dx,s.w);
+    if(a!==s.a){s.a=a;t.classList.toggle("hp-loose",!!a);t.dataset.would=a;if(a&&navigator.vibrate)navigator.vibrate(12)}
+    t.dataset.side=dx<0?"left":"right";t.dataset.say=L[a||(dx<0?"no":"maybe")];
+    t.style.setProperty("--dx",dx+"px");
+  });
+  function end(ev){
+    if(!s||ev.pointerId!==s.id)return;var q=s,t=s.t;s=null;if(!q.on)return;delete t.dataset.held;
+    var stop=function(e){if(e.isTrusted){e.stopPropagation();e.preventDefault()}};t.addEventListener("click",stop,true);setTimeout(function(){t.removeEventListener("click",stop,true)},60);
+    var a=ev.type==="pointerup"&&q.a;t.classList.add("hp-settle");t.classList.toggle("hp-home",!a);
+    t.style.setProperty("--dx",a?(a==="no"?-1:1)*t.offsetWidth+"px":"0px");
+    setTimeout(function(){
+      if(!a){if(!t.dataset.busy&&!t.dataset.held)t.classList.remove("hp-swipe","hp-settle","hp-loose","hp-home");return}
+      var b=t.querySelector("button[value="+a+"]");if(b){b.dataset.pulled=1;b.click();if(done)done()}
+    },calm()?0:a?150:130);
+  }
+  root.addEventListener("pointerup",end);root.addEventListener("pointercancel",end);
+}
+window.Happenings={pull:pull,swipe:swipe,column:column,ink:ink,contrast:ratio,ticket:ticket,line:line,stubs:stubs,pictogram:pic,fit:fit,stocks:S,pictograms:P,wire:wire};
 })();

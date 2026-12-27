@@ -1,36 +1,30 @@
 {% extends "layout.html" %}
 {% import "components/macros.html" as ui %}
 {% block main %}
-<div class="withaside"><div>
 {% if !places.is_empty() %}<div style="margin-bottom:12px">{% call ui::chips(places, "Stadt") %}</div>{% endif %}
 {% for (id, title, when) in sales %}<p class="strip"><span>{{ title }}: {{ when }}</span><a href="/event/{{ id }}#vorverkauf">Ansehen</a></p>{% endfor %}
 {% if let Some(place) = lost %}<p class="strip"><span>„{{ place }}“ steht nicht auf der Karte. Deshalb können Events fehlen.</span><a href="/einstellungen/ort">Ändern</a></p>{% endif %}
-<div class="hero"><div>
-  <h1>{{ heading }}</h1>
-  <div class="sub"><p class="b">{{ summary }}</p>
+<div class="hero">
+  <div class="top"><h1>{{ heading }}</h1>
     <div class="view" role="group" aria-label="Ansicht"><a class="hp-tog" href="{{ wall_href }}" data-swap{% if !list && calendar.is_none() %} aria-current="true"{% endif %}>Wand</a><a class="hp-tog" href="{{ list_href }}" data-swap{% if list %} aria-current="true"{% endif %}>Liste</a><a class="hp-tog" href="{{ calendar_href }}" data-swap{% if calendar.is_some() %} aria-current="true"{% endif %}>Kalender</a></div>
-  </div></div>
+    <p class="b">{{ summary }}</p></div>
   <div class="stackbox{% if calendar.is_some() %} jump{% endif %}">{{ stack }}</div>
+  <div class="filters">{% if let Some(c) = calendar %}<nav class="hp-togs" id="monate" aria-label="Monate">{% for m in c.months %}<a class="hp-tog" href="{{ m.href() }}" data-day>{% if loop.first %}Heute{% else %}{{ m.name }}{% endif %}</a>{% endfor %}</nav>{% else if !when.is_empty() %}{% call ui::chips(when, "Wann") %}{% endif %}
+  {% call ui::chips(what, "Was") %}
+  {% if let Some(href) = clear %}<a class="crumb" href="{{ href }}" data-swap>Filter löschen</a>{% endif %}</div>
 </div>
-{% if let Some(c) = calendar %}<nav class="hp-togs" id="monate" aria-label="Monate">{% for m in c.months %}<a class="hp-tog" href="{{ m.href() }}" data-day>{% if loop.first %}Heute{% else %}{{ m.name }}{% endif %}</a>{% endfor %}</nav>{% else if !when.is_empty() %}{% call ui::chips(when, "Wann") %}{% endif %}
-<div style="height:0"></div>
-{% call ui::chips(what, "Was") %}
-{% if let Some(href) = clear %}<p class="b res"><a class="crumb" href="{{ href }}" data-swap>Filter löschen</a></p>{% else %}<div style="height:14px"></div>{% endif %}
 {% if nothing %}
   {% if empty_house %}
   <p class="lead">Hier hängt noch nichts. <a href="/orte/neu">Füge einen Ort hinzu</a>, dann wird er gleich gelesen.</p>
   {% else %}
-  <p class="lead">Hier hängt gerade nichts. <a href="/einstellungen/ort">Vergrößere den Umkreis</a> oder <a href="/orte">folge einem Ort</a>.</p>
+  <p class="lead">Hier hängt gerade nichts Neues. <a href="/einstellungen/ort">Vergrößere den Umkreis</a> oder <a href="/orte">folge einem Ort</a>.</p>
   {% endif %}
-{% elif list %}{% call ui::lines(lines) %}
+{% elif list %}{% call ui::days(lines) %}
 {% else if calendar.is_none() %}{% call ui::wall(tickets) %}{% endif %}
 {% if let Some(c) = calendar %}{{ c }}{% endif %}
 {% if !trouble.is_empty() %}<div style="margin-top:32px">{% for (id, name) in trouble %}<p class="strip"><span>{{ name }} lässt sich gerade nicht lesen</span><a href="/ort/{{ id }}#quelle">Ansehen</a></p>{% endfor %}</div>{% endif %}
 {% if !trips.is_empty() %}<h2 id="reise">Lohnt die Reise</h2><div class="tight">{% for (id, head, at, why) in trips %}<a class="row" href="/event/{{ id }}"><div><b>{{ head }}</b><small>{{ at }}. {{ why }}</small></div></a>{% endfor %}</div>{% endif %}
-{% if !rest.is_empty() %}<h2>Außerdem</h2>{% call ui::lines(rest) %}{% endif %}
-{% if let Some((href, n)) = more %}<p style="margin-top:12px"><a class="hp-btn" href="{{ href }}" data-swap>Mehr zeigen, noch {{ n }}</a></p>{% endif %}
+{% if !rest.is_empty() %}<h2>Außerdem</h2>{% call ui::days(rest) %}{% endif %}
+{% if let Some((href, n)) = more %}<p style="margin-top:12px"><a class="hp-btn" href="{{ href }}" data-swap data-more>Mehr zeigen, noch {{ n }}</a></p>{% endif %}
 {% if !running.is_empty() %}<h2>Läuft gerade</h2>{% call ui::lines(running) %}{% endif %}
-</div>
-<aside><h2>Dabei</h2>{% if next.is_empty() %}<p class="p">Noch nichts abgerissen.</p>{% else %}<ol class="hp-eve">{% for l in next %}<li><a class="hp-own" href="/event/{{ l.p.id }}"><span style="font-size:23px">{{ l.p.date }}</span><div><b>{{ l.p.first(2) }}</b><small>{{ l.p.time }} {{ l.p.place() }}</small></div></a></li>{% endfor %}</ol>{% endif %}</aside>
-</div>
 {% endblock %}

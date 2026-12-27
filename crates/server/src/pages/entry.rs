@@ -363,7 +363,7 @@ impl EntryPage {
             drafts.push(Draft::default());
         }
         Ok(EntryPage {
-            page: Page::new("Event hinzufügen", "aktuell", &person).back("/", "Aktuell"),
+            page: Page::new("Event hinzufügen", "neu", &person).back("/", "Aktuell"),
             several: drafts.len() > 1,
             going: drafts.len() == 1,
             drafts,

@@ -1,6 +1,6 @@
 //! The wall, the list, discovering one by one, and search.
 
-use super::events::{told, Facts, Told};
+use super::back::Back;
 use super::{html, slug, Page};
 use crate::auth::Me;
 use crate::error::Result;
@@ -13,7 +13,7 @@ use askama::Template;
 use axum::extract::{Query, State};
 use axum::response::{Html, IntoResponse, Redirect, Response};
 use chrono::{Datelike, Days, NaiveDate, Utc};
-use happenings_core::{Answer, Stock};
+use happenings_core::{Answer, SchemaType, Stock};
 use happenings_store::{EventRow, Venue};
 use serde::Deserialize;
 
@@ -223,7 +223,6 @@ struct WallPage {
     lines: Vec<Line>,
     rest: Vec<Line>,
     running: Vec<Line>,
-    next: Vec<Line>,
     trouble: Vec<(String, String)>,
     /// Address and number of the rows not shown.
     more: Option<(String, usize)>,
@@ -362,7 +361,12 @@ pub async fn wall(
         .filter(|e| {
             filter.day_fits(day(e), today)
                 && filter.kind_fits(e)
-                && person.answer(e.id) != Answer::No
+                && match person.answer(e.id) {
+                    Answer::Open => true,
+                    Answer::No => false,
+                    // Decided, so it is under "Dabei". Only the calendar shows what lies around it.
+                    Answer::Yes | Answer::Maybe => filter.calendar(),
+                }
         })
         .collect();
     let none_fits = fits.is_empty();
@@ -387,7 +391,11 @@ pub async fn wall(
         (Vec::new(), Vec::new())
     } else {
         let (off, on): (Vec<&EventRow>, Vec<&EventRow>) = fits.iter().partition(|e| e.cancelled());
-        let (tickets, mut rest) = show.wall(show.ranked(on));
+        let fresh = show.fresh();
+        let (mut tickets, mut rest) = show.wall(show.news_first(show.ranked(on), &fresh));
+        for t in &mut tickets {
+            t.p.fresh = fresh.contains(&t.p.id);
+        }
         rest.extend(off);
         (tickets, rest)
     };
@@ -397,7 +405,7 @@ pub async fn wall(
         ("", "Alles", "Alles"),
         ("heute", "Heute", "Heute"),
         ("wochenende", "Wochenende", "Dieses Wochenende"),
-        ("naechstes", "Nächstes", "Nächstes Wochenende"),
+        ("naechstes", "Nächstes WE", "Nächstes Wochenende"),
     ]
     .into_iter()
     .map(|(key, label, long)| Chip {
@@ -423,7 +431,7 @@ pub async fn wall(
         .collect();
     what.push(Chip {
         href: filter.with(|f| f.frei = if f.frei.is_some() { None } else { Some(1) }),
-        label: "frei".into(),
+        label: "Frei".into(),
         long: "frei oder mit Hut".into(),
         on: filter.frei.is_some(),
         dot: "",
@@ -448,12 +456,8 @@ pub async fn wall(
     } else {
         Vec::new()
     };
-    let mine = world
-        .events
-        .iter()
-        .filter(|e| person.answer(e.id) == Answer::Yes && !e.cancelled());
     let running = runs.into_iter().filter(|e| {
-        filter.tag.is_none() && filter.kind_fits(e) && person.answer(e.id) != Answer::No
+        filter.tag.is_none() && filter.kind_fits(e) && person.answer(e.id) == Answer::Open
     });
     let places = places(&person, &filter.stadt, today, |stadt| {
         Filter {
@@ -498,7 +502,7 @@ pub async fn wall(
         let href = filter.with(|f| f.zeilen = Some(rows + 2 * ROWS));
         (href, listed.len() - rows)
     });
-    let shown = show.lines(listed.into_iter().take(rows));
+    let shown = show.by_day(listed.into_iter().take(rows));
     let (lines, rest) = if filter.list() {
         (shown, Vec::new())
     } else {
@@ -506,7 +510,14 @@ pub async fn wall(
     };
 
     let page = WallPage {
-        page: Page::new("Aktuell", "aktuell", &person),
+        page: Page::new("Aktuell", "aktuell", &person).lit(
+            &person,
+            tickets
+                .first()
+                .map(|t| &t.p)
+                .or(lines.first().map(|l| &l.p))
+                .and_then(|p| p.paper()),
+        ),
         heading: match &city {
             Some(c) => c.name.clone(),
             None if home(&person).is_empty() => "Aktuell".into(),
@@ -548,7 +559,6 @@ pub async fn wall(
         rest,
         more,
         running: show.lines(running.take(ROWS)),
-        next: show.lines(mine.take(4)),
         trouble,
         empty_house: world.events.is_empty(),
     };
@@ -562,10 +572,7 @@ struct DiscoverPage {
     left: String,
     ticket: Option<Ticket>,
     flipped: bool,
-    told: Told,
-    facts: Facts,
-    /// Who plays: id, name, followed.
-    artists: Vec<(i64, String, bool)>,
+    back: Back,
     /// The next best sheets.
     next: Vec<Ticket>,
 }
@@ -600,7 +607,7 @@ pub async fn discover(
         })
         .collect();
     let left = count(open.len(), "Plakat", "Plakate");
-    let ranked = show.ranked(open);
+    let ranked = show.news_first(show.ranked(open), &show.fresh());
     // Turning a poster over must not deal the next one.
     let event = flip
         .rueckseite
@@ -614,22 +621,18 @@ pub async fn discover(
         .take(4)
         .map(|e| show.ticket(e, Size::A6))
         .collect();
-    let (about, facts, artists) = match event {
-        Some(e) => (
-            told(&app, e).await?,
-            Facts::of(e, app.config.tz),
-            person.artists(e),
-        ),
-        None => (Told::default(), Facts(Vec::new()), Vec::new()),
+    let back = match event {
+        Some(e) => Back::of(&app, &show, e).await?,
+        None => Back::default(),
     };
+    let ticket = event.map(|e| show.ticket(e, Size::A4));
     html(&DiscoverPage {
-        page: Page::new("Entdecken", "entdecken", &person),
+        page: Page::new("Entdecken", "entdecken", &person)
+            .lit(&person, ticket.as_ref().and_then(|t| t.p.paper())),
         left,
-        ticket: event.map(|e| show.ticket(e, Size::A4)),
+        ticket,
         flipped,
-        told: about,
-        facts,
-        artists,
+        back,
         next,
     })
 }
@@ -649,6 +652,9 @@ struct SearchPage {
     venues: Vec<Venue>,
     lines: Vec<Line>,
     found: String,
+    /// Kinds of events to start with, while nothing is typed.
+    /// Name, stock and pictogram.
+    kinds: Vec<(&'static str, &'static str, &'static str)>,
 }
 
 pub async fn search(
@@ -706,11 +712,28 @@ pub async fn search(
     artists.truncate(ROWS);
     venues.truncate(ROWS);
     html(&SearchPage {
-        page: Page::new("Suche", "aktuell", &person),
+        page: Page::new("Suche", "suche", &person),
         found: if found > lines.len() {
             format!("Die nächsten {} von {found} Events", lines.len())
         } else {
             count(found, "Event", "Events")
+        },
+        kinds: if q.is_empty() {
+            let mut kinds: Vec<_> = world
+                .events
+                .iter()
+                .filter(|e| e.kind() != SchemaType::Event)
+                .map(|e| {
+                    let k = e.kind();
+                    let stock = k.stock().map_or("", |s| s.as_str());
+                    (labels::kind(k), stock, labels::icon(k))
+                })
+                .collect();
+            kinds.sort_unstable_by_key(|k| (k.1, k.0));
+            kinds.dedup();
+            kinds
+        } else {
+            Vec::new()
         },
         q: s.q.trim().to_owned(),
         artists,

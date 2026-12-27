@@ -49,7 +49,7 @@ async fn a_private_event_is_seen_by_one_person_only() {
     let page = ben.open(&to).await.body;
     assert!(page.contains("Nur du siehst dieses Event") && page.contains("Luisenstr. 3"));
     assert!(page.contains("Mit Onkel Otto"), "a guest is no artist");
-    for path in ["/", "/dabei", "/suche?q=mia"] {
+    for path in ["/?ansicht=kalender", "/dabei", "/suche?q=mia"] {
         assert!(
             ben.open(path).await.body.contains("Geburtstag von Mia"),
             "{path}"

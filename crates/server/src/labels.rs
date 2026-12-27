@@ -1,7 +1,7 @@
 //! German words and pictograms for things the core only knows by their schema.org name.
 
 use crate::progress::Step;
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use chrono_tz::Tz;
 use happenings_core::look::Face;
 use happenings_core::scoring::Cause;
@@ -63,9 +63,9 @@ pub fn stock(s: Stock) -> &'static str {
 
 pub fn distance(km: f64) -> String {
     if km < 10.0 {
-        format!("{km:.1} km").replace('.', ",")
+        format!("{km:.1}\u{a0}km").replace('.', ",")
     } else {
-        format!("{km:.0} km")
+        format!("{km:.0}\u{a0}km")
     }
 }
 
@@ -91,10 +91,39 @@ pub fn sale(s: &Sale, now: DateTime<Utc>, tz: Tz) -> String {
     }
 }
 
+/// How far away a day is.
+pub fn until(day: NaiveDate, today: NaiveDate) -> String {
+    match (day - today).num_days() {
+        ..0 => "Läuft".into(),
+        0 => "Heute".into(),
+        1 => "Morgen".into(),
+        n @ 2..=20 => format!("In {n} Tagen"),
+        n @ 21..=90 => format!("In {} Wochen", n / 7),
+        n => format!("In {} Monaten", n / 30),
+    }
+}
+
+/// Address of a map with the way there.
+pub fn route(venue: &happenings_store::Venue) -> Option<String> {
+    let p = venue.point()?;
+    let (lat, lon) = (p.lat, p.lon);
+    Some(format!(
+        "https://www.openstreetmap.org/directions?to={lat},{lon}"
+    ))
+}
+
+/// A name may bring its own full stop: "Café Ada INSEL e.V."
+fn ended(words: String) -> String {
+    match words.ends_with('.') {
+        true => words,
+        false => words + ".",
+    }
+}
+
 pub fn cause(c: &Cause, kind: SchemaType) -> String {
     match c {
-        Cause::FollowsArtist(name) => format!("Du folgst {name}."),
-        Cause::FollowsVenue(name) => format!("Du folgst {name}."),
+        Cause::FollowsArtist(name) => ended(format!("Du folgst {name}")),
+        Cause::FollowsVenue(name) => ended(format!("Du folgst {name}")),
         Cause::SawArtist(name) => format!("Du hast {name} schon gesehen."),
         Cause::LikedHere(name) => format!("Bei {name} hat dir schon eine Ausstellung gefallen."),
         Cause::LikesKind(n) if *n > 0 => format!("Du sagst oft Ja zu: {}.", self::kind(kind)),
@@ -218,12 +247,18 @@ pub fn sign(key: &str) -> &'static str {
         "einstellungen" => "M3 5h9V3h5v2h4v3h-4v2h-5V8H3ZM3 16h4v-2h5v2h9v3h-9v2H7v-2H3Z",
         "suche" => "M10 2a8 8 0 1 0 4.9 14.3l5 5l2.1-2.1l-5-5A8 8 0 0 0 10 2ZM10 5a5 5 0 1 1 0 10a5 5 0 1 1 0-10Z",
         "neu" => "M9.5 3h5v6.5H21v5h-6.5V21h-5v-6.5H3v-5h6.5Z",
+        "website" => "M4 3h7v3H6v12h12v-5h3v8H3V3ZM14 3h7v7h-3V8.1l-7 7L8.9 13l7-7H14Z",
+        "teilen" => "M12 2l6 6l-2.1 2.1L13.5 7.7V16h-3V7.7L8.100 10.1L6 8ZM4 12h3v7h10v-7h3v10H4Z",
+        "bild" => "M3 3h18v18H3ZM6 6v9l4-4l3 3l2-2l3 3V6ZM14.500 7.500h2v2h-2Z",
         "leiste" => "M3 4h18v16H3ZM10 7v10h8V7Z",
         "konto" => "M12 2a5 5 0 1 0 0 10a5 5 0 1 0 0-10ZM3 22c0-5 3.5-8 9-8s9 3 9 8Z",
         "ansicht" => "M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20ZM12 5v14a7 7 0 0 0 0-14Z",
         "kalender" => "M3 4h4V2h3v2h4V2h3v2h4v17H3ZM6 10v8h12v-8Z",
         "folgst" => "M12 21.5L2.9 12.2A5.6 5.6 0 0 1 12 5.7A5.6 5.6 0 0 1 21.1 12.2Z",
         "ausgeblendet" => "M4.1 2L22 19.9L19.9 22L2 4.1ZM12 5c5 0 8.5 3.5 10 7c-.6 1.4-1.5 2.7-2.7 3.9L8.7 5.5C9.7 5.2 10.8 5 12 5ZM4.7 8.1L15.3 18.5C14.3 18.8 13.2 19 12 19c-5 0-8.5-3.5-10-7c.6-1.4 1.5-2.7 2.7-3.9Z",
+        "agenten" => "M10.500 2h3v3H20v13h-6l-2 4l-2-4H4V5h6.500ZM7.500 9v4h3V9ZM13.500 9v4h3V9Z",
+        "netzwerk" => "M2 3h8v8H7.500v4.500H14V13h8v8h-8v-2.500H4.500V11H2Z",
+        "plugins" => "M8 2h3v5h2V2h3v5h4v6a6 6 0 0 1-6 6v3h-4v-3a6 6 0 0 1-6-6V7h4Z",
         "app" => "M6 2h12v20H6ZM8.5 5v11h7V5ZM10.5 18v2h3v-2Z",
         "betreiben" => "M3 3h18v8H3ZM3 13h18v8H3ZM6 6v2h2V6ZM6 16v2h2v-2ZM11 6v2h7V6ZM11 16v2h7v-2Z",
         _ => "",

@@ -1,20 +1,19 @@
 {% extends "layout.html" %}
 {% import "components/macros.html" as ui %}
+{% macro source(s) %}<a class="row" href="/ort/{{ s.venue }}#quelle"><div><b>{{ s.name }}</b><small>{{ s.how }}</small></div><small>{% if s.trouble %}klemmt: {% endif %}{{ s.state }}</small></a>{% endmacro %}
 {% block main %}
 <div class="narrow"><h1 class="m">Betreiben</h1>
 <p class="p" style="margin-bottom:16px">Für die Person, die diese Instanz betreut. Wer nur ausgehen will, braucht das nie.</p>
 {% for w in warnings %}<p class="strip"><span>{{ w }}</span></p>{% endfor %}
-<h2>Menschen</h2>
-<div class="tight"><a class="row" href="/mitglieder"><div><b>Mitglieder</b><small>{{ people }} hier. Einladen, Rollen, persönliche Links.</small></div></a></div>
-<h2>Netzwerk</h2>
-<div class="tight"><a class="row" href="/netzwerk"><div><b>Andere Instanzen</b><small>Du folgst {{ peers }}. Teilen ist {% if sharing %}an{% else %}aus{% endif %}.</small></div></a></div>
-<h2>Agenten</h2>
-<div class="tight"><a class="row" href="/agenten"><div><b>Orte ohne Feed lesen</b><small>{% if let Some(m) = model %}{{ m }} liest mit.{% else %}Kein Sprachmodell eingerichtet.{% endif %}{% if waiting > 0 %} {{ waiting }} {% if waiting == 1 %}Ort wartet{% else %}Orte warten{% endif %}.{% endif %}</small></div></a></div>
-<h2>Plugins</h2>
-<div class="tight"><a class="row" href="/plugins"><div><b>Etwas dazusagen lassen</b><small>{% if plugins == 0 %}Keine installiert.{% else %}{{ plugins }} installiert.{% endif %}</small></div></a></div>
+<div class="tight"><a class="row pic" href="/mitglieder">{% call ui::icon(page.icon("konto")) %}<div><b>Mitglieder</b><small>{{ people }} hier. Einladen, Rollen, persönliche Links.</small></div></a>
+<a class="row pic" href="/agenten">{% call ui::icon(page.icon("agenten")) %}<div><b>Agenten und Sprachmodell</b><small>{% if let Some(m) = model %}{{ m }} liest mit.{% else %}Kein Sprachmodell eingerichtet.{% endif %}{% if waiting > 0 %} {{ waiting }} {% if waiting == 1 %}Ort wartet{% else %}Orte warten{% endif %}.{% endif %}</small></div></a>
+<a class="row pic" href="/jobs">{% call ui::icon(page.icon("jobs")) %}<div><b>Jobs</b><small>Was gerade gelesen wird, was wartet und was klemmt.</small></div></a>
+<a class="row pic" href="/netzwerk">{% call ui::icon(page.icon("netzwerk")) %}<div><b>Netzwerk</b><small>Du folgst {{ peers }}. Teilen ist {% if sharing %}an{% else %}aus{% endif %}.</small></div></a>
+<a class="row pic" href="/plugins">{% call ui::icon(page.icon("plugins")) %}<div><b>Plugins</b><small>{% if plugins == 0 %}Keine installiert.{% else %}{{ plugins }} installiert.{% endif %}</small></div></a></div>
 <h2>Quellen</h2>
-{% if sources.is_empty() %}<p class="p">Noch keine. <a href="/orte/neu">Ort hinzufügen</a></p>{% endif %}
-<div class="tight">{% for s in sources %}<a class="row" href="/ort/{{ s.venue }}#quelle"><div><b>{{ s.name }}</b><small>{{ s.how }}</small></div><small>{% if s.trouble %}klemmt: {% endif %}{{ s.state }}</small></a>{% endfor %}</div>
+{% if sources.is_empty() %}<p class="p">Noch keine. <a href="/orte/neu">Ort hinzufügen</a></p>{% else %}
+<div class="tight">{% for s in sources %}{% if s.trouble %}{% call source(s) %}{% endif %}{% endfor %}</div>
+<details class="fold"><summary>{% if self.stuck() %}Alle{% else %}Alles wird gelesen,{% endif %} {{ sources.len() }} {% if sources.len() == 1 %}Quelle{% else %}Quellen{% endif %}</summary><div class="tight">{% for s in sources %}{% call source(s) %}{% endfor %}</div></details>{% endif %}
 <h2>Kalender-Mail</h2>
 <p class="p">{% if mail && replies %}Einladungen gehen raus, Antworten kommen zurück.{% elif mail %}Einladungen gehen raus. Antworten brauchen HAPPENINGS_IMAP_URL.{% else %}Aus. Dafür braucht die Instanz ein Postfach (HAPPENINGS_SMTP_URL). Kalender-Feeds gehen auch ohne.{% endif %}</p>
 <h2>Doppelte</h2>

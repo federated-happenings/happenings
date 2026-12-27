@@ -12,12 +12,6 @@
 <h2>Oder von Hand</h2>{% endif %}{% endif %}
 <form class="stack-form" method="post" action="{% if let Some(id) = edit %}/event/{{ id }}/bearbeiten{% else %}/neu{% endif %}">
 <input type="hidden" name="model" value="{{ filled_by }}">
-<fieldset class="choice"><legend>Wer sieht es?</legend>
-<label><input type="radio" name="wer" value="ich"{% if who == "ich" %} checked{% endif %}><span>Nur ich</span></label>
-{% if curator %}<label><input type="radio" name="wer" value="hier"{% if who == "hier" %} checked{% endif %}><span>Alle hier</span></label>
-<label><input type="radio" name="wer" value="alle"{% if who == "alle" %} checked{% endif %}><span>Öffentlich</span></label>{% endif %}</fieldset>
-{% if curator %}<p class="hint">Alle hier sind die Leute auf dieser Instanz. Öffentliche Events gehen auch an den Index, wenn du teilst.</p>{% endif %}
-{% if edit.is_none() %}<label class="check"><input type="checkbox" name="dabei" value="1"{% if going %} checked{% endif %}><span>Ich bin dabei</span></label>{% else %}<label class="check"><input type="checkbox" name="abgesagt" value="1"{% if cancelled %} checked{% endif %}><span>Abgesagt</span></label>{% endif %}
 {% for d in drafts %}<fieldset class="entry"><legend class="hp-sr">Event {{ loop.index }}</legend>
 <label class="hp-field">Was<input name="title" value="{{ d.title }}" maxlength="200" placeholder="Geburtstag, Konzert, Ausstellung" required></label>
 {% if several %}<label class="check"><input type="checkbox" name="take" value="1"{% if d.take %} checked{% endif %}><span>Eintragen</span></label>{% endif %}
@@ -33,6 +27,12 @@
 <label class="hp-field">Website<input name="url" value="{{ d.url }}" inputmode="url" autocapitalize="off" autocorrect="off"></label>
 <label class="hp-field">Tickets<input name="ticket_url" value="{{ d.ticket_url }}" inputmode="url" autocapitalize="off" autocorrect="off"></label>
 <fieldset class="gap plain"><legend>Wann beginnt der Vorverkauf?</legend>{% for r in d.rounds() %}<div class="fields three"><label class="hp-field">Tag<input type="date" name="sale_date" value="{{ r.date }}"></label><label class="hp-field">Uhr<input type="time" name="sale_time" value="{{ r.time }}"></label><label class="hp-field">Was<input name="sale_label" value="{{ r.label }}" maxlength="80" placeholder="{{ loop.index }}. Runde, Verlosung"></label></div>{% endfor %}</fieldset></div></details></fieldset>{% endfor %}
+<fieldset class="choice"><legend>Wer sieht es?</legend>
+<label><input type="radio" name="wer" value="ich"{% if who == "ich" %} checked{% endif %}><span>Nur ich</span></label>
+{% if curator %}<label><input type="radio" name="wer" value="hier"{% if who == "hier" %} checked{% endif %}><span>Alle hier</span></label>
+<label><input type="radio" name="wer" value="alle"{% if who == "alle" %} checked{% endif %}><span>Öffentlich</span></label>{% endif %}</fieldset>
+{% if curator %}<p class="hint">Alle hier sind die Leute auf dieser Instanz. Öffentliche Events gehen auch an den Index, wenn du teilst.</p>{% endif %}
+{% if edit.is_none() %}<label class="check"><input type="checkbox" name="dabei" value="1"{% if going %} checked{% endif %}><span>Ich bin dabei</span></label>{% else %}<label class="check"><input type="checkbox" name="abgesagt" value="1"{% if cancelled %} checked{% endif %}><span>Abgesagt</span></label>{% endif %}
 <datalist id="orte">{% for v in venues %}<option value="{{ v }}">{% endfor %}</datalist>
 <div><button class="hp-btn" data-main data-wait="Moment">{% if edit.is_some() %}Speichern{% else %}Eintragen{% endif %}</button></div></form>
 {% if let Some(id) = edit %}<details style="margin-top:24px"><summary>Event löschen</summary><p class="p" style="margin-bottom:12px">Es verschwindet für alle, die es sehen.</p><form method="post" action="/event/{{ id }}/loeschen"><button class="hp-btn">Endgültig löschen</button></form></details>{% endif %}

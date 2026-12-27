@@ -1,8 +1,14 @@
-{# What there is to know about the event on the sheet. Needs `t` (Ticket), `told`, `facts` and `artists`. #}
+{# The back of a poster: what helps to decide. Needs `t` (Ticket) and `back` (Back). #}
 <h2 lang="de">{{ t.p.title }}</h2>
-{% if !told.genres.is_empty() %}<p class="b">{{ told.genres }}</p>{% endif %}
-{% if !artists.is_empty() %}<div class="tight">{% for (id, name, on) in artists %}<div class="row"><a href="/kuenstler/{{ id }}"><b>{{ name }}</b></a>{% call ui::follow("kuenstler", id, *on) %}</div>{% endfor %}</div>{% endif %}
-{% if let Some(text) = told.text %}<p class="told">{{ text }}</p>{% endif %}
-{% if !facts.0.is_empty() %}<div class="facts">{% for (label, value) in facts.0 %}<div><small>{{ label }}</small><b>{{ value }}</b></div>{% endfor %}</div>{% endif %}
-<p class="b">{{ t.p.venue }}{% if !t.p.distance.is_empty() %}, {{ t.p.distance }}{% endif %}</p>
-<p><a class="crumb" href="/event/{{ t.p.id }}">Alle Angaben</a></p>
+{% call ui::kinds(t.p, back.genres) %}
+<div class="facts{% if back.known %} phone{% endif %}"><div><small>{{ back.day.0 }}</small><b>{{ back.day.1 }}</b></div>{% for (label, value) in back.facts.0 %}<div><small>{{ label }}</small><b>{{ value }}</b></div>{% endfor %}</div>
+{% for (when, note) in back.sales %}<p class="strip"><span>Vorverkauf: {{ when }}{% if let Some(n) = note %}, {{ n }}{% endif %}</span></p>{% endfor %}
+{% if !back.same_day.is_empty() %}<h3>An dem Tag hast du schon was</h3>{% call ui::lines(back.same_day) %}{% endif %}
+{% if let Some(text) = back.text %}<p class="told">{{ text }}</p>{% endif %}
+{% if back.tickets.is_some() || back.website.is_some() %}<div class="flex">{% if let Some(url) = back.tickets %}<a class="hp-btn" href="{{ url }}" rel="noopener noreferrer">Tickets</a>{% endif %}{% if let Some(url) = back.website %}<a class="hp-btn" href="{{ url }}" rel="noopener noreferrer">Website</a>{% endif %}</div>{% endif %}
+{% if !back.acts.is_empty() %}<h3>Wer spielt</h3>{% call ui::acts(back.acts, back.crowd) %}{% endif %}
+<h3>Wo</h3>
+{% call ui::place(back) %}
+{% if !back.there.is_empty() %}<h3>Dort kommt auch</h3>{% call ui::lines(back.there) %}{% endif %}
+{% if !back.reasons.is_empty() %}<h3>Warum hängt das hier?</h3><p>{% for r in back.reasons %}{{ r }}{% if !loop.last %} {% endif %}{% endfor %}</p>{% endif %}
+<p class="hint">{% if let Some((name, when)) = back.source %}Quelle: {{ name }}, gelesen {{ when }}. {% endif %}<a href="/event/{{ t.p.id }}">Alle Angaben</a></p>

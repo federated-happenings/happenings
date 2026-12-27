@@ -2,49 +2,50 @@
 {% import "components/macros.html" as ui %}
 {% block main %}
 <h1 class="hp-sr">{{ event.title }}</h1>
-<div class="two"><div style="max-width:400px">{{ ticket }}</div><div>
+<div class="two story"><div class="bleed">{{ ticket }}</div><div>
 {% if event.cancelled() %}<p class="strip">Abgesagt. Eingeladene Kalender werden aktualisiert.</p>{% endif %}
 {% if mine || event.private() %}<p class="strip"><span>{% if event.private() %}Nur du siehst dieses Event{% else if event.visibility == "circle" %}Alle auf dieser Instanz sehen dieses Event{% else %}Von dir eingetragen, für alle{% endif %}</span>{% if mine %}<a href="/event/{{ event.id }}/bearbeiten">Bearbeiten</a>{% endif %}</p>{% endif %}
 {% if let Some(m) = hidden %}<div id="ausgeblendet" style="margin-bottom:16px"><p class="strip"><span>Hängt nicht mehr an deiner Wand</span><a href="/einstellungen/ausgeblendet">Alle Stichwörter</a></p>{% call ui::hidden(m, true) %}</div>{% endif %}
+{% call ui::kinds(ticket.p, genres) %}
 {% if let Some(text) = text %}<p class="lead" style="margin:0 0 20px;white-space:pre-line">{{ text }}</p>{% endif %}
-{% if !genres.is_empty() %}<p class="b" style="margin-bottom:12px">{{ genres }}</p>{% endif %}
 {% if !facts.0.is_empty() %}<div class="facts">{% for (label, value) in facts.0 %}<div><small>{{ label }}</small><b>{{ value }}</b></div>{% endfor %}</div>{% endif %}
 {% if let Some(s) = seen %}<div style="margin-top:12px">{% call ui::seen(event.id, s) %}</div>{% endif %}
 {% if bought == Some(true) %}<div class="row" style="margin-top:12px"><div><b>Du hast ein Ticket</b></div><form class="inline" method="post" action="/event/{{ event.id }}/ticket"><button class="hp-btn">Doch nicht</button></form></div>{% endif %}
-<div class="flex" style="margin:12px 0">
-{% if let Some(url) = event.ticket_url %}<a class="hp-btn"{% if bought != Some(true) %} data-main{% endif %} href="{{ url }}" rel="noopener noreferrer">Tickets</a>{% endif %}
-{% if bought == Some(false) %}<form class="inline" method="post" action="/event/{{ event.id }}/ticket"><button class="hp-btn" name="on" value="1">Ticket schon gekauft</button></form>{% endif %}
-{% if let Some(url) = event.url %}<a class="hp-btn" href="{{ url }}" rel="noopener noreferrer">Website</a>{% endif %}
-{% if let Some(url) = share.url %}<button type="button" class="hp-btn" data-copy="{{ url }}" data-share data-title="{{ event.title }}">Teilen</button>{% endif %}
-<a class="hp-btn" href="/event/{{ event.id }}/bild.png" download="{{ share.file }}" data-picture data-title="{{ event.title }}">Als Bild</a>
-{% if hidden.is_none() && ticket.p.is_open() && !mine %}<form class="inline" method="post" action="/event/{{ event.id }}/ausblenden"><button class="hp-btn">Sowas ausblenden</button></form>{% endif %}
+{% if let Some(url) = event.ticket_url %}<a class="buy"{% if bought == Some(true) %} data-had{% endif %} href="{{ url }}" rel="noopener noreferrer"><span>Tickets</span>{% if let Some(p) = event.price %}<span>{{ p }}</span>{% endif %}</a>{% endif %}
+<div class="tools">
+{% if let Some(url) = event.url %}<a href="{{ url }}" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="{{ crate::labels::sign("website") }}"/></svg>Website</a>{% endif %}
+{% if let Some(url) = share.url %}<button type="button" data-copy="{{ url }}" data-share data-title="{{ event.title }}" title="{{ share.hint }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="{{ crate::labels::sign("teilen") }}"/></svg>Teilen</button>{% endif %}
+<a href="/event/{{ event.id }}/bild.png" download="{{ share.file }}" data-picture data-title="{{ event.title }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="{{ crate::labels::sign("bild") }}"/></svg>Als Bild</a>
+{% if bought == Some(false) %}<form method="post" action="/event/{{ event.id }}/ticket"><button name="on" value="1" aria-label="Ticket schon gekauft" title="Ticket schon gekauft"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="{{ crate::labels::sign("dabei") }}"/></svg>Hab eins</button></form>{% endif %}
 </div>
-<p class="hint">{{ share.hint }}</p>
+{% if share.url.is_none() %}<p class="hint">{{ share.hint }}</p>{% endif %}
 {% if !bands.is_empty() %}<div class="tight" style="margin-top:16px">{% for b in bands %}<div class="hp-band"><b>{{ b.name }}</b><span>{{ b.text }}</span></div>{% endfor %}</div>{% endif %}
 {% if !sales.is_empty() %}<h2 id="vorverkauf">Vorverkauf</h2><div class="tight">{% for (when, note, over) in sales %}<div class="row"><div>{% if *over %}<small>{{ when }}, vorbei</small>{% else %}<b>{{ when }}</b>{% if let Some(n) = note %}<small>{{ n }}</small>{% endif %}{% endif %}</div></div>{% endfor %}</div>{% endif %}
 {% if been == Some(false) %}<form class="inline" method="post" action="/event/{{ event.id }}/antwort" style="margin-top:12px"><button class="hp-btn" name="answer" value="yes">Ich war da</button></form>{% endif %}
 {% if been == Some(true) && !saw.is_empty() %}<h2 id="gesehen">Wen hast du gesehen?</h2><form method="post" action="/event/{{ event.id }}/erlebt"><div class="saw">{% for (id, name, on) in saw %}<label class="check"><input type="checkbox" name="artist" value="{{ id }}"{% if *on %} checked{% endif %}><span>{{ name }}</span></label>{% endfor %}</div><div class="flex" style="margin-top:12px"><button class="hp-btn" data-main>Speichern</button></div></form><p class="hint" style="margin-top:8px">Spielt jemand davon wieder, hängt es weiter oben.</p>
-{% else if artists.len() > 12 %}<h2>Wer spielt</h2><div class="saw">{% for (id, name, on) in artists %}<a class="hp-tog" href="/kuenstler/{{ id }}"{% if *on %} aria-current="true"{% endif %}>{{ name }}</a>{% endfor %}</div>
-{% else if !artists.is_empty() %}<h2>Wer spielt</h2><div class="tight">{% for (id, name, on) in artists %}<div class="row"><a href="/kuenstler/{{ id }}"><b>{{ name }}</b></a>{% call ui::follow("kuenstler", id, *on) %}</div>{% endfor %}</div>{% endif %}
+{% else if !back.acts.is_empty() %}<h2>Wer spielt</h2>{% call ui::acts(back.acts, back.crowd) %}{% endif %}
 <h2>Wo</h2>
-<div class="row"><a href="/ort/{{ venue.id }}"><b>{{ venue.name }}</b><small>{{ venue.address }}{% if !venue.address.is_empty() && !venue.city.is_empty() %}, {% endif %}{{ venue.city }}{% if !distance.is_empty() %}, {{ distance }}{% endif %}</small></a>{% call ui::follow("ort", venue.id, follows_venue) %}</div>
-{% for (id, name) in event.organisers %}<div class="row" style="margin-top:2px"><a href="/ort/{{ id }}"><b>{{ name }}</b><small>Veranstaltet es hier</small></a></div>{% endfor %}
-{% if let Some(url) = map %}<p style="margin-top:4px"><a class="crumb" href="{{ url }}" rel="noopener noreferrer">Route in OpenStreetMap</a></p>{% endif %}
-<h2 id="warum">Warum hängt das hier?</h2>
+{% call ui::place(back) %}
+{% if !back.same_day.is_empty() %}<h2>An dem Tag hast du schon was</h2>{% call ui::lines(back.same_day) %}{% endif %}
+{% if !back.there.is_empty() %}<h2>Dort kommt auch</h2>{% call ui::lines(back.there) %}{% endif %}
+<div class="fine"><details class="fold"><summary>Warum hängt das hier?</summary><div id="warum">
 {% if reasons.is_empty() %}<p class="p">Neu in deinem Umkreis. Deine Antwort hilft beim Sortieren.</p>{% else %}<div class="tight">
 {% for r in reasons %}<div class="row"><div><b>{{ r.text }}</b>{% if !r.key.is_empty() %}<small>{{ r.weight }}</small>{% endif %}</div>
 {% if !r.key.is_empty() %}<form class="flex" method="post" action="/event/{{ event.id }}/gewicht"><input type="hidden" name="key" value="{{ r.key }}">
 <button class="hp-btn" name="value" value="{% if r.less %}1{% else %}0{% endif %}" aria-pressed="{{ r.less }}">Weniger</button><button class="hp-btn" name="value" value="{% if r.more %}1{% else %}2{% endif %}" aria-pressed="{{ r.more }}">Mehr</button></form>{% endif %}</div>{% endfor %}</div>{% endif %}
-<h2 id="quelle">Quelle</h2>
+{% if hidden.is_none() && ticket.p.is_open() && !mine %}<form method="post" action="/event/{{ event.id }}/ausblenden" style="margin-top:8px"><button class="hp-btn">Sowas ausblenden</button></form>{% endif %}
+</div></details>
+<details class="fold"><summary>Quelle{% if let Some(s) = sources.first() %}: {{ s.name }}, gelesen {{ s.when }}{% endif %}</summary><div id="quelle">
 <ul class="steps tight">{% for s in sources %}<li><span>{% if let Some(url) = s.href %}<a href="{{ url }}" rel="noopener noreferrer"><b>{{ s.name }}</b></a>{% else %}<b>{{ s.name }}</b>{% endif %}<br><small>{{ s.how }}</small></span><div style="display:grid;justify-items:end;align-content:start"><small>gelesen {{ s.when }}</small>{% if let Some(o) = s.apart %}<form method="post" action="/event/{{ event.id }}/trennen" style="margin-top:4px"><button class="hp-btn sub" name="quelle" value="{{ o }}">Abtrennen</button></form>{% endif %}</div></li>{% endfor %}</ul>
 {% if merged > 1 %}<p class="hp-imprint" style="margin-top:8px">Aus {{ merged }} Quellen zusammengeführt.</p>{% endif %}
 {% if !twins.is_empty() %}<details class="under" style="padding-inline:0"><summary>Hängt es doppelt?</summary><p class="p" style="margin-bottom:12px">Das hier ist am selben Tag am selben Ort. Beim Zusammenführen bleiben alle Quellen und Antworten erhalten.</p><div class="tight">{% for t in twins %}<div class="row"><div><a href="/event/{{ t.id }}"><b>{{ t.title }}</b></a><small>{{ t.when }}</small></div><form class="inline" method="post" action="/doppelt"><input type="hidden" name="a" value="{{ event.id }}"><input type="hidden" name="b" value="{{ t.id }}"><button class="hp-btn" name="was" value="eins">Ist dasselbe</button></form></div>{% endfor %}</div></details>{% endif %}
-{% if let Some(d) = dress %}<h2 id="aussehen">Aussehen</h2>
+</div></details>
+{% if let Some(d) = dress %}<details class="fold"><summary>Aussehen</summary><div id="aussehen">
 <p class="p" style="margin-bottom:12px">{{ d.state }} Was du hier wählst, gilt nur für dieses Event.</p>
 <form method="post" action="/event/{{ event.id }}/aussehen" class="look">
 <div id="look" data-theme="tag">{{ d.sample }}</div>
 <div class="gap" style="align-content:start">{% call ui::looks(d.look) %}
 <fieldset class="choice"><legend>Motiv</legend>{% if let Some(on) = d.motifs.printed %}<label><input type="radio" name="motif" value=""{% if *on %} checked{% endif %}><span>Vom Plakat</span></label>{% endif %}<label><input type="radio" name="motif" value="{{ d.motifs.throw }}"{% if d.motifs.made %} checked{% endif %}><span>Abstrakt</span></label><label><input type="radio" name="motif" value="-"{% if d.motifs.none %} checked{% endif %}><span>Ohne</span></label></fieldset>
-<div class="flex"><button class="hp-btn" data-main>Speichern</button>{% if event.url.is_some() %}<button class="hp-btn" name="from" value="website" data-wait="Wird gelesen">Von der Eventseite</button>{% endif %}<button class="hp-btn" name="from" value="dice">Anderes Motiv</button>{% if d.own %}<button class="hp-btn" name="from" value="reset">Zurücksetzen</button>{% endif %}</div></div></form>{% endif %}
+<div class="flex"><button class="hp-btn" data-main>Speichern</button>{% if event.url.is_some() %}<button class="hp-btn" name="from" value="website" data-wait="Wird gelesen">Von der Eventseite</button>{% endif %}<button class="hp-btn" name="from" value="dice">Anderes Motiv</button>{% if d.own %}<button class="hp-btn" name="from" value="reset">Zurücksetzen</button>{% endif %}</div></div></form></div></details>{% endif %}</div>
 </div></div>
 {% endblock %}

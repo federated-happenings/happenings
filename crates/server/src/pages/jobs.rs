@@ -15,6 +15,8 @@ use std::collections::HashMap;
 
 /// Rows of one kind on the page.
 const ROWS: usize = 30;
+/// Nothing can be done about what waits, so the next ones are enough.
+const WAITING: usize = 10;
 
 struct Row {
     href: String,
@@ -57,6 +59,10 @@ struct JobsPage {
     /// Label and number.
     counts: [(&'static str, usize); 4],
     percent: usize,
+    /// Nothing was ever done here, so there is nothing to count.
+    idle: bool,
+    /// Why all of them wait, if it is the same for each.
+    why: String,
     more: usize,
     has_model: bool,
     used: u32,
@@ -180,6 +186,10 @@ pub async fn show(State(app): State<App>, Curator(me): Curator) -> Result<Html<S
     let (waiting, failed, mut done) = (of("waiting"), of("failed"), of("done"));
     done.sort_by_key(|j| std::cmp::Reverse(j.changed_at));
     let all = now.len() + rest.len();
+    let why = match waiting.split_first() {
+        Some((first, others)) if others.iter().all(|j| j.note == first.note) => first.note.clone(),
+        _ => String::new(),
+    };
     let looking = app.config.musicbrainz_url.is_some()
         && !app.store.due_matches(Utc::now()).await?.is_empty();
     html(&JobsPage {
@@ -192,11 +202,15 @@ pub async fn show(State(app): State<App>, Curator(me): Curator) -> Result<Html<S
             ("Fehler", failed.len() + broken.len()),
         ],
         percent: (done.len() + failed.len()) * 100 / all.max(1),
-        more: (waiting.len() + queued.len()).saturating_sub(ROWS),
+        more: (waiting.len() + queued.len()).saturating_sub(WAITING),
+        idle: all + running.len() + queued.len() + broken.len() == 0,
         waiting: queued
             .into_iter()
-            .chain(waiting.iter().map(|j| row(j, j.note.clone(), false)))
-            .take(ROWS)
+            .chain(waiting.iter().map(|j| {
+                let state = if why.is_empty() { &j.note } else { "" };
+                row(j, state.into(), false)
+            }))
+            .take(WAITING)
             .collect(),
         failed: broken
             .into_iter()
@@ -218,6 +232,7 @@ pub async fn show(State(app): State<App>, Curator(me): Curator) -> Result<Html<S
             })
             .collect(),
         running,
+        why,
         unclear,
         doubles,
         artists,

@@ -1,6 +1,6 @@
 # DESIGN.md
 
-Visual design and UI principles for Happenings. Binding for the web UI and for UI plugins. Styles are in `crates/server/static/happenings.css`, reference markup and the tear interaction in `happenings.js`. Both work without a frontend framework.
+Visual design and UI principles for Happenings. Binding for the web UI and for UI plugins. Styles are in `crates/server/static/happenings.css`, reference markup and the tear interaction in `happenings.js`, movement in `motion.js`. Both work without a frontend framework.
 
 ## Idea
 
@@ -10,14 +10,14 @@ happenings is a wall of posters. Events are pasted up, news is pasted over, and 
 
 1. **What, then when, then the rest.** The headline is the picture and fills the sheet: the people at concerts and club nights, otherwise the title (see Who comes first). The date is second and always sits at the foot. Time follows the date at about half its size. Category, distance and price are small.
 2. **Size says how well it fits you.** Sheets are A-series paper. The best match is A4, good matches are A5, the rest is A6. Two A6 make one A5, two A5 make one A4, so the wall always closes without holes. Every A4 sheet says in one sentence why it is big. Only fit decides the size, never the quality of a venue's design.
-3. **Orange is yours.** `tear` appears with your decision: while you tear the Yes stub, on "Dabei", in the stack and in your evening. Before that every stub is plain paper, so the events stay the loudest thing on the wall.
+3. **Orange is yours.** `tear` appears with your decision: while you tear the Yes stub, on "Dabei", in the stack and in your evening. Before that every stub is glass in the colour of its poster, so the events stay the loudest thing on the wall.
 4. **Paste over, never erase.** A cancelled event or a new date gets a strip in `paste`. The old date stays readable below it. The interface does what the data model does: annotate, never overwrite.
 5. **The wall is ours, the posters are theirs.** Venues, organizers and artists bring their own colours, mark and motif. Format, type, the place of the date and the stubs never change. See Guests.
 6. **Every poster has an imprint.** Source and age are always one line at the foot of the detail view, in words.
 
 ## Colour
 
-- Put everything on `wall`. White `paper` and the stock colours stand out against it without outlines or shadows.
+- Put everything on `wall`. White `paper` and the stock colours lie on it with a soft shadow, never with an outline.
 - A guest's colours replace the paper colour. Everything below is the house poster, for venues without a look of their own.
 - The paper colour answers one question: what kind of evening is this? `stock-loud` for listening and dancing (Konzert, Party), `stock-watch` for sitting and watching (Film, Lesung, Ausstellung), `stock-join` for taking part (Treff, Workshop, Markt). A new category joins one of the three. There is no fourth colour.
 - Colour never stands alone. Pictogram and word name the category.
@@ -58,25 +58,43 @@ Every club has a "Clubnight". What differs are the people, so they are the headl
 
 ## Shape and space
 
-- Paper is cut straight: `radius-cut` is 0. The only round things are punched holes and the venue seal.
-- No outlines, no shadows, no gradients, no dividers. Separate things by gaps: `cut` (2px) inside one object, `fold` (6px) between sheets.
+- **A sheet is one pane of sandblasted, dyed glass** (`radius`, 4px, cut straight), from the top edge to the stubs. Two dyes lie next to its colour, one on each side of the hue circle, at the same lightness. The stubs are cut from the same pane and carry its colour on; they are never white. Matt, without reflections. Where this file says paper, it means the colour and the size of a sheet.
+- **The glass is computed, not painted on.** `glass.js` works it out for every pixel on the graphics card (WebGL 2): absorption by the length of the way through the dye, sixteen scattered rays to the shapes behind, light on the cut edges, holes and breaks. The dye only gets thicker towards the side on which the print stays readable. A pane is computed once and then only moved, and again while it is turned, pressed or breaks. Without a graphics card or without a script `app.css` draws a simpler pane in the same colours.
+- **The sun stands in front of the wall, upper left.** Its light falls through every sheet and sign and lies on the wall beside it, in the colour of the glass and with a soft edge. That is the shadow; there is no grey one. The matt surface reflects the sun as a wide, faint glow, and edges turned to it glint. Scrolling moves the panes under the light, tilting the phone or moving the mouse moves the light. It has to stay so faint that you notice it only when you move: the glow covers at most a quarter, on low contrast 6 percent.
+- **A row is milk glass:** `paper` with a breath of the poster's colour.
+- **Keys have round corners** (`radius-key`, 10px). Buttons, choices, tools, hearts and fields are clear surfaces with a hairline and a small shadow (`key`). They give way under the finger (scale 0.97). Straight is paper, round is a key, so the two are never mixed up. No circles.
+- **Choices share one strip**, the chosen one is filled with `ink`.
+- No outlines. Separate things by gaps: `fold` (12px) between sheets, 10px between rows.
+- **The wall catches the colour.** The first sheet of a page throws its colour on the wall behind it, running out after 900px. How strongly is computed (`look::flood`): secondary text keeps 4.5:1, and by night it is a breath only. *Ruhige Wand* turns it off. Pages of venues and artists without colours of their own take it from their next date. The heading of a day stands on the wall and turns into a label in `ink` only while it sticks.
 - **Perforation means: this can be torn.** Never use it as decoration. A plain 2px gap is a scissor cut.
+- **Holes are holes.** They are cut out of sheet and stubs with a mask, so whatever lies behind shows through: the wall and its colour, the next sheet of a pile, the answer below a swiped row. Never paint a dot. Both halves use the same pitch over the same width and overlap by a pixel, so they always meet. What is left after tearing has a torn edge and nothing beside it.
+- **A surface means you can press or tear it.** What is only read (who plays, where, the text) stands on the wall without a box and gets its rank by size and room. A page of grey boxes of the same size looks unfinished, because nothing in it is more important than the rest.
 - **Close, not cramped.** A tool for every day shows much at once: page titles 40 to 64px, headings 23px, rows 48px. Only posters are loud. Room goes between groups, not inside them.
 - Nothing is tilted, except a stub that still hangs on (answer: maybe).
 
 ## Motion
 
-Paper does few things. Besides that only the column in the mark turns (see Mark).
+Between hand and screen: **glass, not rubber.** It does not bend. It holds, a crack runs along the holes, and it is off at once, with a few splinters. What a finger throws keeps its speed and falls. What the page does on its own is off at once and stops firmly. Nothing bounces, wobbles or swings past its place. Code in `motion.js`; the tokens are `--snap` (the curve), `--quick` (120ms, small things) and `--move` (240ms, things that travel). Only what is thrown or opened takes longer.
 
 | Move | When | How |
 | --- | --- | --- |
-| Paste | a sheet or strip arrives | unrolls top to bottom, 240ms, `hp-in`; strips left to right, `hp-paste-in` |
-| Tear | you tap a stub | the stub resists, rotates 9 degrees, then drops, 420ms |
-| Pull | you drag a stub on A4 or A5 | resists for 40px, comes loose with a short vibration, follows the finger, counts when let go |
-| Change page | you follow a link | the new page is pasted over the old, 240ms; the frame stays, the bar in the navigation slides to the new place |
-| Hang | you answer maybe | the stub stops at 7 degrees |
+| Break | you tap a stub | a bright crack runs from hole to hole in five steps, 90ms, then it is off with a few splinters and flies: a yes to "Dabei" in the menu, a no drops |
+| Pull | you drag a stub on A4 or A5 | it holds still for 28px while the crack follows the finger, then breaks off with a short vibration and leaves with the speed of the finger; too short, it is back at once |
+| Stamp | an answer is in | the word hits the sheet, 120ms |
+| Hang | you answer maybe | the stub tears and stops at 7 degrees |
+| Pile | you answer in Discover | the rest of the sheet leaves, whichever side is up (yes up, maybe aside, no down); the next one is there already and moves up by the thickness of the pile |
+| Turn | you turn a poster over | it follows the finger, keeps its speed, darkens while it is turned from the light and stops flat |
+| Swipe | you swipe a row | the word grows once letting go would count; the row comes back from that side with its answer |
+| Choose | you change view or filter | the filling slides to the new choice at once, posters move to their new place, new ones come up |
+| Open | you open an event, or go back | its poster moves out of its place into the page and back, 280ms; two prints never fade into each other |
+| Press | you touch a key or a poster | it gives way (0.97, a poster 0.985) and is back in 120ms |
+| Colour | another sheet hangs first | the colour of the wall changes over 280ms |
+| Change page | you follow another link | the new page is pasted over the old, 240ms; the frame stays |
 
-Paste in only what is new since the last visit. No hover effects on posters, no loading shimmer: an empty wall says what is being read right now. With reduced motion every state appears at once.
+- **Nothing waits for a movement.** Copies of the paper fly above the page, the page below has moved on already.
+- Only `transform`, `opacity` and `filter` move, so that it stays smooth on an old phone.
+- Movement answers the hand, also the one that holds the phone: only a change of tilt counts, small tremors do nothing. Nothing moves by itself except the column in the mark (see Mark). No loading shimmer: an empty wall says what is being read right now.
+- With reduced motion every state appears at once and nothing vibrates.
 
 ## Words
 
@@ -99,7 +117,7 @@ A wall of real posters looks coherent because format, glue and tear strip are th
 | Motif, on A4 only | Date and facts at the foot, in this order |
 | | Stubs, perforation, paste strip, motion |
 
-**On their own page the guest is the host.** The page of a venue or an artist wears their colours: the wall is their paper, text their ink, surfaces lie in between. Frame, type, order and stubs stay ours, so nobody has to find their way again. Posters on an artist's page show the venue's colours, because there the question is where.
+**On their own page the guest is the host.** The page of a venue or an artist wears their colours: the wall is their paper, text their ink, surfaces lie in between. Frame, type, order and stubs stay ours, so nobody has to find their way again. Posters on an artist's page show the venue's colours, because there the question is where. The page of an event wears what its sheet wears.
 
 - **Precedence.** Colours: chosen for the event, then after its own poster (ADR 0031), then artist, then venue, then house poster. The mark is always the venue's, because it says where to go. A curator gives an event its own colours and face on the event's page; it starts with what the sheet wears already and holds for this event only. It travels with the event, but never replaces what was chosen on the receiving instance.
 - **Our motifs.** Every sheet, also a house poster, carries abstract shapes behind its text: after the original poster if a model has seen it, else made from the names. They fill the sheet and are cropped at its edges. Shades take at most 16% of the ink, the second colour is paled until the ink reaches 4.5:1. No gradients, outlines or pictures, no animation. Never from an image AI.
@@ -123,7 +141,7 @@ mark = "kellerclub.svg"
 
 Eight solid pictograms on a 24px grid, single colour. The word is always on the same sheet or row. Do not use emoji or an icon font.
 
-The navigation has solid icons on the same grid (`labels::sign`), 20px, always with their word: beside it on a desktop, below it on a phone, as a label on pointing when the side bar is folded. Icons are for finding the way only, not for buttons with words.
+The navigation has solid icons on the same grid (`labels::sign`), 20px, always with their word: beside it on a desktop, below it on a phone, as a label on pointing when the side bar is folded. Icons are for finding the way, not for buttons with words. Two exceptions: the heart in a row (*Folgen*, outlined to begin, filled once pressed), and the row of small tools at an event, icon above word as in the navigation.
 
 ## Plugins
 
@@ -131,7 +149,13 @@ A plugin gets a **band**: one strip of `paper` with the plugin's name first. It 
 
 ## Finding your way
 
-- **One event, one place per view.** The wall shows the best matches, below it only what is not on the wall. Someone who wants everything by date switches to the list or the calendar.
+- **The wall is for what is still open.** Whatever got a yes or a maybe is under *Dabei* and leaves wall and list with the next visit. The calendar keeps it, because there the question is what lies around it.
+- **New first.** The wall starts with what was found in the last three days, marked *Neu*, then come the next two weeks, then the rest, the best match first in each. If more than half of all events are new, nothing is. A venue gets two sheets at most while others have something.
+- **One event, one place per view.** Below the wall is only what is not on it. Someone who wants everything by date switches to the list or the calendar.
+- **By date means by day.** A list in order of time has a heading per day, which stays in view, and its rows say only the time.
+- **Do not repeat the page.** On a venue's page the rows leave out its name and distance. Beside a sheet the tiles for beginning and price only appear with something the sheet does not say.
+- **Tools are folded.** What only curators need (*Aussehen*, *Quelle*, *Angaben*) are closed rows under *Verwalten*. A link into one opens it, and one with a problem is open already.
+- **Fill the width.** On a desktop short rows stand in columns, and what belongs to a page (calendar address, tools) stands beside its list.
 - **When and what combine.** Days and kinds of evening are separate filters. The kind filters carry their paper colour, so they are also the key to the stack.
 - **Back means back:** to the page you came from, at the same scroll position, and the link names it. To take back an answer the words are "Ändern" on the ticket and "Rückgängig" in the message.
 
@@ -158,11 +182,11 @@ The mark is the Litfaßsäule: the place where posters are pasted up, pasted ove
 
 | Token | Day | Night | Use |
 | --- | --- | --- | --- |
-| `wall` | `#d3d7d5` | `#161818` | The ground everything is pasted on. Page background, gaps, punched holes. Never a text box. |
-| `wall-bare` | `#c5cac8` | `#222525` | Glue mark left by a poster you tore down (answer: no). Nowhere else. |
+| `wall` | `#f4f2ed` | `#161818` | The ground everything is pasted on. Page background and gaps. Never a text box. |
+| `wall-bare` | `#e6e3dc` | `#222525` | Glue mark left by a poster you tore down (answer: no). Nowhere else. |
 | `paper` | `#ffffff` | `#303434` | Paper without a category: timetable, stubs, bands, fields, secondary buttons. |
-| `ink` | `#000000` | `#f5f6f3` | All text on wall and paper. Fill of the one main button and the pressed toggle. Focus ring. |
-| `ink-2` | `#454a48` | `#b9bebb` | Secondary text on wall, wall-bare and paper: venue in a row, source, placeholder. Not on stock colours. |
+| `ink` | `#141414` | `#f5f6f3` | All text on wall and paper. Fill of the one main button and the pressed toggle. Focus ring. |
+| `ink-2` | `#524e47` | `#b9bebb` | Secondary text on wall, wall-bare and paper: venue in a row, source, placeholder. Not on stock colours. |
 | `on-ink` | `#ffffff` | `#000000` | Text on ink. |
 | `tear` | `#ff4f00` | `#ff4f00` | Signal orange. Appears with your decision: tearing the Yes stub, Dabei, your slips in the stack, your evening. A fill, never a text colour. |
 | `on-tear` | `#000000` | `#000000` | Text on tear. White on orange is not allowed (3.3:1). |
@@ -175,16 +199,17 @@ The mark is the Litfaßsäule: the place where posters are pasted up, pasted ove
 
 | Token | Value | Use |
 | --- | --- | --- |
-| `cut` | `2px` | Scissor cut: gap between stubs, timetable rows, toggles. |
-| `fold` | `6px` | Gap between sheets on the wall. |
+| `cut` | `2px` | Between the days of the calendar. |
+| `fold` | `12px` | Gap between sheets on the wall. |
 | `pad` | `10px` | Inside an A6 or A5 sheet. |
 | `pad-a4` | `12px` | Inside an A4 sheet, a band or a field. |
-| `edge` | `12px` | Page margin on a phone. |
+| `edge` | `16px` | Page margin on a phone. |
 | `block` | `24px` | Between sections. |
 | `edge-wide` | `24px` | Page margin and column gap on a desktop. |
 | `hit` | `44px`, with a mouse `36px` | Height of everything you press: buttons, toggles, navigation. |
-| `radius-cut` | `0` | All paper is cut straight. No rounded corners. |
-| `radius-seal` | `50%` | Venue seal only. |
+| `radius`, `radius-key` | `4px`, `10px` | Paper, and what is pressed. |
+| `lift`, `float` | shadows | On the wall, and above the page. |
+| `key` | shadow | What is pressed. |
 | `format-ratio` | `1.414` | Long side divided by short side, for every sheet. |
 | `perf-hole` | `3px` | Radius of a perforation hole. |
 | `perf-pitch` | `10px` | Distance between holes. |
@@ -203,14 +228,22 @@ One event as a sheet of A-series paper. Send title, date, time, category, venue,
 - Use A4 once per phone screen, for the best match, and always with a reason.
 - On a wall put sheets in `hp-wall`. It folds to 2, 4 or 6 columns by its own width.
 - The headline is the title or the people, see Who comes first. Below it, small, whatever of the two is left.
-- Order on the wall is by fit. Offer the timetable below it for order by date.
+- Order on the wall: see Finding your way. Offer the timetable below it for order by date.
 
 ### Discover
 
-One sheet after the other, the best match first.
+One sheet after the other, in the order of the wall.
 
 - **Desktop:** the sheet as large as the window allows, beside it what there is to know (who plays, with *Folgen*, text, times, price), and the next four sheets as A6.
-- **Phone:** only the sheet. *Rückseite* turns it over and shows the same facts.
+- **Phone:** only the sheet. It turns with the finger, sideways and in perspective, or with a tap, and has the same facts on its back. The stubs stay below it. Without a script a link *Umdrehen* does it; with one the link is only there for keyboards and screen readers.
+
+### Event page
+
+Set like a programme. On a phone the sheet runs from edge to edge, below it the strip with kind and genres, the text, one large button for tickets, then the small tools. Names and place are the size of headlines, their headings are small. Other events are timetable rows. Why it hangs here, the source and the tools for curators are folded at the foot; the line of the source is readable without opening it. On a desktop the sheet stays in view beside it.
+
+A strip of the poster says what kind of evening it is: pictogram and kind, and as large as a headline the genres or kinds of art, in the guest's typeface. The same strip stands on the event's page. We show what the event's own page or its text names, never a guess.
+
+What the back says, in the order of the decision: when and what it costs, sales to come, what they already have on that day, the text, tickets and website, who plays (genres, seen before, where else), where and how to get there, what else comes there, why it hangs here, the source. What we do not know is left out, without a gap.
 
 ### GuestSheets
 
@@ -231,8 +264,10 @@ The state of an event is the state of its paper.
 The same event as a strip, ordered by date.
 
 - Use it for everything that did not become a sheet, for search results and for venue pages.
-- The guest's colours sit behind the date.
-- It has one stub, Ja. Maybe and no are in the detail view.
+- Its left end is cut from the poster: the guest's paper, ink and shapes, with time and pictogram on it. The title is in the guest's typeface.
+- Below the title: where (pin, the venue's mark or name, distance), what (kind and the smaller of title and people), and with a heart whom you follow. On the right *Neu* and the price.
+- With a finger you swipe it: to the right *Vielleicht*, further *Ja*, to the left *Nein*. The strip follows the finger, the answer lies below it, and the phone ticks when it changes. Letting go earlier does nothing.
+- On a phone it shows one stub, Ja, because there is no room for more; the event's page has all three. From 760px on it has all three itself.
 - Titles wrap and are never cut off.
 
 ### Stack
@@ -272,16 +307,25 @@ A plugin's note about an event, and the imprint below it. Name first, then one s
 Buttons, toggles and fields for everything that is not an answer to an event.
 
 - One main button per view, filled with `ink`. Never orange.
-- Toggles filter at once, without a button to confirm.
+- What the hand can do without a button is said once in small print, until the person has done it.
+- The rest of a long list comes by itself near its end. *Mehr zeigen* stays for everybody without a script.
+- Toggles filter at once, without a button to confirm. *Darstellung* saves at once, too.
+- *Folgen* is a heart: outlined, and filled once pressed. In rows and on signs it stands alone, among the tools of a page it has its word (*Folgen*, *Gefolgt*).
+- Fields, buttons and choices have a surface. Checkboxes, folded parts and lists of names stand on the wall without one.
+- What is ticked has a tick.
 - Labels stay visible above the field.
 
-### VenueSeal
+### VenueSign
 
-A venue as a round seal with up to three letters.
+In a list a venue hangs out its sign: its colours, typeface and shapes, its name as large as fits, below it place, distance and number of events. Two beside each other on a phone. Those somebody follows take the full width and say what is next. A venue without colours has paper.
 
-- Filled: the venue publishes its own record.
-- Plain: others entered it.
-- Say the difference in words next to it at least once per page.
+### Masthead
+
+The page of a venue or an artist begins with the name as large as on a poster, on shapes thrown from the name. Below it the tools as a row of icons: *Folgen*, *Website*, *Route*, *Abonnieren*.
+
+### Exhibitions
+
+Under *Museen* every exhibition is a sheet in its own colours with its last day, and two stubs: *Will ich hin* and *Hab ich gesehen*. Once seen it loses its colour.
 
 ### Pictograms
 
@@ -294,7 +338,7 @@ Five places and the settings, in words. The current one gets a bar in `ink` and 
 - **Desktop:** in a column on the left, icon and word. The places are at the top, *Einstellungen* stands apart at the bottom left. Beside it the column folds to its icons; the device remembers that.
 - **Phone:** in one row at the bottom, icon above word, *Einstellungen* last. The words get smaller on narrow phones, the row never wraps or scrolls.
 - **Jobs** appears on a desktop for whoever may add venues, below the five places. A phone has no room for it; the way there leads over *Orte*.
-- **Neu** stands beside *Suche* at the top right on every page and leads to the form for an event of your own.
+- **Neu** stands beside *Suche* at the top right on every page and leads to the form for an event of your own. They are no part of *Aktuell*: on their pages the bar stays away and the word at the top is underlined.
 - **Museen** has a card per house instead of a wall: exhibitions last for months, so dates do not sort them. A strip in `paste` says *Neu* or *Noch 9 Tage*. What somebody has seen gets smaller and moves down, it does not vanish.
 - **Other cities** are chips above the headline of the wall and of *Museen*. Without any there are no chips.
 - **Settings** have a list of their own. On a phone it is a page that leads to each area and back. On a desktop it also stays beside the open area.

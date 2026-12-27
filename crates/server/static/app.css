@@ -1,14 +1,21 @@
 /* Page layout. Colours, type and components come from happenings.css (DESIGN.md). */
 html{--bar:50px;--tabs:54px;--side:180px;scroll-padding:calc(var(--bar) + 12px) 0 90px;-webkit-text-size-adjust:100%}
 body{overflow-x:clip}
+/* The first sheet throws its colour on the wall. The next one's colour flows in. */
+@property --day{syntax:"<color>";inherits:true;initial-value:#f4f2ed}
+@property --night{syntax:"<color>";inherits:true;initial-value:#161818}
+@media(prefers-reduced-motion:no-preference){.lit{transition:--day .28s ease-out,--night .28s ease-out}}
+.lit{--flood:var(--day)}.lit[data-theme=nacht]{--flood:var(--night)}
+@media(prefers-color-scheme:dark){.lit:not([data-theme=tag]){--flood:var(--night)}}
+.lit body{background:linear-gradient(var(--flood),var(--wall) 900px) var(--wall) no-repeat;background-size:100% 900px}
 [hidden]{display:none!important}
 .app{display:grid;grid-template-rows:auto 1fr;grid-template-columns:minmax(0,1fr);min-height:100dvh}
-.bar{position:sticky;top:0;z-index:4;background:var(--wall);display:flex;align-items:center;gap:12px;padding:5px 12px;padding-top:max(5px,env(safe-area-inset-top))}
+.bar{position:sticky;top:0;z-index:4;background:color-mix(in srgb,var(--flood,var(--wall)) 80%,transparent);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);display:flex;align-items:center;gap:12px;padding:5px 16px;padding-top:max(5px,env(safe-area-inset-top))}
 .brand{display:flex;align-items:center;gap:8px;text-decoration:none;min-height:40px;font-size:26px}
 .brand svg{height:40px;width:auto;display:block}
 .bar nav{margin-left:auto;display:flex;gap:16px}
-.bar nav a{display:flex;align-items:center;gap:6px;min-height:var(--hit);font-weight:600;text-decoration:none}.bar nav a:hover{text-decoration:underline;text-underline-offset:4px}.bar .ico{width:18px;height:18px}
-main{padding:6px 12px 88px;min-width:0;outline:0}
+.bar nav a{display:flex;align-items:center;gap:6px;min-height:var(--hit);font-weight:600;text-decoration:none}.bar nav a:hover{text-decoration:underline;text-underline-offset:4px}.bar nav a[aria-current]{text-decoration:underline;text-decoration-thickness:3px;text-underline-offset:6px}.bar .ico{width:18px;height:18px}
+main{padding:6px 16px 92px;min-width:0;outline:0;overflow-x:clip}a,button,label,summary,input{-webkit-tap-highlight-color:transparent}
 h1{font-family:var(--font-narrow);font-weight:800;letter-spacing:-.01em;line-height:.84;font-size:min(17vw,64px);margin:4px 0 10px -.03em;overflow-wrap:break-word;outline:0}
 h1:focus-visible{outline:0}
 h1.m{font-size:40px;line-height:.95;margin-bottom:12px}
@@ -20,23 +27,24 @@ h2{font-family:var(--font-narrow);font-weight:800;font-size:23px;line-height:1;m
 .stackbox{margin:0 0 12px}.stackbox .hp-pile{color:var(--ink)}
 .stackbox .hp-pile[aria-pressed=true] span{background:var(--ink);color:var(--on-ink)}
 .stackbox .hp-pile span{padding:4px 0 3px;margin-top:2px;display:block;text-align:center}
-.hp-togs{margin:0 -12px 12px;padding:4px 12px}
+
 .strip{display:flex;justify-content:space-between;align-items:center;gap:12px;background:var(--paste);color:var(--on-paste);padding:4px 4px 4px 12px;min-height:44px;font-weight:600;line-height:20px;margin-bottom:8px}
 .strip button,.strip a{min-height:44px;display:flex;align-items:center;padding:0 10px;font-weight:700;text-decoration:underline;text-underline-offset:4px;color:inherit;flex:none}
-.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;background:var(--paper);padding:6px 12px;min-height:48px;text-decoration:none;color:var(--ink)}
+/* A line of a list lies on the wall without a surface; its buttons have one. */
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 16px;align-items:center;padding:7px 0;min-height:48px;text-decoration:none;color:var(--ink)}
 .row small{overflow-wrap:anywhere}.hp-btn[aria-pressed=true]{background:var(--ink)!important;color:var(--on-ink)}
 .two{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
-.row b{display:block;font-weight:700;line-height:20px}.row small{display:block;font-size:var(--small);line-height:1.3;color:var(--ink-2)}
+.row b{display:block;font-family:var(--font-narrow);font-weight:800;font-size:21px;line-height:1.08;overflow-wrap:anywhere}.row a{text-decoration-thickness:.06em;text-underline-offset:.12em}.row div>a{text-decoration:none}.row div>a:hover{text-decoration:underline}.row small{display:block;margin-top:2px;font-size:var(--small);line-height:1.3;color:var(--ink-2)}
 .row.tall{grid-template-columns:minmax(0,1fr);gap:10px}.row.tall .flex{gap:2px;flex-wrap:wrap}
 .narrow>h3{margin:14px 0 4px}
 input[type=file]::file-selector-button{font:600 14px/1 var(--font-text);color:var(--ink);background:var(--wall);border:0;border-radius:0;padding:8px 12px;margin-right:12px}
-.row.pic{grid-template-columns:20px minmax(0,1fr)}.row.seal{grid-template-columns:36px minmax(0,1fr) auto}
+.row.pic{grid-template-columns:28px minmax(0,1fr);gap:16px;padding:10px 0}.row.pic .ico{width:28px;height:28px}
 a.row:hover b{text-decoration:underline;text-underline-offset:3px}
-.row .hp-btn,.hp-btn.sub{background:var(--wall);min-height:var(--hit);padding:0 12px}
+.row .hp-btn,.hp-btn.sub{min-height:var(--hit);padding:0 12px}
 .row .hp-btn[data-main]{background:var(--ink)}
 .sw{display:grid;grid-template-columns:1fr 1fr;width:92px;height:44px;background:var(--wall);font-weight:700}
 .sw span{display:grid;place-items:center}.sw[aria-checked=true] span:last-child,.sw[aria-checked=false] span:first-child{background:var(--ink);color:var(--on-ink)}
-select{font:600 16px/1.2 var(--font-text);color:var(--ink);background:var(--wall);border:0;border-radius:0;min-height:var(--hit);padding:0 10px;max-width:46vw}
+select{font:600 16px/1.2 var(--font-text);color:var(--ink);background:var(--paper);border:0;border-radius:0;min-height:var(--hit);padding:0 10px;max-width:46vw}
 .hp-field input{border-radius:0}
 .hp-field textarea{font:400 16px/24px var(--font-text);color:var(--ink);background:var(--paper);border:0;border-radius:0;padding:8px 12px;width:100%;resize:vertical}.hp-field textarea::placeholder{color:var(--ink-2);opacity:1}
 .hp-field select{background:var(--paper);min-height:max(40px,var(--hit));max-width:none;padding:0 12px}
@@ -46,23 +54,58 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;heigh
 input[type=range]::-moz-range-thumb{width:16px;height:28px;background:var(--ink);border:0;border-radius:0}
 input[type=color]{-webkit-appearance:none;appearance:none;border:0;padding:0;width:100%;height:40px;background:none}
 input[type=color]::-webkit-color-swatch-wrapper{padding:0}input[type=color]::-webkit-color-swatch{border:0;border-radius:0}
-.toast{position:fixed;left:0;right:0;bottom:calc(var(--tabs) + env(safe-area-inset-bottom));z-index:6;margin:0;padding-left:16px}
-.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));gap:2px}
-.facts div{background:var(--paper);padding:7px 12px}.facts b{display:block;font-family:var(--font-narrow);font-weight:800;font-size:26px;line-height:1.05}.facts small{font-size:var(--small);font-weight:600;color:var(--ink-2)}
+.toast{position:fixed;left:16px;right:16px;bottom:calc(var(--tabs) + 12px + env(safe-area-inset-bottom));z-index:6;box-shadow:var(--float);margin:0;padding-left:16px}
+.facts{display:flex;flex-wrap:wrap;gap:8px 32px;margin:4px 0}
+.facts b{display:block;white-space:nowrap;font-family:var(--font-narrow);font-weight:800;font-size:34px;line-height:1;font-feature-settings:"tnum"}.facts [data-none] b{color:var(--ink-2)}.facts small{font-size:var(--small);font-weight:600;color:var(--ink-2)}
 .lead{font-size:17px;line-height:24px;max-width:54ch}
 /* Discover. Phone: one sheet that turns over. Wider: what there is to know beside it, then the next ones. */
-.disc{max-width:420px;margin:auto;display:grid;gap:12px 24px}
-.disc-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px;min-height:var(--hit)}.disc-head h1{font-size:32px;margin:0}
+.disc{position:relative;max-width:420px;margin:auto;display:grid;gap:12px 24px}
+.disc-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px;min-height:var(--hit)}.disc-head h1{font-size:32px;margin:0;flex:none}
 .disc .hp-ticket{width:100%}
-.disc-about,.disc-next{display:none}
-.back{background:var(--paper);color:var(--ink);flex:1;min-height:0;padding:16px;overflow:auto;display:flex;flex-direction:column;gap:12px}
-.back h2{font-size:32px;line-height:.95;margin:0}.back .row{background:var(--wall);flex:none}.back .row .hp-btn:not([data-main]){background:var(--paper)}.back .facts{--paper:var(--wall);flex:none}
+.disc-next{display:none}
+/* What kind of evening: a strip of the poster, the genres as large as a headline. */
+.kinds{position:relative;isolation:isolate;overflow:hidden;padding:14px 14px 16px;margin-bottom:20px;background:var(--gp,var(--st));color:var(--gi,var(--si))}
+.kinds p{display:flex;align-items:center;gap:8px;font-weight:700}.kinds .hp-pic{width:20px;height:20px}
+.kinds ul{margin-top:8px;font-family:var(--font-guest);font-weight:var(--fw);font-size:min(44px,17px/var(--cw));line-height:var(--lh);letter-spacing:-.01em}
+.kinds:not(:has(ul)) p{font-family:var(--font-guest);font-weight:var(--fw);font-size:min(32px,13px/var(--cw));line-height:1}.kinds:not(:has(ul)) .hp-pic{width:28px;height:28px}.kinds li{display:inline}.kinds li:not(:last-child)::after{content:", "}
+.guest .kinds{background:var(--ink);color:var(--wall)}
+.disc-about .kinds{margin:0;padding:10px 12px 12px}.disc-about .kinds:has(ul) ul,.disc-about .kinds p{font-size:min(30px,12px/var(--cw))}.disc-about .kinds:has(ul) p{font-size:var(--body)}.disc-about .kinds ul{margin-top:4px}
+
+/* The page of one event is set like a programme: size and room instead of boxes. Only what
+   can be pressed or torn has a surface. */
+.story h2,.disc-about h3{font:700 var(--body)/1.3 var(--font-text);color:var(--ink-2);margin:36px 0 8px}
+.disc-about h3{margin:8px 0 -6px}
+.bill{display:grid;gap:14px;max-width:520px}.bill>div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center}
+.bill a{text-decoration:none}.bill b{display:block;font-family:var(--font-guest);font-weight:var(--fw);font-size:min(34px,14px/var(--cw));line-height:1;letter-spacing:-.01em;overflow-wrap:anywhere}
+.bill small{display:block;margin-top:4px;font-size:var(--body);line-height:1.3;color:var(--ink-2)}
+.disc-about .bill{gap:10px}.disc-about .bill b{font-size:min(26px,11px/var(--cw))}.disc-about .bill small{margin-top:2px;font-size:var(--small)}
+@media(hover:hover){.bill a:hover b{text-decoration:underline;text-decoration-thickness:.06em;text-underline-offset:.1em}}
+.heart{display:grid;place-items:center;width:44px;height:44px;margin-right:-8px;position:relative}.heart svg{width:26px;height:26px;overflow:visible}
+.heart path{fill:none;stroke:currentColor;stroke-width:2.4;transition:fill .15s}.heart[aria-pressed=true] path{fill:currentColor}
+.buy{display:flex;justify-content:space-between;align-items:center;gap:16px;min-height:60px;padding:0 16px;margin-top:20px;background:var(--ink);color:var(--on-ink);font-family:var(--font-narrow);font-weight:800;font-size:26px;line-height:1;text-decoration:none}
+.buy[data-had]{background:var(--paper);color:var(--ink)}.buy span+span{font-size:20px;text-align:right}
+.tools{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);margin:12px 0 4px}.tools form{display:grid}
+.tools a,.tools button{display:grid;justify-items:center;align-content:center;gap:6px;min-height:60px;font-size:var(--small);font-weight:600;line-height:1.2;color:var(--ink);text-decoration:none}.tools svg{width:24px;height:24px;fill:currentColor}
+.story .lead{font-size:19px;line-height:1.45}
+.fine{margin-top:44px}.fine .fold{margin:0}.fine .fold>summary{min-height:44px;font:600 var(--body)/1.3 var(--font-text);color:var(--ink-2)}
+@media(min-width:760px){.story{grid-template-columns:minmax(0,400px) minmax(0,680px);gap:40px}.bleed{position:sticky;top:calc(var(--bar) + 8px)}.disc-about .hp-line .hp-stub:not([value=yes]){display:none}}
+/* Its back lies on the sheet, between the count and the stubs. */
+@media(max-width:759px){
+.disc-about{border-radius:var(--radius) var(--radius) 0 0;position:absolute;inset:calc(var(--hit) + 12px) 0 74px;z-index:1;background:var(--paper);color:var(--ink);padding:16px;overflow:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:12px}
+.disc-about .row{flex:none}.disc-about :is(.flex,.row) .hp-btn,.disc-about .strip{background:var(--wall);color:var(--ink)}.disc-about .hp-lines{--paper:var(--wall)}.disc-about{-webkit-mask:var(--holes-below);mask:var(--holes-below)}
+.disc[data-side=front] .disc-about,.disc[data-side=back] .hp-sheet{visibility:hidden}
+.disc .hp-sheet,.disc-about{touch-action:pan-y;user-select:none;-webkit-user-select:none;backface-visibility:hidden}
+/* With a script the hand turns it; the link stays for keyboards and readers. */
+.turns .flip:not(:focus-visible){position:absolute;width:1px;height:1px;min-height:0;padding:0;overflow:hidden;clip-path:inset(50%)}
+}
+.disc-about h2{font-size:32px;line-height:.95;margin:0}
+.disc-about>*{flex:none}
 .told{max-width:62ch;white-space:pre-line}
 @media(min-width:760px){
 .disc{max-width:1240px;margin:0;grid-template-columns:min(46%,440px,max(300px,calc((100dvh - var(--bar) - 124px)/1.414))) minmax(0,1fr);align-items:start}
 .flip{display:none}
 .disc-poster{grid-row:1/3}
-.disc-about{display:grid;gap:12px;padding-top:calc(var(--hit) + 12px)}.disc-about h2{font-size:32px;line-height:.95;margin:0}
+.disc-about{display:grid;gap:12px;padding-top:calc(var(--hit) + 12px)}
 .disc-next{display:block}.disc-next h2{margin-top:0}
 }
 @media(min-width:1240px){
@@ -74,11 +117,10 @@ input[type=color]::-webkit-color-swatch-wrapper{padding:0}input[type=color]::-we
 .bars i{height:20px;background:var(--ink)}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:8px;max-width:420px;margin-bottom:12px}
 .big{height:min(56vh,440px);width:auto;display:block;margin:0 auto}
-.steps li{padding:7px 12px;background:var(--paper);display:flex;justify-content:space-between;gap:12px}
+.steps li{padding:7px 0;display:flex;justify-content:space-between;gap:12px}
 .steps li small{color:var(--ink-2);font-size:var(--small)}
 .day{display:flex;justify-content:space-between;align-items:baseline;margin:18px 0 6px}.day b{font-family:var(--font-narrow);font-size:32px;line-height:1;font-weight:800}
 .hp-own{text-decoration:none}.hp-eve .hp-own b{font-family:var(--font-narrow);font-weight:800;font-size:23px;line-height:24px}
-aside{display:none}
 .bar nav .wide{display:none}
 @media(min-width:760px){
 html{--bar:56px}
@@ -90,24 +132,38 @@ h1.m{font-size:48px}
 .two{display:grid;grid-template-columns:minmax(0,360px) minmax(0,1fr);gap:24px;align-items:start}
 .narrow{max-width:720px}.bar nav .wide{display:flex}
 }
-@media(min-width:1040px){.hero{display:grid;grid-template-columns:auto minmax(260px,1fr);gap:24px;align-items:end}
-}
-@media(min-width:1240px){
-.withaside{display:grid;grid-template-columns:minmax(0,1fr) 250px;gap:24px;align-items:start}aside{display:block}aside h2:first-child{margin-top:0}
-}
-.sub{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px}.sub p{line-height:20px}
+/* Head of the wall: place and view, the days, the filters. Wide: the days stand beside the rest. */
+.top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 12px;margin-bottom:12px}.top h1{margin:0 0 0 -.03em}.top p{flex:0 0 100%;line-height:20px}
+@media(max-width:759px){.hp-line-main>b{grid-column:1/-1}.hp-line-main .hp-far{grid-row:2;align-self:end}.hp-about>span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}.top h1{font-size:min(12vw,44px)}}
+@media(min-width:760px){.top{justify-content:flex-start;gap:10px 24px}}
+@media(min-width:1040px){.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(260px,560px);grid-template-rows:1fr auto;column-gap:32px}
+.hero .stackbox{grid-area:1/2/3/3;align-self:end;margin:0 0 12px}.top{align-self:end}}
+.filters{margin-bottom:12px}
+/* What it is about on the left, what belongs to it on the right. Lists of short rows fill the width. */
+.cols{display:grid;gap:2px;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr))}
+@media(min-width:1040px){.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,380px);gap:24px;align-items:start}}
+.side .look{grid-template-columns:minmax(0,1fr);gap:12px}.side #look{width:200px}
+/* Tools for later: a row that opens. */
+.fold{margin-top:2px}.fold>summary{min-height:48px;font-family:var(--font-narrow);font-weight:800;font-size:21px;line-height:1.05;gap:16px;text-decoration:none;justify-content:space-between}
+.fold>summary:hover{text-decoration:underline;text-underline-offset:3px}
+.fold>summary::after{content:"";width:9px;height:9px;margin-right:4px;border:solid var(--ink);border-width:0 3px 3px 0;transform:translateY(-2px) rotate(45deg)}.fold[open]>summary::after{transform:translateY(2px) rotate(225deg)}
+.fold[open]{margin-bottom:16px}.fold>:not(summary){margin-top:12px}
+/* The name leads on wherever the row is pressed, its buttons lie above. */
+.row:has(.whole){position:relative}.whole{color:inherit;text-decoration:none}.whole::after{content:"";position:absolute;inset:0}.row:has(.whole) .hp-btn{position:relative}
+.row:has(.whole:hover) .whole{text-decoration:underline;text-underline-offset:3px}
+.onward{position:sticky;bottom:0;background:var(--wall);padding:12px 0;margin-top:4px}
 /* The calendar takes the height that is left, so the page itself stays put.
    app.js knows the exact place (--top), without it this is a good guess. */
 .hp-cal{max-height:max(340px,calc(100dvh - var(--top,340px) - 16px))}
 .stackbox .hp-pile.seen span{background:var(--paper)}
 @media(max-width:759px){
-.hp-cal{--w:150px;margin-inline:-12px;padding-inline:12px;scroll-padding-left:12px;scrollbar-width:none;max-height:max(340px,calc(100dvh - var(--top,320px) - var(--tabs) - env(safe-area-inset-bottom) - 8px))}
+.hp-cal{--w:150px;margin-inline:-16px;padding-inline:16px;scroll-padding-left:16px;scrollbar-width:none;max-height:max(340px,calc(100dvh - var(--top,320px) - var(--tabs) - env(safe-area-inset-bottom) - 8px))}
 .stackbox.jump{display:none}
 #monate .hp-tog{flex:none}
 }
 .view{display:flex;gap:2px;flex:none}.hp-togs{margin-bottom:2px;padding-block:0}.hp-togs.last{margin-bottom:10px}
 .dot{width:14px;height:14px;flex:none}.res{margin-bottom:12px}.res button{min-height:44px;font-weight:600;text-decoration:underline;text-underline-offset:4px;margin-left:8px}
-@media(max-width:759px){.hp-togs .hp-tog,.view .hp-tog{padding:0 11px}.hp-togs .hp-tog{flex:1 0 auto;justify-content:center}}
+@media(max-width:759px){.hp-togs .hp-tog{padding:0 8px}.view .hp-tog{padding:0 10px}.hp-togs .hp-tog{flex:1 0 auto;justify-content:center}}
 @media(min-width:760px){.hp-togs{display:inline-flex;vertical-align:top;margin-right:12px;padding-block:0}.hp-togs.last{margin-bottom:12px}}
 
 /* Additions for the real app */
@@ -115,11 +171,13 @@ h1.m{font-size:48px}
 a.hp-tog{text-decoration:none;color:inherit}.hp-tog[aria-current=true]{background:var(--ink);color:var(--on-ink)}
 .hp-pile{color:inherit}.hp-pile i.mine{background:var(--tear)}.hp-pile i.loud{background:var(--stock-loud)}.hp-pile i.watch{background:var(--stock-watch)}.hp-pile i.join{background:var(--stock-join)}
 .stackbox .hp-pile[aria-current=true] span{background:var(--ink);color:var(--on-ink)}
+@media(min-width:760px){.phone,.tools .phone{display:none}}
+.hp-togs.wrap{flex-wrap:wrap;margin:12px 0 0;padding:0}.hp-togs.wrap .hp-tog{flex:none}
 form.inline{display:contents}.stack-form{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;max-width:520px}
 .hint{font-size:var(--small);color:var(--ink-2);line-height:1.35}
-.check{display:flex;gap:12px;align-items:flex-start;background:var(--paper);padding:9px 12px;min-height:var(--hit);cursor:pointer;font-weight:600}
-.check input{appearance:none;-webkit-appearance:none;flex:none;width:22px;height:22px;margin:0;background:var(--wall);display:grid;place-items:center}
-.check input:checked{background:var(--ink)}.check input:checked::after{content:"";width:10px;height:10px;background:var(--on-ink)}
+.check{display:flex;gap:12px;align-items:flex-start;padding:9px 0;min-height:var(--hit);cursor:pointer;font-weight:600}
+.check input{appearance:none;-webkit-appearance:none;flex:none;width:22px;height:22px;margin:0;background:var(--paper);display:grid;place-items:center}
+.check input:checked{background:var(--ink)}.check input:checked::after{content:"";width:14px;height:12px;background:var(--on-ink);clip-path:polygon(0 52%,14% 34%,38% 60%,85% 0,100% 16%,39% 100%)}
 .check small{display:block;font-weight:400;color:var(--ink-2);font-size:var(--small)}
 .look>*{min-width:0}.choice{min-width:0;display:flex;gap:2px;border:0;padding:0;margin:0;flex-wrap:wrap}.choice legend{font-size:var(--small);font-weight:600;margin-bottom:4px;padding:0}
 .choice label{cursor:pointer}.choice input{position:absolute;opacity:0;width:1px;height:1px}
@@ -137,19 +195,18 @@ details>summary::-webkit-details-marker{display:none}
 .look{display:grid;grid-template-columns:minmax(0,180px) minmax(0,1fr);gap:16px}
 #look{background:var(--wall);color:var(--ink);padding:8px;align-self:start}#look:empty{display:none}
 /* A guest's own page: controls need an edge where their colour comes close to ours. */
-.guest .bar~main p>.hp-seal{outline:2px solid var(--ink);outline-offset:-2px}
 .guest input[type=color]{outline:2px solid var(--ink);outline-offset:-2px}
-.under{padding:0 12px 4px}.under[open]{padding-bottom:12px}
+.under{padding:0 0 4px}.under[open]{padding-bottom:12px}
 .voice{font-family:var(--font-guest);font-weight:var(--fw)!important;font-size:19px}
 /* Long names shrink until their longest word fits. */
-.guest h1.m{font-family:var(--font-guest);font-weight:var(--fw);line-height:var(--lh);font-size:min(44px,calc((100vw - 24px)/(var(--word,8)*var(--cw))))}
+.guest h1.m{font-family:var(--font-guest);font-weight:var(--fw);line-height:var(--lh);font-size:min(44px,calc((100vw - 32px)/(var(--word,8)*var(--cw))))}
 @media(min-width:760px){.guest h1.m{font-size:min(56px,calc((100vw - var(--side) - 60px)/(var(--word,8)*var(--cw))))}}
 
 /* Navigation. Phone: a row at the bottom, icon above word. */
 .foot{display:contents}#fold{display:none}
 .tabs sup{font:700 12px/1 var(--font-text);align-self:center}
 @media(max-width:759px){
-.tabs{position:fixed;inset:auto 0 0;z-index:5;padding:0 8px env(safe-area-inset-bottom);grid-auto-columns:auto}
+.tabs{position:fixed;inset:auto 0 0;z-index:5;padding:0 8px env(safe-area-inset-bottom);grid-auto-columns:auto;background:color-mix(in srgb,var(--paper) 94%,transparent);-webkit-backdrop-filter:blur(20px) saturate(1.6);backdrop-filter:blur(20px) saturate(1.6);box-shadow:0 -1px 0 color-mix(in srgb,var(--ink) 8%,transparent)}
 .tabs a{min-height:var(--tabs);flex-direction:column;justify-content:center;gap:4px;font-size:min(15px,4.4vw);line-height:1}
 .tabs .on{inset:0 12% auto;height:4px}
 .tabs sup{position:absolute;top:7px;left:calc(50% + 13px)}
@@ -159,7 +216,7 @@ details>summary::-webkit-details-marker{display:none}
 @media(min-width:760px){
 [data-side=slim]{--side:60px}
 .app:not(.bare){transition:grid-template-columns .18s var(--e-paste)}
-.tabs{position:sticky;top:var(--bar);align-self:start;z-index:5;display:flex;flex-direction:column;gap:2px;height:calc(100dvh - var(--bar));padding:8px 0 12px 12px}
+.tabs{background:none;position:sticky;top:var(--bar);align-self:start;z-index:5;display:flex;flex-direction:column;gap:2px;height:calc(100dvh - var(--bar));padding:8px 0 12px 12px}
 .tabs a{padding:0 0 0 10px;white-space:nowrap}
 .tabs .on,.sections .on{inset:0 auto 0 0;width:4px}
 .foot{display:flex;gap:2px;margin-top:auto}[data-side=slim] .foot{flex-direction:column-reverse}.foot a{flex:1}
@@ -171,17 +228,39 @@ details>summary::-webkit-details-marker{display:none}
 [data-side=slim] .tabs sup{position:absolute;top:4px;left:32px}
 }
 /* Museums: a card per house, its exhibitions one below the other. */
-.museums{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));align-items:start}
-.museum{background:var(--paper);display:grid;gap:0}
-.museum .row{border-bottom:2px solid var(--wall)}
-.show{padding:10px 12px 12px;scroll-margin-top:calc(var(--bar) + 60px)}.show+.show{border-top:2px solid var(--wall)}
-.show h3{font-family:var(--font-narrow);font-weight:800;font-size:27px;line-height:1;text-wrap:balance;hyphens:auto;overflow-wrap:break-word}
-.show h3 a{text-decoration:none}.show h3 a:hover{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px}
-.show .when{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;margin:6px 0 10px;font-weight:600}
-.show .when i{font-style:normal;background:var(--paste);color:var(--on-paste);padding:0 8px;line-height:22px;font-size:var(--small)}
-.show .hp-btn{background:var(--wall)}.show .hp-btn[data-main]{background:var(--tear);color:var(--on-tear,#000)}
+.museums{display:grid;gap:36px 24px;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));align-items:start}
+.museum{display:grid;gap:12px}.museum h2{margin:0;font-size:26px}.museum h2 a{text-decoration:none}.museum h2 a:hover{text-decoration:underline}
+.museum h2 small{display:block;margin-top:4px;font:400 var(--body)/1.3 var(--font-text);color:var(--ink-2)}
+.show{scroll-margin-top:calc(var(--bar) + 60px)}
+.show-sheet{position:relative;isolation:isolate;overflow:hidden;min-height:132px;padding:14px;display:flex;flex-direction:column;justify-content:space-between;gap:18px;background:var(--gp,var(--st));color:var(--gi,var(--si))}
+.show h3{font-family:var(--font-guest);font-weight:var(--fw);font-size:min(36px,17px/var(--cw));line-height:var(--lh);text-wrap:balance;hyphens:auto;overflow-wrap:break-word}
+.show .when{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;font-family:var(--font-narrow);font-weight:800;font-size:26px;line-height:1}
+.show .when i{order:1;font:600 var(--small)/22px var(--font-text);background:var(--paste);color:var(--on-paste);padding:0 8px}
+.show .hp-stub{font-size:18px;position:relative}.show .hp-stub[aria-pressed=true]{background:var(--tear);color:var(--on-tear)}
+.show.done .show-sheet{min-height:0;background:var(--wall-bare);color:var(--ink-2)}.show.done .hp-motif{display:none}.show.done h3{font-size:22px}.show.done .when{font-size:18px}
 .saw{display:flex;flex-wrap:wrap;gap:4px 12px}
-.show.done h3{font-size:20px;color:var(--ink-2)}
+/* Head of a venue or an artist: the name as large as on a poster, on their own shapes. */
+.masthead{position:relative;isolation:isolate;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;gap:4px;min-height:220px;padding:20px 0 16px}
+.masthead h1{margin:auto 0 4px;padding-top:28px;font-family:var(--font-guest);font-weight:var(--fw);line-height:var(--lh);font-size:min(76px,calc((100vw - 32px)/(var(--word,8)*var(--cw))))}
+.masthead p{font-weight:600}.masthead small{font-size:var(--small);color:var(--ink-2)}.masthead .hp-mark{height:calc(32px*var(--ms,1));max-width:50%}
+.links{display:flex;flex-wrap:wrap;gap:0 16px;font-weight:600}.links a{display:inline-flex;align-items:center;min-height:var(--hit);text-underline-offset:4px}
+.tools:has(>:nth-child(2):last-child){max-width:220px}.tools:has(>:nth-child(3):last-child):not(.start){max-width:360px}
+.tools.start{justify-content:start;grid-auto-columns:minmax(76px,auto);gap:24px;margin:0 0 4px}.tools.start a{justify-items:start}
+.heart-tool path{fill:none;stroke:currentColor;stroke-width:2.4}.heart-tool[aria-pressed=true] path{fill:currentColor}.tools .heart-tool svg{overflow:visible}
+@media(max-width:759px){.masthead{margin:0 -16px;padding-inline:16px}}
+@media(min-width:760px){.masthead{min-height:260px;padding:20px 20px 16px;margin-bottom:12px}.masthead h1{font-size:min(112px,calc((100vw - var(--side) - 90px)/(var(--word,8)*var(--cw))))}.narrow>.tools{max-width:480px}}
+/* A venue hangs out its sign: its colours, its shapes, its typeface. */
+.signs{display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(min(100%,max(168px,220px)),1fr))}
+.sign{container-type:inline-size;display:grid}
+.sign>div{position:relative;isolation:isolate;overflow:hidden;min-height:128px;display:flex;flex-direction:column;padding:12px 12px 10px;background:var(--gp,var(--paper));color:var(--gi,var(--ink))}
+.sign h3{margin:0 0 auto;padding-right:36px;font-family:var(--font-guest);font-weight:var(--fw);line-height:var(--lh);font-size:min(34px,calc((100cqi - 74px)/(var(--word)*1.12*var(--cw))));overflow-wrap:break-word}
+.sign p{margin-top:16px;font-weight:700;line-height:1.25;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.sign small{margin-top:6px;font-size:var(--small);line-height:1.3;font-weight:600}.sign .heart{position:absolute;top:2px;right:2px;margin:0}
+.sign:has(.whole:hover) .whole{text-decoration:underline;text-decoration-thickness:.06em;text-underline-offset:.1em}
+@media(max-width:759px){.signs{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.sign.mine{grid-column:1/-1}.sign.mine h3{font-size:min(44px,calc((100cqi - 78px)/(var(--word)*1.12*var(--cw))))}}
+/* Search begins with the kinds, in the colours of the wall. */
+.tiles{display:grid;gap:6px;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));margin-top:16px}
+.tiles a{display:flex;flex-direction:column;justify-content:space-between;gap:20px;padding:12px;background:var(--st);color:var(--si);font-family:var(--font-narrow);font-weight:800;font-size:25px;line-height:1;text-decoration:none}.tiles a:hover{text-decoration:underline}.tiles .hp-pic{width:26px;height:26px}
 /* The list of settings stays beside the open area as soon as both fit. */
 .sections{display:none}
 @media(min-width:900px){
@@ -202,14 +281,24 @@ main.beside>*{grid-column:2}.beside>.crumb{display:none}
 ::view-transition-group(*){animation-duration:.24s;animation-timing-function:var(--e-paste)}
 ::view-transition-old(root){animation:none}
 ::view-transition-new(root){animation:hp-paste .24s var(--e-paste) both;mix-blend-mode:normal}
+/* A poster grows into the page of its event and goes back to its place. */
+.bleed .hp-ticket{view-transition-name:poster}
+::view-transition-group(poster){animation-duration:.28s;animation-timing-function:var(--snap);z-index:2}
+::view-transition-group(bar),::view-transition-group(tabs){z-index:3}::view-transition-group(mark),::view-transition-group(tab-on){z-index:4}
+::view-transition-old(poster),::view-transition-new(poster){width:100%;height:100%;object-fit:cover;object-position:50% 0;animation:none}
+/* One print at a time: two that fade into each other look like a mistake. */
+::view-transition-old(poster){display:none}
+html:active-view-transition-type(open)::view-transition-old(root){animation:vt-out .07s linear both}
+html:active-view-transition-type(open)::view-transition-new(root){animation:vt-in .14s .05s linear both}
+@keyframes vt-out{to{opacity:0}}@keyframes vt-in{from{opacity:0}}
 ::view-transition-old(mark){display:none}::view-transition-new(mark){animation:none}
 }
 @media(prefers-reduced-motion:no-preference) and (min-width:900px){.sections{view-transition-name:sections}.sections .on{view-transition-name:section-on}}
 
-.meter{height:8px;background:var(--paper);margin-top:2px}.meter i{display:block;height:100%;background:var(--ink)}
+.meter{height:8px;background:var(--wall-bare);margin-top:2px}.meter i{display:block;height:100%;background:var(--ink)}
 
 /* Installed app. Phones: keep clear of notch and home bar at the sides, too. */
-@supports(padding:max(0px)){.bar,main{padding-left:max(12px,env(safe-area-inset-left));padding-right:max(12px,env(safe-area-inset-right))}}
+@supports(padding:max(0px)){.bar,main{padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right))}}
 @media(min-width:760px){.bar,main{padding-left:max(20px,env(safe-area-inset-left));padding-right:max(24px,env(safe-area-inset-right))}}
 @media(display-mode:standalone){body{overscroll-behavior-y:contain}.bar,.tabs{-webkit-user-select:none;user-select:none}.bar,.tabs a{-webkit-touch-callout:none}}
 /* Desktop window without title bar: our bar takes its place, beside the window's buttons. */
@@ -224,4 +313,89 @@ main.beside>*{grid-column:2}.beside>.crumb{display:none}
 .fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.fields.three{grid-template-columns:repeat(2,minmax(0,1fr)) minmax(0,1.6fr);gap:8px}.fields .hp-field,.fields input{min-width:0}.plain{border:0;padding:0;margin:0}.plain legend{font-weight:600;padding:0;margin-bottom:8px}@media(max-width:480px){.fields.three{grid-template-columns:repeat(2,minmax(0,1fr))}.fields.three>:last-child{grid-column:1/-1;margin-bottom:8px}}
 input[type=file]{min-width:0;max-width:100%}
 /* Festivals and other days without a time need no empty column for it */
-.hp-own>span:empty{display:none}.hp-own>span:empty+div{grid-column:1/-1;padding-left:12px}.hp-own small b{font:inherit;font-weight:700}
+.hp-own>span:empty{display:none}.hp-own>span:empty+div{grid-column:1/-1;padding-left:12px}.hp-eve .hp-own small b{font:inherit;font-weight:700}
+
+/* Paper and keys, see Shape and Keys in happenings.css. */
+.strip{border-radius:var(--radius-key)}.kinds,.sign>div,.tiles a{border-radius:var(--radius)}.sign>div,.tiles a{box-shadow:var(--lift)}
+.show-sheet{border-radius:var(--radius) var(--radius) 0 0;-webkit-mask:var(--holes-below);mask:var(--holes-below)}.show .hp-stub+.hp-stub,.show form+form .hp-stub{border-left:1px solid color-mix(in srgb,var(--ink) 12%,transparent)}
+@media(max-width:759px){.bar nav{gap:8px}.app .hp-togs:not(.wrap){gap:0}.app .hp-togs .hp-tog{padding:0 7px}}.bar nav a:not(.wide){min-height:36px;padding:0 12px;margin-block:4px;border-radius:var(--radius-key);background:var(--paper);box-shadow:var(--key)}
+/* Choices share one strip, the chosen one is filled. */
+.hp-togs:not(.wrap),.view{background:var(--paper);border-radius:calc(var(--radius-key) + 2px);box-shadow:var(--key);padding:3px;gap:2px;margin-bottom:10px;overflow-x:auto;scrollbar-width:none}
+:is(.hp-togs:not(.wrap),.view) .hp-tog{background:none;min-height:calc(var(--hit) - 6px);border-radius:calc(var(--radius-key) - 1px)}
+:is(.hp-togs,.view) .hp-tog:is([aria-current=true],[aria-pressed=true]){background:var(--ink);color:var(--on-ink)}
+/* The filling is a part of its own, so that it can slide from choice to choice. */
+.hp-togs:not(.wrap),.view{isolation:isolate}:is(.hp-togs:not(.wrap),.view) .hp-tog[aria-current=true]{background:none}:is(.hp-togs:not(.wrap),.view) .hp-tog[aria-current=true]::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;background:var(--ink)}
+:is(.hp-togs,.view) .hp-tog:not([aria-current=true],[aria-pressed=true]):is(:hover,:active){background:color-mix(in srgb,var(--ink) 8%,transparent)}
+.view{margin-bottom:0}.saw .hp-tog{box-shadow:var(--key)}.saw{gap:8px}
+.choice{gap:6px}.choice span{border-radius:var(--radius-key);box-shadow:var(--key);padding:0 16px}
+.buy{border-radius:calc(var(--radius-key) + 2px);padding:0 18px}.buy[data-had]{box-shadow:var(--key)}
+/* Tools: icon and word share one key. */
+.tools{gap:8px;margin-top:20px;margin-bottom:8px}.tools :is(a,button){width:100%;min-height:64px;padding:8px 4px;border-radius:calc(var(--radius-key) + 2px);background:var(--paper);box-shadow:var(--key)}
+.tools.start{grid-auto-columns:minmax(0,1fr);gap:8px;margin:4px 0 8px;max-width:460px}.tools.start a{justify-items:center;text-align:center}
+/* The heart is a key, too: on the wall on paper, on a sign in its colours. */
+.heart{border-radius:var(--radius-key);background:var(--paper);box-shadow:var(--key);margin:0}
+.sign .heart{top:8px;right:8px;width:40px;height:40px;background:color-mix(in srgb,var(--gp,var(--paper)) 86%,var(--gi,var(--ink)));box-shadow:none}.sign h3{padding-right:46px}
+:is(.heart,.buy,.tools a,.tools button,.bar nav a,.choice span):active{transform:scale(.97)}
+@media(prefers-reduced-motion:no-preference){:is(.heart,.buy,.tools a,.tools button,.bar nav a,.choice span){transition:transform var(--quick) var(--snap)}:is(.heart,.buy,.tools a,.tools button,.bar nav a,.choice span):active{transition-duration:.05s}}
+.bill .crumb,p>.crumb{text-decoration:none}
+.check input{border-radius:7px;box-shadow:var(--key)}
+.hp-field :is(textarea,select),select,.copy input{border-radius:var(--radius-key)}input[type=color],input[type=color]::-webkit-color-swatch,#look,.map{border-radius:var(--radius)}.hp-field textarea,.copy input{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 16%,transparent)}
+input[type=range]::-webkit-slider-thumb{width:20px;height:28px;border-radius:7px}input[type=range]::-moz-range-thumb{width:20px;height:28px;border-radius:7px}
+input[type=file]::file-selector-button{border-radius:7px}.copy{gap:8px}
+/* The next sheets wait below the one on top, in their colours: they show through its holes. */
+.disc-poster{position:relative;isolation:isolate;margin-bottom:22px}
+.next{position:absolute;z-index:-1;left:0;right:0;top:calc(var(--hit) + 12px);bottom:-9px;--in:12px;--step:57px;filter:drop-shadow(0 2px 4px rgb(0 0 0/.16))}.next+.next{z-index:-2;bottom:-18px;--in:24px;--step:66px}
+.next::before{content:"";position:absolute;inset:0;background:var(--gp,var(--st));clip-path:polygon(0 0,100% 0,100% calc(100% - var(--step)),calc(100% - var(--in)) calc(100% - var(--step)),calc(100% - var(--in)) 100%,var(--in) 100%,var(--in) calc(100% - var(--step)),0 calc(100% - var(--step)))}
+.way{margin-top:14px}
+/* What unfolds does so at its own height. */
+@supports(interpolate-size:allow-keywords){@media(prefers-reduced-motion:no-preference){:root{interpolate-size:allow-keywords}
+details::details-content{height:0;overflow:clip;opacity:0;transition:height .2s var(--snap),opacity .12s,content-visibility .2s allow-discrete}details[open]::details-content{height:auto;opacity:1}.fold>summary::after{transition:transform var(--quick) var(--snap)}}}
+
+/* Glass: sheets are sandblasted, tinted glass. Light comes through, so the colour runs from one
+   hue to its neighbour, the edge catches light and the shadow is coloured. Matt: no reflections. */
+.hp-ticket,.hp-line,.hp-slip,.kinds,.sign,.tiles a,.show,.next{--g:var(--gp,var(--st,var(--paper)));--gk:var(--gi,var(--si,var(--ink)));
+  --clear:oklch(from var(--g) .82 c h);
+  --glass:radial-gradient(110% 70% at 100% 0,color-mix(in oklab,var(--gk) 9%,transparent),transparent 70%),linear-gradient(155deg,oklch(from var(--g) l c calc(h + 22)),var(--g) 46%,oklch(from var(--g) l calc(c*1.08) calc(h - 30)));
+  --rim:inset 0 0 0 1px rgb(255 255 255/.28),inset 0 1.5px 0 rgb(255 255 255/.5)}
+.hp-sheet,.hp-line .hp-line-when,.hp-slip,.kinds,.sign>div,.tiles a,.show-sheet{background:var(--glass)}
+.guest .kinds{background:var(--ink)}
+[data-answer=no] .hp-sheet{background:var(--wall-bare)}
+.hp-sheet::after,.hp-line-when::after,.kinds::after,.sign>div::after,.show-sheet::after,.tiles a::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;border-radius:inherit;background:url(/static/sand.svg) 0 0/150px;mix-blend-mode:soft-light;opacity:.42}
+.tiles a{position:relative;isolation:isolate}
+.hp-sheet,.kinds,.sign>div,.show-sheet,.tiles a{box-shadow:var(--rim)}
+/* What lies behind the glass is out of focus. */
+.hp-motif{filter:blur(9px)}.hp-line-when .hp-motif{filter:blur(3px)}
+.hp-ticket,.show{filter:drop-shadow(0 1px 1px rgb(0 0 0/.10)) drop-shadow(0 10px 16px color-mix(in oklab,var(--g) 45%,rgb(0 0 0/.28)))}[data-answer=no]{filter:none}
+.sign>div,.tiles a{box-shadow:var(--rim),0 10px 22px -10px color-mix(in oklab,var(--g) 70%,#000)}
+/* The stubs are the same pane, cut into three. */
+.hp-stubs>.hp-stub,.show .hp-stub{position:relative;isolation:isolate;color:var(--gk);background:linear-gradient(165deg,oklch(from var(--g) l c calc(h - 18)),oklch(from var(--g) l calc(c*1.08) calc(h - 34)));box-shadow:inset 0 -1px 0 rgb(255 255 255/.4),inset 1px 0 0 rgb(255 255 255/.3)}
+.hp-stubs>.hp-stub+.hp-stub,.show .hp-stub+.hp-stub,.show form+form .hp-stub{border-left:0}
+/* Painted by the graphics card (glass.js): what stands in for it goes. */
+.gpu.gpu.gpu{background:none!important;box-shadow:none!important}.gpu.gpu::after,.gpu>.hp-motif{display:none!important}
+.glass{position:absolute;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
+html[data-theme=nacht]{--tint:9%}@media(prefers-color-scheme:dark){html:not([data-theme=tag]){--tint:9%}}
+/* A row is milk glass with a breath of the poster's colour. */
+.hp-line:not(.hp-swipe){--milk:color-mix(in oklab,var(--clear) var(--tint,24%),var(--paper))}.hp-line :is(.hp-line-main,.hp-stub:not([value=yes]:is(:hover,:active,.hp-torn))){background-color:var(--milk,var(--paper))}
+.hp-stub[value=yes]:is(:active,.hp-pull,.hp-torn),.show .hp-stub[aria-pressed=true]{background:linear-gradient(155deg,oklch(from var(--tear) l c calc(h + 14)),var(--tear) 60%,oklch(from var(--tear) l c calc(h - 18)));color:var(--on-tear)}
+/* Loose glass lets through what it flies over. */
+.hp-loose-paper{filter:drop-shadow(0 8px 14px rgb(0 0 0/.22))}
+/* Keys: a clear matt pane. */
+:is(.hp-btn:not([data-main]),.tools a,.tools button,.bar nav a:not(.wide),.hp-togs:not(.wrap),.view,.choice span){background:color-mix(in srgb,var(--paper) 68%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--paper) 80%,transparent),0 1px 2px rgb(0 0 0/.08),0 6px 16px -8px rgb(0 0 0/.22)}
+.choice input:checked+span{background:var(--ink)}
+/* The light on the wall has two colours, like behind a window. */
+.lit body{background:radial-gradient(90% 420px at 100% 500px,oklch(from var(--flood) l calc(c*1.1) calc(h - 38)),transparent),linear-gradient(var(--flood),var(--wall) 900px) var(--wall) no-repeat;background-size:100% 900px;background-repeat:no-repeat}
+.next::before{border-radius:4px;background:var(--glass)}
+/* A crack: a bright line with its shadow, drawn as far as --open. */
+.crack{position:absolute;z-index:49;overflow:visible;pointer-events:none;fill:none;stroke:#fff;stroke-width:1.4;stroke-dasharray:1;stroke-linejoin:bevel}
+.crack path{stroke-dashoffset:calc(1 - var(--open,0))}.crack path:first-child{stroke:rgb(0 0 0/.55);stroke-width:2.4;transform:translateY(1px)}
+.splinter{position:fixed;overflow:hidden;z-index:51;pointer-events:none;background-image:linear-gradient(135deg,rgb(255 255 255/.75),transparent 60%)}
+/* The back is milk glass with a breath of the same tint. */
+.disc-about{background:linear-gradient(165deg,color-mix(in oklab,var(--flood,var(--paper)) 14%,var(--paper)),color-mix(in oklab,var(--flood,var(--paper)) 30%,var(--paper)))}
+/* A heart on a sign is cut into its glass. */
+.heart{background:color-mix(in srgb,var(--paper) 68%,transparent)}
+.sign .heart{background:rgb(255 255 255/.16);box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 24%,transparent)}
+/* The sun: its light through the pane on the wall, and what the matt surface reflects. */
+.sun{position:relative;isolation:isolate;filter:none}.cast,.sheen{position:absolute;pointer-events:none}.cast{z-index:-1}.sheen{z-index:1;border-radius:var(--radius)}
+.hp-ticket:has(.hp-pull,.hp-torn)>.sheen,.disc[data-turning="1"] .sheen,.hp-loose-paper>.cast{visibility:hidden}
+/* That light lies on the wall, not on the words that follow. */
+:where(#main h2,#main .signs+*){position:relative;z-index:1}

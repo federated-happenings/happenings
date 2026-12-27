@@ -1,12 +1,11 @@
 //! Exhibitions by house. They stay for months, so the wall with its dates is no place for
 //! them: here people see what is new, what ends soon and what they have been to.
 
-use super::venues::{seal, seal_style};
 use super::wall::{places, Chip};
 use super::{html, return_path, Page};
 use crate::auth::Me;
 use crate::error::{AppError, Result};
-use crate::present::{Person, World, ARTIST_RADIUS_KM};
+use crate::present::{Person, Poster, World, ARTIST_RADIUS_KM};
 use crate::{labels, App};
 use askama::Template;
 use axum::extract::{Path, Query, State};
@@ -41,8 +40,8 @@ impl Seen {
 }
 
 struct Show {
-    id: i64,
-    title: String,
+    /// The colours, the shapes and the title.
+    p: Poster,
     /// "bis 14.2." or "3.1. bis 14.2."
     when: String,
     /// "Neu", "Noch 5 Tage"
@@ -56,8 +55,6 @@ struct Show {
 
 struct Card {
     venue: Venue,
-    seal: String,
-    style: String,
     distance: String,
     shows: Vec<Show>,
 }
@@ -113,7 +110,7 @@ fn last_day(e: &EventRow, tz: Tz) -> NaiveDate {
     e.ends().with_timezone(&tz).date_naive()
 }
 
-fn show(e: &EventRow, person: &Person, tz: Tz, now: DateTime<Utc>) -> Show {
+fn show(e: &EventRow, venue: Option<&Venue>, person: &Person, tz: Tz, now: DateTime<Utc>) -> Show {
     let day = |d: NaiveDate| d.format("%-d.%-m.").to_string();
     let last = last_day(e, tz);
     let left = (last - now.with_timezone(&tz).date_naive()).num_days();
@@ -125,8 +122,7 @@ fn show(e: &EventRow, person: &Person, tz: Tz, now: DateTime<Utc>) -> Show {
     let first = e.start_date.with_timezone(&tz).date_naive();
     let over = e.ends() < now;
     Show {
-        id: e.id,
-        title: e.title.clone(),
+        p: Poster::new(e, venue, person, tz, None),
         when: if over {
             format!("war bis {}", last.format("%-d.%-m.%Y"))
         } else if e.start_date > now {
@@ -208,8 +204,6 @@ pub async fn list(
                 let venue = world.venue(&e.venue_id).cloned().unwrap_or_default();
                 let km = person.km(Some(&venue));
                 let card = Card {
-                    seal: seal(&venue.name),
-                    style: seal_style(&venue, person.profile.settings.quiet),
                     distance: km.map(labels::distance).unwrap_or_default(),
                     shows: Vec::new(),
                     venue,
@@ -224,7 +218,10 @@ pub async fn list(
         // Houses with something to see come first, those they follow before the others.
         let rank = (seen, !mine, km as i64);
         cards[i].0 = cards[i].0.min(rank);
-        cards[i].1.shows.push(show(e, &person, tz, now));
+        cards[i]
+            .1
+            .shows
+            .push(show(e, world.venue(&e.venue_id), &person, tz, now));
     }
     if f.zeig != "gesehen" {
         cards.sort_by_key(|c| c.0);
@@ -249,7 +246,13 @@ pub async fn list(
         ("gesehen", "Gesehen"),
     ];
     html(&MuseumsPage {
-        page: Page::new("Museen", "museen", &person),
+        page: Page::new("Museen", "museen", &person).lit(
+            &person,
+            cards
+                .first()
+                .and_then(|c| c.1.shows.first())
+                .and_then(|s| s.p.paper()),
+        ),
         heading: city.map_or("Museen".into(), |c| format!("Museen in {}", c.name)),
         places: places(&person, &f.stadt, today, |s| href(&f.zeig, &s)),
         what: what

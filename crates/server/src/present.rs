@@ -6,19 +6,24 @@
 use crate::{labels, App};
 use askama::filters::HtmlSafe;
 use askama::Template;
-use chrono::{DateTime, Datelike, Days, NaiveDate, Utc};
+use chrono::{DateTime, Datelike, Days, Duration, NaiveDate, Utc};
 use chrono_tz::Tz;
 use happenings_core::billing::billing;
 use happenings_core::geo::{self, Point};
 use happenings_core::look::{self, Face};
 use happenings_core::motif::Piece;
-use happenings_core::scoring::{self, Reason, Signals, Weights};
+use happenings_core::scoring::{self, Cause, Reason, Signals, Weights};
 use happenings_core::{Answer, Sale, SchemaType};
 use happenings_store::{City, EventRow, Follows, Mute, Profile, Result, Venue};
 use std::collections::{HashMap, HashSet};
 
 /// Followed artists may play further away than the everyday radius.
 pub const ARTIST_RADIUS_KM: f64 = 40.0;
+
+/// So long an event counts as new.
+const FRESH_DAYS: i64 = 3;
+/// Sheets of one venue on the wall, as long as others have something too.
+const PER_VENUE: usize = 2;
 
 /// Somebody they follow, or a followed venue with a kind they nearly always say yes to.
 const WORTH_IT: f64 = 36.0;
@@ -306,6 +311,8 @@ pub struct Poster {
     pub style: String,
     /// Drawn behind the text of a sheet: inline SVG, or empty.
     pub motif: String,
+    /// Became known here a moment ago, see [`Presenter::fresh`].
+    pub fresh: bool,
 }
 
 /// The shapes behind an event's poster, and their second colour (ADR 0031).
@@ -330,6 +337,19 @@ pub fn mark(v: &Venue) -> Option<String> {
 pub fn mark_style(venue: &str, hash: &str, ratio: f64) -> String {
     let scale = (3.2 / ratio).sqrt().clamp(0.85, 1.7);
     format!("--mark:url(/ort/{venue}/zeichen.png?v={hash});--mr:{ratio:.3};--ms:{scale:.2}")
+}
+
+/// The shapes a venue or an artist wears, thrown from the name alone.
+pub fn emblem(name: &str, paper: Option<&str>, ink: Option<&str>, quiet: bool) -> String {
+    if quiet {
+        return String::new();
+    }
+    let pieces = happenings_poster::motif::invent(&[], name, None, 0);
+    match paper.filter(|p| look::is_colour(p)) {
+        Some(p) => happenings_poster::motif::draw(&pieces, p, &look::readable_ink(p, ink), None),
+        None => happenings_poster::motif::draw(&pieces, "#ffffff", "#000000", None)
+            .replace("#000000", "currentColor"),
+    }
 }
 
 impl Poster {
@@ -420,10 +440,22 @@ impl Poster {
             }),
             style,
             motif,
+            fresh: false,
         }
     }
 
     /// First and second half of the date: ("Sa", "26.12.")
+    /// The colour the sheet has by day.
+    pub fn paper(&self) -> Option<&str> {
+        let own = self.style.strip_prefix("--gp:");
+        own.and_then(|s| s.split(';').next()).or(match self.stock {
+            "loud" => Some("#ffd43b"),
+            "watch" => Some("#9db8f2"),
+            "join" => Some("#3fb87a"),
+            _ => None,
+        })
+    }
+
     pub fn date_parts(&self) -> (&str, &str) {
         self.date.split_once(' ').unwrap_or(("", &self.date))
     }
@@ -444,10 +476,27 @@ impl Poster {
 
     /// Small print of a list that shows `head`: the title if it is not there yet, and the venue.
     pub fn place(&self) -> String {
-        if self.names.is_empty() {
-            self.venue.clone()
-        } else {
-            format!("{}, {}", self.title, self.venue)
+        let title = (!self.names.is_empty()).then_some(&self.title);
+        let parts = title.into_iter().chain([&self.venue]);
+        let parts: Vec<&str> = parts
+            .map(String::as_str)
+            .filter(|p| !p.is_empty())
+            .collect();
+        parts.join(", ")
+    }
+
+    /// On the venue's own page nobody has to be told where it is.
+    pub fn at_home(&mut self) {
+        self.venue.clear();
+        self.distance.clear();
+        self.mark = None;
+    }
+
+    /// The title, if the headline of a row does not say it.
+    pub fn other_title(&self) -> &str {
+        match self.names.is_empty() {
+            true => "",
+            false => &self.title,
         }
     }
 
@@ -555,6 +604,20 @@ impl Ticket {
 #[template(path = "components/line.html")]
 pub struct Line {
     pub p: Poster,
+    /// Why this one matters to the person: whom they follow or saw before.
+    pub why: Option<String>,
+    /// Heads the rows of a new day in a list by date: "Heute, So 27.12."
+    pub day: Option<String>,
+}
+
+impl Line {
+    /// On the venue's own page: neither where it is nor that they follow it.
+    pub fn at_home(&mut self) {
+        if self.why == Some(format!("Du folgst {}", self.p.venue)) {
+            self.why = None;
+        }
+        self.p.at_home();
+    }
 }
 
 /// One day in the stack at the top of the wall.
@@ -718,11 +781,99 @@ impl Presenter<'_> {
     }
 
     pub fn line(&self, e: &EventRow) -> Line {
-        Line { p: self.poster(e) }
+        let known = |c: &Cause| match c {
+            Cause::FollowsArtist(_) | Cause::SawArtist(_) => self.host.is_none(),
+            Cause::FollowsVenue(_) => true,
+            _ => false,
+        };
+        let reasons = self.person.reasons(e, self.world.venue(&e.venue_id));
+        let why = reasons.iter().find(|r| r.points > 0.0 && known(&r.cause));
+        Line {
+            p: self.poster(e),
+            why: why.map(|r| match &r.cause {
+                Cause::SawArtist(name) => format!("Du hast {name} schon gesehen"),
+                Cause::FollowsArtist(name) | Cause::FollowsVenue(name) => {
+                    format!("Du folgst {name}")
+                }
+                other => labels::cause(other, e.kind()),
+            }),
+            day: None,
+        }
     }
 
     pub fn lines<'e>(&self, events: impl IntoIterator<Item = &'e EventRow>) -> Vec<Line> {
-        events.into_iter().map(|e| self.line(e)).collect()
+        let fresh = self.fresh();
+        let line = |e: &EventRow| {
+            let mut line = self.line(e);
+            line.p.fresh = fresh.contains(&e.id);
+            line
+        };
+        events.into_iter().map(line).collect()
+    }
+
+    /// The same in order of their days, with a heading for each.
+    pub fn by_day<'e>(&self, events: impl IntoIterator<Item = &'e EventRow>) -> Vec<Line> {
+        let today = labels::date(Utc::now(), self.tz);
+        let fresh = self.fresh();
+        let mut before = String::new();
+        let line = |e: &EventRow| {
+            let mut line = self.line(e);
+            line.p.fresh = fresh.contains(&e.id);
+            let day = labels::date(e.start_date, self.tz);
+            if day != before {
+                line.day = Some(match day == today {
+                    true => format!("Heute, {day}"),
+                    false => day.clone(),
+                });
+                before = day;
+            }
+            line
+        };
+        events.into_iter().map(line).collect()
+    }
+
+    /// Found within the last days and not answered yet. On a young instance everything is new,
+    /// so there it says nothing.
+    pub fn fresh(&self) -> HashSet<i64> {
+        let since = Utc::now() - Duration::days(FRESH_DAYS);
+        let events = &self.world.events;
+        let new: HashSet<i64> = events
+            .iter()
+            .filter(|e| e.created_at > since)
+            .map(|e| e.id)
+            .collect();
+        match new.len() * 2 > events.len() {
+            true => HashSet::new(),
+            false => new,
+        }
+    }
+
+    /// Order for the wall of a day: what is new, then the coming two weeks, then the rest, the
+    /// best first in each. No venue takes more than two sheets while others have something.
+    pub fn news_first<'e>(
+        &self,
+        ranked: Vec<&'e EventRow>,
+        fresh: &HashSet<i64>,
+    ) -> Vec<&'e EventRow> {
+        let soon = Utc::now() + Duration::days(NEAR_DAYS as i64);
+        let mut taken: HashMap<&str, usize> = HashMap::new();
+        let mut series = HashSet::new();
+        let mut tiers: [Vec<&EventRow>; 6] = Default::default();
+        let (new, old): (Vec<_>, Vec<_>) = ranked.into_iter().partition(|e| fresh.contains(&e.id));
+        let (near, late): (Vec<_>, Vec<_>) = old.into_iter().partition(|e| e.start_date < soon);
+        for (i, tier) in [new, near, late].into_iter().enumerate() {
+            for e in tier {
+                let people: Vec<i64> = e.artists.iter().map(|a| a.id).collect();
+                let first = series.insert((&e.title, &e.venue_id, people));
+                let n = taken.entry(&e.venue_id).or_default();
+                let fits = first && *n < PER_VENUE;
+                *n += usize::from(fits);
+                // Too much of one place still comes before what is far off.
+                tiers[2 * i + usize::from(!fits)].push(e);
+            }
+        }
+        let [new, more_new, near, more_near, late, more_late] = tiers;
+        [new, near, more_new, more_near, late, more_late].concat()
     }
 
     /// Best match first; equal matches by date.
@@ -845,6 +996,7 @@ mod tests {
             mark: None,
             style: String::new(),
             motif: String::new(),
+            fresh: false,
         }
     }
 

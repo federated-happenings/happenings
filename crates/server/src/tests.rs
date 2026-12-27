@@ -23,6 +23,7 @@ mod mutes;
 mod posters;
 mod sources;
 mod tickets;
+mod wall;
 mod whereabouts;
 
 async fn app(change: impl FnOnce(&mut Config)) -> App {
@@ -685,7 +686,9 @@ async fn one_event_has_a_look_of_its_own() {
     );
     for other in events.iter().filter(|e| e.id != event.id) {
         let page = open(&app, &format!("/event/{}", other.id)).await.body;
-        assert!(!page.contains("#123456"));
+        // Down in the timetable it may well hang, in its own colours.
+        let own = page.split("hp-lines").next().unwrap();
+        assert!(!own.contains("#123456"));
     }
     // Reading the programme again does not touch it.
     for c in app.store.channels().await.unwrap() {

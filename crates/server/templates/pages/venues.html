@@ -1,13 +1,10 @@
 {% extends "layout.html" %}
 {% import "components/macros.html" as ui %}
 {% block main %}
-<div class="narrow"><h1 class="m">Orte</h1>
-<div class="flex">{% if curator %}<a class="hp-btn" data-main href="/orte/neu">Ort hinzufügen</a><a class="hp-btn" href="/jobs">Jobs</a>{% if wishes > 0 %}<a class="hp-btn" href="/orte/vorschlaege">{{ wishes }} {% if wishes == 1 %}Vorschlag{% else %}Vorschläge{% endif %}</a>{% endif %}{% else %}<a class="hp-btn" href="/orte/neu">Ort vorschlagen</a>{% endif %}</div>
-{% if !followed.is_empty() %}<h2>Du folgst {{ followed.len() }}</h2><div class="tight">{% for r in followed %}{% call ui::row(r) %}{% endfor %}</div>{% endif %}
-{% if !others.is_empty() %}<h2>{% if followed.is_empty() %}Alle Orte{% else %}Weitere Orte{% endif %}</h2><div class="tight">{% for r in others %}{% call ui::row(r) %}{% endfor %}</div>{% endif %}
+<h1 class="m">Orte</h1>
+<nav class="tools start" aria-label="Hinzufügen">{% if curator %}{% call ui::tool("/orte/neu", "ort", "Ort hinzufügen") %}{% else %}{% call ui::tool("/orte/neu", "ort", "Ort vorschlagen") %}{% endif %}{% call ui::tool("/kuenstler/neu", "konto", "Künstler*in hinzufügen") %}{% if curator %}{% if wishes > 0 %}<a href="/orte/vorschlaege">{% call ui::icon(crate::labels::sign("neu")) %}{{ wishes }} {% if wishes == 1 %}Vorschlag{% else %}Vorschläge{% endif %}</a>{% endif %}<a class="phone" href="/jobs">{% call ui::icon(crate::labels::sign("jobs")) %}Jobs</a>{% endif %}</nav>
+{% if !followed.is_empty() %}<h2>Du folgst {{ followed.len() }}</h2><div class="signs">{% for r in followed %}{% call ui::sign(r) %}{% endfor %}</div>{% endif %}
+{% if !artists.is_empty() %}<h2 id="kuenstler">Künstler*innen, denen du folgst</h2>{% call ui::names("kuenstler", artists) %}{% endif %}
+{% if !others.is_empty() %}<h2>{% if followed.is_empty() %}Alle Orte{% else %}Weitere Orte{% endif %}</h2><div class="signs">{% for r in others %}{% call ui::sign(r) %}{% endfor %}</div>{% endif %}
 {% if followed.is_empty() && others.is_empty() %}<p class="lead" style="margin-top:16px">Noch keine Orte. Gib die Website von einem Laden ein, in den du gern gehst.</p>{% endif %}
-<h2 id="kuenstler">Künstler*innen</h2>
-{% if artists.is_empty() %}<p class="p">Du folgst noch niemandem.</p>{% else %}<div class="tight">{% for (id, name) in artists %}<a class="row" href="/kuenstler/{{ id }}"><b>{{ name }}</b></a>{% endfor %}</div>{% endif %}
-<div class="flex" style="margin-top:12px"><a class="hp-btn" href="/kuenstler/neu">Künstler*in hinzufügen</a></div>
-</div>
 {% endblock %}
