@@ -7,7 +7,8 @@ use crate::present::Person;
 use crate::{labels, App};
 use askama::Template;
 use axum::extract::State;
-use axum::response::Html;
+use axum::response::{Html, Redirect};
+use axum::Form;
 use happenings_store::DedupeDecision;
 
 struct SourceRow {
@@ -33,6 +34,9 @@ struct OperatePage {
     mail: bool,
     replies: bool,
     plugins: usize,
+    /// Exhibitions with a picture from their page (ADR 0035).
+    pictures: bool,
+    shown: usize,
 }
 
 impl OperatePage {
@@ -80,7 +84,13 @@ pub async fn show(State(app): State<App>, Admin(me): Admin) -> Result<Html<Strin
         warnings.push("HAPPENINGS_PUBLIC_URL steht noch auf localhost. Links für andere und Kalender-Feeds funktionieren so nur auf diesem Gerät.");
     }
     let person = Person::load(&app, me).await?;
+    let previews = app.store.previews(None).await?;
     html(&OperatePage {
+        pictures: crate::preview::pictures(&app).await?,
+        shown: previews
+            .values()
+            .filter(|p| !p.picture_from.is_empty())
+            .count(),
         page: Page::settings("Betreiben", "betreiben", &person),
         warnings,
         sources,
@@ -104,4 +114,14 @@ pub async fn show(State(app): State<App>, Admin(me): Admin) -> Result<Html<Strin
         mail: app.mailer.is_some(),
         replies: app.config.imap_url.is_some(),
     })
+}
+
+/// Shows the pictures exhibitions offer, or deletes all of them.
+pub async fn pictures(
+    State(app): State<App>,
+    _: Admin,
+    Form(f): Form<super::events::FollowForm>,
+) -> Result<Redirect> {
+    crate::preview::set_pictures(&app, f.on == 1).await?;
+    Ok(Redirect::to("/betreiben#bilder"))
 }

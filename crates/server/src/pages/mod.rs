@@ -20,6 +20,7 @@ mod operate;
 mod plugins;
 mod profiles;
 mod suggest;
+mod tips;
 pub mod venues;
 mod wall;
 mod websearch;
@@ -42,6 +43,7 @@ pub fn router(app: App) -> Router {
     Router::new()
         .route("/", get(wall::wall))
         .route("/entdecken", get(wall::discover))
+        .route("/gebiet", post(wall::look_around))
         .route("/suche", get(wall::search))
         .route("/neu", get(entry::new).post(entry::create))
         .route(
@@ -57,6 +59,7 @@ pub fn router(app: App) -> Router {
         .route("/event/{id}/antwort", post(events::answer))
         .route("/museen", get(museums::list))
         .route("/event/{id}/gesehen", post(museums::seen))
+        .route("/event/{id}/vorschau.jpg", get(museums::picture))
         .route("/event/{id}/erlebt", post(events::saw))
         .route("/event/{id}/ticket", post(events::ticket))
         .route("/event/{id}/ausblenden", post(mutes::hide))
@@ -125,6 +128,7 @@ pub fn router(app: App) -> Router {
         .route("/mitglieder/{id}/rolle", post(members::set_role))
         .route("/orte", get(venues::list))
         .route("/orte/neu", get(venues::new).post(venues::create))
+        .route("/orte/nicht-fuer-mich", post(tips::refuse))
         .route("/orte/vorschlagen", post(suggest::suggest))
         .route("/orte/vorschlaege", get(suggest::list))
         .route("/orte/vorschlaege/{id}/ablehnen", post(suggest::decline))
@@ -142,6 +146,7 @@ pub fn router(app: App) -> Router {
         .route("/doppelt", post(doubles::decide))
         .route("/event/{id}/trennen", post(doubles::separate))
         .route("/betreiben", get(operate::show))
+        .route("/betreiben/bilder", post(operate::pictures))
         .route("/betreiben/person", post(members::add))
         .route("/betreiben/person/{id}/entfernen", post(members::remove))
         .route("/app.webmanifest", get(app::manifest))

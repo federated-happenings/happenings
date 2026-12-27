@@ -11,6 +11,7 @@ use crate::error::{AppError, Result};
 use crate::labels;
 use crate::plugins::{self, Band};
 use crate::present::{Line, Person, Presenter, Size, Ticket, World};
+use crate::preview::Art;
 use crate::share::{self, Share};
 use crate::App;
 use askama::Template;
@@ -118,6 +119,8 @@ struct EventPage {
     saw: Vec<(i64, String, bool)>,
     /// For exhibitions: seen, and liked.
     seen: Option<Seen>,
+    /// The picture its page offers, if it is an exhibition.
+    art: Option<Art>,
     /// For curators only: what it may be the same as.
     twins: Vec<Twin>,
     /// For curators only.
@@ -145,7 +148,8 @@ struct Motifs {
     throw: String,
 }
 
-/// What there is to read about an event, from itself or from its own page.
+/// What there is to read about an event, from itself or from its own page: what a model found
+/// there, or what the page offers for links to it.
 #[derive(Default)]
 pub struct Told {
     pub text: Option<String>,
@@ -164,12 +168,35 @@ pub async fn told(app: &App, event: &EventRow) -> Result<Told> {
         let text = text.as_deref().unwrap_or_default();
         crate::genres::printed(event.kind(), &format!("{}. {text}", event.title))
     };
+    let length = |t: &Option<String>| t.as_ref().map_or(0, |t| t.chars().count());
+    let page = |source: &str, how: String, read| {
+        let link = happenings_core::web_url(source);
+        let host = link.as_deref().and_then(|u| url::Url::parse(u).ok());
+        Source {
+            name: host
+                .and_then(|u| u.host_str().map(str::to_owned))
+                .unwrap_or_else(|| source.to_owned()),
+            href: link,
+            how,
+            when: labels::ago(read),
+            apart: None,
+        }
+    };
+    if event.kind() == SchemaType::ExhibitionEvent {
+        let known = app.store.previews(Some(event.id)).await?.remove(&event.id);
+        if let Some(p) = known {
+            let text = Some(p.text).filter(|t| !t.is_empty());
+            if length(&text) > length(&told.text) {
+                told.source = Some(page(&p.url, "Eventseite".into(), p.changed_at));
+                told.text = text;
+            }
+        }
+    }
     let found = app.store.research(event.id).await?;
     let Some(r) = found.filter(|r| r.state == "done" && Some(&r.url) == event.url.as_ref()) else {
         told.genres = plain(&told.text);
         return Ok(told);
     };
-    let length = |t: &Option<String>| t.as_ref().map_or(0, |t| t.chars().count());
     let longer = length(&r.description) > length(&told.text);
     told.genres = r.genres.lines().map(str::to_owned).collect();
     if longer || !told.genres.is_empty() {
@@ -180,17 +207,7 @@ pub async fn told(app: &App, event: &EventRow) -> Result<Told> {
         if let Some(via) = &r.via {
             how.push_str(&format!(", über {via}"));
         }
-        let link = happenings_core::web_url(&r.source);
-        let host = link.as_deref().and_then(|u| url::Url::parse(u).ok());
-        told.source = Some(Source {
-            name: host
-                .and_then(|u| u.host_str().map(str::to_owned))
-                .unwrap_or_else(|| r.source.clone()),
-            href: link,
-            how,
-            when: labels::ago(r.changed_at),
-            apart: None,
-        });
+        told.source = Some(page(&r.source, how, r.changed_at));
     }
     if longer {
         told.text = r.description;
@@ -216,7 +233,7 @@ pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
         tz: app.config.tz,
         host: None,
     };
-    let venue = world.venue(&event.venue_id).cloned().unwrap_or_default();
+    let venue = world.place(&event).cloned().unwrap_or_default();
     let reasons = person
         .reasons(&event, Some(&venue))
         .into_iter()
@@ -316,7 +333,9 @@ pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
         })
         .collect();
     let now = chrono::Utc::now();
-    let been = if event.ends() < now && !event.cancelled() {
+    // An exhibition is seen, not played: see `seen`.
+    let exhibition = event.kind() == SchemaType::ExhibitionEvent;
+    let been = if event.ends() < now && !event.cancelled() && !exhibition {
         let been = app.store.been(me.id, now).await?;
         Some(been.iter().any(|e| e.id == id))
     } else {
@@ -337,6 +356,7 @@ pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
             Some((Wears::Poster, _)) => {
                 "Farben, Schrift und Formen sind an das Originalplakat angelehnt.".to_owned()
             }
+            Some((Wears::Picture, _)) => "Die Farbe kommt aus dem Bild der Ausstellung.".to_owned(),
             Some((Wears::Artist(name), _)) => format!("Gerade wie {name}."),
             Some((Wears::Venue, _)) => format!("Gerade wie {}.", venue.name),
             None => "Gerade das Hausplakat.".to_owned(),
@@ -375,11 +395,21 @@ pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
         Some((_, (paper, ink, face))) => (Some(paper), ink, face),
         None => (None, None, None),
     };
+    let art = match exhibition && !person.profile.settings.quiet {
+        true => {
+            let known = app.store.previews(Some(id)).await?;
+            Art::of(&event, known.get(&id))
+        }
+        false => None,
+    };
     Ok(html(&EventPage {
+        art,
         twins,
-        page: Page::new(event.title.clone(), "aktuell", &person)
-            .of(&person, paper, ink, face)
-            .back("/", "Aktuell"),
+        page: match exhibition {
+            true => Page::new(event.title.clone(), "museen", &person).back("/museen", "Museen"),
+            false => Page::new(event.title.clone(), "aktuell", &person).back("/", "Aktuell"),
+        }
+        .of(&person, paper, ink, face),
         back: Back::of(&app, &show, &event).await?,
         ticket,
         facts: Facts::of(&event, app.config.tz).beyond_the_sheet(),
@@ -409,8 +439,7 @@ pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
             .collect(),
         been,
         bought: person.ticket(&event),
-        seen: (event.kind() == SchemaType::ExhibitionEvent && event.start_date <= now)
-            .then(|| Seen::of(&person, event.id)),
+        seen: (exhibition && event.start_date <= now).then(|| Seen::of(&person, event.id)),
         hidden: person.muted(&event).and_then(|m| {
             let all = mutes::hidden(&world, &person);
             all.into_iter().find(|h| h.id == m.id)
@@ -440,7 +469,7 @@ pub async fn picture(
         .await?
         .ok_or(AppError::NotFound)?;
     let world = World::load(&app, Some(me.id)).await?;
-    let venue = world.venue(&event.venue_id).cloned().unwrap_or_default();
+    let venue = world.place(&event).cloned().unwrap_or_default();
     let poster = share::poster(&event, &venue, app.config.tz);
     let format = match q.format.as_str() {
         "quer" => Format::Wide,
@@ -494,7 +523,9 @@ pub async fn answer(
         .ok_or(AppError::NotFound)?;
     app.store.answer(me.id, id, answer, "web").await?;
     if headers.get("x-requested-with").is_none() {
-        return Ok(Redirect::to(&return_path(&headers, "/")).into_response());
+        let back = return_path(&headers, "/");
+        let back = super::museums::answered(&back, id, answer).unwrap_or(back);
+        return Ok(Redirect::to(&back).into_response());
     }
     let mails = app.mailer.is_some() && !me.settings.invite_to.is_empty();
     let world = World::load(&app, Some(me.id)).await?;
@@ -502,7 +533,9 @@ pub async fn answer(
     // The answer replaces a sheet on the wall of another city, with the distances there.
     let from = return_path(&headers, "/");
     if let Some((_, city)) = from.split_once("stadt=") {
-        person.visit(city.split('&').next().unwrap_or_default());
+        person.visit(&world, city.split('&').next().unwrap_or_default());
+    } else if ["/", "/entdecken"].contains(&from.split('?').next().unwrap_or_default()) {
+        person.look_around();
     }
     let show = Presenter {
         world: &world,

@@ -34,6 +34,8 @@ pub struct Back {
     /// Rounds of the sale that are not over.
     pub sales: Vec<(String, Option<String>)>,
     pub text: Option<String>,
+    /// Heads the list of `acts`.
+    pub people: &'static str,
     pub acts: Vec<Act>,
     pub crowd: bool,
     pub venue: Venue,
@@ -61,7 +63,7 @@ impl Back {
         let (world, person, tz): (&World, _, _) = (show.world, show.person, show.tz);
         let now = Utc::now();
         let told = told(app, e).await?;
-        let venue = world.venue(&e.venue_id).cloned().unwrap_or_default();
+        let venue = world.place(e).cloned().unwrap_or_default();
         let when = |o: &EventRow| {
             let date = labels::date(o.start_date, tz);
             match o.all_day || o.is_run() {
@@ -128,6 +130,7 @@ impl Back {
                 .map(|s| (labels::sale(s, now, tz), s.note.clone()))
                 .collect(),
             text: told.text,
+            people: happenings_poster::words::people(e.kind()),
             acts,
             crowd,
             distance: person
@@ -135,7 +138,8 @@ impl Back {
                 .map(labels::distance)
                 .unwrap_or_default(),
             follows_venue: person.follows.venues.contains(&venue.id),
-            map: labels::route(&venue),
+            // The middle of a city is nowhere to go to.
+            map: labels::route(&venue).filter(|_| e.spot().is_none()),
             organisers: e.organisers.clone(),
             same_day,
             there,

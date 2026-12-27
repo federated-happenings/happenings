@@ -1,5 +1,6 @@
 //! A web page as short text: what people read, and numbered links.
 
+use crate::answer::tokens;
 use scraper::{ElementRef, Html, Node, Selector};
 use url::Url;
 
@@ -12,6 +13,10 @@ pub struct Page {
     pub pictures: Vec<(Url, String)>,
     /// The one the page shows when it is shared.
     pub cover: Option<Url>,
+    /// What the page says about itself where it is linked.
+    pub summary: Option<String>,
+    /// It asks not to be shown with a picture.
+    pub no_preview: bool,
 }
 
 /// So many pictures of one page are looked at.
@@ -72,12 +77,26 @@ impl Page {
             links: Vec::new(),
             pictures: Vec::new(),
             cover: None,
+            summary: None,
+            no_preview: false,
         };
         p.cover = Selector::parse("meta[property='og:image']")
             .ok()
             .and_then(|s| doc.select(&s).next()?.value().attr("content"))
             .and_then(|a| p.url.join(a.trim()).ok())
             .filter(|u| matches!(u.scheme(), "http" | "https"));
+        let says = |which: &str| {
+            let found = Selector::parse(which).ok()?;
+            let text = doc.select(&found).next()?.value().attr("content")?;
+            let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+            (!text.is_empty()).then_some(text)
+        };
+        p.summary =
+            says("meta[property='og:description']").or_else(|| says("meta[name='description']"));
+        p.no_preview = says("meta[name='robots']").is_some_and(|r| {
+            let r = r.to_lowercase().replace(' ', "");
+            r.contains("noimageindex") || r.contains("max-image-preview:none")
+        });
         p.walk(doc.root_element());
         let mut out = String::new();
         let mut last = "";
@@ -252,6 +271,53 @@ impl Page {
         out
     }
 
+    /// The picture the page offers for links to it, unless it is only a logo.
+    pub fn preview(&self) -> Option<&Url> {
+        let cover = self.cover.as_ref().filter(|_| !self.no_preview)?;
+        let name = cover.path().to_lowercase();
+        let plain = ["logo", "favicon", "placeholder"]
+            .iter()
+            .any(|w| name.contains(w));
+        (!plain).then_some(cover)
+    }
+
+    /// The first sentences about what the page shows: its own summary, or the paragraphs that
+    /// begin with it if they say more. Works without a model.
+    pub fn intro(&self) -> Option<String> {
+        const PARAGRAPH: usize = 80;
+        const MOST: usize = 900;
+        let summary = self.summary.as_deref()?;
+        let known = tokens(summary);
+        let plain = |line: &str| {
+            let words = line.split_whitespace();
+            let link = |w: &&str| w.starts_with('[') && w.ends_with(']');
+            words.filter(|w| !link(w)).collect::<Vec<_>>().join(" ")
+        };
+        let lines: Vec<String> = self.text.lines().map(plain).collect();
+        let first = lines.iter().position(|l| {
+            let there = tokens(l);
+            let same = known.iter().filter(|w| there.contains(*w)).count();
+            l.chars().count() >= PARAGRAPH && same * 10 >= known.len() * 6
+        });
+        let mut text = String::new();
+        for l in lines.iter().skip(first.unwrap_or(lines.len())).take(3) {
+            let size = l.chars().count();
+            let full = !text.is_empty() && text.chars().count() + size > MOST;
+            if size < PARAGRAPH || full {
+                break;
+            }
+            if !text.is_empty() {
+                text.push_str("\n\n");
+            }
+            text.push_str(l);
+        }
+        if text.chars().count() <= summary.chars().count() {
+            text = summary.to_owned();
+        }
+        let text: String = text.chars().take(2000).collect();
+        (text.chars().count() >= 40).then_some(text)
+    }
+
     fn link(&mut self, href: &str) -> Option<usize> {
         let mut url = self.url.join(href).ok()?;
         url.set_fragment(None);
@@ -301,5 +367,47 @@ impl Page {
             out.push(piece.join("\n"));
         }
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn page(html: &str) -> Page {
+        Page::of(Url::parse("https://haus.example/a").unwrap(), html)
+    }
+
+    #[test]
+    fn a_page_introduces_itself() {
+        let long = "Mit der Ausstellung erkundet das Haus die Bedeutung des Ornaments in der Kunst, von den Anfängen bis heute.";
+        let html = format!(
+            r#"<head><meta property="og:description" content="Die Ausstellung erkundet die Bedeutung des Ornaments in der Kunst.">
+            <meta property="og:image" content="/bild.webp"></head>
+            <p>Über die Feiertage gelten andere Öffnungszeiten, bitte beachten Sie die Hinweise an der Kasse des Hauses.</p>
+            <h1>Schön</h1><p>{long} <a href="/mehr">Mehr</a></p><p>Kurz</p>"#
+        );
+        let p = page(&html);
+        assert_eq!(p.intro().unwrap(), format!("{long} Mehr"));
+        assert_eq!(p.preview().unwrap().path(), "/bild.webp");
+        // Nothing on the page belongs to the summary: it stands for itself.
+        let p = page(
+            r#"<meta name="description" content="Sechzig Stühle aus dem Sperrmüll, repariert von Azubis."><p>Do</p>"#,
+        );
+        assert!(p.intro().unwrap().starts_with("Sechzig Stühle"));
+        assert!(page("<p>Nur Text</p>").intro().is_none());
+    }
+
+    #[test]
+    fn some_pages_want_no_picture() {
+        let cover = |file: &str, robots: &str| {
+            let html = format!(
+                r#"<meta name="robots" content="{robots}"><meta property="og:image" content="/{file}">"#
+            );
+            page(&html).preview().is_some()
+        };
+        assert!(cover("macke.jpg", "index, max-image-preview:large"));
+        assert!(!cover("macke.jpg", "index, max-image-preview: none"));
+        assert!(!cover("haus-logo.png", ""));
     }
 }

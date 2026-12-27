@@ -221,6 +221,16 @@ impl Reader {
         Ok(About::of(&page).name)
     }
 
+    /// The events a page we have opened already declares for machines.
+    pub fn declared(&self, url: &Url, body: &str) -> Vec<EventCandidate> {
+        let doc = Document {
+            url: url.clone(),
+            body: body.to_owned(),
+            reserved: false,
+        };
+        self.extract(&JsonLd, &doc)
+    }
+
     fn extract(&self, extractor: &dyn Extractor, doc: &Document) -> Vec<EventCandidate> {
         let cx = Context {
             source: doc.url.as_str(),

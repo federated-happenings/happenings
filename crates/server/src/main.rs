@@ -5,6 +5,7 @@
 //! node. `happenings health` is the container's health check.
 
 mod agent;
+mod area;
 mod assets;
 mod auth;
 mod community;
@@ -25,12 +26,14 @@ mod passkey;
 mod picture;
 mod plugins;
 mod present;
+mod preview;
 mod profile;
 mod progress;
 mod publish;
 mod reader;
 mod research;
 mod schedule;
+mod scout;
 mod search;
 mod share;
 mod style;

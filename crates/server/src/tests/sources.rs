@@ -12,13 +12,13 @@ async fn town() -> (String, Arc<Mutex<Vec<String>>>) {
     let tickets = format!(
         "<h1>Fakten live, alle Termine der Tour und wo es Karten gibt</h1>
          <p>{printed} FAKTEN LIVE Köln, Gloria</p><p>{printed} FAKTEN LIVE Berlin, Tempodrom</p>
-         <p>{printed} FAKTEN LIVE Hamburg, Ort folgt</p>"
+         <p>{printed} FAKTEN LIVE Hamburg, Ort folgt <a href=\"/karten/hamburg\">Karten</a></p>"
     );
     let tour = format!(
         r#"{{"events":[
             {{"title":"FAKTEN LIVE","start":"{iso}T20:00","venue":"Gloria","city":"Köln"}},
             {{"title":"FAKTEN LIVE","start":"{iso}T20:00","venue":"Tempodrom","city":"Berlin"}},
-            {{"title":"FAKTEN LIVE Hamburg","start":"{iso}T20:00","venue":null,"city":"Hamburg"}}
+            {{"title":"FAKTEN LIVE Hamburg","start":"{iso}T20:00","venue":null,"city":"Hamburg","link":0}}
         ],"open":[]}}"#
     );
     let drawn =
@@ -29,8 +29,14 @@ async fn town() -> (String, Arc<Mutex<Vec<String>>>) {
         .write_to(&mut jpeg, image::ImageFormat::Jpeg)
         .unwrap();
     let jpeg = jpeg.into_inner();
+    let shop = format!(
+        r#"<h1>FAKTEN LIVE Hamburg</h1><p>Alle Karten für den Abend mit den Fakten, es gibt noch welche an der Kasse und hier.</p>
+        <script type="application/ld+json">{{"@context":"https://schema.org","@type":"Event","name":"FAKTEN LIVE Hamburg","startDate":"{iso}T20:00:00+01:00",
+        "location":{{"@type":"Place","name":"Centralkomitee","address":{{"@type":"PostalAddress","addressLocality":"Hamburg"}}}}}}</script>"#
+    );
     let site = Router::new()
         .route("/tickets", get(move || async move { Html(tickets) }))
+        .route("/karten/hamburg", get(move || async move { Html(shop) }))
         .route(
             "/kalender",
             get(|| async { Html(r#"<h1>Unser Kalender</h1><img src=/logo.jpg><img src=/programm.jpg alt="">"#) }),
@@ -124,6 +130,36 @@ async fn an_organiser_brings_events_to_their_places() {
         ["fakten", "tempodrom"],
         "without a hall it stays with the organiser"
     );
+
+    // But everybody can see in which city it is.
+    let find = |all: Vec<happenings_store::EventRow>| {
+        all.into_iter()
+            .find(|e| e.title.contains("Hamburg"))
+            .unwrap()
+    };
+    let hamburg = find(app.store.upcoming(Utc::now()).await.unwrap());
+    assert_eq!(hamburg.spot().unwrap().city, "Hamburg");
+    assert_eq!(hamburg.spot().unwrap().at.lat, 53.5);
+    let page = open(&app, &format!("/event/{}", hamburg.id)).await.body;
+    assert!(page.contains("<small>Hamburg</small>") && !page.contains("Route"));
+
+    // The page with the tickets knows the hall.
+    let url = hamburg.url.clone().unwrap();
+    let shop = app.reader.read(&url).await.unwrap().candidates;
+    crate::tour::move_in(&app, &hamburg, shop).await.unwrap();
+    let there = find(app.store.upcoming(Utc::now()).await.unwrap());
+    assert_eq!(
+        (there.id, there.venue_id.as_str()),
+        (hamburg.id, "centralkomitee")
+    );
+    assert_eq!(there.organisers[0].1, "Fakten");
+    let own = app.store.channel(own.id).await.unwrap().unwrap();
+    app.store.set_rules(own.id, &own.rules).await.unwrap();
+    let own = app.store.channel(own.id).await.unwrap().unwrap();
+    schedule::run(&app, &own).await.unwrap().unwrap();
+    let all = app.store.upcoming(Utc::now()).await.unwrap();
+    assert_eq!(all.len(), 2, "read again, it is the same event");
+    assert_eq!(find(all).venue_id, "centralkomitee");
 }
 
 #[tokio::test]

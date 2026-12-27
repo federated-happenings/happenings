@@ -232,6 +232,10 @@ tips();
 function unfold(){var t=location.hash.length>1&&$(decodeURIComponent(location.hash.slice(1))),d=t&&t.closest("details:not([open])");if(d){d.open=true;d.scrollIntoView()}}
 unfold();addEventListener("hashchange",unfold);
 
+/* The choice of the area closes like a menu. */
+document.addEventListener("click",function(e){var d=document.querySelector(".where[open]");if(d&&!d.contains(e.target))d.open=false});
+document.addEventListener("keydown",function(e){var d=document.querySelector(".where[open]");if(d&&e.key==="Escape"){d.open=false;d.firstElementChild.focus()}});
+
 /* Choices that need no button to confirm. */
 document.querySelectorAll("form[data-auto]").forEach(function(f){f.querySelector("[data-main]").hidden=true;f.addEventListener("change",function(){f.requestSubmit()})});
 

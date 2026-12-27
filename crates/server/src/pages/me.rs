@@ -5,8 +5,8 @@ use super::{feeds, html, return_path, slug, Page};
 use crate::auth::Me;
 use crate::community::{self, Community};
 use crate::error::{AppError, Result};
-use crate::present::{Person, Poster, Presenter, World};
-use crate::{geocode, labels, App};
+use crate::present::{Person, Poster, Presenter, World, CITY_RADIUS_KM};
+use crate::{geocode, labels, whereabouts, App};
 use askama::Template;
 use axum::extract::{Path, Query, State};
 use axum::http::HeaderMap;
@@ -96,7 +96,7 @@ pub async fn going(State(app): State<App>, Me(me): Me) -> Result<Html<String>> {
         }
         let gap = before.filter(|b| !b.all_day && !e.all_day && !b.is_run());
         let slip = Slip {
-            walk: gap.and_then(|b| walk(world.venue(&b.venue_id)?, world.venue(&e.venue_id)?)),
+            walk: gap.and_then(|b| walk(world.place(b)?, world.place(e)?)),
             clash: gap.and_then(|b| overlap((b.end_date? - e.start_date).num_minutes())),
             title: p.first(4),
             ticket: person.ticket(e).filter(|bought| *bought || !p.cancelled),
@@ -276,10 +276,15 @@ async fn apply(app: &App, me: &mut Profile, f: SettingsForm) -> Result<()> {
         "ort" => {
             let place = f.place.trim().chars().take(120).collect::<String>();
             if place != s.place || s.lat.is_none() {
-                let point = geocode::find(app, &place).await;
+                let found = geocode::look(app, &place).await;
+                let point = found.as_ref().map(|p| p.at);
                 // Coordinates from the environment stay until the first place is found.
                 if point.is_some() || !s.place.is_empty() {
                     (s.lat, s.lon) = (point.map(|p| p.lat), point.map(|p| p.lon));
+                    (s.city, s.state, s.country) = Default::default();
+                }
+                if let Some(found) = found {
+                    whereabouts::settle(s, found);
                 }
                 s.place = place;
             }
@@ -347,6 +352,8 @@ pub struct CityForm {
     /// Empty fields arrive as empty text.
     from: String,
     until: String,
+    /// Sent from the wall: show me what is on there.
+    hin: Option<u8>,
 }
 
 /// The same name again changes it.
@@ -361,6 +368,19 @@ pub async fn add_city(
     if key.is_empty() {
         return Err(wrong("Welche Stadt?"));
     }
+    let there = format!("/?stadt={key}");
+    let today = Utc::now().with_timezone(&app.config.tz).date_naive();
+    if f.hin.is_some() {
+        if key == slug(&me.settings.city) {
+            return Ok(Redirect::to("/"));
+        }
+        let mut cities = me.settings.elsewhere.iter();
+        // Going there does not change what they said about it.
+        if cities.any(|c| slug(&c.name) == key && !c.over(today)) {
+            return Ok(Redirect::to(&there));
+        }
+    }
+    let world = World::load(&app, Some(me.id)).await?;
     let cities = &mut me.settings.elsewhere;
     let old = cities.iter().position(|c| slug(&c.name) == key);
     if old.is_none() && cities.len() >= City::MOST {
@@ -370,16 +390,19 @@ pub async fn add_city(
     }
     let at = match old {
         Some(i) => (cities[i].lat, cities[i].lon),
-        None => geocode::find(&app, f.name.trim())
-            .await
-            .map(|p| (p.lat, p.lon))
-            .ok_or_else(|| wrong("Diese Stadt haben wir nicht gefunden."))?,
+        None => match world.city(&key) {
+            Some(c) => (c.lat, c.lon),
+            None => geocode::find(&app, f.name.trim())
+                .await
+                .map(|p| (p.lat, p.lon))
+                .ok_or_else(|| wrong("Diese Stadt haben wir nicht gefunden."))?,
+        },
     };
     let city = City {
         name: f.name,
         lat: at.0,
         lon: at.1,
-        radius_km: f.radius_km.unwrap_or(15.0),
+        radius_km: f.radius_km.unwrap_or(CITY_RADIUS_KM),
         from: f.from.parse().ok(),
         until: f.until.parse().ok(),
     };
@@ -391,8 +414,8 @@ pub async fn add_city(
     app.store.save_settings(me.id, &me.settings).await?;
     // From the page of a club there, people want to see what else there is.
     let from_venue = return_path(&headers, "").starts_with("/ort/");
-    Ok(Redirect::to(&if from_venue {
-        format!("/?stadt={key}")
+    Ok(Redirect::to(&if from_venue || f.hin.is_some() {
+        there
     } else {
         "/einstellungen/ort#staedte".into()
     }))

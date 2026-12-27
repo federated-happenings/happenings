@@ -2,6 +2,7 @@
 
 use super::events::FollowForm;
 use super::mutes::{self, Hidden};
+use super::tips::{self, Tips};
 use super::{feeds, html, return_path, slug, Page};
 use crate::auth::{Curator, Me};
 use crate::error::{AppError, Result};
@@ -71,6 +72,7 @@ struct VenuesPage {
     artists: Vec<(i64, String)>,
     curator: bool,
     wishes: usize,
+    tips: Tips,
 }
 
 pub async fn list(State(app): State<App>, Me(me): Me) -> Result<Html<String>> {
@@ -93,7 +95,8 @@ pub async fn list(State(app): State<App>, Me(me): Me) -> Result<Html<String>> {
             let here = world
                 .events
                 .iter()
-                .filter(|e| e.venue_id == v.id && !e.cancelled());
+                .filter(|e| e.venue_id == v.id || e.organisers.iter().any(|(o, _)| *o == v.id))
+                .filter(|e| !e.cancelled());
             let n = here.clone().count();
             let next = here.clone().find(|e| follows && !e.is_run());
             let paper = v.paper.as_deref().filter(|p| !quiet && look::is_colour(p));
@@ -136,6 +139,7 @@ pub async fn list(State(app): State<App>, Me(me): Me) -> Result<Html<String>> {
     let others: Vec<Row> = others;
     let first = followed.first().or(others.first());
     html(&VenuesPage {
+        tips: tips::of(&app, &world, &person, &channels).await?,
         page: Page::new("Orte", "orte", &person)
             .lit(&person, first.and_then(|r| r.venue.paper.as_deref())),
         followed,
@@ -351,7 +355,7 @@ pub async fn show(
     let mut lines = show.lines(events.iter().copied());
     for (l, e) in lines.iter_mut().zip(&events) {
         // An organiser's evenings are somewhere else.
-        if e.venue_id == id {
+        if e.venue_id == id && e.spot().is_none() {
             l.at_home();
         }
     }

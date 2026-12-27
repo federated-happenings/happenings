@@ -6,7 +6,7 @@
 
 use crate::progress::{Claim, Step};
 use crate::reader::{ReadError, PAUSE};
-use crate::{agent, network, picture, publish, App};
+use crate::{agent, network, picture, publish, tour, App};
 use chrono::{DateTime, Duration, Utc};
 use happenings_core::{web_url, Details, SchemaType};
 use happenings_extract_llm::{details, Page};
@@ -221,7 +221,12 @@ async fn look_into(
 
     claim.step(Step::Opening);
     let page = match app.reader.allowed_page(address).await {
-        Ok((url, html)) => Page::of(url, &html),
+        Ok((url, html)) => {
+            if event.spot().is_some() {
+                tour::move_in(app, event, app.reader.declared(&url, &html)).await?;
+            }
+            Page::of(url, &html)
+        }
         Err(e @ ReadError::Unreachable(_)) => return Ok(End::Again(e.to_string())),
         Err(e @ ReadError::Status(500..)) => return Ok(End::Again(e.to_string())),
         Err(e) => return Ok(End::Failed(e.to_string())),

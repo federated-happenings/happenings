@@ -1,6 +1,6 @@
 //! Storage for a Happenings instance: one SQLite file (ADR 0004).
 //!
-//! The only place that contains SQL. World facts live in [`events`] and [`venues`], what event pages say in [`research`],
+//! The only place that contains SQL. World facts live in [`events`] and [`venues`], what event pages say in [`research`] and [`preview`],
 //! everything personal in [`people`], other instances in [`network`]
 //! and [`exchange`]. The matching stage in [`Store::observe`] and its second stage in [`pairs`] are the only writers of events.
 
@@ -12,6 +12,7 @@ mod network;
 mod pairs;
 mod people;
 mod plugins;
+mod preview;
 mod profiles;
 mod research;
 mod tours;
@@ -24,6 +25,7 @@ pub use network::*;
 pub use pairs::*;
 pub use people::*;
 pub use plugins::*;
+pub use preview::*;
 pub use profiles::*;
 pub use research::*;
 pub use tours::*;

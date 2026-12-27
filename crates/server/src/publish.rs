@@ -214,7 +214,7 @@ pub async fn leave(app: &App) -> anyhow::Result<()> {
             tracing::warn!("index {index}: {e}");
         }
     }
-    for key in ["index_state", "index_near"] {
+    for key in ["index_state", "index_near", crate::scout::FROM_INDEX] {
         app.store.set_instance(key, "").await?;
     }
     Ok(())

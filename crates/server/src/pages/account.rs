@@ -464,6 +464,15 @@ pub async fn import(
             .filter_map(City::checked)
             .take(City::MOST)
             .collect(),
+        not_these: new
+            .not_these
+            .into_iter()
+            .take(super::tips::MOST_REFUSED)
+            .map(|n| n.chars().take(80).collect())
+            .collect(),
+        // Looked up again: the coordinates may be others.
+        area: new.area,
+        ..Settings::default()
     };
     app.store.save_settings(me.id, &me.settings).await?;
 

@@ -32,6 +32,8 @@ instance at home ──POST what changed──►  index  ◄──GET what chan
                  (no open port)       (443 only)      (no open port)
 ```
 
+Instances also ask once a day which venues there are in their rough area and what is on there, to suggest some to their people. Whom these follow they do not tell.
+
 ## Shared links
 
 Every event on the index has a page that anybody can open, with a preview picture for messengers. That is what people share from their instance. The address in the previews is `INDEX_DOMAIN`; outside this setup set `HAPPENINGS_PUBLIC_URL`.

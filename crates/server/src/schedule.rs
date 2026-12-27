@@ -3,8 +3,8 @@
 use crate::progress::{Claim, Step};
 use crate::reader::ReadError;
 use crate::{
-    agent, demo, doubles, invites, lend, musicbrainz, network, plugins, profile, publish, research,
-    tour, whereabouts, App,
+    agent, demo, doubles, invites, lend, musicbrainz, network, plugins, preview, profile, publish,
+    research, scout, tour, whereabouts, App,
 };
 use chrono::{DateTime, Utc};
 use happenings_core::EventCandidate;
@@ -86,6 +86,19 @@ pub fn start(app: App) {
             tokio::time::sleep(rest).await;
         }
     });
+    let previewing = app.clone();
+    tokio::spawn(async move {
+        loop {
+            let rest = match preview::next(&previewing).await {
+                Ok(rest) => rest,
+                Err(e) => {
+                    tracing::error!("previews: {e:#}");
+                    Duration::from_secs(60)
+                }
+            };
+            tokio::time::sleep(rest).await;
+        }
+    });
     let naming = app.clone();
     tokio::spawn(async move {
         loop {
@@ -132,6 +145,16 @@ pub fn start(app: App) {
                 tracing::error!("homes: {e:#}");
             }
             tokio::time::sleep(Duration::from_secs(6 * 3600)).await;
+        }
+    });
+    let scouting = app.clone();
+    tokio::spawn(async move {
+        loop {
+            if let Err(e) = scout::round(&scouting).await {
+                tracing::error!("venues around: {e:#}");
+            }
+            // Cheap unless it is time to ask, and whoever has just said where they live waits.
+            tokio::time::sleep(Duration::from_secs(60)).await;
         }
     });
     let tidying = app.clone();
