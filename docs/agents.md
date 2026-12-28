@@ -52,6 +52,20 @@ docker compose exec happenings happenings venue test https://example.org/program
 
 It cannot read pages that are empty without JavaScript, pictures of flyers, or Instagram.
 
+## Similar events
+
+A second, small model can tell which events are alike, so that somebody who said yes to one finds the others further up. Set it under *Sprachmodell → Ähnliche Events*, or as starting values:
+
+```sh
+HAPPENINGS_EMBEDDING_MODEL=bge-m3   # ollama pull bge-m3
+HAPPENINGS_EMBEDDING_URL=           # empty: the same server as the language model
+HAPPENINGS_EMBEDDING_KEY=
+```
+
+It has to be an embedding model behind the OpenAI embeddings API (`/v1/embeddings`), and it should know German. *Speichern und testen* asks it about three made-up evenings. Every text is read once, new events within ten minutes. These questions do not count towards the daily limit.
+
+The server gets title, kind, genres, artists and description of public events. It does not learn who answered what. Comparing starts with 30 different events ([ADR 0046](adr/0046-similar-events.md)).
+
 ## Recipes, so that the model is not needed
 
 When the model has read a page and found at least two events, it is asked once for a [recipe](../recipes/README.md): where on the page title, day and links stand. The recipe is tried out at once and compared with what the model had read. If it finds nearly everything, the page of the venue and *Jobs* show the proposal with all events of the test run. *Übernehmen* reads this website without the model from then on, *Verwerfen* leaves everything as it is.

@@ -19,5 +19,6 @@ mod model;
 pub mod motif;
 pub mod repeats;
 pub mod scoring;
+pub mod similar;
 
 pub use model::*;

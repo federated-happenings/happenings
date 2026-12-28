@@ -6,6 +6,7 @@
 
 mod accounts;
 mod backup;
+mod embeddings;
 mod events;
 mod exchange;
 mod houses;

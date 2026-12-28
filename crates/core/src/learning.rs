@@ -98,16 +98,19 @@ pub struct Given {
     pub to: Traits,
 }
 
-impl Given {
-    /// Yes and no are strong, maybe is weak, silence says nothing (ADR 0009).
-    fn value(&self) -> Option<f64> {
-        match self.answer {
-            Answer::Yes => Some(1.0),
-            Answer::No => Some(-1.0),
-            Answer::Maybe => Some(0.3),
-            Answer::Open => None,
-        }
+/// Yes and no are strong, maybe is weak, silence says nothing (ADR 0009).
+pub(crate) fn value(answer: Answer) -> Option<f64> {
+    match answer {
+        Answer::Yes => Some(1.0),
+        Answer::No => Some(-1.0),
+        Answer::Maybe => Some(0.3),
+        Answer::Open => None,
     }
+}
+
+/// How much an answer of that age still counts, 1 for one of today.
+pub(crate) fn fades(days_ago: f64) -> f64 {
+    0.5_f64.powf(days_ago.max(0.0) / HALF_LIFE_DAYS)
 }
 
 /// All answers about one thing.
@@ -197,11 +200,11 @@ impl Learned {
 
 /// `part`: how much of the answer was about this. Its age makes it count less.
 fn weight(g: &Given, part: f64) -> f64 {
-    part * 0.5_f64.powf(g.days_ago.max(0.0) / HALF_LIFE_DAYS)
+    part * fades(g.days_ago)
 }
 
 fn count(o: &mut Opinion, g: &Given, part: f64) {
-    let Some(value) = g.value() else { return };
+    let Some(value) = value(g.answer) else { return };
     let weight = weight(g, part);
     o.sum += value * weight;
     o.weight += weight;
@@ -212,7 +215,7 @@ fn count(o: &mut Opinion, g: &Given, part: f64) {
 
 /// Takes back what [`count`] did.
 fn discount(o: &mut Opinion, g: &Given, part: f64) {
-    let Some(value) = g.value() else { return };
+    let Some(value) = value(g.answer) else { return };
     let weight = weight(g, part);
     o.sum -= value * weight;
     o.weight -= weight;

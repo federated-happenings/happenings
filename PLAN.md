@@ -51,7 +51,7 @@ All tasks are listed in [docs/roadmap/issues.tsv](docs/roadmap/issues.tsv). `scr
 - Entity resolution: MusicBrainz IDs for artists, OSM/Wikidata for venues
 - Genre tree with inheritance rule
 - Explainable scoring
-- Local embeddings in sqlite-vec
+- Local embeddings, compared in the app (ADR 0046)
 - Learning from calendar answers
 - Artist alert within travel radius, presale alert
 - Exhibitions with running times

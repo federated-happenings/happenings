@@ -1,6 +1,6 @@
 # 9. Learning from answers with local embeddings plus explainable features
 
-- Status: accepted
+- Status: accepted, sqlite-vec replaced by [ADR 0046](0046-similar-events.md)
 - Date: 2026-12-15
 
 ## Context

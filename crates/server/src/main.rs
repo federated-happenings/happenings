@@ -42,6 +42,7 @@ mod schedule;
 mod scout;
 mod search;
 mod share;
+mod similar;
 mod style;
 mod taste;
 #[cfg(test)]
@@ -84,6 +85,8 @@ pub struct Inner {
     pub annotating: tokio::sync::Mutex<()>,
     /// Titles of plugins by digest, because reading one means loading the module.
     pub plugins_shown: std::sync::Mutex<std::collections::HashMap<String, plugins::Shown>>,
+    /// Which events are alike.
+    pub similar: similar::Desk,
     /// Only one delivery to the index at a time.
     pub publishing: tokio::sync::Mutex<()>,
     /// When the map was asked last.
@@ -130,6 +133,7 @@ impl App {
             misses: Default::default(),
             annotating: tokio::sync::Mutex::new(()),
             plugins_shown: Default::default(),
+            similar: Default::default(),
             publishing: tokio::sync::Mutex::new(()),
             geocoding: Default::default(),
         })))

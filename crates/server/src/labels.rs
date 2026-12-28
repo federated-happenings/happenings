@@ -7,7 +7,7 @@ use happenings_core::affinity::Tie;
 use happenings_core::learning::{About, Opinion};
 use happenings_core::look::Face;
 use happenings_core::scoring::Cause;
-use happenings_core::{Sale, SchemaType, Stock};
+use happenings_core::{Answer, Sale, SchemaType, Stock};
 
 pub use happenings_poster::words::{date, kind, time, MONTHS, WEEKDAYS};
 
@@ -142,9 +142,24 @@ pub fn cause(c: &Cause) -> String {
         Cause::Hears(name) => format!("Du hörst viel {name}."),
         Cause::LikedHere(name) => format!("Bei {name} hat dir schon eine Ausstellung gefallen."),
         Cause::Answers(o) => answers(o),
+        Cause::Similar(e) => {
+            format!(
+                "Ähnlich wie „{}“, da hast du {} gesagt.",
+                e.title,
+                said(e.answer)
+            )
+        }
         Cause::Near(1) => "Zu Fuß ist es eine Minute.".into(),
         Cause::Near(m) => format!("Zu Fuß sind es {m} Minuten."),
         Cause::Far => "Liegt außerhalb deines Umkreises. Es hängt hier, weil du folgst.".into(),
+    }
+}
+
+fn said(a: Answer) -> &'static str {
+    match a {
+        Answer::Yes => "Ja",
+        Answer::No => "Nein",
+        _ => "Vielleicht",
     }
 }
 

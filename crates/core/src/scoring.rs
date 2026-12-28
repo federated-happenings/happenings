@@ -1,10 +1,11 @@
 //! Explainable scoring: how well does an event fit a person?
 //!
 //! Every point comes from a [`Reason`] the person can read and turn up or down. There is no
-//! hidden number. Later signals (music taste, friends, embeddings) are further reasons.
+//! hidden number. Later signals (friends) are further reasons.
 
 use crate::genre;
 use crate::learning::{About, Opinion};
+use crate::similar::Echo;
 use std::collections::HashMap;
 
 /// Why an event hangs where it hangs. The user interface turns this into a sentence.
@@ -18,6 +19,8 @@ pub enum Cause {
     Hears(String),
     /// What earlier answers say about something this event has.
     Answers(Opinion),
+    /// What answers to events with a similar text say.
+    Similar(Echo),
     /// An exhibition at this venue was good.
     LikedHere(String),
     /// Minutes on foot.
@@ -50,9 +53,14 @@ pub struct Signals {
     pub artists_heard: Vec<(i64, String, f64)>,
     /// What earlier answers say, with the keys of [`crate::learning::Learned::about`].
     pub answers: Vec<(String, Opinion)>,
+    /// What they answered to events with a similar text.
+    pub similar: Option<Echo>,
     pub km: Option<f64>,
     pub radius_km: f64,
 }
+
+/// Key of the reason that rests on similar texts. There is one for all of them.
+pub const SIMILAR: &str = "similar";
 
 /// How much a person wants a reason to count: 0 not at all, 1 normal, 2 double.
 pub type Weights = HashMap<String, f64>;
@@ -139,6 +147,11 @@ pub fn reasons(s: &Signals, weights: &Weights) -> Vec<Reason> {
             most * opinion.lean(),
             Cause::Answers(opinion.clone()),
         );
+    }
+    if let Some(echo) = &s.similar {
+        // Partly the same as kind and genre say, so it never decides alone.
+        let points = 20.0 * echo.lean;
+        add(SIMILAR.into(), points, Cause::Similar(echo.clone()));
     }
     match s.km {
         Some(km) if km < 1.0 => {

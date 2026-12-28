@@ -321,6 +321,7 @@ impl Person {
                 .cloned()
                 .collect(),
             answers: self.taste.learned.about(e.id, &traits),
+            similar: self.taste.similar(e),
             // Nobody walks from the middle of a city they visit, and whoever wants to see the
             // whole country does not mind the distance.
             km: self
