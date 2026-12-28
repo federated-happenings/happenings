@@ -43,6 +43,19 @@ Out, as `address << 32 | size`: `null`, or
 
 Tags are what people filter by, so use few and give the same `id` the same `label` every time. An `id` with a comma cannot be chosen. Labels that begin with a number are sorted by it.
 
+A note may have a badge for the sheet and the row of the event, so that people see it on the wall ([ADR 0048](adr/0048-plugins-put-a-word-on-the-sheet.md)):
+
+```json
+{"text": "Hier wird repariert statt weggeworfen.", "badge": {"icon": "loop", "text": "Müll sparen"}}
+```
+
+The text has up to 20 characters and has to be there, the icon does not. Icons are named in the manifest: up to 32 outlines on a 24px grid, each the `d` of an SVG path, in one colour. An event shows two badges at most, so give one only when it helps to decide.
+
+```toml
+[icons]
+loop = "M12 4a8 8 0 1 0 8 8h-3a5 5 0 1 1-5-5v3l5-4.5-5-4.5z"
+```
+
 The manifest is TOML in a custom section named `happenings`, so that a plugin is one file:
 
 ```toml

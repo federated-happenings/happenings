@@ -11,7 +11,7 @@ use happenings_plugin_host::{Event, HostError, Note, Plugin, Said};
 use happenings_store::{EventRow, NoteRow, Venue};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::time::Duration;
 
 /// Goes with every question of a plugin: texts of events come from the web.
@@ -387,6 +387,7 @@ pub async fn ask_next(app: &App) -> anyhow::Result<Duration> {
 pub struct Shown {
     title: String,
     panels: Vec<Panel>,
+    icons: BTreeMap<String, String>,
 }
 
 /// Plugin → what it shows.
@@ -399,10 +400,12 @@ async fn shown(app: &App) -> anyhow::Result<HashMap<String, Shown>> {
                 Ok(m) => Shown {
                     title: m.manifest.title().to_owned(),
                     panels: m.manifest.panels,
+                    icons: m.manifest.icons,
                 },
                 Err(_) => Shown {
                     title: p.name,
                     panels: Vec::new(),
+                    icons: BTreeMap::new(),
                 },
             };
             known().insert(p.digest, shown);
@@ -514,6 +517,45 @@ async fn summaries(
                 })
                 .collect(),
         });
+    }
+    Ok(all)
+}
+
+/// So many plugins have a say on a sheet.
+const BADGES: usize = 2;
+
+/// A word of a plugin on the event's sheet and row, with its pictogram.
+#[derive(Debug, Clone)]
+pub struct Badge {
+    /// Outline, or empty.
+    pub icon: String,
+    pub text: String,
+    /// The plugin, for whoever wonders.
+    pub by: String,
+}
+
+/// Event → what plugins put on its sheet.
+pub async fn badges(app: &App) -> anyhow::Result<HashMap<i64, Vec<Badge>>> {
+    let mut all: HashMap<i64, Vec<Badge>> = HashMap::new();
+    let notes = app.store.all_notes(chrono::Utc::now()).await?;
+    if notes.is_empty() {
+        return Ok(all);
+    }
+    let shown = shown(app).await?;
+    for n in notes {
+        let note = serde_json::from_str::<Note>(&n.body_json).ok();
+        let badge = note.and_then(|n| n.badge);
+        let (Some(badge), Some(plugin)) = (badge, shown.get(&n.plugin)) else {
+            continue;
+        };
+        let there = all.entry(n.event_id).or_default();
+        if there.len() < BADGES {
+            there.push(Badge {
+                icon: plugin.icons.get(&badge.icon).cloned().unwrap_or_default(),
+                text: badge.text,
+                by: plugin.title.clone(),
+            });
+        }
     }
     Ok(all)
 }

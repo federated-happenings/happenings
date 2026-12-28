@@ -4,6 +4,7 @@
   <h3 class="hp-title"{% if p.names.is_empty() %} lang="de"{% endif %}><span class="hp-fit" style="{{ fit }}">{% for h in head %}<span>{{ h }}</span> {% endfor %}</span></h3>
   {% if !sub.is_empty() %}<p class="hp-sub">{{ sub }}</p>{% endif %}
   {% if let Some(why) = why %}<p class="hp-why">{{ why }}</p>{% endif %}
+  {% if !p.badges.is_empty() %}<p class="hp-badges">{% for b in p.badges %}<span class="hp-badge" title="{{ b.by }}">{% if !b.icon.is_empty() %}<svg class="hp-pic" viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="{{ b.icon }}"/></svg>{% endif %}{{ b.text }}</span>{% endfor %}</p>{% endif %}
   {% if p.cancelled %}<p class="hp-paste">Abgesagt</p>{% endif %}
   {% if let Some(was) = p.was %}
   <p class="hp-paste"><span>{{ p.date }}</span><i>neu{% if !p.time.is_empty() %}, {{ p.time }}{% endif %}</i></p>

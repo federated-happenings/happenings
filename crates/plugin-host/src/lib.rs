@@ -23,6 +23,8 @@ const MAX_ANSWER: usize = 16 * 1024;
 const MAX_REPLY: usize = 16 * 1024;
 const MAX_TEXT: usize = 280;
 const MAX_TAGS: usize = 8;
+/// Characters on a badge. One of them fits on the smallest sheet.
+const MAX_BADGE: usize = 20;
 const SECTION: &str = "happenings";
 
 #[derive(Debug, thiserror::Error)]
@@ -67,6 +69,18 @@ pub struct Note {
     pub text: String,
     #[serde(default)]
     pub tags: Vec<Tag>,
+    /// For the sheet and the row of the event.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub badge: Option<Badge>,
+}
+
+/// A word or two with a pictogram.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Badge {
+    /// Name of one of the icons in the manifest, or empty.
+    #[serde(default)]
+    pub icon: String,
+    pub text: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -229,7 +243,16 @@ impl Plugin {
             .filter(|t| !t.label.is_empty())
             .take(MAX_TAGS)
             .collect();
-        (!text.is_empty()).then_some(Note { text, tags })
+        let badge = n.badge.map(|b| Badge {
+            icon: match self.manifest.icons.contains_key(&b.icon) {
+                true => b.icon,
+                false => String::new(),
+            },
+            text: line(&b.text, MAX_BADGE),
+        });
+        // A picture alone is a riddle.
+        let badge = badge.filter(|b| !b.text.is_empty());
+        (!text.is_empty()).then_some(Note { text, tags, badge })
     }
 }
 
@@ -279,6 +302,14 @@ mod tests {
             panic!("no note");
         };
         assert_eq!((n.text.as_str(), n.tags.len()), ("Ein Satz", 1));
+        assert_eq!(n.badge, None);
+        let badge = |b: &str| match says(&format!(r#"{{"text":"A","badge":{b}}}"#)).unwrap() {
+            Said::Note(n) => n.badge,
+            _ => None,
+        };
+        let long = badge(r#"{"icon":"fremd","text":"Ein viel zu langes Schild"}"#).unwrap();
+        assert_eq!((&*long.icon, &*long.text), ("", "Ein viel zu langes S"));
+        assert_eq!(badge(r#"{"icon":"fremd","text":" "}"#), None);
         assert!(says("null").unwrap() == Said::Nothing);
         assert!(says(r#"{"text":""}"#).unwrap() == Said::Nothing);
         assert!(matches!(says("Hallo"), Err(HostError::Answer)));

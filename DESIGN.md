@@ -147,6 +147,8 @@ The navigation has solid icons on the same grid (`labels::sign`), 20px, always w
 
 A plugin gets a **band**: one strip of `paper` with the plugin's name first. It may use `paper`, `ink`, `ink-2` and both text styles. It may not use `tear`, `paste` or the stock colours, change a sheet's size or its guest look, or add a perforation.
 
+On a sheet and in a row a plugin gets a **badge**: a pictogram and a word or two, small, in the ink of the sheet, above the date. There is always a word. Two per event at most, in one line, and a second one that does not fit is left out (ADR 0048).
+
 A plugin's **summary** is a sheet of `paper` with a title, up to five tags as links, each with its number and a bar in `ink`, and the plugin's name at the foot. We draw it, the plugin only gives title and sentence (ADR 0045). It stands beside a list or below the wall, never between posters.
 
 ## Finding your way

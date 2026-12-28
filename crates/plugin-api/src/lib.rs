@@ -6,6 +6,7 @@
 use chrono_tz::Tz;
 use happenings_core::EventCandidate;
 use serde::Deserialize;
+use std::collections::BTreeMap;
 
 /// The kinds of plugins.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize)]
@@ -32,6 +33,9 @@ pub struct Manifest {
     pub panels: Vec<Panel>,
     /// The plugin may have the instance's language model asked about an event.
     pub model: Option<Asks>,
+    /// Name → outline of a pictogram on a 24px grid, as in the `d` of an SVG path.
+    #[serde(default)]
+    pub icons: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -188,6 +192,9 @@ impl Manifest {
         if p.version.is_empty() || p.version.len() > 20 || self.title().chars().count() > 40 {
             return refuse("version or title is missing or too long");
         }
+        if self.icons.len() > 32 || !self.icons.values().all(|d| is_outline(d)) {
+            return refuse("up to 32 icons, each the d of an SVG path of at most 2000 characters");
+        }
         for (i, panel) in self.panels.iter().enumerate() {
             let title = panel.title.trim().chars().count();
             if !(1..=40).contains(&title) || panel.text.chars().count() > 160 {
@@ -207,6 +214,12 @@ impl Manifest {
             None => Ok(()),
         }
     }
+}
+
+/// Only the letters and numbers of a path, so nothing else can hide in it.
+fn is_outline(d: &str) -> bool {
+    let known = |c: char| c.is_ascii_digit() || " .,-MmLlHhVvCcSsQqTtAaZz\n".contains(c);
+    d.len() <= 2000 && d.trim_start().starts_with(['M', 'm']) && d.chars().all(known)
 }
 
 /// What an extractor needs to know about the input it reads.
@@ -277,6 +290,20 @@ mod tests {
         assert!(with(&"a".repeat(4001), r#"{"type":"object"}"#).is_err());
         assert!(with("Welche Ziele?", r#"{"type":"array"}"#).is_err());
         assert!(with("Welche Ziele?", "{").is_err());
+    }
+
+    #[test]
+    fn icons_are_outlines_and_nothing_else() {
+        let sdg = SDG.replace("llm_role = \"extraction\"", "");
+        let with = |d: &str| {
+            let text = format!("{sdg}\n[icons]\nblatt = '{d}'");
+            Manifest::parse(&text).unwrap().check()
+        };
+        assert!(with("M12 2a10 10 0 1 0 .1 0zM4,4L-2 8.5Z").is_ok());
+        for bad in ["", "12 2", "M1 1\"/><script>", "M1 1 url(x)", "M1 1&quot;"] {
+            assert!(with(bad).is_err(), "{bad}");
+        }
+        assert!(with(&format!("M{}", "1 ".repeat(1000))).is_err());
     }
 
     #[test]
