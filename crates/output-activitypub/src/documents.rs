@@ -78,15 +78,22 @@ impl Account<'_> {
 
     pub fn actor(&self, c: &Calendar, key: &str) -> Value {
         let (id, venue) = (self.id(), &c.venue);
-        let mut about = vec![json!({
-            "type": "PropertyValue",
-            "name": "Gelesen von",
-            "value": escape(&c.from),
-        })];
+        let mut about = vec![
+            json!({
+                "type": "PropertyValue",
+                "name": "Gelesen von",
+                "value": escape(&c.from),
+            }),
+            json!({
+                "type": "PropertyValue",
+                "name": "Euer Ort?",
+                "value": link(&format!("{}#ort", c.page), "Abschalten lassen"),
+            }),
+        ];
         if let Some(url) = &venue.url {
             about.insert(
                 0,
-                json!({ "type": "PropertyValue", "name": "Website", "value": link(url, url) }),
+                json!({ "type": "PropertyValue", "name": "Quelle", "value": link(url, url) }),
             );
         }
         json!({
@@ -95,9 +102,10 @@ impl Account<'_> {
             "preferredUsername": self.handle,
             "name": format!("{} (inoffiziell)", venue.name),
             "summary": format!(
-                "<p>Inoffizieller Kalender: was bei {} ansteht, automatisch gelesen. Der Ort selbst \
-                 schreibt hier nicht, und Antworten liest niemand.</p>",
-                escape(&place_line(venue))
+                "<p>Inoffizieller Kalender: was bei {} ansteht, automatisch gelesen. {} hat damit \
+                 nichts zu tun und schreibt hier nicht. Antworten liest niemand.</p>",
+                escape(&place_line(venue)),
+                escape(&venue.name)
             ),
             "url": c.page,
             "inbox": format!("{id}/inbox"),
@@ -134,12 +142,18 @@ impl Account<'_> {
         if cancelled {
             summary = format!("Abgesagt. {summary}");
         }
+        let alt = format!("Plakat: {}, {summary}", e.title);
+        let source = e.url.as_ref().or(venue.url.as_ref());
+        // A post that is shared travels without the profile.
+        if let Some(site) = source.and_then(|url| site(url)) {
+            summary += &format!(" · Quelle: {site}");
+        }
         let mut content = String::new();
         if let Some(d) = e.description.as_deref().filter(|d| !d.trim().is_empty()) {
             content = format!("<p>{}</p>", escape(&shorten(d)).replace('\n', "<br>"));
         }
-        if let Some(url) = e.url.as_ref().or(venue.url.as_ref()) {
-            content += &format!("<p>{}</p>", link(url, url));
+        if let Some(url) = source {
+            content += &format!("<p>Quelle: {}</p>", link(url, url));
         }
         let mut out = json!({
             "id": id,
@@ -164,7 +178,7 @@ impl Account<'_> {
                 "type": "Document",
                 "mediaType": "image/png",
                 "url": format!("{id}.png"),
-                "name": format!("Plakat: {}, {summary}", e.title),
+                "name": alt,
             }],
         });
         match &e.ticket_url {
@@ -194,6 +208,14 @@ impl Account<'_> {
     pub fn delete(&self, id: &str, at: DateTime<Utc>) -> Value {
         let gone = json!({ "id": id, "type": "Tombstone", "formerType": "Event" });
         self.say("Delete", gone, at)
+    }
+
+    /// The account itself is gone.
+    pub fn farewell(&self, at: DateTime<Utc>) -> Value {
+        let mut out = self.say("Delete", json!({ "id": self.id() }), at);
+        // Only the address: servers tell the end of an account from that of a post by it.
+        out["object"] = self.id().into();
+        out
     }
 
     /// Yes to somebody who follows, with their request word for word.
@@ -273,6 +295,12 @@ fn place(v: &Venue) -> Value {
         out.insert("longitude".into(), p.lon.into());
     }
     out.into()
+}
+
+/// "https://www.hof12.de/programm" → "hof12.de".
+fn site(url: &str) -> Option<&str> {
+    let host = url.split_once("://")?.1.split(['/', '?', '#']).next()?;
+    Some(host.strip_prefix("www.").unwrap_or(host)).filter(|h| !h.is_empty())
 }
 
 fn stamp(t: DateTime<Utc>) -> String {
@@ -379,7 +407,7 @@ mod tests {
         assert!(v.as_object().unwrap().contains_key("organizers") && v["organizers"].is_null());
         assert_eq!(
             v["summary"],
-            "<p>Sa 2. Januar 2027, 20:00 Uhr · Hof 12, Wuppertal</p>"
+            "<p>Sa 2. Januar 2027, 20:00 Uhr · Hof 12, Wuppertal · Quelle: hof12.example</p>"
         );
         let content = v["content"].as_str().unwrap();
         assert!(content.contains("&lt;script&gt;<br>und Tanz"), "{content}");

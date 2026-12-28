@@ -40,10 +40,12 @@ Every event on the index has a page that anybody can open, with a preview pictur
 
 ## The Fediverse
 
-With `INDEX_FEDIVERSE=true` every venue gets an account that people follow from Mastodon, GoToSocial or Gancio, for example `@hof_12@index.example.org` ([ADR 0049](adr/0049-activitypub-in-a-module.md)). Only venues whose instance agrees: *Einstellungen → Netzwerk → Auch im Fediverse zeigen*. The names stand on the page of the instance in the index.
+With `INDEX_FEDIVERSE=true` and a contact in `INDEX_CONTACT` every venue gets an account that people follow from Mastodon, GoToSocial or Gancio, for example `@hof_12_inoffiziell@index.example.org` ([ADR 0049](adr/0049-activitypub-in-a-module.md)). Only venues whose instance agrees: *Einstellungen → Netzwerk → Auch im Fediverse zeigen*. The names stand on the page of the instance in the index.
 
 - **Mastodon and others:** search for the name, follow.
 - **Gancio:** *Admin → Federation → Add trusted node*, enter the name, then follow it there.
+
+These accounts are not the venues' own, and say so. **If a venue objects**, open the page of its account (`/k/hof_12_inoffiziell`) while signed in as the operator and press *Abschalten*. The account and its events disappear from the servers that follow it, and no other instance brings them back. Better still, write to the venues before you start.
 
 Think about the domain first. Accounts cannot move, and what other servers have copied cannot be fetched back with certainty. A new event is told within a minute or two, at most five a day for each venue.
 

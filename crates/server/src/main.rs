@@ -235,6 +235,7 @@ async fn serve_index(config: Config) -> anyhow::Result<()> {
         tz: config.tz,
         quota: 50_000,
         outlets,
+        contact: config.contact,
     };
     let router = happenings_index::router(store, settings)
         .route("/static/{*path}", axum::routing::get(assets::serve));
@@ -253,6 +254,12 @@ async fn outlets(config: &Config) -> anyhow::Result<Vec<Arc<dyn Outlet>>> {
         // Others would not accept an address without HTTPS, and could never forget it.
         if !config.allow_private && !config.public_url.starts_with("https://") {
             tracing::warn!("The Fediverse needs HAPPENINGS_PUBLIC_URL with https://");
+            return Ok(all);
+        }
+        if config.contact.is_none() {
+            tracing::warn!(
+                "The Fediverse needs HAPPENINGS_CONTACT, so that venues know whom to ask"
+            );
             return Ok(all);
         }
         let settings = happenings_output_activitypub::Settings {

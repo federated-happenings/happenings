@@ -7,12 +7,14 @@ use crate::{page, App, Inner, Result};
 use askama::Template;
 use axum::extract::{Path, State};
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
-use axum::response::{IntoResponse, Response};
+use axum::response::{IntoResponse, Redirect, Response};
+use axum::Form;
 use chrono::{DateTime, Utc};
 use happenings_core::EventStatus;
 use happenings_network::{Body, Venue};
 use happenings_outlet::{Answer, Calendar, News, Notice, Outlet, Shelf};
 use happenings_poster::words;
+use serde::Deserialize;
 
 /// How often we look for news.
 const PAUSE: std::time::Duration = std::time::Duration::from_secs(60);
@@ -40,7 +42,15 @@ pub(crate) async fn tell(
     now: DateTime<Utc>,
 ) -> anyhow::Result<()> {
     announce(app, outlet, now).await?;
-    withdraw(app, outlet, now).await
+    withdraw(app, outlet, now).await?;
+    for calendar in app.store.farewells(outlet.network(), now).await? {
+        let news = News::Closed {
+            calendar: &calendar,
+        };
+        outlet.tell(news, now).await?;
+        app.store.farewell_said(outlet.network(), &calendar).await?;
+    }
+    Ok(())
 }
 
 /// "event/7" → "7", if it fits into an address.
@@ -106,8 +116,11 @@ async fn announce(app: &Inner, outlet: &dyn Outlet, now: DateTime<Utc>) -> anyho
             continue;
         };
         if told.handle.is_empty() {
-            let name = &found.venue.name;
-            told.handle = app.store.calendar_for(&n.author, &n.venue, name).await?;
+            let venue = &found.venue;
+            told.handle = app.store.calendar_for(&n.author, &n.venue, venue).await?;
+            if app.store.calendar(network, &told.handle).await?.is_none() {
+                continue;
+            }
         }
         let mut notice = notice(app, &told, found);
         let digest = outlet.digest(&notice);
@@ -144,7 +157,8 @@ async fn withdraw(app: &Inner, outlet: &dyn Outlet, now: DateTime<Utc>) -> anyho
             page: &page,
         };
         outlet.tell(news, now).await?;
-        t.gone = true;
+        // Should we be allowed to again, it is news once more.
+        (t.gone, t.seq) = (true, -1);
         app.store.remember(&t).await?;
     }
     Ok(())
@@ -244,12 +258,21 @@ struct CalendarPage {
     name: String,
     from: String,
     website: Option<String>,
+    /// Whom the venue can ask, as a link and as text.
+    contact: Option<(String, String)>,
+    closed: bool,
+    operator: bool,
+    handle: String,
     addresses: Vec<String>,
     events: Vec<Row>,
 }
 
 /// `/k/<handle>`: a calendar for people, with its names in all networks.
-pub async fn calendar(State(app): State<App>, Path(handle): Path<String>) -> Result<Response> {
+pub async fn calendar(
+    State(app): State<App>,
+    Path(handle): Path<String>,
+    headers: HeaderMap,
+) -> Result<Response> {
     let outlets = &app.settings.outlets;
     let known = match outlets.is_empty() {
         true => None,
@@ -264,8 +287,13 @@ pub async fn calendar(State(app): State<App>, Path(handle): Path<String>) -> Res
             addresses.push(o.address(&handle));
         }
     }
+    let closed = c.closed_at.is_some();
+    let ids = match closed {
+        true => Vec::new(),
+        false => app.store.at_venue(&c.author, &c.venue, 50).await?,
+    };
     let mut events = Vec::new();
-    for id in app.store.at_venue(&c.author, &c.venue, 50).await? {
+    for id in ids {
         if let Some(f) = find(&app, &c.author, &id).await? {
             let e = &f.event;
             let (date, time) = words::when(
@@ -289,12 +317,47 @@ pub async fn calendar(State(app): State<App>, Path(handle): Path<String>) -> Res
         name: about.venue.name,
         from: about.from,
         website: about.venue.url,
+        contact: app.settings.contact.as_deref().map(reach),
+        closed,
+        operator: crate::is_operator(&app, &headers),
+        handle,
         addresses,
         events,
     })?;
+    if closed {
+        *response.status_mut() = StatusCode::GONE;
+    }
     let noindex = HeaderValue::from_static("noindex");
     response.headers_mut().insert("x-robots-tag", noindex);
     Ok(response)
+}
+
+/// A mail address or a web address, to click on and to read.
+fn reach(contact: &str) -> (String, String) {
+    match contact.split_once("://") {
+        Some((_, text)) => (contact.into(), text.trim_end_matches('/').into()),
+        None => (format!("mailto:{contact}"), contact.into()),
+    }
+}
+
+#[derive(Deserialize)]
+pub struct CloseForm {
+    #[serde(default)]
+    closed: bool,
+}
+
+/// Whoever runs the index closes a calendar because the venue asked for it.
+pub async fn close(
+    State(app): State<App>,
+    Path(handle): Path<String>,
+    headers: HeaderMap,
+    Form(f): Form<CloseForm>,
+) -> Result<Response> {
+    if !crate::is_operator(&app, &headers) {
+        return Ok(StatusCode::FORBIDDEN.into_response());
+    }
+    app.store.close(&handle, f.closed).await?;
+    Ok(Redirect::to(&format!("/k/{handle}")).into_response())
 }
 
 /// Where an author's calendars are and what they are called, for its page.

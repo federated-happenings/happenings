@@ -127,6 +127,15 @@ impl Store {
             .map(|_| ())
     }
 
+    /// All followers of a calendar that is closed.
+    pub async fn let_go(&self, handle: &str) -> Result<()> {
+        sqlx::query("DELETE FROM follower WHERE handle = ?")
+            .bind(handle)
+            .execute(&self.db)
+            .await
+            .map(|_| ())
+    }
+
     pub async fn followers(&self, handle: &str) -> Result<i64> {
         sqlx::query_scalar("SELECT count(*) FROM follower WHERE handle = ?")
             .bind(handle)

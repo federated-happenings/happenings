@@ -49,6 +49,8 @@ pub struct Settings {
     pub quota: i64,
     /// Modules that bring events into other networks (ADR 0049).
     pub outlets: Vec<Arc<dyn Outlet>>,
+    /// Whom a venue asks that does not want its calendar: a mail or web address.
+    pub contact: Option<String>,
 }
 
 struct Inner {
@@ -123,7 +125,7 @@ fn routes(app: App) -> Router {
         .route("/i/{key}/.well-known/happenings", get(card))
         .route("/i/{key}/records", get(records))
         .route("/i/{key}/e/{file}", get(event::show))
-        .route("/k/{handle}", get(outlets::calendar))
+        .route("/k/{handle}", get(outlets::calendar).post(outlets::close))
         .route("/favicon.ico", get(event::favicon))
         .route("/net/v1/deliver", post(deliver))
         .route("/net/v1/instances", get(instances))
@@ -502,6 +504,7 @@ mod tests {
             tz: chrono_tz::Europe::Berlin,
             quota: 1000,
             outlets: Vec::new(),
+            contact: None,
         }
     }
 

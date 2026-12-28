@@ -132,10 +132,14 @@ impl Outlet for ActivityPub {
                 News::Withdrawn { calendar, page } => {
                     (calendar, account(app, calendar).delete(page, now))
                 }
+                News::Closed { calendar } => (calendar, account(app, calendar).farewell(now)),
             };
             let body = [document(message).to_string()];
             for inbox in app.store.inboxes(calendar).await? {
                 app.store.send(calendar, &inbox, &body, now).await?;
+            }
+            if matches!(news, News::Closed { .. }) {
+                app.store.let_go(calendar).await?;
             }
             app.hurry.notify_one();
             Ok(())

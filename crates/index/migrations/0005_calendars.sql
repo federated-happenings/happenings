@@ -13,8 +13,19 @@ CREATE TABLE calendar (
     handle      TEXT PRIMARY KEY,
     author      TEXT NOT NULL,
     venue       TEXT NOT NULL,              -- id of its record
+    place       TEXT NOT NULL,              -- name and city, the same whoever reads it
     created_at  INTEGER NOT NULL,           -- unix ms, as all times below
+    closed_at   INTEGER,                    -- the venue does not want it
     UNIQUE (author, venue)
+) WITHOUT ROWID;
+
+CREATE INDEX calendar_place ON calendar (place);
+
+-- Networks that still have to hear that a calendar is closed.
+CREATE TABLE farewell (
+    network     TEXT NOT NULL,
+    handle      TEXT NOT NULL,
+    PRIMARY KEY (network, handle)
 ) WITHOUT ROWID;
 
 -- What a network has heard of an event, or could have.

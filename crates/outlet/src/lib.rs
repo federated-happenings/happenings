@@ -17,7 +17,7 @@ pub type Answer<'a, T> = BoxFuture<'a, anyhow::Result<T>>;
 /// another venue. All networks use the same.
 #[derive(Debug, Clone)]
 pub struct Calendar {
-    /// a-z, 0-9 and `_`, at most 32.
+    /// a-z, 0-9 and `_`, about 40 at most.
     pub handle: String,
     pub venue: Venue,
     /// Name of the instance.
@@ -49,6 +49,10 @@ pub enum News<'a> {
     Withdrawn {
         calendar: &'a str,
         page: &'a str,
+    },
+    /// The venue does not want this calendar. Its events are withdrawn already.
+    Closed {
+        calendar: &'a str,
     },
 }
 

@@ -2,6 +2,7 @@
 
 use super::{Result, Store};
 use chrono::{DateTime, Duration, Utc};
+use happenings_network::Venue;
 use sqlx::FromRow;
 
 /// New events a calendar tells within a day. A season's programme that is published in one go
@@ -10,6 +11,9 @@ pub const PER_DAY: i64 = 5;
 /// After a disappearance, before it is told. Readers lose an event for a day now and then, and
 /// what was deleted elsewhere may not come back under its old address.
 const GRACE: Duration = Duration::hours(24);
+/// Ends every name, because the name is all that some apps show. The plain one is left to the
+/// venue itself.
+const UNOFFICIAL: &str = "inoffiziell";
 
 #[derive(Debug, Clone, FromRow)]
 pub struct Calendar {
@@ -17,6 +21,7 @@ pub struct Calendar {
     pub author: String,
     pub venue: String,
     pub created_at: i64,
+    pub closed_at: Option<i64>,
 }
 
 /// An event whose record is another one than last time.
@@ -49,7 +54,7 @@ fn ms(t: DateTime<Utc>) -> i64 {
 }
 
 /// "Café Ada & Söhne" → "cafe_ada_soehne". Only what every network accepts in a name.
-fn handle(name: &str) -> String {
+fn plain(name: &str) -> String {
     let mut out = String::new();
     for c in name.to_lowercase().chars() {
         let plain = match c {
@@ -81,28 +86,32 @@ fn handle(name: &str) -> String {
 }
 
 impl Store {
-    /// The venue's calendar, made if it has none yet.
-    pub async fn calendar_for(&self, author: &str, venue: &str, name: &str) -> Result<String> {
-        let wish = handle(name);
+    /// The venue's calendar, made if it has none yet. It starts closed if the same place did
+    /// not want to be there with another instance.
+    pub async fn calendar_for(&self, author: &str, id: &str, venue: &Venue) -> Result<String> {
+        let wish = format!("{}_{UNOFFICIAL}", plain(&venue.name));
+        let place = format!("{}/{}", plain(&venue.name), plain(&venue.city));
         for n in 1.. {
             let handle = match n {
                 1 => wish.clone(),
                 n => format!("{wish}_{n}"),
             };
             sqlx::query(
-                "INSERT INTO calendar (handle, author, venue, created_at) VALUES (?, ?, ?, ?)
+                "INSERT INTO calendar (handle, author, venue, place, created_at, closed_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, (SELECT min(closed_at) FROM calendar WHERE place = ?4))
                  ON CONFLICT DO NOTHING",
             )
             .bind(&handle)
             .bind(author)
-            .bind(venue)
+            .bind(id)
+            .bind(&place)
             .bind(ms(Utc::now()))
             .execute(&self.db)
             .await?;
             let ours: Option<String> =
                 sqlx::query_scalar("SELECT handle FROM calendar WHERE author = ? AND venue = ?")
                     .bind(author)
-                    .bind(venue)
+                    .bind(id)
                     .fetch_optional(&self.db)
                     .await?;
             if let Some(handle) = ours {
@@ -112,12 +121,62 @@ impl Store {
         unreachable!("numbers do not end")
     }
 
-    /// Only while its author is let in and agrees to the network.
+    /// Closes a calendar, or opens it again, together with those other instances have of the
+    /// same place.
+    pub async fn close(&self, handle: &str, closed: bool) -> Result<()> {
+        const SAME: &str = "SELECT handle FROM calendar
+            WHERE place = (SELECT place FROM calendar WHERE handle = ?1)";
+        let mut tx = self.db.begin().await?;
+        sqlx::query(&format!(
+            "UPDATE calendar SET closed_at = ?2 WHERE handle IN ({SAME})"
+        ))
+        .bind(handle)
+        .bind(closed.then(|| ms(Utc::now())))
+        .execute(&mut *tx)
+        .await?;
+        let farewell = match closed {
+            true => format!(
+                "INSERT INTO farewell (network, handle)
+                 SELECT DISTINCT network, handle FROM told WHERE handle IN ({SAME})
+                 ON CONFLICT DO NOTHING"
+            ),
+            false => format!("DELETE FROM farewell WHERE handle IN ({SAME})"),
+        };
+        sqlx::query(&farewell)
+            .bind(handle)
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await
+    }
+
+    /// Closed calendars the network should forget, once all their events are withdrawn.
+    pub async fn farewells(&self, network: &str, now: DateTime<Utc>) -> Result<Vec<String>> {
+        sqlx::query_scalar(
+            "SELECT handle FROM farewell f WHERE network = ? AND NOT EXISTS
+                (SELECT 1 FROM told t WHERE t.handle = f.handle AND t.network = f.network
+                    AND t.gone = 0 AND t.ends > ?)",
+        )
+        .bind(network)
+        .bind(ms(now))
+        .fetch_all(&self.db)
+        .await
+    }
+
+    pub async fn farewell_said(&self, network: &str, handle: &str) -> Result<()> {
+        sqlx::query("DELETE FROM farewell WHERE network = ? AND handle = ?")
+            .bind(network)
+            .bind(handle)
+            .execute(&self.db)
+            .await
+            .map(|_| ())
+    }
+
+    /// Only while its author is let in and agrees to the network, and the venue is not against it.
     pub async fn calendar(&self, network: &str, handle: &str) -> Result<Option<Calendar>> {
         sqlx::query_as(
-            "SELECT c.handle, c.author, c.venue, c.created_at FROM calendar c JOIN author a ON a.key = c.author
+            "SELECT c.handle, c.author, c.venue, c.created_at, c.closed_at FROM calendar c JOIN author a ON a.key = c.author
              JOIN agreed g ON g.author = a.key AND g.network = ?
-             WHERE c.handle = ? AND a.state = 'open'",
+             WHERE c.handle = ? AND a.state = 'open' AND c.closed_at IS NULL",
         )
         .bind(network)
         .bind(handle)
@@ -125,10 +184,10 @@ impl Store {
         .await
     }
 
-    /// The same for people, who need no network.
+    /// The same for people, who need no network and are told if it is closed.
     pub async fn any_calendar(&self, handle: &str) -> Result<Option<Calendar>> {
         sqlx::query_as(
-            "SELECT c.handle, c.author, c.venue, c.created_at FROM calendar c JOIN author a ON a.key = c.author
+            "SELECT c.handle, c.author, c.venue, c.created_at, c.closed_at FROM calendar c JOIN author a ON a.key = c.author
              WHERE c.handle = ? AND a.state = 'open' AND EXISTS (SELECT 1 FROM agreed g WHERE g.author = a.key)",
         )
         .bind(handle)
@@ -141,7 +200,7 @@ impl Store {
         sqlx::query_as(
             "SELECT c.handle, g.network FROM calendar c JOIN author a ON a.key = c.author
              JOIN agreed g ON g.author = a.key
-             WHERE c.author = ?1 AND a.state = 'open'
+             WHERE c.author = ?1 AND a.state = 'open' AND c.closed_at IS NULL
                 AND EXISTS (SELECT 1 FROM told t WHERE t.handle = c.handle AND t.network = g.network
                     AND t.gone = 0 AND t.ends > ?2)
              ORDER BY c.handle, g.network LIMIT 500",
@@ -161,7 +220,7 @@ impl Store {
              JOIN record r ON r.author = a.key AND r.kind = 'event' AND r.ends > ?1 AND r.venue IS NOT NULL
              LEFT JOIN told t ON t.network = g.network AND t.author = r.author AND t.id = r.id
              LEFT JOIN calendar c ON c.author = r.author AND c.venue = r.venue
-             WHERE g.network = ?5 AND (t.seq IS NULL OR t.seq != r.seq)
+             WHERE g.network = ?5 AND c.closed_at IS NULL AND (t.seq IS NULL OR t.seq != r.seq)
                 AND (t.seq IS NOT NULL OR c.handle IS NULL
                     OR (SELECT count(*) FROM told d WHERE d.handle = c.handle AND d.network = g.network
                         AND d.loud = 1 AND d.first > ?2) < ?3)
@@ -246,8 +305,8 @@ impl Store {
         .await
     }
 
-    /// Events that are not over, but no longer ours to tell. At once if the author, or a whole
-    /// venue, takes them back; after a while if one event is missing.
+    /// Events that are not over, but no longer ours to tell. At once if the author takes them
+    /// back, or a whole venue, or the calendar is closed; after a while if one event is missing.
     pub async fn withdrawn(
         &self,
         network: &str,
@@ -262,7 +321,7 @@ impl Store {
              LEFT JOIN calendar c ON c.handle = t.handle
              LEFT JOIN record v ON v.author = t.author AND v.id = c.venue
              WHERE t.network = ?4 AND t.gone = 0 AND t.ends > ?1
-                AND (g.author IS NULL OR a.state != 'open' OR r.id IS NULL
+                AND (g.author IS NULL OR a.state != 'open' OR c.closed_at IS NOT NULL OR r.id IS NULL
                     OR v.id IS NULL OR v.kind = 'gone' OR (r.kind = 'gone' AND r.at < ?2))
              LIMIT ?3",
         )
@@ -277,13 +336,13 @@ impl Store {
 
 #[cfg(test)]
 mod tests {
-    use super::handle;
+    use super::plain;
 
     #[test]
     fn handles_are_plain() {
-        assert_eq!(handle("Café Ada & Söhne"), "cafe_ada_soehne");
-        assert_eq!(handle("  LOCH!  "), "loch");
-        assert_eq!(handle("東京"), "ort");
-        assert!(handle(&"lang ".repeat(20)).len() <= 26);
+        assert_eq!(plain("Café Ada & Söhne"), "cafe_ada_soehne");
+        assert_eq!(plain("  LOCH!  "), "loch");
+        assert_eq!(plain("東京"), "ort");
+        assert!(plain(&"lang ".repeat(20)).len() <= 26);
     }
 }

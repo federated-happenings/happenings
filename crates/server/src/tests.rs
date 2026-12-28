@@ -515,6 +515,7 @@ async fn through_an_index_without_an_open_port() {
         tz: chrono_tz::Europe::Berlin,
         quota: 1000,
         outlets: Vec::new(),
+        contact: None,
     };
     let router = happenings_index::router(shelf.clone(), settings);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -1788,6 +1789,7 @@ async fn open_index() -> String {
         tz: chrono_tz::Europe::Berlin,
         quota: 1000,
         outlets: Vec::new(),
+        contact: None,
     };
     let router = happenings_index::router(shelf, settings);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
