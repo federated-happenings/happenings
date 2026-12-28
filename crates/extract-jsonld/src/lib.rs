@@ -2,9 +2,9 @@
 //!
 //! Checked before any LLM run: cheap, precise and published by the site itself.
 
-use chrono::{DateTime, NaiveDate, NaiveDateTime, TimeZone, Utc};
+use chrono::{DateTime, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc};
 use chrono_tz::Tz;
-use happenings_core::{classify, web_url, EventCandidate, EventStatus, SchemaType};
+use happenings_core::{classify, matching, web_url, EventCandidate, EventStatus, SchemaType};
 use happenings_plugin_api::{Context, Extractor, PluginError};
 use scraper::{Html, Selector};
 use serde_json::Value;
@@ -110,7 +110,9 @@ fn candidate(v: &Value, schema_type: SchemaType, tz: Tz) -> Option<EventCandidat
         schema_type,
         all_day,
         end_date: end.map(|(t, bare)| {
-            if bare {
+            // Some write midnight if they know no hour. The last day still belongs to it.
+            let midnight = t.with_timezone(&tz).time() == NaiveTime::MIN;
+            if bare || midnight && matching::is_run(start, Some(t)) {
                 t + chrono::Duration::minutes(1439)
             } else {
                 t
@@ -302,6 +304,18 @@ mod tests {
             events[0].end_date.unwrap().to_rfc3339(),
             "2027-01-10T22:59:00+00:00"
         );
+        // Midnight is how some write a day, but a night may well end then.
+        let end = |start: &str, end: &str| {
+            let page = format!(
+                r#"<script type="application/ld+json">{{"@type":"Event","name":"Stühle",
+                "startDate":"{start}","endDate":"{end}"}}</script>"#
+            );
+            read(&page)[0].end_date.unwrap().to_rfc3339()
+        };
+        let until = end("2026-12-01T00:00", "2027-01-10T00:00:00+01:00");
+        assert_eq!(until, "2027-01-10T22:59:00+00:00");
+        let until = end("2027-01-09T20:00", "2027-01-10T00:00");
+        assert_eq!(until, "2027-01-09T23:00:00+00:00");
     }
 
     #[test]

@@ -373,6 +373,11 @@ impl Store {
                 self.refill(&before, None).await?;
             }
         }
+        let now = [self.any_event(event).await?, self.any_event(new).await?];
+        if let [Some(a), Some(b)] = now {
+            self.never_was_on(a.id, b.start_date).await?;
+            self.never_was_on(b.id, a.start_date).await?;
+        }
         self.set_apart(event, new, who, "").await?;
         let title = self.any_event(new).await?.map(|e| e.title);
         self.log_decision(event, &title.unwrap_or(c.title), "split", who, "")
@@ -792,6 +797,15 @@ mod tests {
                 assert_eq!(s.observations(1).await.unwrap().len(), 1);
                 assert_eq!(s.merged_into(2).await.unwrap(), Some(1));
             }
+            // As the version before left it: the club night was never on the day of the lobby.
+            let day = day_of(&s, "Open Lobby").await;
+            sqlx::query("UPDATE event SET previous_start = ? WHERE id = 1")
+                .bind(day)
+                .execute(&s.db)
+                .await
+                .unwrap();
+            s.mend(|_| false).await.unwrap();
+            assert_eq!(s.event(1).await.unwrap().unwrap().previous_start, None);
         }
         // By hand the evening keeps its number and answers, too.
         let (s, _, me) = merged().await;
@@ -802,6 +816,69 @@ mod tests {
         assert_eq!(titles(&s).await, ["Open Lobby", "Clubnight"]);
         assert_eq!(s.event(1).await.unwrap().unwrap().title, "Clubnight");
         assert_eq!(s.answers(me).await.unwrap()[&1], Answer::Yes);
+    }
+
+    async fn day_of(s: &Store, title: &str) -> DateTime<Utc> {
+        let all = s.upcoming(Utc::now()).await.unwrap();
+        all.iter().find(|e| e.title == title).unwrap().start_date
+    }
+
+    /// The lobby was read right once, then as a floor of the club night: that looked as if it had
+    /// been put off, and the club night kept it when the two became one.
+    #[tokio::test]
+    async fn an_event_was_never_on_the_day_of_the_one_it_was_mixed_up_with() {
+        let at = |page: i64, title: &str, day: i64| {
+            let on = (Utc::now() + Duration::days(page)).format("%Y-%m-%d");
+            let url = format!("https://club.example/schedule/{on}");
+            EventCandidate {
+                url: Some(url.clone()),
+                ..told(&url, title, day * 24)
+            }
+        };
+        let lobby = at(14, "Open Lobby", 14);
+        let club = at(16, "Clubnight", 16);
+        for by_hand in [true, false] {
+            let (s, [a, ..]) = store().await;
+            for c in [&lobby, &at(14, "Hyper Real", 16), &club] {
+                s.observe(a, "hof", c).await.unwrap();
+            }
+            s.merge(1, 2, PERSON, "").await.unwrap();
+            let mixed = s.event(1).await.unwrap().unwrap();
+            assert_eq!(mixed.title, "Clubnight");
+            assert_eq!(mixed.previous_start, Some(lobby.start_date));
+            if by_hand {
+                let all = s.observations(1).await.unwrap();
+                let echo = all.iter().map(|o| o.id).min().unwrap();
+                s.hear_echo(echo, &lobby).await.unwrap();
+                s.split(1, echo, PERSON).await.unwrap().unwrap();
+            } else {
+                s.observe(a, "hof", &lobby).await.unwrap();
+            }
+            let all = s.upcoming(Utc::now()).await.unwrap();
+            let all: Vec<_> = all.iter().map(|e| (&*e.title, e.previous_start)).collect();
+            assert_eq!(all, [("Open Lobby", None), ("Clubnight", None)]);
+        }
+    }
+
+    #[tokio::test]
+    async fn exhibitions_are_open_on_their_last_day() {
+        let (s, [a, b, ..]) = store().await;
+        let run = |by: &str, title: &str| {
+            let mut c = told(title, title, -240);
+            c.end_date = Some(c.start_date + Duration::days(30));
+            c.provenance.extractor = by.into();
+            c
+        };
+        let (page, file) = (run("llm", "Alte Farben"), run("ical", "Neue Welt"));
+        s.observe(a, "hof", &page).await.unwrap();
+        s.observe(b, "hof", &file).await.unwrap();
+        let end = page.end_date.unwrap();
+        for _ in 0..2 {
+            s.mend(|t| t == end).await.unwrap();
+            for (id, end) in [(1, end + Duration::minutes(1439)), (2, end)] {
+                assert_eq!(s.event(id).await.unwrap().unwrap().end_date, Some(end));
+            }
+        }
     }
 
     #[tokio::test]

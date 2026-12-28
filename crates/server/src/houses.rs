@@ -3,7 +3,7 @@
 //! No model is asked. The house is printed with an event, on its own page, or a person says it.
 
 use crate::reader::{self, PAUSE};
-use crate::{pages, whereabouts, App};
+use crate::{geocode, pages, whereabouts, App};
 use chrono::Utc;
 use happenings_core::address::{self, Address};
 use happenings_core::houses::{self, House, Where};
@@ -14,6 +14,8 @@ use std::time::Duration;
 use url::Url;
 
 const IDLE: Duration = Duration::from_secs(15);
+/// A person waits for the map.
+const MAP: Duration = Duration::from_secs(5);
 /// More are no houses but a list of partners.
 const MOST: usize = 20;
 /// So many pages of a website are opened to find its houses.
@@ -97,7 +99,27 @@ pub async fn on_website(app: &App, address: &str) -> Vec<(String, Address)> {
     let home = home(app, &first.url)
         .await
         .map(|(u, html)| Page::of(u, &html));
-    around(app, first, home, true).await
+    let mut found = around(app, first, home, true).await;
+    streets(app, &mut found).await;
+    found
+}
+
+/// A house that is closed often has no address on its website. The map may know it.
+pub async fn streets(app: &App, all: &mut [(String, Address)]) {
+    let ask = async {
+        for (name, a) in all.iter_mut().filter(|(_, a)| a.street.is_empty()) {
+            let place = geocode::look(app, &format!("{name}, {}", a.city)).await;
+            let itself = |p: &geocode::Place| {
+                matching::similarity(&p.name, name) >= 0.85
+                    && whereabouts::same_city(&a.city, &p.city)
+            };
+            if let Some(p) = place.filter(itself) {
+                a.street = p.street;
+            }
+        }
+    };
+    // What is found by then stays.
+    let _ = tokio::time::timeout(MAP, ask).await;
 }
 
 /// The start page of a website, if this is another one.

@@ -137,7 +137,7 @@ pub async fn look(app: &App, address: &str) -> Result<Seen> {
     let page = Page::of(site.url.clone(), &site.body);
     let place = has(&PLACES);
     // Both take their time, and a person waits.
-    let (answer, (home, found)) = tokio::join!(
+    let (answer, (home, mut found)) = tokio::join!(
         async {
             match place {
                 true => None,
@@ -165,6 +165,7 @@ pub async fn look(app: &App, address: &str) -> Result<Seen> {
         }
     }
     if matches!(seen.what, None | Some(What::Place)) && !found.is_empty() {
+        houses::streets(app, &mut found).await;
         seen.houses = found;
         seen.what = Some(What::Houses);
     }

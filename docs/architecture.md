@@ -43,7 +43,7 @@ Whatever runs the same way every week is code. Whatever looks different every ti
 
 Invitations are ordinary iMIP emails (`METHOD:REQUEST`) to your calendar address, so they work with Gmail, Outlook and CalDAV alike. Replies (`REPLY`) arrive at Happenings' mailbox and are read via IMAP. Changes reuse the UID with a higher `SEQUENCE`; cancellations use `METHOD:CANCEL`. Only events above a score threshold become invitations, with a weekly cap; the rest goes to a digest. Accept counts strongly, decline strongly negative, maybe weakly, no answer is no signal.
 
-Besides invitations there are reminders (`reminders.rs`): two weeks before an exhibition somebody wants to see closes, two days before a sale, and when an artist they follow has a new date within reach. The wall and the personal feed show closing exhibitions and sales. By mail all of it comes as one plain letter a day at most, only to the calendar address and only by day.
+Besides invitations there are reminders (`reminders.rs`): two weeks before an exhibition somebody wants to see closes, two days before a sale, and when an artist they follow has a new date within reach. The wall and the personal feed show closing exhibitions and sales. One switch turns all of it off, also where no mail is set up. By mail all of it comes as one plain letter a day at most, only to the calendar address and only by day.
 
 ## Data model
 

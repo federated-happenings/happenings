@@ -30,7 +30,8 @@ pub struct Settings {
     /// Also invite to the best events nobody answered yet.
     pub suggest: bool,
     pub weekly_cap: i64,
-    /// Write when an exhibition closes, tickets go on sale or an artist has a new date.
+    /// Say when an exhibition closes, tickets go on sale or an artist has a new date: on the
+    /// wall, in the calendar feed and by mail.
     pub remind: bool,
     /// Cities they look at now and then, for a holiday or because friends live there.
     pub elsewhere: Vec<City>,

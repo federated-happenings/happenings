@@ -177,6 +177,10 @@ async fn serve(config: Config) -> anyhow::Result<()> {
         .await
         .with_context(|| format!("cannot open {} (is the folder writable?)", path.display()))?;
     let app = App::new(config, store)?;
+    let tz = app.config.tz;
+    let midnight =
+        |t: chrono::DateTime<chrono::Utc>| t.with_timezone(&tz).time() == chrono::NaiveTime::MIN;
+    app.store.mend(midnight).await?;
     agent::restore(&app).await?;
     config::load_venues(&app).await?;
     if app.config.demo {

@@ -741,6 +741,7 @@ pub async fn wall(
         .iter()
         .filter_map(|e| Some((e, person.sale(e, now)?)))
         .filter(|(_, s)| s.start < now + chrono::Duration::days(7))
+        .filter(|_| person.profile.settings.remind)
         .collect();
     sales.sort_by_key(|(_, s)| s.start);
     let sales = sales
@@ -752,6 +753,7 @@ pub async fn wall(
         .events
         .iter()
         .filter_map(|e| Some((reminders::ends(&person, e, tz, now)?, e)))
+        .filter(|_| person.profile.settings.remind)
         .collect();
     closing.sort_by_key(|c| c.0);
     let closing = closing

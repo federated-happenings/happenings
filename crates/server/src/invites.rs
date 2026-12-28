@@ -2,7 +2,7 @@
 
 use crate::community::{invite_to, Community};
 use crate::present::{self, Person};
-use crate::App;
+use crate::{reminders, App};
 use chrono::{Duration, Utc};
 use happenings_core::Answer;
 use happenings_output_ical::Item;
@@ -160,14 +160,18 @@ pub fn item(app: &App, e: &EventRow, v: &Venue) -> Item {
     if let Some(price) = &e.price {
         description.push_str(&format!("\nEintritt {price}"));
     }
+    // As the wall and the page of the event say it.
+    let last = match e.is_run() {
+        true => reminders::last_day(e, tz),
+        false => day(e.ends() - Duration::minutes(1)),
+    };
     Item {
         uid: format!("event-{}@happenings", e.id),
         sequence: e.sequence,
         title: e.title.clone(),
         start: e.start_date,
         end: e.ends(),
-        days: (e.all_day || e.is_run())
-            .then(|| (day(e.start_date), day(e.ends() - Duration::minutes(1)))),
+        days: (e.all_day || e.is_run()).then(|| (day(e.start_date), last)),
         location: place
             .into_iter()
             .filter(|s| !s.is_empty())

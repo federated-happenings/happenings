@@ -195,7 +195,7 @@ async fn on_website(app: &App, url: &str, city: &str) -> Option<(Address, &'stat
 }
 
 /// The operator of a hall may sit in another city; then the address is not the venue's.
-fn same_city(known: &str, found: &str) -> bool {
+pub fn same_city(known: &str, found: &str) -> bool {
     let (known, found) = (known.trim().to_lowercase(), found.to_lowercase());
     known.is_empty() || found.contains(&known) || known.contains(&found)
 }

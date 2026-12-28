@@ -115,6 +115,8 @@ async fn ask<T: DeserializeOwned>(app: &App, url: String, query: &[(&str, &str)]
             ("accept-language", "de"),
         ])
         .timeout(Duration::from_secs(8));
+    // Whoever asks may stop waiting for the answer.
+    *last = Some(Instant::now());
     let answer = request.send().await.and_then(|r| r.error_for_status());
     *last = Some(Instant::now());
     match answer {

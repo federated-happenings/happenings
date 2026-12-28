@@ -676,6 +676,7 @@ impl Store {
                     let why = "the source names another day now";
                     self.log_decision(entry.0, &c.title, "split", "rules", why)
                         .await?;
+                    self.never_was_on(entry.0, c.start_date).await?;
                     continue;
                 }
                 known = Some(entry);
@@ -1175,6 +1176,58 @@ impl Store {
             (before.start_date, before.all_day),
             there,
         ))
+    }
+
+    /// The day an event seemed to be on first was that of another one, so it was never put off.
+    pub(crate) async fn never_was_on(&self, event: i64, day: DateTime<Utc>) -> Result<()> {
+        let before = self.any_event(event).await?.and_then(|e| e.previous_start);
+        if before.is_some_and(|b| matching::same_day((b, false), (day, false))) {
+            sqlx::query("UPDATE event SET previous_start = NULL WHERE id = ?")
+                .bind(event)
+                .execute(&self.db)
+                .await?;
+        }
+        Ok(())
+    }
+
+    /// Puts right what earlier versions wrote. Nothing happens the second time.
+    ///
+    /// Events two of which had been one say "instead of" the day of the other. And runs ended
+    /// when their last day began; `midnight` knows the time zone. A calendar file means it when
+    /// it says midnight, as do people.
+    pub async fn mend(&self, midnight: impl Fn(DateTime<Utc>) -> bool) -> Result<()> {
+        let parted: Vec<(i64, DateTime<Utc>)> = sqlx::query_as(
+            "SELECT DISTINCT e.id, other.start_date FROM event e
+             JOIN dedupe_decision d ON d.event_id = e.id AND d.decision = 'split'
+             JOIN observation o ON o.event_id = e.id
+             JOIN observation n ON n.channel_id = o.channel_id AND n.event_id != e.id
+             JOIN event other ON other.id = n.event_id
+             WHERE e.previous_start IS NOT NULL",
+        )
+        .fetch_all(&self.db)
+        .await?;
+        for (id, day) in parted {
+            self.never_was_on(id, day).await?;
+        }
+        let read: Vec<(i64, DateTime<Utc>, DateTime<Utc>)> = sqlx::query_as(
+            "SELECT id, start_date, end_date FROM event e WHERE end_date IS NOT NULL
+                AND EXISTS (SELECT 1 FROM observation o WHERE o.event_id = e.id
+                    AND o.extractor IN ('llm', 'jsonld'))
+                AND NOT EXISTS (SELECT 1 FROM observation o WHERE o.event_id = e.id
+                    AND o.extractor NOT IN ('llm', 'jsonld'))",
+        )
+        .fetch_all(&self.db)
+        .await?;
+        for (id, start, end) in read {
+            if matching::is_run(start, Some(end)) && midnight(end) {
+                sqlx::query("UPDATE event SET end_date = ? WHERE id = ?")
+                    .bind(end + Duration::minutes(1439))
+                    .bind(id)
+                    .execute(&self.db)
+                    .await?;
+            }
+        }
+        Ok(())
     }
 
     /// The same for sources that give their entries no name: is this the one that is an echo?
