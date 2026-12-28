@@ -32,6 +32,8 @@ pub const PATIENCE: Wait = Wait::from_secs(120);
 
 /// The longest a model may take for one answer.
 const ANSWER: Wait = Wait::from_secs(300);
+/// The longest until a server takes the call at all.
+const CONNECT: Wait = Wait::from_secs(10);
 /// Tokens and time for a poster. It takes 13 to 33 seconds and up to 2100 tokens, most of them
 /// for thinking; a model that loses itself must not hold up the other jobs.
 const POSTER: (u32, Wait) = (5000, Wait::from_secs(90));
@@ -44,6 +46,9 @@ const BUSY: [Wait; 3] = if cfg!(test) {
 };
 /// However long the server would like us to wait.
 const LONGEST: Wait = Wait::from_secs(60);
+
+/// So long a model that did not answer in time is not asked again while somebody waits.
+const AWAY: Wait = Wait::from_secs(120);
 
 type Result<T, E = ReadError> = std::result::Result<T, E>;
 
@@ -140,6 +145,8 @@ pub struct Model {
     /// time a question may take, and whoever came first is done first.
     turn: Semaphore,
     recent: Mutex<HashMap<String, (Instant, Reading)>>,
+    /// When it last kept a person waiting for nothing.
+    silent: Mutex<Option<Instant>>,
 }
 
 impl Model {
@@ -147,7 +154,10 @@ impl Model {
         Ok(Model {
             // A model at home is in the local network, so this client may go there. Only the
             // people who run the instance can set its address.
-            http: reqwest::Client::builder().timeout(ANSWER).build()?,
+            http: reqwest::Client::builder()
+                .connect_timeout(CONNECT)
+                .timeout(ANSWER)
+                .build()?,
             url: format!("{}/chat/completions", setup.url.trim_end_matches('/')),
             address: setup.url,
             name: setup.name,
@@ -158,6 +168,7 @@ impl Model {
             window: window.max(2000),
             turn: Semaphore::new(parallel.clamp(1, 16)),
             recent: Mutex::default(),
+            silent: Mutex::default(),
         })
     }
 
@@ -174,8 +185,14 @@ impl Model {
     }
 
     /// Sends one question. A server that is busy for a moment gets a few more chances.
-    async fn send(&self, body: &Value, patience: Wait) -> Result<(StatusCode, String)> {
-        let mut pauses = BUSY.into_iter();
+    /// `chances`: the pauses before each of them.
+    async fn send(
+        &self,
+        body: &Value,
+        patience: Wait,
+        chances: &[Wait],
+    ) -> Result<(StatusCode, String)> {
+        let mut pauses = chances.iter().copied();
         loop {
             let mut request = self.http.post(&self.url).timeout(patience).json(body);
             if let Some(key) = &self.key {
@@ -208,6 +225,16 @@ impl Model {
     }
 
     async fn ask(&self, system: &str, schema: Value, question: &str) -> Result<String> {
+        self.ask_with(system, schema, question, &BUSY).await
+    }
+
+    async fn ask_with(
+        &self,
+        system: &str,
+        schema: Value,
+        question: &str,
+        chances: &[Wait],
+    ) -> Result<String> {
         // Strict answers where the server can, plain JSON where it cannot.
         let strict = json!({"type": "json_schema", "json_schema": {
             "name": "events", "strict": true, "schema": schema
@@ -225,7 +252,7 @@ impl Model {
             if let Some(f) = format {
                 body["response_format"] = f;
             }
-            let (status, answer) = self.send(&body, ANSWER).await?;
+            let (status, answer) = self.send(&body, ANSWER, chances).await?;
             let refused = matches!(
                 status,
                 StatusCode::BAD_REQUEST | StatusCode::UNPROCESSABLE_ENTITY
@@ -274,13 +301,13 @@ impl Model {
         if let Some((tokens, _)) = brief {
             body["max_tokens"] = tokens.into();
         }
-        let (mut status, mut answer) = self.send(&body, patience).await?;
+        let (mut status, mut answer) = self.send(&body, patience, &BUSY).await?;
         // Some servers do not know the limit, or call it something else.
         if brief.is_some() && status == StatusCode::BAD_REQUEST && answer.contains("max_tokens") {
             if let Some(b) = body.as_object_mut() {
                 b.remove("max_tokens");
             }
-            (status, answer) = self.send(&body, patience).await?;
+            (status, answer) = self.send(&body, patience, &BUSY).await?;
         }
         if !status.is_success() {
             return Err(ReadError::Model(format!(
@@ -351,6 +378,37 @@ pub async fn ask_json(
     let _my_turn = model.my_turn(None).await?;
     spend(app, model, &cause, None).await?;
     model.ask(system, schema, question).await
+}
+
+/// The same while a person waits: a busy server gets no second chance, and one that was silent
+/// a moment ago is not asked at all.
+pub async fn ask_at_once(
+    app: &App,
+    model: &Model,
+    system: &str,
+    schema: Value,
+    question: &str,
+    patience: Wait,
+) -> Result<String> {
+    if model
+        .silent
+        .lock()
+        .await
+        .is_some_and(|t| t.elapsed() < AWAY)
+    {
+        return Err(ReadError::Model("antwortet gerade nicht".into()));
+    }
+    let asked = async {
+        let _my_turn = model.my_turn(None).await?;
+        spend(app, model, &Cause::link(), None).await?;
+        model.ask_with(system, schema, question, &[]).await
+    };
+    let reply = tokio::time::timeout(patience, asked)
+        .await
+        .unwrap_or_else(|_| Err(ReadError::Model("Zeit abgelaufen".into())));
+    let silent = matches!(reply, Err(ReadError::Model(_)));
+    *model.silent.lock().await = silent.then(Instant::now);
+    reply
 }
 
 /// The words on a picture (picture.rs).
