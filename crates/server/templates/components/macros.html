@@ -17,6 +17,9 @@
 {% macro place(b) %}<div class="bill"><div><a href="/ort/{{ b.venue.id }}"><b>{{ b.venue.name }}</b><small>{{ b.venue.address }}{% if !b.venue.address.is_empty() && !b.venue.city.is_empty() %}, {% endif %}{{ b.venue.city }}</small></a>{% if b.venue.profile_id.is_none() %}{% call heart("ort", b.venue.id, b.follows_venue, b.venue.name) %}{% endif %}</div>{% if let Some((id, name)) = b.whole %}<div><a href="/ort/{{ id }}"><b>{{ name }}</b><small>Dazu gehört das Haus</small></a></div>{% endif %}{% for (id, name) in b.organisers %}<div><a href="/ort/{{ id }}"><b>{{ name }}</b><small>Veranstaltet es hier</small></a></div>{% endfor %}</div>
 {% if let Some(url) = b.map %}<p class="way"><a class="hp-btn" href="{{ url }}" rel="noopener noreferrer">Route{% if !b.distance.is_empty() %}, {{ b.distance }}{% endif %}</a></p>{% endif %}{% endmacro %}
 
+{# When a museum is open, and who says so. #}
+{% macro opening(o) %}<p class="p" style="margin-top:12px"><b>{{ o.now }}</b>{% if !o.week.is_empty() %}<br>Diese Woche {{ o.week }}{% endif %}</p><p class="hint">Laut <a href="{{ o.source }}" rel="noopener noreferrer">OpenStreetMap</a></p>{% endmacro %}
+
 {# Which house of a museum? For those who may say so. #}
 {% macro houses(id, b) %}<form class="flex" method="post" action="/event/{{ id }}/haus">{% for h in b.houses %}<button class="hp-btn" name="haus" value="{{ h.id }}"{% if h.id == b.venue.id %} aria-pressed="true"{% endif %}>{{ h.name }}</button>{% endfor %}{% if b.houses.len() > 1 %}<button class="hp-btn" name="haus" value="">{% if b.houses.len() == 2 %}In beiden{% else %}In mehreren{% endif %}</button>{% endif %}</form>{% endmacro %}
 

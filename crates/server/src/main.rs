@@ -23,6 +23,7 @@ mod lend;
 mod listens;
 mod musicbrainz;
 mod network;
+mod opening;
 mod pages;
 mod passkey;
 mod picture;

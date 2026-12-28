@@ -36,6 +36,8 @@ pub struct Venue {
     pub osm_id: Option<String>,
     /// At Wikidata, as `Q42`.
     pub wikidata_id: Option<String>,
+    /// As OpenStreetMap writes them (ADR 0044), see `happenings_core::hours`.
+    pub opening_hours: Option<String>,
 }
 
 /// What a look at a website and the map told about a venue. Empty: unknown.
@@ -145,7 +147,8 @@ pub enum RunResult {
 }
 
 const VENUE: &str = "SELECT id, name, address, city, lat, lon, url, paper, ink, face,
-    region, state, country, address_source, profile_id, part_of, osm_id, wikidata_id, m.hash AS mark, m.ratio AS mark_ratio FROM venue LEFT JOIN mark m ON m.venue_id = venue.id";
+    region, state, country, address_source, profile_id, part_of, osm_id, wikidata_id,
+    opening_hours, m.hash AS mark, m.ratio AS mark_ratio FROM venue LEFT JOIN mark m ON m.venue_id = venue.id";
 
 impl Store {
     /// All venues, without private places.
@@ -222,12 +225,12 @@ impl Store {
         Ok(())
     }
 
-    /// A venue whose address, country or entry on the map is missing and was not looked for lately. Places with
+    /// A venue nobody has looked up lately: its address may be missing, and hours change. Places with
     /// events only for people here are not looked up: it may be somebody's home. Those being
     /// added have their turn after their first reading.
     pub async fn placeless(&self, now: DateTime<Utc>) -> Result<Option<Venue>> {
         let sql = format!(
-            "{VENUE} WHERE (address = '' OR country = '' OR osm_id IS NULL) AND profile_id IS NULL
+            "{VENUE} WHERE profile_id IS NULL
                 AND (EXISTS (SELECT 1 FROM event e WHERE e.venue_id = venue.id AND e.visibility = 'public')
                     OR NOT EXISTS (SELECT 1 FROM channel c WHERE c.venue_id = venue.id AND c.kind = 'hand'))
                 AND (located_at IS NULL OR located_at < ?)
@@ -273,12 +276,24 @@ impl Store {
         Ok(())
     }
 
-    /// Somebody corrected the name: it may be another house than the map said.
-    pub async fn forget_identity(&self, id: &str) -> Result<()> {
-        sqlx::query("UPDATE venue SET osm_id = NULL, wikidata_id = NULL WHERE id = ?")
+    /// What the map says today. `None`: nothing.
+    pub async fn set_hours(&self, id: &str, hours: Option<&str>) -> Result<()> {
+        sqlx::query("UPDATE venue SET opening_hours = ? WHERE id = ?")
+            .bind(hours)
             .bind(id)
             .execute(&self.db)
             .await?;
+        Ok(())
+    }
+
+    /// Somebody corrected the name: it may be another house than the map said.
+    pub async fn forget_identity(&self, id: &str) -> Result<()> {
+        sqlx::query(
+            "UPDATE venue SET osm_id = NULL, wikidata_id = NULL, opening_hours = NULL WHERE id = ?",
+        )
+        .bind(id)
+        .execute(&self.db)
+        .await?;
         Ok(())
     }
 
@@ -286,7 +301,8 @@ impl Store {
     pub async fn forget_whereabouts(&self, id: &str) -> Result<()> {
         sqlx::query(
             "UPDATE venue SET region = '', state = '', country = '', address_source = NULL,
-                lat = NULL, lon = NULL, osm_id = NULL, wikidata_id = NULL, located_at = NULL
+                lat = NULL, lon = NULL, osm_id = NULL, wikidata_id = NULL,
+                opening_hours = NULL, located_at = NULL
              WHERE id = ?",
         )
         .bind(id)

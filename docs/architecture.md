@@ -49,7 +49,7 @@ Besides invitations there are reminders (`reminders.rs`): two weeks before an ex
 
 | Table | Key fields |
 | --- | --- |
-| `venue` | id, name, address, city, region, state, country, address_source, geo, osm_id, wikidata_id, profile_id: a private place (ADR 0027), part_of: the venue whose website speaks for this house (ADR 0038) |
+| `venue` | id, name, address, city, region, state, country, address_source, geo, osm_id, wikidata_id (ADR 0043), opening_hours (ADR 0044), profile_id: a private place (ADR 0027), part_of: the venue whose website speaks for this house (ADR 0038) |
 | `artist` | id, name, mbid, wikidata_id, aliases, links |
 | `event` | id, title, schema_type, start, end, venue_id, status, short_description, url, ticket_url, offers, door_time, sales (ADR 0030), network_id, visibility, profile_id: who entered it (ADR 0027), created_at |
 | `event_artist` | event_id, artist_id, role |
