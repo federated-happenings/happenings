@@ -32,6 +32,7 @@ mod profile;
 mod progress;
 mod publish;
 mod reader;
+mod recipes;
 mod recognise;
 mod reminders;
 mod research;

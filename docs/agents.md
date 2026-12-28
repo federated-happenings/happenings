@@ -34,7 +34,7 @@ A visit takes one to eight questions. The daily limit (300, `HAPPENINGS_LLM_DAIL
 
 Besides the daily limit there can be a budget for the week, from Monday to Sunday (`HAPPENINGS_LLM_WEEKLY_LIMIT`, none to start with). Whichever is used up first stops the questions: the model is not asked again before midnight or Monday, and *Jobs* says so. Pages of single events and pairs may take three quarters of either, artists half, unless a person asks. If you raise a limit, everything that waited goes on at once.
 
-*Einstellungen → Sprachmodell → Verbrauch* shows how many questions every venue and artist has cost this week and the week before, and what for. The log has a line for each question. Numbers are kept for 60 days.
+*Einstellungen → Sprachmodell → Verbrauch* shows how many questions every venue and artist has cost this week and the week before, and what for. The log has a line for each question. A question that never reached the model, because it is switched off or its server turns it down, does not count. Numbers are kept for 60 days.
 
 ### Pages of single events
 
@@ -51,6 +51,12 @@ docker compose exec happenings happenings venue test https://example.org/program
 ```
 
 It cannot read pages that are empty without JavaScript, pictures of flyers, or Instagram.
+
+## Recipes, so that the model is not needed
+
+When the model has read a page and found at least two events, it is asked once for a [recipe](../recipes/README.md): where on the page title, day and links stand. The recipe is tried out at once and compared with what the model had read. If it finds nearly everything, the page of the venue and *Jobs* show the proposal with all events of the test run. *Übernehmen* reads this website without the model from then on, *Verwerfen* leaves everything as it is.
+
+That is one or two questions per website. If the website is rebuilt and the recipe finds nothing any more, the model reads again and proposes a new one ([ADR 0041](adr/0041-a-model-proposes-recipes.md)).
 
 ## The same event twice
 

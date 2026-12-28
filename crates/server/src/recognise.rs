@@ -5,18 +5,19 @@
 //! addresses it prints. The answer is a proposal, and without one a person is asked.
 
 use crate::reader::{self, Result};
-use crate::{agent, houses, profile, App};
+use crate::{agent, houses, musicbrainz, profile, App};
 use happenings_core::address::Address;
 use happenings_extract_llm::{kind, Page};
 use scraper::{Html, Selector};
 use serde_json::Value;
 use std::collections::HashSet;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use url::Url;
 
 /// Nobody waits longer than this for a proposal.
-const ANSWER: Duration = Duration::from_secs(20);
+const ANSWER: Duration = Duration::from_secs(if cfg!(test) { 2 } else { 12 });
 const SEARCH: Duration = Duration::from_secs(12);
+const LOOK_UP: Duration = Duration::from_secs(5);
 const MAX_NAME: usize = 60;
 /// So many cities in one programme are a tour.
 const ON_THE_ROAD: usize = 3;
@@ -96,8 +97,11 @@ pub fn is_profile(url: &Url) -> bool {
 pub async fn look(app: &App, address: &str) -> Result<Seen> {
     let url = reader::parse_address(address)?;
     if is_profile(&url) {
+        let name = tokio::time::timeout(LOOK_UP, musicbrainz::behind(app, &url)).await;
+        let name = name.ok().flatten();
         return Ok(Seen {
-            what: on(&url, &STAGES).then_some(What::Artist),
+            what: (on(&url, &STAGES) || name.is_some()).then_some(What::Artist),
+            name: name.unwrap_or_default(),
             ..Seen::default()
         });
     }
@@ -123,10 +127,33 @@ pub async fn look(app: &App, address: &str) -> Result<Seen> {
         }
         return Ok(seen);
     }
+    let events = app.reader.declared(&site.url, &site.body);
+    let cities: HashSet<String> = events
+        .iter()
+        .filter_map(|e| e.city.as_ref().map(|c| c.to_lowercase()))
+        .collect();
+    // A band on tour and its promoter print the same list.
+    let tours = cities.len() >= ON_THE_ROAD;
     let page = Page::of(site.url.clone(), &site.body);
-    if has(&PLACES) {
+    let place = has(&PLACES);
+    // Both take their time, and a person waits.
+    let (answer, (home, found)) = tokio::join!(
+        async {
+            match place {
+                true => None,
+                false => asked(app, &page).await,
+            }
+        },
+        search(app, &page, seen.name.is_empty(), !tours)
+    );
+    if seen.name.is_empty() {
+        seen.name = home
+            .filter(|n| n.chars().count() <= MAX_NAME)
+            .unwrap_or_default();
+    }
+    if place {
         seen.what = Some(What::Place);
-    } else if let Some((kind, name)) = asked(app, &page).await {
+    } else if let Some((kind, name)) = answer {
         seen.what = match kind {
             kind::Kind::Venue => Some(What::Place),
             kind::Kind::Organiser => Some(What::OnTheRoad),
@@ -137,42 +164,46 @@ pub async fn look(app: &App, address: &str) -> Result<Seen> {
             seen.name = name.unwrap_or_default();
         }
     }
-    let events = app.reader.declared(&site.url, &site.body);
-    let cities: HashSet<String> = events
-        .iter()
-        .filter_map(|e| e.city.as_ref().map(|c| c.to_lowercase()))
-        .collect();
-    // A band on tour and its promoter print the same list.
-    let tours = cities.len() >= ON_THE_ROAD;
-    if matches!(seen.what, None | Some(What::Place)) && !tours {
-        let search = houses::around(app, page, false);
-        let found = tokio::time::timeout(SEARCH, search).await;
-        seen.houses = found.unwrap_or_default();
-        if !seen.houses.is_empty() {
-            seen.what = Some(What::Houses);
-        }
+    if matches!(seen.what, None | Some(What::Place)) && !found.is_empty() {
+        seen.houses = found;
+        seen.what = Some(What::Houses);
     }
     Ok(seen)
+}
+
+/// What the start page calls the website, and the houses on the pages around.
+async fn search(
+    app: &App,
+    page: &Page,
+    name: bool,
+    houses: bool,
+) -> (Option<String>, Vec<(String, Address)>) {
+    if !name && !houses {
+        return (None, Vec::new());
+    }
+    let start = Instant::now();
+    let home = tokio::time::timeout(SEARCH / 2, houses::home(app, &page.url)).await;
+    let home = home.ok().flatten();
+    let called = home.as_ref().and_then(|(u, b)| app.reader.name_on(u, b));
+    if !houses {
+        return (called, Vec::new());
+    }
+    let home = home.map(|(u, b)| Page::of(u, &b));
+    let around = houses::around(app, page.clone(), home, false);
+    let found = tokio::time::timeout(SEARCH.saturating_sub(start.elapsed()), around).await;
+    (called, found.unwrap_or_default())
 }
 
 async fn asked(app: &App, page: &Page) -> Option<(kind::Kind, Option<String>)> {
     let model = app.model()?;
     let question = kind::question(page);
-    let reply = agent::ask_json(
-        app,
-        &model,
-        agent::Cause::link(),
-        kind::system(),
-        kind::schema(),
-        &question,
-    );
-    match tokio::time::timeout(ANSWER, reply).await {
-        Ok(Ok(reply)) => kind::answer(&reply, page),
-        Ok(Err(e)) => {
+    let (system, schema) = (kind::system(), kind::schema());
+    match agent::ask_at_once(app, &model, system, schema, &question, ANSWER).await {
+        Ok(reply) => kind::answer(&reply, page),
+        Err(e) => {
             tracing::debug!("what is {}: {e}", page.url);
             None
         }
-        Err(_too_slow) => None,
     }
 }
 

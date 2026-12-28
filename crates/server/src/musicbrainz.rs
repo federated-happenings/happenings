@@ -346,6 +346,64 @@ async fn ask<T: DeserializeOwned>(
     }
 }
 
+#[derive(Deserialize)]
+struct Addresses {
+    #[serde(default)]
+    urls: Vec<Known>,
+}
+
+#[derive(Deserialize)]
+struct Known {
+    #[serde(default)]
+    relations: Vec<Owner>,
+}
+
+#[derive(Deserialize)]
+struct Owner {
+    artist: Option<Named>,
+}
+
+#[derive(Deserialize)]
+struct Named {
+    id: String,
+    name: String,
+}
+
+/// Whose profile is this? The platform itself is not opened. `None` if nobody or more than one
+/// person is linked to it.
+pub async fn behind(app: &App, profile: &Url) -> Option<String> {
+    let api = app.config.musicbrainz_url.as_ref()?;
+    let host = profile.host_str()?;
+    let bare = host.trim_start_matches("www.").trim_start_matches("m.");
+    // An album is on the pages of whoever made it.
+    let path = match bare.ends_with(".bandcamp.com") {
+        true => "",
+        false => profile.path().trim_end_matches('/'),
+    };
+    // Entries are written in one of these ways.
+    let ways = [bare.to_owned(), format!("www.{bare}")]
+        .into_iter()
+        .flat_map(|h| [format!("https://{h}{path}/"), format!("https://{h}{path}")]);
+    let mut query: Vec<(&str, String)> = ways.map(|w| ("resource", w)).collect();
+    query.push(("inc", "artist-rels".into()));
+    let query: Vec<(&str, &str)> = query.iter().map(|(k, v)| (*k, v.as_str())).collect();
+    let address = format!("{}/url", api.trim_end_matches('/'));
+    let found: Addresses = match ask(app, &address, &query).await {
+        Ok(found) => found?,
+        Err(e) => {
+            tracing::debug!("MusicBrainz, {profile}: {e}");
+            return None;
+        }
+    };
+    let owners = found.urls.into_iter().flat_map(|u| u.relations);
+    let mut owners: Vec<Named> = owners.filter_map(|r| r.artist).collect();
+    owners.dedup_by(|a, b| a.id == b.id);
+    match owners.as_slice() {
+        [one] => Some(one.name.clone()),
+        _ => None,
+    }
+}
+
 fn is_busy(status: reqwest::StatusCode) -> bool {
     status.as_u16() == 429 || status.is_server_error()
 }

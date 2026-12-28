@@ -664,10 +664,22 @@ impl Store {
                 let mistaken = c.url.as_ref() == Some(uid)
                     && matching::links_to_its_day(uid, c.start_date)
                     && self.strayed(entry.0, uid).await?;
-                if !mistaken {
-                    known = Some(entry);
-                    break;
+                if mistaken {
+                    continue;
                 }
+                if entry.2 && self.has_left(entry.0, entry.1, c).await? {
+                    // From here on it is read like any other event.
+                    sqlx::query("DELETE FROM observation WHERE id = ?")
+                        .bind(entry.1)
+                        .execute(&self.db)
+                        .await?;
+                    let why = "the source names another day now";
+                    self.log_decision(entry.0, &c.title, "split", "rules", why)
+                        .await?;
+                    continue;
+                }
+                known = Some(entry);
+                break;
             }
             if let Some((id, observation, true)) = known {
                 self.hear_echo(observation, c).await?;
@@ -1117,14 +1129,52 @@ impl Store {
     }
 
     /// The second entry of a source for the same event says what it says, without a say.
-    async fn hear_echo(&self, observation: i64, c: &EventCandidate) -> Result<()> {
-        sqlx::query("UPDATE observation SET extract_json = ?, observed_at = ? WHERE id = ?")
-            .bind(serde_json::to_string(c)?)
-            .bind(Utc::now())
-            .bind(observation)
-            .execute(&self.db)
-            .await?;
+    pub(crate) async fn hear_echo(&self, observation: i64, c: &EventCandidate) -> Result<()> {
+        sqlx::query(
+            "UPDATE observation SET source = ?, extractor = ?, model = ?, raw_hash = ?,
+                extract_json = ?, observed_at = ? WHERE id = ?",
+        )
+        .bind(&c.provenance.source)
+        .bind(&c.provenance.extractor)
+        .bind(&c.provenance.model)
+        .bind(&c.provenance.raw_hash)
+        .bind(serde_json::to_string(c)?)
+        .bind(Utc::now())
+        .bind(observation)
+        .execute(&self.db)
+        .await?;
         Ok(())
+    }
+
+    /// Is an echo about another evening by now? Yes if its address names the day it gives. If
+    /// not, only when it gave that day before, too: an event that is put off moves with all its
+    /// entries, but one after the other.
+    async fn has_left(&self, event: i64, echo: i64, c: &EventCandidate) -> Result<bool> {
+        let Some(e) = self.any_event(event).await? else {
+            return Ok(false);
+        };
+        let there = (c.start_date, c.all_day);
+        let run = e.is_run() || matching::is_run(c.start_date, c.end_date);
+        if run || matching::same_day((e.start_date, e.all_day), there) {
+            return Ok(false);
+        }
+        let fits = |start| {
+            let url = c.url.as_deref();
+            url.is_some_and(|u| matching::links_to_its_day(u, start))
+        };
+        if fits(c.start_date) && !fits(e.start_date) {
+            return Ok(true);
+        }
+        let before: String =
+            sqlx::query_scalar("SELECT extract_json FROM observation WHERE id = ?")
+                .bind(echo)
+                .fetch_one(&self.db)
+                .await?;
+        let before: EventCandidate = serde_json::from_str(&before)?;
+        Ok(matching::same_day(
+            (before.start_date, before.all_day),
+            there,
+        ))
     }
 
     /// The same for sources that give their entries no name: is this the one that is an echo?

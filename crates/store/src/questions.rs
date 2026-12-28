@@ -68,6 +68,19 @@ impl Store {
         Ok(done.rows_affected() > 0)
     }
 
+    /// Takes one question back that was counted, but never reached the model.
+    pub async fn uncount_question(&self, day: NaiveDate, what: &str, source: &str) -> Result<()> {
+        sqlx::query(
+            "UPDATE question SET n = n - 1 WHERE day = ? AND what = ? AND source = ? AND n > 0",
+        )
+        .bind(day)
+        .bind(what)
+        .bind(source)
+        .execute(&self.db)
+        .await?;
+        Ok(())
+    }
+
     pub async fn asked(&self, today: NaiveDate, monday: NaiveDate) -> Result<Asked> {
         Ok(sqlx::query_as(
             "SELECT coalesce(sum(n) FILTER (WHERE day = ?1), 0) AS today,
@@ -91,7 +104,7 @@ impl Store {
              FROM question q
                 LEFT JOIN venue v ON q.source = 'venue:' || v.id AND v.profile_id IS NULL
                 LEFT JOIN artist a ON q.source = 'artist:' || a.id
-             WHERE q.day >= ?2 GROUP BY q.what, q.source ORDER BY q.source, q.what",
+             WHERE q.day >= ?2 AND q.n > 0 GROUP BY q.what, q.source ORDER BY q.source, q.what",
         )
         .bind(monday)
         .bind(monday - Duration::days(7))

@@ -482,7 +482,7 @@ async fn help(app: &App, index: &str, l: &Lending) -> anyhow::Result<()> {
             }
             Ok(found) => (answer.events, answer.pages) = (found.candidates, found.pages),
             // Our problem, not theirs: somebody else may answer, or we do later.
-            Err(ReadError::Budget(_) | ReadError::Model(_)) => break,
+            Err(ReadError::Budget(_) | ReadError::Model(_) | ReadError::Away(_)) => break,
             Err(e) => answer.problem = Some(e.to_string()),
         }
         while serde_json::to_string(&answer)?.len() > happenings_index::MAX_ANSWER - 4096 {

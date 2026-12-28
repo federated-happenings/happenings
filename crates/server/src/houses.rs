@@ -93,23 +93,34 @@ pub async fn on_website(app: &App, address: &str) -> Vec<(String, Address)> {
     let Ok((url, html)) = app.reader.allowed_page(start).await else {
         return Vec::new();
     };
-    around(app, Page::of(url, &html), true).await
+    let first = Page::of(url, &html);
+    let home = home(app, &first.url)
+        .await
+        .map(|(u, html)| Page::of(u, &html));
+    around(app, first, home, true).await
 }
 
-/// The same, beginning at a page that is open already. `imprint`: a person will sort them out.
-pub async fn around(app: &App, first: Page, imprint: bool) -> Vec<(String, Address)> {
+/// The start page of a website, if this is another one.
+pub async fn home(app: &App, from: &Url) -> Option<(Url, String)> {
+    let home = from.join("/").ok().filter(|h| h != from)?;
+    tokio::time::sleep(PAUSE).await;
+    app.reader.allowed_page(home).await.ok()
+}
+
+/// The same, beginning at pages that are open already. `imprint`: a person will sort them out.
+pub async fn around(
+    app: &App,
+    first: Page,
+    home: Option<Page>,
+    imprint: bool,
+) -> Vec<(String, Address)> {
     let mut found = address::labelled(&first.text);
     if found.len() > 1 {
         return found;
     }
     let mut links = first.links.clone();
     // The address of a programme may lead nowhere else.
-    if let Some(home) = first.url.join("/").ok().filter(|h| *h != first.url) {
-        tokio::time::sleep(PAUSE).await;
-        if let Ok((url, html)) = app.reader.allowed_page(home).await {
-            links.extend(Page::of(url, &html).links);
-        }
-    }
+    links.extend(home.into_iter().flat_map(|h| h.links));
     let mut next: Vec<Url> = Vec::new();
     let last = IMPRINT.iter().filter(|_| imprint);
     for word in PAGES.iter().chain(last) {
@@ -157,7 +168,10 @@ pub fn parse(text: &str) -> Vec<(String, String, String)> {
 
 /// Houses as lines for a form.
 pub fn lines(all: &[(String, Address)]) -> String {
-    let line = |(name, a): &(String, Address)| format!("{name}, {}, {}", a.street, a.city);
+    // A comma in a name would end it.
+    let line = |(name, a): &(String, Address)| {
+        format!("{}, {}, {}", name.replace(',', ""), a.street, a.city)
+    };
     all.iter()
         .take(MOST)
         .map(line)

@@ -1,0 +1,17 @@
+{% extends "layout.html" %}
+{% block main %}
+<div class="narrow"><h1 class="m">Rezept</h1>
+<p class="p" style="margin-bottom:16px">Ein Rezept sagt, wo auf der Website Titel, Datum und Links stehen. Damit wird das Programm ohne Sprachmodell gelesen. Findet es einmal nichts mehr, hilft wieder das Sprachmodell.</p>
+{% if recipe.state == "open" %}<p class="strip" role="status"><span>Der Probelauf hat {{ count }} gefunden</span></p>
+<form class="flex" method="post" style="margin:12px 0 20px"><button class="hp-btn" data-main name="was" value="ja">Übernehmen</button><button class="hp-btn" name="was" value="nein">Verwerfen</button><button class="hp-btn" name="was" value="neu">Anderen Vorschlag holen</button></form>
+{% if !lost.is_empty() %}<h2>Fehlt oder ist anders</h2><p class="p" style="margin-bottom:8px">Das hatte das Sprachmodell gelesen. Sieh auf der Website nach, wer recht hat.</p><div class="tight" style="margin-bottom:20px">{% for l in lost %}<div class="row"><div>{{ l }}</div></div>{% endfor %}</div>{% endif %}
+<h2>Gefunden</h2><div class="tight" style="margin-bottom:20px">{% for f in found %}<div class="row"><div><b>{{ f.title }}</b><small>{{ f.when }}{% if f.cancelled %}, abgesagt{% endif %}</small>{% if !f.more.is_empty() %}<small>{{ f.more }}</small>{% endif %}</div></div>{% endfor %}</div>
+{% else if recipe.state == "again" %}<p class="strip" role="status"><span>{% if has_model %}Das Sprachmodell sucht einen Vorschlag. Das kann ein paar Minuten dauern{% else %}Für einen Vorschlag fehlt ein Sprachmodell{% endif %}</span></p>
+{% else if recipe.state == "failed" %}<p class="strip" role="status"><span>Es gibt keinen Vorschlag. {{ recipe.note }}</span></p>
+{% else if recipe.used.is_none() %}<p class="strip" role="status"><span>Diese Website wird ohne Rezept gelesen</span></p>
+{% endif %}
+{% if recipe.used.is_some() %}<p class="p" style="margin-top:12px">{% if recipe.state == "open" %}Bisher gilt ein älteres Rezept.{% else %}Für diese Website gilt ein übernommenes Rezept.{% endif %}</p>{% endif %}
+{% if recipe.state != "open" && recipe.state != "again" %}<form class="flex" method="post" style="margin:12px 0 20px">{% if has_model %}<button class="hp-btn" name="was" value="neu">Neuen Vorschlag holen</button>{% endif %}{% if recipe.used.is_some() %}<button class="hp-btn" name="was" value="aus">Nicht mehr benutzen</button>{% endif %}</form>{% endif %}
+{% if !text.is_empty() %}<details class="fold"><summary>Das Rezept selbst</summary><pre style="overflow-x:auto;font-size:var(--small)">{{ text }}</pre></details>{% endif %}
+</div>
+{% endblock %}

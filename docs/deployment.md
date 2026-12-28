@@ -99,11 +99,12 @@ docker run --rm -v happenings_data:/data alpine sh -ec '
   cp /data/happenings.db /data/backups/before-going-back.db
   if [ -e /data/happenings.db-wal ]; then cp /data/happenings.db-wal /data/backups/before-going-back.db-wal; fi
   cp /data/backups/happenings-20261227T145239Z-schema-26.db /data/happenings.db
-  rm -f /data/happenings.db-wal /data/happenings.db-shm'
+  rm -f /data/happenings.db-wal /data/happenings.db-shm
+  chown 65532:65532 /data/happenings.db'
 HAPPENINGS_VERSION=0.12.0 docker compose -f docker-compose.release.yml up -d
 ```
 
-The two files that are removed belong to the database that is replaced and would damage the older one. Keep `HAPPENINGS_VERSION` in `.env` until a fixed version is out, or the next update brings the same one again. `before-going-back.db` is never deleted by the program; remove it when all is well.
+The program runs as user 65532 and cannot write to a database that belongs to root, so do not leave out the `chown`. The two files that are removed belong to the database that is replaced and would damage the older one. Keep `HAPPENINGS_VERSION` in `.env` until a fixed version is out, or the next update brings the same one again. `before-going-back.db` is never deleted by the program; remove it when all is well.
 
 ### Without building: the release image
 

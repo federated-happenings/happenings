@@ -1127,6 +1127,7 @@ version = "0.14.0"
 dependencies = [
  "chrono",
  "chrono-tz",
+ "ego-tree",
  "happenings-core",
  "happenings-extract-ical",
  "happenings-extract-jsonld",

@@ -35,15 +35,18 @@ fn ordered(a: i64, b: i64) -> (i64, i64) {
 
 impl Store {
     /// Compares all upcoming events and notes which may be one. What a source tells apart is
-    /// apart, unless nearly everything is the same. Pairs that were decided stay; open ones that do not look alike any more go.
+    /// apart, unless nearly everything is the same. A recipe names the entries of a page anew, so
+    /// what a model has read there before counts as another source. Pairs that were decided stay; open ones that do not look alike any more go.
     pub async fn find_pairs(&self, now: DateTime<Utc>) -> Result<usize> {
         let events = self.upcoming(now).await?;
-        let mut told: HashMap<i64, HashSet<i64>> = HashMap::new();
-        let rows: Vec<(i64, i64)> = sqlx::query_as("SELECT event_id, channel_id FROM observation")
-            .fetch_all(&self.db)
-            .await?;
-        for (event, channel) in rows {
-            told.entry(event).or_default().insert(channel);
+        let mut told: HashMap<i64, HashSet<(i64, bool)>> = HashMap::new();
+        let rows: Vec<(i64, i64, bool)> = sqlx::query_as(
+            "SELECT event_id, channel_id, extractor = 'recipe' FROM observation WHERE NOT echo",
+        )
+        .fetch_all(&self.db)
+        .await?;
+        for (event, channel, recipe) in rows {
+            told.entry(event).or_default().insert((channel, recipe));
         }
         let points: HashMap<String, (f64, f64)> = sqlx::query_as::<_, (String, f64, f64)>(
             "SELECT id, lat, lon FROM venue
@@ -221,7 +224,18 @@ impl Store {
             let url = e.url.as_deref();
             url.map(|u| matching::links_to_another_day(u, e.start_date))
         };
-        let better = off(&keep) == Some(true) && off(&gone) == Some(false);
+        // Or it is the one the source is read by now: nothing new comes of the other.
+        let newer: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM observation k JOIN observation g ON g.channel_id = k.channel_id
+             WHERE k.event_id = ?1 AND g.event_id = ?2 AND NOT k.echo AND NOT g.echo
+                AND (k.extractor = 'recipe') != (g.extractor = 'recipe')
+                AND g.observed_at > k.observed_at)",
+        )
+        .bind(keep.id)
+        .bind(gone.id)
+        .fetch_one(&mut *tx)
+        .await?;
+        let better = newer || off(&keep) == Some(true) && off(&gone) == Some(false);
         let (says, echoes) = if better {
             (&gone, &keep)
         } else {
@@ -318,7 +332,10 @@ impl Store {
         };
         // This source was here first and the others came with one merger: then they leave.
         let back = told.was.is_none() && other.was.is_some();
-        let turned = back && stays.iter().all(|t| t.was == other.was);
+        // The number, and with it what people answered, stays with the day.
+        let c: EventCandidate = serde_json::from_str(&told.extract_json)?;
+        let day = matching::same_day((old.start_date, old.all_day), (c.start_date, c.all_day));
+        let turned = back && day && stays.iter().all(|t| t.was == other.was);
         if turned {
             std::mem::swap(&mut goes, &mut stays);
         }
@@ -733,6 +750,115 @@ mod tests {
         assert_eq!(s.split(1, echo, PERSON).await.unwrap(), Some(1));
         assert_eq!(titles(&s).await, ["Kellerfloor", "Clubnight"]);
         assert_eq!(s.event(2).await.unwrap().unwrap().title, "Clubnight");
+    }
+
+    /// Open Ground, January 2027: the lobby of the 14th was read as a floor of the club night on
+    /// the 16th, and somebody made one event of the two.
+    #[tokio::test]
+    async fn an_echo_that_names_another_day_is_an_event_again() {
+        let night = |hours: i64, day: i64, title: &str| {
+            let on = (Utc::now() + Duration::days(day)).format("%Y-%m-%d");
+            let url = format!("https://club.example/schedule/{on}");
+            let noon = Utc::now().date_naive().and_hms_opt(20, 0, 0).unwrap();
+            let start = noon.and_utc() + Duration::hours(hours);
+            EventCandidate {
+                source_uid: Some(url.clone()),
+                url: Some(url),
+                ..EventCandidate::new(title, start)
+            }
+        };
+        let floor = night(16 * 24, 14, "Hyper Real");
+        let club = night(16 * 24, 16, "Clubnight");
+        let lobby = night(14 * 24, 14, "Open Lobby");
+        let merged = || async {
+            let (s, [a, ..]) = store().await;
+            let me = s.create_profile("Ich", true).await.unwrap().id;
+            for c in [&floor, &club] {
+                s.observe(a, "hof", c).await.unwrap();
+            }
+            assert_eq!(s.merge(1, 2, PERSON, "").await.unwrap(), Some(1));
+            s.answer(me, 1, Answer::Yes, "web").await.unwrap();
+            (s, a, me)
+        };
+        for order in [[&lobby, &club], [&club, &lobby]] {
+            let (s, a, me) = merged().await;
+            for _ in 0..2 {
+                for c in order {
+                    s.observe(a, "hof", c).await.unwrap();
+                }
+                assert_eq!(titles(&s).await, ["Open Lobby", "Clubnight"]);
+                assert_eq!(s.event(1).await.unwrap().unwrap().title, "Clubnight");
+                assert_eq!(s.answers(me).await.unwrap()[&1], Answer::Yes);
+                assert_eq!(s.observations(1).await.unwrap().len(), 1);
+                assert_eq!(s.merged_into(2).await.unwrap(), Some(1));
+            }
+        }
+        // By hand the evening keeps its number and answers, too.
+        let (s, _, me) = merged().await;
+        let echo = s.observations(1).await.unwrap();
+        let echo = echo.iter().map(|o| o.id).min().unwrap();
+        s.hear_echo(echo, &lobby).await.unwrap();
+        assert_eq!(s.split(1, echo, PERSON).await.unwrap(), Some(3));
+        assert_eq!(titles(&s).await, ["Open Lobby", "Clubnight"]);
+        assert_eq!(s.event(1).await.unwrap().unwrap().title, "Clubnight");
+        assert_eq!(s.answers(me).await.unwrap()[&1], Answer::Yes);
+    }
+
+    #[tokio::test]
+    async fn an_event_that_is_put_off_moves_with_its_echo() {
+        let (s, [a, ..]) = store().await;
+        let both = |hours: i64| {
+            [
+                told("1", "Hyper Real", hours),
+                told("2", "Clubnight", hours),
+            ]
+        };
+        for c in &both(48) {
+            s.observe(a, "hof", c).await.unwrap();
+        }
+        s.merge(1, 2, PERSON, "").await.unwrap();
+        let [first, echo] = both(48 + 7 * 24);
+        for c in [&echo, &first, &echo] {
+            s.observe(a, "hof", c).await.unwrap();
+        }
+        assert_eq!(titles(&s).await, ["Hyper Real"]);
+        // Only the echo goes elsewhere, and says so twice.
+        let alone = told("2", "Clubnight", 48);
+        s.observe(a, "hof", &alone).await.unwrap();
+        assert_eq!(titles(&s).await, ["Hyper Real"]);
+        s.observe(a, "hof", &alone).await.unwrap();
+        assert_eq!(titles(&s).await, ["Clubnight", "Hyper Real"]);
+    }
+
+    #[tokio::test]
+    async fn what_a_model_read_before_the_recipe_is_asked_about() {
+        let (s, [a, ..]) = store().await;
+        let by = |extractor: &str, uid: &str, title: &str, hours: i64| {
+            let mut c = told(uid, title, hours);
+            c.provenance.extractor = extractor.into();
+            c
+        };
+        let new = [
+            by("recipe", "/16", "Extended Clubnight", 48),
+            by("recipe", "/17", "Kellerfloor", 48),
+        ];
+        s.observe(a, "hof", &by("llm", "/14", "Hyper Real", 48))
+            .await
+            .unwrap();
+        s.observe(a, "hof", &new[0]).await.unwrap();
+        assert_eq!(s.find_pairs(Utc::now()).await.unwrap(), 1);
+        // What the recipe itself tells apart stays apart.
+        s.observe(a, "hof", &new[1]).await.unwrap();
+        s.find_pairs(Utc::now()).await.unwrap();
+        assert!(s.pair(2, 3).await.unwrap().is_none());
+        // The recipe has the say, as nothing more comes from the model.
+        assert_eq!(s.merge(1, 2, PERSON, "").await.unwrap(), Some(1));
+        for c in &new {
+            assert_eq!(s.observe(a, "hof", c).await.unwrap(), Outcome::Seen);
+        }
+        let e = s.event(1).await.unwrap().unwrap();
+        assert_eq!(e.title, "Extended Clubnight");
+        assert_eq!(titles(&s).await.len(), 2);
     }
 
     #[tokio::test]
