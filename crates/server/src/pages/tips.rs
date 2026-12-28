@@ -94,6 +94,14 @@ fn host(url: &str) -> Option<String> {
 /// Is this one of our venues? Cities have many museums under one address, and clubs of the
 /// same name are in many cities.
 fn same(v: &Venue, f: &Found) -> bool {
+    let named = Venue {
+        osm_id: f.osm_id.clone(),
+        wikidata_id: f.wikidata_id.clone(),
+        ..Venue::default()
+    };
+    if v.is_same_as(&named) {
+        return true;
+    }
     let km = v.point().zip(f.point()).map(|(a, b)| distance_km(a, b));
     let near = km.is_none_or(|km| km < 1.0);
     let hosts = v.url.as_deref().and_then(host).zip(host(&f.url));
@@ -110,6 +118,8 @@ fn twice(a: &Found, b: &Found) -> bool {
         lat: a.lat,
         lon: a.lon,
         url: Some(a.url.clone()),
+        osm_id: a.osm_id.clone(),
+        wikidata_id: a.wikidata_id.clone(),
         ..Venue::default()
     };
     same(&venue, b)

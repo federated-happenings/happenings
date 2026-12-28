@@ -217,7 +217,7 @@ impl Store {
             .map(|c| c.venue_id.clone())
             .or_else(|| {
                 ours.iter()
-                    .find(|v| same_place(v, theirs))
+                    .find(|v| v.is_same_as(theirs) || same_place(v, theirs))
                     .map(|v| v.id.clone())
             });
         let created = found.is_none();
@@ -463,5 +463,26 @@ mod tests {
             s.read_by_peer(u, now - Duration::hours(4)).await.unwrap(),
             None
         );
+    }
+
+    #[tokio::test]
+    async fn one_house_under_two_names_is_one_venue() {
+        let s = Store::in_memory().await.unwrap();
+        let ours = Venue {
+            osm_id: Some("way/9".into()),
+            ..venue("loch", "Loch", None)
+        };
+        s.save_venue(&ours).await.unwrap();
+        let peer = s.add_peer("https://tal.example").await.unwrap();
+        let theirs = Venue {
+            osm_id: Some("way/9".into()),
+            ..venue("kulturverein", "Kulturverein", None)
+        };
+        let id = s.place(peer.id, "venue/1", &theirs, &[]).await.unwrap();
+        assert_eq!(id.as_deref(), Some("loch"));
+        // Two that nobody looked up are not the same for that.
+        let new = venue("hof", "Hof", None);
+        let id = s.place(peer.id, "venue/2", &new, &[]).await.unwrap();
+        assert_eq!(id.as_deref(), Some("hof"));
     }
 }

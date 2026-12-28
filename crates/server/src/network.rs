@@ -368,6 +368,8 @@ fn as_ours(v: &net::Venue) -> Venue {
         paper: v.paper.clone(),
         ink: v.ink.clone(),
         face: v.face.clone(),
+        osm_id: v.osm.clone(),
+        wikidata_id: v.wikidata.clone(),
         ..Venue::default()
     }
 }

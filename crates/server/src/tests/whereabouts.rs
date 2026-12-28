@@ -3,6 +3,7 @@
 use super::*;
 use axum::extract::RawQuery;
 use happenings_store::Venue;
+use std::collections::HashMap;
 
 /// A site whose address stands in its imprint only, and a map.
 async fn hall() -> String {
@@ -116,4 +117,80 @@ async fn the_office_of_a_festival_is_not_where_it_is() {
         .unwrap();
     crate::whereabouts::find(&app, "fest").await.unwrap();
     assert_eq!(app.store.venue("fest").await.unwrap().unwrap().address, "");
+}
+
+/// A map that knows one house, the stop in front of it, and a pub of that name elsewhere.
+async fn map() -> String {
+    let find = |axum::extract::Query(q): axum::extract::Query<HashMap<String, String>>| async move {
+        let hit = |name: &str, lat: &str, kind: &str, id: u64, category: &str| {
+            serde_json::json!({
+                "lat": lat, "lon": "7.15", "name": name, "osm_type": kind, "osm_id": id,
+                "category": category, "extratags": {"wikidata": format!("Q{id}")},
+                "address": {"house_number": "1", "road": "Plateniusstraße", "city": "Wuppertal",
+                    "state": "Nordrhein-Westfalen", "country": "Deutschland"}})
+        };
+        let q = q.get("q").cloned().unwrap_or_default();
+        let hits = match q.split(',').next().unwrap_or_default() {
+            "Plateniusstr. 1" => vec![hit("", "51.2501", "way", 6, "building")],
+            "Loch" => vec![
+                hit("Loch", "51.2501", "node", 7, "highway"),
+                hit("Loch", "51.29", "node", 8, "amenity"),
+                hit("Loch", "51.2502", "way", 9, "amenity"),
+            ],
+            "Loch im Ölberg" => vec![hit("Loch", "51.2502", "way", 9, "amenity")],
+            _ => Vec::new(),
+        };
+        axum::Json(hits)
+    };
+    let site = Router::new().route("/search", get(find));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = format!("http://{}/search", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, site).await.unwrap() });
+    address
+}
+
+#[tokio::test]
+async fn the_map_knows_a_house_under_any_name() {
+    let map = map().await;
+    let app = app(|c| c.geocoder_url = map).await;
+    started(&app).await;
+    let venue = |id: &str, name: &str, address: &str| Venue {
+        id: id.into(),
+        name: name.into(),
+        address: address.into(),
+        city: "Wuppertal".into(),
+        ..Venue::default()
+    };
+    let loch = venue("loch", "Loch", "Plateniusstr. 1");
+    app.store.save_venue(&loch).await.unwrap();
+    crate::whereabouts::find(&app, "loch").await.unwrap();
+    let known = app.store.venue("loch").await.unwrap().unwrap();
+    let ids = (known.osm_id.as_deref(), known.wikidata_id.as_deref());
+    assert_eq!(ids, (Some("way/9"), Some("Q9")));
+    assert_eq!(known.lat, Some(51.2501), "the address says where it is");
+
+    // A tour calls it something else.
+    let around = known.point().unwrap();
+    let id = crate::tour::venue(&app, "Loch im Ölberg", "Wuppertal", around);
+    assert_eq!(id.await.unwrap(), "loch");
+    let other = crate::tour::venue(&app, "Börse", "Wuppertal", around);
+    assert_eq!(other.await.unwrap(), "boerse");
+
+    // Somebody has added it twice.
+    let page = open(&app, "/ort/loch").await.body;
+    assert!(page.contains("https://www.openstreetmap.org/way/9"));
+    assert!(!page.contains("steht noch einmal hier"));
+    let twin = Venue {
+        osm_id: known.osm_id,
+        ..venue("verein", "Kulturverein", "")
+    };
+    app.store.save_venue(&twin).await.unwrap();
+    let page = open(&app, "/ort/loch").await.body;
+    assert!(page.contains("steht noch einmal hier, als Kulturverein"));
+
+    // It was another house after all.
+    let edit = "name=Etwas+anderes&address=Plateniusstr.+1&city=Wuppertal";
+    post(&app, "/ort/loch/angaben", edit).await;
+    let v = app.store.venue("loch").await.unwrap().unwrap();
+    assert_eq!((v.osm_id, v.wikidata_id), (None, None));
 }

@@ -57,6 +57,8 @@ async fn statements(app: &App) -> anyhow::Result<Vec<Statement>> {
             paper: v.paper,
             ink: v.ink,
             face: v.face,
+            osm: v.osm_id,
+            wikidata: v.wikidata_id,
         });
         out.push((id, at, body));
     }

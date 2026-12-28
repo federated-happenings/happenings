@@ -58,6 +58,8 @@ pub struct Locality {
     pub city: String,
     pub state: String,
     pub country: String,
+    /// What it is at OpenStreetMap.
+    pub osm_id: Option<String>,
 }
 
 impl Store {
@@ -142,20 +144,22 @@ impl Store {
             String,
             String,
             String,
+            Option<String>,
             DateTime<Utc>,
         );
         let row: Option<Row> = sqlx::query_as(
-            "SELECT lat, lon, city, state, country, asked_at FROM locality WHERE name = ?",
+            "SELECT lat, lon, city, state, country, osm_id, asked_at FROM locality WHERE name = ?",
         )
         .bind(name.to_lowercase())
         .fetch_optional(&self.db)
         .await?;
         Ok(match row {
-            Some((Some(lat), Some(lon), city, state, country, _)) => Some(Some(Locality {
+            Some((Some(lat), Some(lon), city, state, country, osm_id, _)) => Some(Some(Locality {
                 at: Point { lat, lon },
                 city,
                 state,
                 country,
+                osm_id,
             })),
             Some((.., asked)) if Utc::now() - asked < Duration::hours(20) => Some(None),
             _ => None,
@@ -165,8 +169,8 @@ impl Store {
     pub async fn set_locality(&self, name: &str, found: Option<&Locality>) -> Result<()> {
         let text = |of: fn(&Locality) -> &String| found.map(of).cloned().unwrap_or_default();
         sqlx::query(
-            "INSERT OR REPLACE INTO locality (name, lat, lon, city, state, country, asked_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?)",
+            "INSERT OR REPLACE INTO locality (name, lat, lon, city, state, country, osm_id, asked_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(name.to_lowercase())
         .bind(found.map(|l| l.at.lat))
@@ -174,6 +178,7 @@ impl Store {
         .bind(text(|l| &l.city))
         .bind(text(|l| &l.state))
         .bind(text(|l| &l.country))
+        .bind(found.and_then(|l| l.osm_id.as_ref()))
         .bind(Utc::now())
         .execute(&self.db)
         .await?;

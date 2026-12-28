@@ -19,6 +19,9 @@ const MAX_PAGES: usize = 3;
 /// A hit of the map further away from what we know is another place of the same name.
 const SAME_PLACE_KM: f64 = 30.0;
 
+/// The house is where its address is, or it is another one of that name.
+const SAME_HOUSE_KM: f64 = 0.3;
+
 /// Where addresses stand, the likeliest first: an imprint may name an office elsewhere.
 const PAGES: [(&[&str], &str); 2] = [
     (&["kontakt", "contact", "anfahrt"], "Kontaktseite"),
@@ -147,12 +150,35 @@ pub async fn find(app: &App, id: &str) -> anyhow::Result<()> {
         }
         (w.region, w.state, w.country) = (p.region, p.state, p.country);
         w.at = Some(p.at);
+        if itself && p.is_house {
+            (w.osm_id, w.wikidata_id) = (p.osm_id, p.wikidata_id);
+        }
     } else if let Some(at) = v.point() {
         if let Some(p) = geocode::around(app, at).await {
             if w.city.is_empty() {
                 w.city = p.city;
             }
             (w.region, w.state, w.country) = (p.region, p.state, p.country);
+        }
+    }
+    let city = either(&city, &w.city);
+    if v.osm_id.is_none() && w.osm_id.is_none() && !city.is_empty() {
+        // An address leads to a building, which seldom has the name.
+        let known = v.point().or(w.at);
+        let within = if address.is_empty() {
+            SAME_PLACE_KM
+        } else {
+            SAME_HOUSE_KM
+        };
+        let is_it = |p: &geocode::Place| {
+            let there = known.map_or(same_city(&city, &p.city), |k| {
+                distance_km(k, p.at) <= within
+            });
+            there && matching::similarity(&p.name, &v.name) >= 0.85
+        };
+        let houses = geocode::houses(app, &v.name, &city).await;
+        if let Some(p) = houses.into_iter().find(is_it) {
+            (w.osm_id, w.wikidata_id) = (p.osm_id, p.wikidata_id);
         }
     }
     app.store.set_whereabouts(id, &w).await?;
