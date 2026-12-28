@@ -30,6 +30,8 @@ pub struct Manifest {
     pub sharing: Option<Sharing>,
     #[serde(default)]
     pub panels: Vec<Panel>,
+    /// The plugin may have the instance's language model asked about an event.
+    pub model: Option<Asks>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -86,6 +88,25 @@ pub struct Needs {
     pub llm_role: Option<String>,
     #[serde(default)]
     pub network: bool,
+}
+
+/// A question for the language model, the same for every event. It stands in the manifest so
+/// that people can read it before they install the plugin (ADR 0047).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Asks {
+    /// What the model shall do. The fields of the event follow by themselves.
+    pub question: String,
+    /// JSON schema of the answer, an object.
+    pub answer: String,
+}
+
+impl Asks {
+    /// The schema, if it is one we can use.
+    pub fn schema(&self) -> Option<serde_json::Value> {
+        let schema: serde_json::Value = serde_json::from_str(&self.answer).ok()?;
+        (schema["type"] == "object").then_some(schema)
+    }
 }
 
 /// A summary of the plugin's own tags. The app counts and draws it, the plugin never learns
@@ -153,7 +174,13 @@ impl Manifest {
             return refuse("this version runs enrichment plugins with api = 1 only");
         }
         if self.needs.network || self.needs.llm_role.is_some() {
-            return refuse("installed plugins have no network and no language model");
+            return refuse("installed plugins have no network; for the model there is [model]");
+        }
+        if let Some(asks) = &self.model {
+            let long = |s: &str| s.trim().is_empty() || s.chars().count() > 4000;
+            if long(&asks.question) || long(&asks.answer) || asks.schema().is_none() {
+                return refuse("[model] needs a question and a JSON schema, at most 4000 each");
+            }
         }
         if !plain(&p.name) || !self.writes.as_ref().is_some_and(|w| plain(&w.namespace)) {
             return refuse("name and namespace need a-z, 0-9 and hyphens, at most 40");
@@ -236,6 +263,20 @@ mod tests {
         assert!(with(&long).unwrap().check().is_err());
         assert!(with(&person.replace("person", "peer")).is_err());
         assert!(with(&format!("{person}html = \"<b>\"\n")).is_err());
+    }
+
+    #[test]
+    fn a_question_needs_words_and_a_schema() {
+        let sdg = SDG.replace("llm_role = \"extraction\"", "");
+        let with = |question: &str, answer: &str| {
+            let text = format!("{sdg}\n[model]\nquestion = '{question}'\nanswer = '{answer}'");
+            Manifest::parse(&text).unwrap().check()
+        };
+        assert!(with("Welche Ziele?", r#"{"type":"object"}"#).is_ok());
+        assert!(with(" ", r#"{"type":"object"}"#).is_err());
+        assert!(with(&"a".repeat(4001), r#"{"type":"object"}"#).is_err());
+        assert!(with("Welche Ziele?", r#"{"type":"array"}"#).is_err());
+        assert!(with("Welche Ziele?", "{").is_err());
     }
 
     #[test]

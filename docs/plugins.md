@@ -12,7 +12,7 @@ A plugin looks at events and may add a note to them, such as which Sustainable D
 
 ## What a plugin can do
 
-It gets the fields it named, of one event at a time, and answers. It has no network, no files, no clock, no other events, and never learns anything about people. A plugin that wants more is refused. Limits:
+It gets the fields it named, of one event at a time, and answers. It may have the language model asked about it. It has no network, no files, no clock, no other events, and never learns anything about people. A plugin that wants more is refused. Limits:
 
 | | |
 | --- | --- |
@@ -63,6 +63,34 @@ namespace = "sdg"
 ```
 
 An event is asked about once. It is asked again when one of these fields or the plugin changes, so the same input should give the same answer.
+
+## Ask the language model
+
+A plugin can have the instance's language model asked one question per event ([ADR 0047](adr/0047-plugins-may-have-the-model-asked.md)). Nobody has to set up anything for it: the app has the address and the key, and does the asking. The question stands in the manifest, with the JSON schema of the answer:
+
+```toml
+[model]
+question = """
+Which Sustainable Development Goals is this event about? Name at most two,
+and none if it is not clearly about one."""
+answer = """
+{"type": "object", "additionalProperties": false, "required": ["goals"],
+ "properties": {"goals": {"type": "array", "items": {"type": "integer"}}}}"""
+```
+
+The input of such a plugin also says whether there is a model: `"model": true`. If the plugin answers `{"ask": true}`, the app asks and runs it again with the same input and the answer:
+
+```json
+{"api": 1, "event": {"title": "Repair-Café"}, "model": true, "answer": {"goals": [12]}}
+```
+
+Now it returns its note, or `null`. Check the answer: models invent things. If the matter is clear without a question, return the note right away, and have something to say when `model` is `false`.
+
+- The model gets the question and the fields you declared, nothing else.
+- Question and schema may have 4000 characters each.
+- Questions count towards the instance's limits. All plugins together get half of them, the soonest events first.
+- An answer that is no JSON is asked for again, three times at most.
+- The entry in the directory needs `"model": true`.
 
 ## Panels
 

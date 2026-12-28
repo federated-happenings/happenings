@@ -1210,6 +1210,7 @@ dependencies = [
  "chrono-tz",
  "happenings-core",
  "serde",
+ "serde_json",
  "thiserror 2.0.24",
  "toml",
 ]

@@ -113,7 +113,7 @@ network = false
 default = "public"
 ```
 
-Built-in plugins are Rust traits. Enrichment plugins by others are WebAssembly modules that an admin installs in the app ([ADR 0023](adr/0023-plugins-as-webassembly.md), [plugins.md](plugins.md)); `types`, `schema`, `llm_role` and `sharing` are for later. Plugins that need a network or a browser run as separate programs and use the same HTTP interface as agents.
+Built-in plugins are Rust traits. Enrichment plugins by others are WebAssembly modules that an admin installs in the app ([ADR 0023](adr/0023-plugins-as-webassembly.md), [plugins.md](plugins.md)); A plugin may have the instance's language model asked about an event, with `[model]` ([ADR 0047](adr/0047-plugins-may-have-the-model-asked.md)). `types`, `schema`, `llm_role` and `sharing` are for later. Plugins that need a network or a browser run as separate programs and use the same HTTP interface as agents.
 
 ## Network model (phase 4)
 

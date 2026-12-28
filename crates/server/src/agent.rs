@@ -453,7 +453,7 @@ pub async fn read_note(app: &App, model: &Model, text: &str) -> Result<Vec<llm::
 #[derive(Debug, Clone, Default)]
 pub struct Cause {
     what: &'static str,
-    /// `venue:<id>`, `artist:<id>`, or empty.
+    /// `venue:<id>`, `artist:<id>`, `plugin:<name>`, or empty.
     source: String,
 }
 
@@ -491,6 +491,11 @@ impl Cause {
         Cause::of("link", String::new())
     }
 
+    /// What a plugin wants to know about an event.
+    pub fn plugin(name: &str) -> Cause {
+        Cause::of("plugin", format!("plugin:{name}"))
+    }
+
     /// Another instance has asked.
     pub fn lent() -> Cause {
         Cause::of(LENT, String::new())
@@ -508,7 +513,7 @@ pub enum Share {
     /// Pages of single events and pairs: a quarter is kept for programmes. Without them there
     /// are no events.
     Details,
-    /// Who artists are, unless a person asks.
+    /// Who artists are, unless a person asks, and what plugins want to know.
     Half,
 }
 

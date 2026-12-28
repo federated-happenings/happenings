@@ -25,6 +25,10 @@ struct Installed {
     enabled: bool,
     listed: bool,
     problem: Option<String>,
+    /// What it has the language model asked. Empty: nothing.
+    question: String,
+    /// "12 Fragen warten"
+    waiting: String,
     /// (version, what it would read)
     update: Option<(String, String)>,
 }
@@ -42,7 +46,12 @@ struct PluginsPage {
     offers: Vec<Offer>,
     /// The directory is switched on.
     directory: bool,
+    /// There is a language model.
+    model: bool,
 }
+
+/// Behind what it reads.
+const ASKS: &str = " und fragt dein Sprachmodell zu jedem Event";
 
 fn reads(fields: &[String]) -> String {
     let names: Vec<&str> = fields.iter().map(|f| labels::field(f)).collect();
@@ -57,13 +66,17 @@ pub async fn show(State(app): State<App>, Admin(me): Admin) -> Result<Html<Strin
     let person = Person::load(&app, me).await?;
     let mut listed = plugins::directory(&app).await?;
     let counts = app.store.note_counts(Utc::now()).await?;
+    let waiting = plugins::waiting(&app);
     let mut installed = Vec::new();
     for row in app.store.plugins().await? {
         let known = listed.iter().position(|l| l.name == row.name);
         let known = known.map(|i| listed.remove(i));
         let update = known
             .filter(|l| row.listed && l.sha256.to_lowercase() != row.digest)
-            .map(|l| (l.version, reads(&l.reads)));
+            .map(|l| {
+                let asks = if l.model { ASKS } else { "" };
+                (l.version, reads(&l.reads) + asks)
+            });
         let m = Plugin::load(&row.module).ok().map(|p| p.manifest);
         let n = counts.get(&row.name).copied().unwrap_or(0) as usize;
         installed.push(Installed {
@@ -78,6 +91,14 @@ pub async fn show(State(app): State<App>, Admin(me): Admin) -> Result<Html<Strin
                 .as_ref()
                 .map(|m| reads(&m.reads.fields))
                 .unwrap_or_default(),
+            question: m
+                .as_ref()
+                .and_then(|m| Some(m.model.as_ref()?.question.trim().to_owned()))
+                .unwrap_or_default(),
+            waiting: match waiting.get(&row.name) {
+                Some(n) => labels::count(*n, "Frage wartet", "Fragen warten"),
+                None => String::new(),
+            },
             source: m
                 .and_then(|m| m.plugin.source)
                 .as_deref()
@@ -97,11 +118,12 @@ pub async fn show(State(app): State<App>, Admin(me): Admin) -> Result<Html<Strin
         offers: listed
             .into_iter()
             .map(|p| Offer {
-                reads: reads(&p.reads),
+                reads: reads(&p.reads) + if p.model { ASKS } else { "" },
                 p,
             })
             .collect(),
         directory: app.config.plugins.is_some(),
+        model: app.model().is_some(),
     })
 }
 
