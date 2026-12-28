@@ -16,17 +16,22 @@ const LATEST: i64 = 1000;
 /// Which music or art an event is: as its page says, else in plain words of its text, else as
 /// the people on stage are known for (docs/architecture.md, genre inheritance).
 #[derive(Default)]
-struct Genres {
+pub struct Genres {
     pages: HashMap<i64, String>,
     artists: HashMap<i64, String>,
 }
 
 impl Genres {
-    async fn load(app: &App) -> Result<Genres> {
+    pub async fn load(app: &App) -> Result<Genres> {
         Ok(Genres {
             pages: app.store.researched_genres().await?,
             artists: app.store.artist_genres().await?,
         })
+    }
+
+    pub fn of_event(&self, e: &EventRow) -> Vec<String> {
+        let artists = e.artists.iter().map(|a| a.id);
+        self.of(e.id, e.kind(), &e.title, e.description.as_deref(), artists)
     }
 
     fn of(
@@ -107,11 +112,7 @@ impl Taste {
         if !self.learned.knows_genres() {
             return Vec::new();
         }
-        let find = || {
-            let artists = e.artists.iter().map(|a| a.id);
-            let text = e.description.as_deref();
-            self.genres.of(e.id, e.kind(), &e.title, text, artists)
-        };
+        let find = || self.genres.of_event(e);
         match self.known.lock() {
             Ok(mut known) => known.entry(e.id).or_insert_with(find).clone(),
             Err(_) => find(),

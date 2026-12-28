@@ -2,9 +2,10 @@
 {% import "components/macros.html" as ui %}
 {% block main %}
 <div class="narrow"><h1 class="m">Suche</h1>
-<form action="/suche" role="search"><label class="hp-field"><span class="hp-sr">Suche</span><input id="q" name="q" type="search" value="{{ q }}" autocomplete="off" placeholder="Konzert, Ort, Künstler*in, Stichwort"{% if q.is_empty() %} autofocus{% endif %}></label></form>
+<form action="/suche" role="search"><label class="hp-field"><span class="hp-sr">Suche</span><input id="q" name="q" type="search" value="{{ q }}" autocomplete="off" placeholder="Konzert, Techno, Ort, Künstler*in"{% if q.is_empty() %} autofocus{% endif %}></label></form>
 <div id="hits" aria-live="polite">
 {% if !kinds.is_empty() %}<div class="tiles" role="group" aria-label="Nach Art">{% for (k, stock, icon) in kinds %}<a data-stock="{{ stock }}" href="/suche?q={{ k|urlencode }}"><svg class="hp-pic" viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="{{ icon }}"/></svg>{{ k }}</a>{% endfor %}</div>{% endif %}
+{% if !genres.is_empty() %}<h2>Genres</h2><nav class="hp-togs" aria-label="Nach Genre">{% for (name, n) in genres %}<a class="hp-tog" href="/suche?q={{ name|urlencode }}">{{ name }} <small>{{ n }}</small></a>{% endfor %}</nav>{% endif %}
 {% if !artists.is_empty() %}<h2>Künstler*innen</h2><div class="bill">{% for (id, name) in artists %}<div><a href="/kuenstler/{{ id }}"><b>{{ name }}</b></a></div>{% endfor %}</div>{% endif %}
 {% if !venues.is_empty() %}<h2>Orte</h2><div class="bill">{% for v in venues %}<div><a href="/ort/{{ v.id }}"><b>{{ v.name }}</b><small>{{ v.city }}</small></a></div>{% endfor %}</div>{% endif %}
 {% if !lines.is_empty() %}<h2>{{ found }}</h2>{% call ui::lines(lines) %}{% endif %}

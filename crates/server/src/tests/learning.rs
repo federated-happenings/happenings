@@ -107,3 +107,15 @@ async fn people_see_what_was_learned_and_can_object() {
     }
     assert_eq!(score(&app, "Techno 4 im Club Nord").await, 0.0);
 }
+
+#[tokio::test]
+async fn a_search_for_a_genre_finds_what_belongs_to_it() {
+    let app = app(|_| {}).await;
+    nights(&app).await;
+    let page = open(&app, "/suche").await.body;
+    assert!(page.contains(r#"href="/suche?q=Elektronisch""#) && page.contains("Schlager"));
+    let page = open(&app, "/suche?q=electronic").await.body;
+    assert!(page.contains("Techno 4 im Club Nord") && !page.contains("Schlager 1"));
+    let page = open(&app, "/suche?q=techno+nord").await.body;
+    assert!(page.contains("Techno 4 im Club Nord") && !page.contains("Club Süd"));
+}
