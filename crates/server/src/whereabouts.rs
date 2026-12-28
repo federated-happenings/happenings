@@ -208,7 +208,7 @@ pub async fn find(app: &App, id: &str) -> anyhow::Result<()> {
         let mut found = None;
         for name in names {
             let mut houses = geocode::houses(app, &name, &city).await;
-            houses.retain(is_there);
+            houses.retain(|p| is_there(p) && !matching::is_only_part(&p.name, &v.name));
             found = which(houses, &v.name, &city, site, at_address);
             if found.is_some() {
                 break;
@@ -218,7 +218,8 @@ pub async fn find(app: &App, id: &str) -> anyhow::Result<()> {
             // The map may have another name, and only the stop in front has ours.
             let mut houses = geocode::houses(app, &address, &city).await;
             houses.retain(|p| is_there(p) && p.is_cultural && !p.name.is_empty());
-            houses.retain(|p| has_site(p, site));
+            // One house of several is not all of them, though it stands at the address of the office.
+            houses.retain(|p| has_site(p, site) && !matching::is_only_part(&p.name, &v.name));
             found = the_only(houses);
         }
         if let Some(p) = found {

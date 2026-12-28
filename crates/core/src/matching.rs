@@ -304,13 +304,18 @@ pub fn without_city(name: &str, city: &str) -> String {
     kept.collect::<Vec<_>>().join(" ")
 }
 
-/// Whether a house on the map has the name of ours. A number we do not have tells houses apart:
+/// Whether the name on the map has a number that ours lacks. It tells houses apart:
 /// "K20 - Kunstsammlung NRW" is only one part of "Kunstsammlung NRW".
-pub fn is_named(on_map: &str, ours: &str) -> bool {
+pub fn is_only_part(on_map: &str, ours: &str) -> bool {
     let (map, own) = (normalize(on_map), normalize(ours));
     let own: Vec<&str> = own.split(' ').collect();
     let mut numbers = map.split(' ').filter(|w| w.contains(char::is_numeric));
-    numbers.all(|n| own.contains(&n)) && similarity(on_map, ours) >= 0.85
+    numbers.any(|n| !own.contains(&n))
+}
+
+/// Whether a house on the map has the name of ours.
+pub fn is_named(on_map: &str, ours: &str) -> bool {
+    !is_only_part(on_map, ours) && similarity(on_map, ours) >= 0.85
 }
 
 /// Whether the longer name has all words of the shorter one, whatever the city: "K20" and
@@ -361,6 +366,8 @@ mod tests {
         assert_eq!(without_city("Köln", "Köln"), "");
         assert!(is_named("Halle 32", "HALLE 32"));
         assert!(!is_named("K20 - Kunstsammlung NRW", "Kunstsammlung NRW"));
+        assert!(is_only_part("K20 - Kunstsammlung NRW", "Kunstsammlung"));
+        assert!(!is_only_part("K20 - Kunstsammlung NRW", "K20"));
     }
 
     fn at(h: u32) -> DateTime<Utc> {
