@@ -9,6 +9,7 @@ use super::{html, return_path, Page};
 use crate::auth::{Curator, Me};
 use crate::error::{AppError, Result};
 use crate::labels;
+use crate::opening::Opening;
 use crate::plugins::{self, Band};
 use crate::present::{Line, Person, Presenter, Size, Ticket, World};
 use crate::preview::Art;
@@ -140,6 +141,8 @@ struct EventPage {
     saw: Vec<(i64, String, bool)>,
     /// For exhibitions: seen, and liked.
     seen: Option<Seen>,
+    /// When its house is open, if it is an exhibition.
+    opening: Option<Opening>,
     /// The picture its page offers, if it is an exhibition.
     art: Option<Art>,
     /// For curators only: what it may be the same as.
@@ -411,7 +414,11 @@ pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
         }
         false => None,
     };
+    let opening = (exhibition && !event.cancelled() && event.ends() > now)
+        .then(|| Opening::of(&venue, now, app.config.tz))
+        .flatten();
     Ok(html(&EventPage {
+        opening,
         art,
         twins,
         page: match exhibition {

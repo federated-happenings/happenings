@@ -6,6 +6,7 @@ use super::tips::{self, Tips};
 use super::{artists, feeds, html, return_path, slug, Page};
 use crate::auth::{Curator, Me};
 use crate::error::{AppError, Result};
+use crate::opening::Opening;
 use crate::present::{
     self, emblem, mark_style, Line, Person, Poster, Presenter, Size, Ticket, World,
 };
@@ -265,6 +266,10 @@ impl Look {
 struct VenuePage {
     page: Page,
     venue: Venue,
+    /// If exhibitions are on there.
+    opening: Option<Opening>,
+    /// The same house under another name.
+    twin: Option<Venue>,
     motif: String,
     /// The way there, on a map.
     map: Option<String>,
@@ -456,6 +461,21 @@ pub async fn show(
             venue.ink.as_deref(),
             person.profile.settings.quiet,
         ),
+        opening: events
+            .iter()
+            .any(|e| e.kind() == happenings_core::SchemaType::ExhibitionEvent)
+            .then(|| Opening::of(&venue, Utc::now(), app.config.tz))
+            .flatten(),
+        twin: world
+            .venues
+            .values()
+            .find(|v| {
+                let family = v.part_of.as_ref() == Some(&id)
+                    || venue.part_of.as_ref() == Some(&v.id)
+                    || v.part_of.is_some() && v.part_of == venue.part_of;
+                v.id != id && !family && v.profile_id.is_none() && v.is_same_as(&venue)
+            })
+            .cloned(),
         map: labels::route(&venue),
         distance: person
             .km(Some(&venue))
@@ -715,7 +735,11 @@ pub async fn save(
     if moved {
         app.store.forget_whereabouts(&id).await?;
     }
-    if moved || v.lat.is_none() {
+    let renamed = v.name != old.name;
+    if renamed {
+        app.store.forget_identity(&id).await?;
+    }
+    if moved || renamed || v.lat.is_none() {
         whereabouts::find(&app, &id).await?;
     }
     let hours = f.hours.filter(|h| (6..=24 * 30).contains(h));

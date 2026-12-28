@@ -43,6 +43,8 @@ pub struct Found {
     pub paper: Option<String>,
     pub ink: Option<String>,
     pub face: Option<String>,
+    pub osm_id: Option<String>,
+    pub wikidata_id: Option<String>,
     pub programme: Vec<On>,
     /// `nightclub`, `theatre` … as the map calls it.
     pub sort: String,
@@ -223,6 +225,8 @@ fn sort_out(records: Vec<Passed>, demo: bool) -> Vec<Found> {
                     paper: v.paper,
                     ink: v.ink,
                     face: v.face,
+                    osm_id: v.osm,
+                    wikidata_id: v.wikidata,
                     by: net::line(&p.name, 60).unwrap_or_default(),
                     ..Found::default()
                 };
@@ -283,6 +287,11 @@ struct Overpass {
 
 #[derive(Deserialize)]
 struct Element {
+    /// `node`, `way` or `relation`.
+    #[serde(rename = "type", default)]
+    of: String,
+    #[serde(default)]
+    id: u64,
     lat: Option<f64>,
     lon: Option<f64>,
     center: Option<Centre>,
@@ -356,6 +365,8 @@ fn house(e: Element) -> Option<Found> {
         lat: e.lat.or(e.center.as_ref().map(|c| c.lat)),
         lon: e.lon.or(e.center.as_ref().map(|c| c.lon)),
         url: web_url(&tag(&["website", "contact:website"])?)?,
+        osm_id: Some(format!("{}/{}", e.of, e.id)).filter(|i| net::is_osm_id(i)),
+        wikidata_id: tag(&["wikidata"]).filter(|i| net::is_wikidata_id(i)),
         sort,
         ..Found::default()
     })

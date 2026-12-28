@@ -32,6 +32,12 @@ pub struct Venue {
     pub profile_id: Option<i64>,
     /// The venue whose website speaks for this house, too (ADR 0038).
     pub part_of: Option<String>,
+    /// At OpenStreetMap, as `way/123` (ADR 0043).
+    pub osm_id: Option<String>,
+    /// At Wikidata, as `Q42`.
+    pub wikidata_id: Option<String>,
+    /// As OpenStreetMap writes them (ADR 0044), see `happenings_core::hours`.
+    pub opening_hours: Option<String>,
 }
 
 /// What a look at a website and the map told about a venue. Empty: unknown.
@@ -45,6 +51,8 @@ pub struct Whereabouts {
     pub country: String,
     pub at: Option<Point>,
     pub url: Option<String>,
+    pub osm_id: Option<String>,
+    pub wikidata_id: Option<String>,
 }
 
 impl Venue {
@@ -53,6 +61,12 @@ impl Venue {
             lat: self.lat?,
             lon: self.lon?,
         })
+    }
+
+    /// The map or Wikidata says it is the same house, whatever the names.
+    pub fn is_same_as(&self, other: &Venue) -> bool {
+        let same = |a: &Option<String>, b: &Option<String>| a.is_some() && a == b;
+        same(&self.osm_id, &other.osm_id) || same(&self.wikidata_id, &other.wikidata_id)
     }
 }
 
@@ -133,7 +147,8 @@ pub enum RunResult {
 }
 
 const VENUE: &str = "SELECT id, name, address, city, lat, lon, url, paper, ink, face,
-    region, state, country, address_source, profile_id, part_of, m.hash AS mark, m.ratio AS mark_ratio FROM venue LEFT JOIN mark m ON m.venue_id = venue.id";
+    region, state, country, address_source, profile_id, part_of, osm_id, wikidata_id,
+    opening_hours, m.hash AS mark, m.ratio AS mark_ratio FROM venue LEFT JOIN mark m ON m.venue_id = venue.id";
 
 impl Store {
     /// All venues, without private places.
@@ -183,11 +198,14 @@ impl Store {
     /// Creates the venue or updates its facts. Colours have their own method.
     pub async fn save_venue(&self, v: &Venue) -> Result<()> {
         sqlx::query(
-            "INSERT INTO venue (id, name, address, city, lat, lon, url, paper, ink, face, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            "INSERT INTO venue (id, name, address, city, lat, lon, url, paper, ink, face, osm_id,
+                wikidata_id, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
              ON CONFLICT (id) DO UPDATE SET name = excluded.name, address = excluded.address,
                 city = excluded.city, lat = coalesce(excluded.lat, lat),
-                lon = coalesce(excluded.lon, lon), url = coalesce(excluded.url, url)",
+                lon = coalesce(excluded.lon, lon), url = coalesce(excluded.url, url),
+                osm_id = coalesce(excluded.osm_id, osm_id),
+                wikidata_id = coalesce(excluded.wikidata_id, wikidata_id)",
         )
         .bind(&v.id)
         .bind(&v.name)
@@ -199,18 +217,20 @@ impl Store {
         .bind(&v.paper)
         .bind(&v.ink)
         .bind(&v.face)
+        .bind(&v.osm_id)
+        .bind(&v.wikidata_id)
         .bind(Utc::now())
         .execute(&self.db)
         .await?;
         Ok(())
     }
 
-    /// A venue whose address or country is missing and was not looked for lately. Places with
+    /// A venue nobody has looked up lately: its address may be missing, and hours change. Places with
     /// events only for people here are not looked up: it may be somebody's home. Those being
     /// added have their turn after their first reading.
     pub async fn placeless(&self, now: DateTime<Utc>) -> Result<Option<Venue>> {
         let sql = format!(
-            "{VENUE} WHERE (address = '' OR country = '') AND profile_id IS NULL
+            "{VENUE} WHERE profile_id IS NULL
                 AND (EXISTS (SELECT 1 FROM event e WHERE e.venue_id = venue.id AND e.visibility = 'public')
                     OR NOT EXISTS (SELECT 1 FROM channel c WHERE c.venue_id = venue.id AND c.kind = 'hand'))
                 AND (located_at IS NULL OR located_at < ?)
@@ -235,7 +255,8 @@ impl Store {
                 state = CASE WHEN ?5 = '' THEN state ELSE ?5 END,
                 country = CASE WHEN ?6 = '' THEN country ELSE ?6 END,
                 lat = coalesce(lat, ?7), lon = coalesce(lon, ?8), url = coalesce(url, ?9),
-                located_at = ?10 WHERE id = ?11",
+                osm_id = coalesce(osm_id, ?10), wikidata_id = coalesce(wikidata_id, ?11),
+                located_at = ?12 WHERE id = ?13",
         )
         .bind(&w.address)
         .bind(&w.address_source)
@@ -246,7 +267,30 @@ impl Store {
         .bind(w.at.map(|p| p.lat))
         .bind(w.at.map(|p| p.lon))
         .bind(&w.url)
+        .bind(&w.osm_id)
+        .bind(&w.wikidata_id)
         .bind(Utc::now())
+        .bind(id)
+        .execute(&self.db)
+        .await?;
+        Ok(())
+    }
+
+    /// What the map says today. `None`: nothing.
+    pub async fn set_hours(&self, id: &str, hours: Option<&str>) -> Result<()> {
+        sqlx::query("UPDATE venue SET opening_hours = ? WHERE id = ?")
+            .bind(hours)
+            .bind(id)
+            .execute(&self.db)
+            .await?;
+        Ok(())
+    }
+
+    /// Somebody corrected the name: it may be another house than the map said.
+    pub async fn forget_identity(&self, id: &str) -> Result<()> {
+        sqlx::query(
+            "UPDATE venue SET osm_id = NULL, wikidata_id = NULL, opening_hours = NULL WHERE id = ?",
+        )
         .bind(id)
         .execute(&self.db)
         .await?;
@@ -257,7 +301,9 @@ impl Store {
     pub async fn forget_whereabouts(&self, id: &str) -> Result<()> {
         sqlx::query(
             "UPDATE venue SET region = '', state = '', country = '', address_source = NULL,
-                lat = NULL, lon = NULL, located_at = NULL WHERE id = ?",
+                lat = NULL, lon = NULL, osm_id = NULL, wikidata_id = NULL,
+                opening_hours = NULL, located_at = NULL
+             WHERE id = ?",
         )
         .bind(id)
         .execute(&self.db)

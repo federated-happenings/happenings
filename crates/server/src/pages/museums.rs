@@ -6,6 +6,7 @@ use super::wall::{places, Chip};
 use super::{html, return_path, Page};
 use crate::auth::Me;
 use crate::error::{AppError, Result};
+use crate::opening::Opening;
 use crate::present::{Person, Poster, World, ARTIST_RADIUS_KM};
 use crate::preview::Art;
 use crate::reminders::last_day;
@@ -66,6 +67,8 @@ struct Show {
 
 struct Card {
     venue: Venue,
+    /// If something is on there now.
+    opening: Option<Opening>,
     distance: String,
     shows: Vec<Show>,
 }
@@ -256,6 +259,7 @@ pub async fn list(
                 let card = Card {
                     distance: km.map(labels::distance).unwrap_or_default(),
                     shows: Vec::new(),
+                    opening: None,
                     venue,
                 };
                 cards.push(((true, true, i64::MAX), card));
@@ -273,7 +277,11 @@ pub async fn list(
             s.text = told(&app, e).await?.text.unwrap_or_default();
             s.art = Art::of(e, previews.get(&e.id));
         }
-        cards[i].1.shows.push(s);
+        let card = &mut cards[i].1;
+        if !s.no && !s.over && !s.ahead && card.opening.is_none() {
+            card.opening = Opening::of(&card.venue, now, tz);
+        }
+        card.shows.push(s);
     }
     if f.zeig != "gesehen" {
         cards.sort_by_key(|c| c.0);

@@ -2,8 +2,10 @@
 
 use crate::App;
 use happenings_core::geo::Point;
+use happenings_network::{is_osm_id, is_wikidata_id};
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
+use serde_json::Value;
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
@@ -22,6 +24,15 @@ struct Hit {
     name: Option<String>,
     #[serde(default)]
     address: HashMap<String, String>,
+    /// `node`, `way` or `relation`.
+    #[serde(default)]
+    osm_type: String,
+    /// A number, or the same as text.
+    #[serde(default)]
+    osm_id: Value,
+    /// The main tag, as `amenity`.
+    #[serde(default)]
+    category: String,
     #[serde(default)]
     extratags: Option<HashMap<String, String>>,
 }
@@ -39,7 +50,26 @@ pub struct Place {
     pub state: String,
     pub country: String,
     pub website: Option<String>,
+    /// `way/123`.
+    pub osm_id: Option<String>,
+    /// `Q42`.
+    pub wikidata_id: Option<String>,
+    /// When it is open, as people wrote it there.
+    pub hours: Option<String>,
+    /// Something people go into, rather than a street, a stop or a town of that name.
+    pub is_house: bool,
 }
+
+/// Main tags of what is no house. Stops are often called like the theatre behind them.
+const OUTSIDE: [&str; 7] = [
+    "boundary",
+    "highway",
+    "landuse",
+    "place",
+    "public_transport",
+    "railway",
+    "waterway",
+];
 
 impl Hit {
     fn place(mut self) -> Option<Place> {
@@ -51,6 +81,11 @@ impl Hit {
         let number = first(&["house_number"]);
         let road = first(&["road", "pedestrian", "square", "footway"]);
         let tags = self.extratags.unwrap_or_default();
+        let number_there = match &self.osm_id {
+            Value::String(s) => s.clone(),
+            other => other.to_string(),
+        };
+        let osm_id = format!("{}/{number_there}", self.osm_type);
         Some(Place {
             at: Point {
                 lat: self.lat.parse().ok()?,
@@ -71,6 +106,13 @@ impl Hit {
                 .find_map(|k| tags.get(*k))
                 .filter(|u| u.starts_with("http"))
                 .cloned(),
+            osm_id: Some(osm_id).filter(|i| is_osm_id(i)),
+            wikidata_id: tags.get("wikidata").filter(|q| is_wikidata_id(q)).cloned(),
+            hours: tags
+                .get("opening_hours")
+                .filter(|h| h.len() <= 300)
+                .cloned(),
+            is_house: !OUTSIDE.contains(&self.category.as_str()),
         })
     }
 }
@@ -88,6 +130,25 @@ pub async fn look(app: &App, place: &str) -> Option<Place> {
     let query = [("q", place), ("limit", "1"), ("extratags", "1")];
     let hits: Vec<Hit> = ask(app, app.config.geocoder_url.clone(), &query).await?;
     hits.into_iter().next()?.place()
+}
+
+/// The house of this name in this city, as the map has it, not the stop in front of it.
+pub async fn houses(app: &App, name: &str, city: &str) -> Vec<Place> {
+    let q = format!("{name}, {city}");
+    let query = [("q", &*q), ("limit", "5"), ("extratags", "1")];
+    let hits: Option<Vec<Hit>> = ask(app, app.config.geocoder_url.clone(), &query).await;
+    let hits = hits.unwrap_or_default().into_iter();
+    hits.filter_map(Hit::place).filter(|p| p.is_house).collect()
+}
+
+/// The entry with this id, as `way/123`. `None`: no answer. `Some(None)`: there is none any more.
+pub async fn entry(app: &App, osm_id: &str) -> Option<Option<Place>> {
+    let url = app.config.geocoder_url.strip_suffix("/search")?;
+    let (kind, number) = osm_id.split_once('/')?;
+    let id = format!("{}{number}", kind.chars().next()?.to_uppercase());
+    let query = [("osm_ids", &*id), ("extratags", "1")];
+    let hits: Vec<Hit> = ask(app, format!("{url}/lookup"), &query).await?;
+    Some(hits.into_iter().find_map(Hit::place))
 }
 
 /// What is there. The street is the nearest one, not an address.

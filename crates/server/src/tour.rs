@@ -294,13 +294,19 @@ async fn locate(app: &App, place: &str) -> anyhow::Result<Option<Locality>> {
         city: p.city,
         state: p.state,
         country: p.country,
+        osm_id: p.osm_id,
     });
     app.store.set_locality(place, found.as_ref()).await?;
     Ok(found)
 }
 
 /// The venue we know under this name around there, or a new one.
-async fn venue(app: &App, name: &str, city: &str, around: Point) -> anyhow::Result<String> {
+pub(crate) async fn venue(
+    app: &App,
+    name: &str,
+    city: &str,
+    around: Point,
+) -> anyhow::Result<String> {
     // Calendars write "Columbiahalle, Columbiadamm 13, Berlin".
     let (name, address) = match name.split_once(',') {
         Some((n, rest)) if city.is_empty() => (n.trim(), rest.trim()),
@@ -328,9 +334,16 @@ async fn venue(app: &App, name: &str, city: &str, around: Point) -> anyhow::Resu
     // The hall itself if the map knows it, and if it is not one of the same name elsewhere.
     let exact = locate(app, &whole)
         .await?
-        .map(|l| l.at)
-        .filter(|p| distance_km(*p, around) <= SAME_PLACE_KM);
-    let at = exact.unwrap_or(around);
+        .filter(|l| distance_km(l.at, around) <= SAME_PLACE_KM);
+    // Under another spelling, perhaps.
+    let here = exact.as_ref().and_then(|l| l.osm_id.as_ref());
+    if let Some(v) = known
+        .iter()
+        .find(|v| here.is_some() && v.osm_id.as_ref() == here)
+    {
+        return Ok(v.id.clone());
+    }
+    let at = exact.map_or(around, |l| l.at);
     let slug = pages::slug(name);
     let mut id = slug.clone();
     let mut n = 2;
