@@ -6,7 +6,7 @@ use crate::auth::{same_token, Admin};
 use crate::desk::{self, DeskError};
 use crate::error::Result;
 use crate::present::Person;
-use crate::{agent, labels, lend, publish, App};
+use crate::{agent, labels, lend, plugins, publish, App};
 use askama::Template;
 use axum::extract::{FromRequestParts, Query, State};
 use axum::http::request::Parts;
@@ -49,11 +49,12 @@ fn costs(usage: Vec<Usage>) -> [Vec<Cost>; 2] {
             Some((kind, id)) => {
                 let path = if kind == "venue" { "ort" } else { "kuenstler" };
                 let known = !u.name.is_empty();
+                let page = known && kind != "plugin";
                 let name = match known {
                     true => u.name,
                     false => "Nicht mehr da".into(),
                 };
-                let href = known.then(|| format!("/{path}/{id}"));
+                let href = page.then(|| format!("/{path}/{id}"));
                 (u.source.clone(), name, href)
             }
             None => (u.what, what.to_owned(), None),
@@ -192,6 +193,12 @@ async fn page(
     let channels = app.store.channels().await?;
     let asked = agent::asked(app).await?;
     let week = model.as_ref().and_then(|m| m.week);
+    let mut usage = agent::usage(app).await?;
+    for u in &mut usage {
+        if let Some(name) = u.source.strip_prefix("plugin:") {
+            u.name = plugins::title(app, name).await?;
+        }
+    }
     html(&AgentsPage {
         page: Page::settings(app, "Sprachmodell", "agenten", &person).await?,
         bad: typed.is_some(),
@@ -225,7 +232,7 @@ async fn page(
         asked,
         limit: model.as_ref().map_or(0, |m| m.limit),
         week,
-        usage: costs(agent::usage(app).await?),
+        usage: costs(usage),
         key: desk::key(app).await?,
         mcp: format!("{}/mcp", app.config.public_url),
         task: labels::AGENT_TASK.into(),

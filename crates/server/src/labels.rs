@@ -269,6 +269,7 @@ pub fn question(what: &str) -> &'static str {
         "tour" => "Tourdaten",
         "profile" => "Wer ist das",
         "double" => "Doppelte Events",
+        "plugin" => "Fragen zu Events",
         "note" => "Eingetragene Texte und Bilder",
         "link" => "Neue Links erkennen",
         "lent" => "Für andere Instanzen",

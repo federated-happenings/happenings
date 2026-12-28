@@ -240,6 +240,19 @@ pub fn start(app: App) {
             tokio::time::sleep(Duration::from_secs(120)).await;
         }
     });
+    let wishing = app.clone();
+    tokio::spawn(async move {
+        loop {
+            let rest = match plugins::ask_next(&wishing).await {
+                Ok(rest) => rest,
+                Err(e) => {
+                    tracing::error!("questions of plugins: {e:#}");
+                    Duration::from_secs(60)
+                }
+            };
+            tokio::time::sleep(rest).await;
+        }
+    });
     let helping = app.clone();
     tokio::spawn(async move {
         loop {

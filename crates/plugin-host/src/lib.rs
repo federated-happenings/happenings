@@ -1,12 +1,14 @@
 //! Runs plugins (ADR 0023).
 //!
 //! A plugin is one WebAssembly module with its manifest inside. It gets the fields of an event
-//! it asked for and may answer with a note. It has no imports: no network, no files, no clock,
+//! it asked for and may answer with a note, or have us ask the language model the question from
+//! its manifest and run it again with the answer (ADR 0047). It has no imports: no network, no files, no clock,
 //! no other events. Memory and work are limited, and every event gets a fresh instance, so
 //! nothing is carried from one to the next.
 
 use happenings_plugin_api::{Manifest, PluginError};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use wasmi::{
     Config, EnforcedLimits, Engine, Linker, Module, Store, StoreLimits, StoreLimitsBuilder,
 };
@@ -17,8 +19,12 @@ const MAX_MEMORY: usize = 16 * 1024 * 1024;
 const FUEL: u64 = 100_000_000;
 const MAX_FIELD: usize = 8000;
 const MAX_ANSWER: usize = 16 * 1024;
+/// Of a language model, before the plugin gets it.
+const MAX_REPLY: usize = 16 * 1024;
 const MAX_TEXT: usize = 280;
 const MAX_TAGS: usize = 8;
+/// Characters on a badge. One of them fits on the smallest sheet.
+const MAX_BADGE: usize = 20;
 const SECTION: &str = "happenings";
 
 #[derive(Debug, thiserror::Error)]
@@ -37,6 +43,8 @@ pub enum HostError {
     Crash,
     #[error("Das Plugin hat unverständlich geantwortet")]
     Answer,
+    #[error("Das Sprachmodell hat dem Plugin unverständlich geantwortet")]
+    Reply,
 }
 
 /// What plugins can learn about an event. Everything is text, and empty if unknown.
@@ -61,6 +69,18 @@ pub struct Note {
     pub text: String,
     #[serde(default)]
     pub tags: Vec<Tag>,
+    /// For the sheet and the row of the event.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub badge: Option<Badge>,
+}
+
+/// A word or two with a pictogram.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Badge {
+    /// Name of one of the icons in the manifest, or empty.
+    #[serde(default)]
+    pub icon: String,
+    pub text: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -68,6 +88,15 @@ pub struct Tag {
     /// `<namespace>:<value>`
     pub id: String,
     pub label: String,
+}
+
+/// What a plugin makes of an event.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Said {
+    Note(Note),
+    Nothing,
+    /// It wants to know what the language model says first.
+    Ask,
 }
 
 pub struct Plugin {
@@ -113,7 +142,9 @@ impl Plugin {
 
     /// What the plugin is handed for this event: only the fields it declared. The same input
     /// gives the same answer, so nobody has to ask twice.
-    pub fn input(&self, event: &Event) -> String {
+    ///
+    /// `model`: there is a language model. Only plugins with a question learn that.
+    pub fn input(&self, event: &Event, model: bool) -> String {
         let mut all = serde_json::to_value(event).unwrap_or_default();
         if let Some(fields) = all.as_object_mut() {
             fields.retain(|k, _| self.manifest.reads.fields.contains(k));
@@ -123,10 +154,29 @@ impl Plugin {
                 }
             }
         }
-        serde_json::json!({ "api": 1, "event": all }).to_string()
+        let mut input = serde_json::json!({ "api": 1, "event": all });
+        if self.manifest.model.is_some() {
+            input["model"] = model.into();
+        }
+        input.to_string()
     }
 
-    pub fn run(&self, input: &str) -> Result<Option<Note>, HostError> {
+    /// The same input with what the language model said to it.
+    pub fn answered(input: &str, reply: &str) -> Result<String, HostError> {
+        let parsed = |s: &str| serde_json::from_str::<Value>(s).map_err(|_| HostError::Reply);
+        if reply.len() > MAX_REPLY {
+            return Err(HostError::Reply);
+        }
+        // Some wrap it into a sentence or a block of code.
+        let (from, to) = (reply.find('{'), reply.rfind('}'));
+        let (from, to) = from.zip(to).ok_or(HostError::Reply)?;
+        let reply = reply.get(from..=to).ok_or(HostError::Reply)?;
+        let mut input = parsed(input)?;
+        input["answer"] = parsed(reply)?;
+        Ok(input.to_string())
+    }
+
+    pub fn run(&self, input: &str) -> Result<Said, HostError> {
         let crash = |_| HostError::Crash;
         let limits: StoreLimits = StoreLimitsBuilder::new()
             .memory_size(MAX_MEMORY)
@@ -165,8 +215,16 @@ impl Plugin {
         memory
             .read(&store, at, &mut bytes)
             .map_err(|_| HostError::Answer)?;
-        let note: Option<Note> = serde_json::from_slice(&bytes).map_err(|_| HostError::Answer)?;
-        Ok(note.and_then(|n| self.accept(n)))
+        let said: Value = serde_json::from_slice(&bytes).map_err(|_| HostError::Answer)?;
+        if said["ask"] == true {
+            return match self.manifest.model {
+                Some(_) => Ok(Said::Ask),
+                None => Err(HostError::Answer),
+            };
+        }
+        let note: Option<Note> = serde_json::from_value(said).map_err(|_| HostError::Answer)?;
+        let note = note.and_then(|n| self.accept(n));
+        Ok(note.map_or(Said::Nothing, Said::Note))
     }
 
     /// Cuts what does not fit into a band, and tags outside the plugin's own namespace.
@@ -185,7 +243,16 @@ impl Plugin {
             .filter(|t| !t.label.is_empty())
             .take(MAX_TAGS)
             .collect();
-        (!text.is_empty()).then_some(Note { text, tags })
+        let badge = n.badge.map(|b| Badge {
+            icon: match self.manifest.icons.contains_key(&b.icon) {
+                true => b.icon,
+                false => String::new(),
+            },
+            text: line(&b.text, MAX_BADGE),
+        });
+        // A picture alone is a riddle.
+        let badge = badge.filter(|b| !b.text.is_empty());
+        (!text.is_empty()).then_some(Note { text, tags, badge })
     }
 }
 
@@ -220,10 +287,10 @@ mod tests {
         wat::parse_str(text).unwrap()
     }
 
-    fn says(data: &str) -> Result<Option<Note>, HostError> {
+    fn says(data: &str) -> Result<Said, HostError> {
         let run = format!("(i64.const {})", (8u64 << 32) | data.len() as u64);
         let p = Plugin::load(&plugin("['title']", data, &run, "")).unwrap();
-        p.run(&p.input(&Event::default()))
+        p.run(&p.input(&Event::default(), true))
     }
 
     #[test]
@@ -231,11 +298,23 @@ mod tests {
         let n = says(
             r#"{"text":" Ein  Satz ","tags":[{"id":"t:1","label":"Eins"},{"id":"sdg:4","label":"fremd"}]}"#,
         );
-        let n = n.unwrap().unwrap();
+        let Said::Note(n) = n.unwrap() else {
+            panic!("no note");
+        };
         assert_eq!((n.text.as_str(), n.tags.len()), ("Ein Satz", 1));
-        assert!(says("null").unwrap().is_none());
-        assert!(says(r#"{"text":""}"#).unwrap().is_none());
+        assert_eq!(n.badge, None);
+        let badge = |b: &str| match says(&format!(r#"{{"text":"A","badge":{b}}}"#)).unwrap() {
+            Said::Note(n) => n.badge,
+            _ => None,
+        };
+        let long = badge(r#"{"icon":"fremd","text":"Ein viel zu langes Schild"}"#).unwrap();
+        assert_eq!((&*long.icon, &*long.text), ("", "Ein viel zu langes S"));
+        assert_eq!(badge(r#"{"icon":"fremd","text":" "}"#), None);
+        assert!(says("null").unwrap() == Said::Nothing);
+        assert!(says(r#"{"text":""}"#).unwrap() == Said::Nothing);
         assert!(matches!(says("Hallo"), Err(HostError::Answer)));
+        // It has no question in its manifest.
+        assert!(matches!(says(r#"{"ask":true}"#), Err(HostError::Answer)));
     }
 
     #[test]
@@ -246,7 +325,8 @@ mod tests {
             city: "geheim".into(),
             ..Event::default()
         };
-        let input = p.input(&event);
+        let input = p.input(&event, true);
+        assert!(!input.contains("model"));
         assert!(!input.contains("geheim") && input.contains("title") && input.len() < 17_000);
         assert!(Plugin::load(&plugin("['answers']", "", "(i64.const 0)", "")).is_err());
     }
@@ -279,6 +359,19 @@ mod tests {
             let e = go(&format!("(i64.const {})", out as i64));
             assert!(matches!(e, Err(HostError::Answer)));
         }
+    }
+
+    #[test]
+    fn what_the_model_says_goes_along() {
+        let input = r#"{"api":1,"event":{"title":"A"},"model":true}"#;
+        let said = Plugin::answered(input, "Gern:\n```json\n{\"ziele\":[4]}\n```").unwrap();
+        let said: Value = serde_json::from_str(&said).unwrap();
+        assert_eq!(said["answer"]["ziele"][0], 4);
+        assert_eq!(said["event"]["title"], "A");
+        for bad in ["", "Weiß nicht", "}{", "{kaputt}"] {
+            assert!(Plugin::answered(input, bad).is_err());
+        }
+        assert!(Plugin::answered(input, &format!("{{\"a\":\"{}\"}}", "b".repeat(20_000))).is_err());
     }
 
     #[test]

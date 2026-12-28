@@ -85,6 +85,8 @@ pub struct Inner {
     pub annotating: tokio::sync::Mutex<()>,
     /// Titles of plugins by digest, because reading one means loading the module.
     pub plugins_shown: std::sync::Mutex<std::collections::HashMap<String, plugins::Shown>>,
+    /// Questions of plugins for the model, the soonest event first.
+    pub wishes: std::sync::Mutex<Vec<plugins::Wish>>,
     /// Which events are alike.
     pub similar: similar::Desk,
     /// Only one delivery to the index at a time.
@@ -133,6 +135,7 @@ impl App {
             misses: Default::default(),
             annotating: tokio::sync::Mutex::new(()),
             plugins_shown: Default::default(),
+            wishes: Default::default(),
             similar: Default::default(),
             publishing: tokio::sync::Mutex::new(()),
             geocoding: Default::default(),

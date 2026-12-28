@@ -12,7 +12,7 @@ A plugin looks at events and may add a note to them, such as which Sustainable D
 
 ## What a plugin can do
 
-It gets the fields it named, of one event at a time, and answers. It has no network, no files, no clock, no other events, and never learns anything about people. A plugin that wants more is refused. Limits:
+It gets the fields it named, of one event at a time, and answers. It may have the language model asked about it. It has no network, no files, no clock, no other events, and never learns anything about people. A plugin that wants more is refused. Limits:
 
 | | |
 | --- | --- |
@@ -43,6 +43,19 @@ Out, as `address << 32 | size`: `null`, or
 
 Tags are what people filter by, so use few and give the same `id` the same `label` every time. An `id` with a comma cannot be chosen. Labels that begin with a number are sorted by it.
 
+A note may have a badge for the sheet and the row of the event, so that people see it on the wall ([ADR 0048](adr/0048-plugins-put-a-word-on-the-sheet.md)):
+
+```json
+{"text": "Hier wird repariert statt weggeworfen.", "badge": {"icon": "loop", "text": "Müll sparen"}}
+```
+
+The text has up to 20 characters and has to be there, the icon does not. Icons are named in the manifest: up to 32 outlines on a 24px grid, each the `d` of an SVG path, in one colour. An event shows two badges at most, so give one only when it helps to decide.
+
+```toml
+[icons]
+loop = "M12 4a8 8 0 1 0 8 8h-3a5 5 0 1 1-5-5v3l5-4.5-5-4.5z"
+```
+
 The manifest is TOML in a custom section named `happenings`, so that a plugin is one file:
 
 ```toml
@@ -63,6 +76,34 @@ namespace = "sdg"
 ```
 
 An event is asked about once. It is asked again when one of these fields or the plugin changes, so the same input should give the same answer.
+
+## Ask the language model
+
+A plugin can have the instance's language model asked one question per event ([ADR 0047](adr/0047-plugins-may-have-the-model-asked.md)). Nobody has to set up anything for it: the app has the address and the key, and does the asking. The question stands in the manifest, with the JSON schema of the answer:
+
+```toml
+[model]
+question = """
+Which Sustainable Development Goals is this event about? Name at most two,
+and none if it is not clearly about one."""
+answer = """
+{"type": "object", "additionalProperties": false, "required": ["goals"],
+ "properties": {"goals": {"type": "array", "items": {"type": "integer"}}}}"""
+```
+
+The input of such a plugin also says whether there is a model: `"model": true`. If the plugin answers `{"ask": true}`, the app asks and runs it again with the same input and the answer:
+
+```json
+{"api": 1, "event": {"title": "Repair-Café"}, "model": true, "answer": {"goals": [12]}}
+```
+
+Now it returns its note, or `null`. Check the answer: models invent things. If the matter is clear without a question, return the note right away, and have something to say when `model` is `false`.
+
+- The model gets the question and the fields you declared, nothing else.
+- Question and schema may have 4000 characters each.
+- Questions count towards the instance's limits. All plugins together get half of them, the soonest events first.
+- An answer that is no JSON is asked for again, three times at most.
+- The entry in the directory needs `"model": true`.
 
 ## Panels
 

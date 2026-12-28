@@ -183,3 +183,42 @@ async fn a_plugin_sums_up_what_somebody_goes_to_and_a_venue_shows() {
         .unwrap();
     assert_eq!(shown().await, [false; 3]);
 }
+
+#[tokio::test]
+async fn a_word_with_a_pictogram_hangs_on_the_sheet() {
+    let app = app(|_| {}).await;
+    started(&app).await;
+    let venue = happenings_store::Venue {
+        id: "hof".into(),
+        name: "Hof".into(),
+        ..Default::default()
+    };
+    app.store.save_venue(&venue).await.unwrap();
+    let url = "https://hof.example";
+    let c = app.store.add_channel("hof", url, "web", 72).await.unwrap();
+    let e = EventCandidate::new("Reparaturcafe", Utc::now() + Duration::days(1));
+    app.store.observe(c, "hof", &e).await.unwrap();
+    let icons = "[icons]\nrad='M1 2h3v4z'\n";
+    for name in ["a", "b", "c"] {
+        let module = a_plugin_with(name, "1.0.0", "NOTE", icons);
+        let saved = app.store.save_plugin(name, "1.0.0", &module, name, false);
+        saved.await.unwrap();
+        let body = format!(r#"{{"text":"Satz","badge":{{"icon":"rad","text":"<i>Wort {name}"}}}}"#);
+        let who = (name, "1.0.0", name);
+        app.store.annotate(1, who, "", &body).await.unwrap();
+    }
+    for path in ["/", "/?ansicht=liste", "/event/1"] {
+        let page = open(&app, path).await.body;
+        assert!(
+            page.contains(r#"d="M1 2h3v4z"/></svg>&#60;i&#62;Wort a"#),
+            "{path}"
+        );
+        assert!(
+            page.contains("Wort b") && !page.contains("Wort c"),
+            "{path}"
+        );
+    }
+    app.store.set_plugin_state("a", false, None).await.unwrap();
+    let page = open(&app, "/").await.body;
+    assert!(!page.contains("Wort a") && page.contains("Wort c"));
+}

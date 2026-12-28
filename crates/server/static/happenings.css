@@ -152,6 +152,10 @@ span.hp-mark{background:currentColor;-webkit-mask:var(--mark) 0 0/contain no-rep
 [data-size=a5] .hp-sub{font-size:var(--body);-webkit-line-clamp:1}
 [data-size=a4] .hp-sub{font-size:18px;margin-bottom:10px;-webkit-line-clamp:3}
 .hp-why{font-size:var(--body);line-height:1.3;margin-bottom:14px;font-weight:400}
+/* A word of a plugin, with its pictogram. One line: what does not fit is left out whole */
+.hp-badges{position:relative;display:flex;flex-wrap:wrap;gap:8px 10px;max-height:1.3em;overflow:hidden;font-size:var(--small);line-height:1.3;font-weight:700;margin-bottom:8px;flex:none}
+.hp-badge{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;height:1.3em}
+[data-size=a4] .hp-badges{font-size:var(--body)}
 /* Facts: date, then time, always at the foot and always in our type */
 .hp-when{position:relative;display:flex;align-items:baseline;gap:.22em;font-family:var(--font-narrow);font-weight:800;font-feature-settings:"tnum";letter-spacing:-.01em;line-height:.8;white-space:nowrap;font-size:var(--date);margin-bottom:.22em}
 .hp-when span:nth-child(2){font-size:.55em}

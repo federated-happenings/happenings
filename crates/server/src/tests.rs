@@ -14,6 +14,7 @@ use happenings_store::Store;
 use std::sync::{Arc, Mutex};
 use tower::ServiceExt;
 
+mod asking;
 mod budget;
 mod cities;
 mod doubles;

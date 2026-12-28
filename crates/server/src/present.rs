@@ -5,6 +5,7 @@
 
 use crate::area::{Area, Spot};
 use crate::listens::Ears;
+use crate::plugins::{self, Badge};
 use crate::taste::Taste;
 use crate::{labels, App};
 use askama::filters::HtmlSafe;
@@ -41,6 +42,8 @@ pub struct World {
     /// Events of organisers who only say the city: the organiser, but there. And those in
     /// several houses of a venue: the venue, with their names.
     places: HashMap<i64, Venue>,
+    /// What plugins put on the sheets.
+    badges: HashMap<i64, Vec<Badge>>,
 }
 
 impl World {
@@ -59,6 +62,10 @@ impl World {
                 .collect(),
             events,
             venues,
+            badges: plugins::badges(app).await.unwrap_or_else(|e| {
+                tracing::error!("badges: {e:#}");
+                HashMap::new()
+            }),
         })
     }
 
@@ -457,6 +464,8 @@ pub struct Poster {
     pub motif: String,
     /// Became known here a moment ago, see [`Presenter::fresh`].
     pub fresh: bool,
+    /// What plugins say about it, in a word.
+    pub badges: Vec<Badge>,
 }
 
 /// The shapes behind an event's poster, and their second colour (ADR 0031).
@@ -585,6 +594,7 @@ impl Poster {
             style,
             motif,
             fresh: false,
+            badges: Vec::new(),
         }
     }
 
@@ -913,7 +923,9 @@ pub struct Presenter<'a> {
 impl Presenter<'_> {
     pub fn poster(&self, e: &EventRow) -> Poster {
         let venue = self.world.place(e);
-        Poster::new(e, venue, self.person, self.tz, self.host)
+        let mut p = Poster::new(e, venue, self.person, self.tz, self.host);
+        p.badges = self.world.badges.get(&e.id).cloned().unwrap_or_default();
+        p
     }
 
     pub fn ticket(&self, e: &EventRow, size: Size) -> Ticket {
@@ -1141,6 +1153,7 @@ mod tests {
             style: String::new(),
             motif: String::new(),
             fresh: false,
+            badges: Vec::new(),
         }
     }
 
