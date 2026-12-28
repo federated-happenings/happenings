@@ -210,6 +210,23 @@ async fn a_shorter_name_needs_something_that_agrees() {
         let k21 = hit("K21 - Kunstsammlung NRW", "51.2170", 21, museum, site);
         let hits = match q["q"].as_str() {
             "Grabbeplatz 5, Düsseldorf" => vec![hit("", "51.2280", 1, ("building", "yes"), "")],
+            "Johannisberg 40, Düsseldorf" => vec![
+                hit("", "51.2280", 5, ("building", "yes"), ""),
+                hit(
+                    "Stadthalle",
+                    "51.2280",
+                    6,
+                    ("amenity", "arts_centre"),
+                    "https://www.halle.example/",
+                ),
+                hit(
+                    "Bistro",
+                    "51.2280",
+                    7,
+                    ("amenity", "restaurant"),
+                    "https://www.halle.example/",
+                ),
+            ],
             "K20, Düsseldorf" => vec![k20],
             "K21, Düsseldorf" => vec![k21],
             "Kunstsammlung, Düsseldorf" => vec![
@@ -264,6 +281,13 @@ async fn a_shorter_name_needs_something_that_agrees() {
     assert_eq!(look("bare", "K20", "", "").await, None);
     // Two museums share the website, and the car park has the very name.
     assert_eq!(look("either", "Kunstsammlung", "", web).await, None);
+
+    // The name is not on the map, but the address and the website are.
+    let (at, site) = ("Johannisberg 40", "https://halle.example/programm");
+    let hall = look("saal", "Großer Saal", at, site).await;
+    assert_eq!(hall.as_deref(), Some("way/6"));
+    assert_eq!(look("other", "Großer Saal", at, web).await, None);
+    assert_eq!(look("mute", "Großer Saal", at, "").await, None);
 
     // Once a venue has houses, they have the entry and it has none.
     let whole = look("whole", "K20", there, web).await;

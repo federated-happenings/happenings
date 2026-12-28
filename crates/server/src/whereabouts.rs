@@ -214,6 +214,13 @@ pub async fn find(app: &App, id: &str) -> anyhow::Result<()> {
                 break;
             }
         }
+        if found.is_none() && at_address && site.is_some() {
+            // The map may have another name, and only the stop in front has ours.
+            let mut houses = geocode::houses(app, &address, &city).await;
+            houses.retain(|p| is_there(p) && p.is_cultural && !p.name.is_empty());
+            houses.retain(|p| has_site(p, site));
+            found = the_only(houses);
+        }
         if let Some(p) = found {
             (w.osm_id, w.wikidata_id, hours) = (p.osm_id, p.wikidata_id, p.hours);
         }
@@ -237,20 +244,30 @@ fn which(
     if let Some(p) = houses.iter().find(|p| matching::is_named(&p.name, name)) {
         return Some(p.clone());
     }
+    let could = houses.into_iter().filter(|p| {
+        p.is_cultural
+            && (at_address || has_site(p, site))
+            && matching::is_short_for(name, &p.name, city)
+    });
+    the_only(could)
+}
+
+/// "Kunstsammlung" could be K20 or K21: then it is neither.
+fn the_only(houses: impl IntoIterator<Item = geocode::Place>) -> Option<geocode::Place> {
+    let mut houses = houses.into_iter();
+    let first = houses.next()?;
+    houses.all(|p| p.name == first.name).then_some(first)
+}
+
+/// Whether the map names the same website. A page where everybody has one says nothing.
+fn has_site(p: &geocode::Place, site: Option<&str>) -> bool {
     let host = |url: &str| {
         let url = Url::parse(url).ok()?;
-        // Everybody has a page there.
         let own = !profile::is_at(&url, &profile::PLACES);
         own.then(|| profile::host(&url).to_owned())
     };
-    let site = site.and_then(host);
-    let mut could = houses.into_iter().filter(|p| {
-        let same_site = site.is_some() && p.website.as_deref().and_then(host) == site;
-        p.is_cultural && (at_address || same_site) && matching::is_short_for(name, &p.name, city)
-    });
-    let first = could.next()?;
-    // "Kunstsammlung" could be K20 or K21.
-    could.all(|p| p.name == first.name).then_some(first)
+    let ours = site.and_then(host);
+    ours.is_some() && p.website.as_deref().and_then(host) == ours
 }
 
 /// The address on the page itself, or behind "Kontakt" or "Impressum".
