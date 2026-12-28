@@ -1,0 +1,32 @@
+[package]
+name = "happenings-output-activitypub"
+description = "Brings the events of an index into the Fediverse"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+happenings-core.workspace = true
+happenings-network.workspace = true
+happenings-outlet.workspace = true
+happenings-poster.workspace = true
+anyhow.workspace = true
+axum.workspace = true
+base64.workspace = true
+chrono.workspace = true
+chrono-tz.workspace = true
+futures.workspace = true
+rand_core.workspace = true
+reqwest.workspace = true
+ring.workspace = true
+rsa.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+sqlx.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+url.workspace = true

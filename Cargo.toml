@@ -12,6 +12,8 @@ members = [
     "crates/extract-jsonld",
     "crates/extract-recipe",
     "crates/extract-llm",
+    "crates/outlet",
+    "crates/output-activitypub",
     "crates/output-ical",
     "crates/output-imip",
     "crates/server",
@@ -36,6 +38,8 @@ happenings-extract-ical = { path = "crates/extract-ical" }
 happenings-extract-jsonld = { path = "crates/extract-jsonld" }
 happenings-extract-llm = { path = "crates/extract-llm" }
 happenings-extract-recipe = { path = "crates/extract-recipe" }
+happenings-outlet = { path = "crates/outlet" }
+happenings-output-activitypub = { path = "crates/output-activitypub" }
 happenings-output-ical = { path = "crates/output-ical" }
 happenings-output-imip = { path = "crates/output-imip" }
 
@@ -53,11 +57,15 @@ futures = "0.3"
 image = { version = "0.25", default-features = false, features = ["gif", "jpeg", "png", "webp"] }
 lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "tokio1-rustls-tls"] }
 mail-parser = "0.10"
+rand_core = { version = "0.6", features = ["getrandom"] }
 regex = "1"
 reqwest = { version = "0.12", default-features = false, features = ["charset", "gzip", "json", "rustls-tls"] }
 ring = "0.17"
 resvg = { version = "0.45", default-features = false }
 rrule = "0.14"
+# Only makes keys and reads those of others. Signing is left to ring, which takes the same
+# time for every key (RUSTSEC-2023-0071).
+rsa = { version = "0.9", features = ["sha2"] }
 rust-embed = "8"
 scraper = "0.23"
 serde = { version = "1", features = ["derive"] }
@@ -79,6 +87,10 @@ url = "2"
 wasmi = { version = "2", default-features = false, features = ["portable-dispatch", "stable", "std", "validate"] }
 wat = "1"
 webpki-roots = "1"
+
+# Making an RSA key takes minutes without.
+[profile.dev.package.num-bigint-dig]
+opt-level = 3
 
 [profile.release]
 lto = "thin"

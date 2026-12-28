@@ -514,6 +514,7 @@ async fn through_an_index_without_an_open_port() {
         url: "http://index.test".into(),
         tz: chrono_tz::Europe::Berlin,
         quota: 1000,
+        outlets: Vec::new(),
     };
     let router = happenings_index::router(shelf.clone(), settings);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -618,6 +619,28 @@ async fn through_an_index_without_an_open_port() {
     post(&tal, "/netzwerk/teilen", &format!("name=Tal&index={index}")).await;
     again(false).await;
     assert!(berg.store.upcoming(Utc::now()).await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn the_fediverse_needs_an_own_yes() {
+    let home = app(|_| {}).await;
+    let networks = || async {
+        let me = network::identity(&home).await.unwrap();
+        let said = network::hello(&home, &me).await.unwrap();
+        match said.open(&me.key()).unwrap().body {
+            happenings_network::Body::Instance { networks, .. } => networks,
+            other => panic!("{other:?}"),
+        }
+    };
+    assert!(networks().await.is_empty(), "off by default");
+    post(&home, "/netzwerk/teilen", "share=1").await;
+    assert!(networks().await.is_empty(), "sharing alone is not enough");
+    post(&home, "/netzwerk/teilen", "share=1&fediverse=1").await;
+    assert_eq!(networks().await, ["activitypub"]);
+    let page = open(&home, "/netzwerk").await.body;
+    assert!(page.contains(r#"name="fediverse" value="1" checked"#));
+    post(&home, "/netzwerk/teilen", "fediverse=1").await;
+    assert!(networks().await.is_empty(), "nothing shared, nothing shown");
 }
 
 #[tokio::test]
@@ -1764,6 +1787,7 @@ async fn open_index() -> String {
         url: "http://index.test".into(),
         tz: chrono_tz::Europe::Berlin,
         quota: 1000,
+        outlets: Vec::new(),
     };
     let router = happenings_index::router(shelf, settings);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

@@ -1150,10 +1150,14 @@ dependencies = [
  "axum",
  "chrono",
  "chrono-tz",
+ "futures",
  "happenings-core",
  "happenings-network",
+ "happenings-outlet",
+ "happenings-output-activitypub",
  "happenings-output-ical",
  "happenings-poster",
+ "reqwest",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -1173,6 +1177,46 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.24",
+]
+
+[[package]]
+name = "happenings-outlet"
+version = "0.17.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "chrono",
+ "futures",
+ "happenings-core",
+ "happenings-network",
+]
+
+[[package]]
+name = "happenings-output-activitypub"
+version = "0.17.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "base64 0.22.1",
+ "chrono",
+ "chrono-tz",
+ "futures",
+ "happenings-core",
+ "happenings-network",
+ "happenings-outlet",
+ "happenings-poster",
+ "rand_core 0.6.4",
+ "reqwest",
+ "ring",
+ "rsa",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "sqlx",
+ "thiserror 2.0.24",
+ "tokio",
+ "tracing",
+ "url",
 ]
 
 [[package]]
@@ -1256,6 +1300,8 @@ dependencies = [
  "happenings-extract-recipe",
  "happenings-index",
  "happenings-network",
+ "happenings-outlet",
+ "happenings-output-activitypub",
  "happenings-output-ical",
  "happenings-output-imip",
  "happenings-plugin-api",
@@ -2615,6 +2661,7 @@ dependencies = [
  "pkcs1",
  "pkcs8",
  "rand_core 0.6.4",
+ "sha2 0.10.9",
  "signature",
  "spki",
  "subtle",

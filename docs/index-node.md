@@ -38,8 +38,17 @@ Instances also ask once a day which venues there are in their rough area and wha
 
 Every event on the index has a page that anybody can open, with a preview picture for messengers. That is what people share from their instance. The address in the previews is `INDEX_DOMAIN`; outside this setup set `HAPPENINGS_PUBLIC_URL`.
 
+## The Fediverse
+
+With `INDEX_FEDIVERSE=true` every venue gets an account that people follow from Mastodon, GoToSocial or Gancio, for example `@hof_12@index.example.org` ([ADR 0049](adr/0049-activitypub-in-a-module.md)). Only venues whose instance agrees: *Einstellungen → Netzwerk → Auch im Fediverse zeigen*. The names stand on the page of the instance in the index.
+
+- **Mastodon and others:** search for the name, follow.
+- **Gancio:** *Admin → Federation → Add trusted node*, enter the name, then follow it there.
+
+Think about the domain first. Accounts cannot move, and what other servers have copied cannot be fetched back with certainty. A new event is told within a minute or two, at most five a day for each venue.
+
 ## Look after it
 
-- **Backup:** `docker compose exec` is not needed; the volume `index` holds one file. If it is lost, instances only deliver again what changes, so keep a copy: `docker run --rm -v index_index:/data -v "$PWD":/backup alpine cp /data/index.db /backup/`.
+- **Backup:** `docker compose exec` is not needed; the volume `index` holds everything: `index.db`, and with the Fediverse `activitypub.db` with the key and all followers. If they are lost, instances only deliver again what changes and nobody follows any more, so keep a copy: `docker compose stop index && docker run --rm -v index_index:/data -v "$PWD":/backup alpine sh -c 'cp /data/*.db* /backup/' && docker compose start index`.
 - **Update:** `git pull && docker compose up -d --build`.
 - **Legal:** a public index publishes announcements by others. Put an imprint and a privacy notice on it, and answer requests from artists and venues to be removed. Blocking an instance deletes everything it delivered.

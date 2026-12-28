@@ -81,8 +81,7 @@ async fn say(
 ) -> Result<(), SyncError> {
     let me = network::identity(app).await?;
     // An instance that shares nothing is new to the index: say who is calling.
-    let name = network::name(app).await?;
-    let hello = me.sign("instance", Utc::now(), Body::Instance { name });
+    let hello = network::hello(app, &me).await?;
     let records = vec![hello, me.sign(id, at, body)];
     let receipt = publish::send(app, index, me.key(), records).await?;
     let state = &receipt.state;

@@ -10,6 +10,7 @@ rust-version.workspace = true
 [dependencies]
 happenings-core.workspace = true
 happenings-network.workspace = true
+happenings-outlet.workspace = true
 happenings-output-ical.workspace = true
 happenings-poster.workspace = true
 anyhow.workspace = true
@@ -17,6 +18,7 @@ askama.workspace = true
 axum.workspace = true
 chrono.workspace = true
 chrono-tz.workspace = true
+futures.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
@@ -25,4 +27,6 @@ tokio.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
+happenings-output-activitypub.workspace = true
+reqwest.workspace = true
 tower.workspace = true

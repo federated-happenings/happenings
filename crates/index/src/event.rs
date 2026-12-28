@@ -1,10 +1,10 @@
 //! A single event for people who have no Happenings: the page behind a shared link, its
 //! picture and its calendar entry (ADR 0020).
 
-use crate::{page, App, Result};
+use crate::{outlets, page, App, Inner, Result};
 use askama::Template;
 use axum::extract::{Path, Query, State};
-use axum::http::{header, StatusCode};
+use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Redirect, Response};
 use chrono::{Duration, Utc};
 use happenings_core::look::{self, Theme};
@@ -14,16 +14,16 @@ use happenings_output_ical::{calendar, Item};
 use happenings_poster::{words, Format, Poster};
 use serde::Deserialize;
 
-struct Found {
-    author: String,
+pub(crate) struct Found {
+    pub author: String,
     /// The author's name.
     from: String,
-    event: EventCandidate,
-    venue: Venue,
+    pub event: EventCandidate,
+    pub venue: Venue,
     poster: Poster,
 }
 
-async fn find(app: &App, key: &str, id: &str) -> Result<Option<Found>> {
+pub(crate) async fn find(app: &Inner, key: &str, id: &str) -> Result<Option<Found>> {
     let Some(author) = app.store.author(key).await?.filter(|a| a.state == "open") else {
         return Ok(None);
     };
@@ -116,16 +116,23 @@ struct EventPage {
     from: String,
 }
 
-/// `/i/<key>/e/<id>`, and with `.png` or `.ics` its picture and calendar entry.
+/// `/i/<key>/e/<id>`, and with `.png` or `.ics` its picture and calendar entry. Servers of
+/// other networks find the event itself here.
 pub async fn show(
     State(app): State<App>,
     Path((key, file)): Path<(String, String)>,
     Query(q): Query<Picture>,
+    headers: HeaderMap,
 ) -> Result<Response> {
     let (id, kind) = match file.rsplit_once('.') {
         Some((id, k @ ("png" | "ics"))) => (id, k),
         _ => (file.as_str(), ""),
     };
+    if kind.is_empty() {
+        if let Some(answer) = outlets::event(&app, &key, id, &headers).await? {
+            return Ok(outlets::varies(answer));
+        }
+    }
     let Some(found) = find(&app, &key, id).await? else {
         return Ok(gone(kind));
     };
@@ -199,7 +206,7 @@ fn html(app: &App, f: Found, id: &str) -> Result<Response> {
     // For people who got the link. Search engines should find the venue, not us.
     let headers = response.headers_mut();
     headers.insert("x-robots-tag", header::HeaderValue::from_static("noindex"));
-    Ok(response)
+    Ok(outlets::varies(response))
 }
 
 #[derive(Debug, Default, Deserialize)]

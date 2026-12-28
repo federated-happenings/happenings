@@ -14,6 +14,7 @@ services:
       HAPPENINGS_PUBLIC_URL: https://${INDEX_DOMAIN}
       HAPPENINGS_ADMIN_TOKEN: ${INDEX_TOKEN:?set INDEX_TOKEN in .env}
       HAPPENINGS_INDEX_OPEN: ${INDEX_OPEN:-false}
+      HAPPENINGS_FEDIVERSE: ${INDEX_FEDIVERSE:-false}
     volumes: ["index:/data"]
     # Not published: only Caddy talks to it.
     expose: ["4277"]

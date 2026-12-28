@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}{{ name }}{% endblock %}
+{% block main %}
+<h1 class="m">{{ name }}</h1>
+<p class="lead">Inoffizieller Kalender, automatisch gelesen von {{ from }}. Der Ort selbst schreibt hier nicht.</p>
+{% if !addresses.is_empty() %}<h2>Folgen</h2>
+<p class="p" style="margin-bottom:12px">Such in deiner App nach dieser Adresse, zum Beispiel in Mastodon. Neue Events stehen dann in deiner Timeline. In Gancio trägst du sie als vertrauenswürdige Instanz ein.</p>
+{% for a in addresses %}<div class="copy" style="grid-template-columns:1fr;margin-bottom:8px"><input readonly value="{{ a }}" aria-label="Adresse des Kalenders"></div>{% endfor %}{% endif %}
+<h2>Was ansteht</h2>
+{% if events.is_empty() %}<p class="p">Gerade nichts.</p>{% endif %}
+<div class="tight">{% for e in events %}<a class="row" href="{{ e.href }}"><div><b>{{ e.title }}</b><small>{{ e.when }}</small></div></a>{% endfor %}</div>
+{% if let Some(url) = website %}<p class="sm" style="margin-top:32px"><a href="{{ url }}" rel="noopener noreferrer">Website von {{ name }}</a></p>{% endif %}
+{% endblock %}

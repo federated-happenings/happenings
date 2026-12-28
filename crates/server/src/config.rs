@@ -32,6 +32,9 @@ pub struct Config {
     pub demo_venues: Vec<String>,
     /// Starting values for the network page.
     pub share: bool,
+    /// An instance: starting value, our venues may appear in the Fediverse. An index: offers
+    /// that (ADR 0049).
+    pub fediverse: bool,
     pub name: Option<String>,
     /// Index node that hands our events on.
     pub index: Option<String>,
@@ -137,6 +140,7 @@ impl Config {
             demo: flag("DEMO") || !list("DEMO_VENUES").is_empty(),
             demo_venues: list("DEMO_VENUES"),
             share: flag("SHARE"),
+            fediverse: flag("FEDIVERSE"),
             name: var("NAME"),
             index: var("INDEX"),
             index_open: flag("INDEX_OPEN"),
@@ -206,6 +210,7 @@ impl Config {
             demo: false,
             demo_venues: Vec::new(),
             share: false,
+            fediverse: false,
             name: None,
             index: None,
             index_open: false,

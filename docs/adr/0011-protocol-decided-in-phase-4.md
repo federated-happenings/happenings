@@ -1,6 +1,6 @@
 # 11. Network protocol is decided in phase 4
 
-- Status: proposed
+- Status: superseded by [ADR 0049](0049-activitypub-in-a-module.md)
 - Date: 2026-12-15
 
 ## Context

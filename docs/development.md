@@ -7,7 +7,8 @@ crates/network         signed records instances exchange. No I/O.
 crates/index           index node: store, HTTP, its page. `happenings index`
 crates/poster          events as pictures, German words and dates
 crates/store           all SQL; events.rs holds the matching stage
-crates/output-*        calendars and invitations
+crates/output-*        calendars, invitations, the Fediverse
+crates/outlet          what an index and a module for another network ask of each other
 crates/server/src
   recipes.rs           asks the model for a recipe and tries it out
   reader.rs            web address → candidates (recipe, feed, page, event pages)
@@ -56,6 +57,8 @@ In debug builds static files are read from disk: reload to see a change in CSS o
 ## Adding things
 
 **A category.** Add the variant with its paper in `core/src/model.rs`. The compiler then asks for a word and a pictogram in `labels.rs`. Words to recognise it by go into `classify.rs`.
+
+**A network events go to.** Implement `Outlet` from `crates/outlet` in a crate `output-<name>`, with its own file for what it has to remember, and add it to `outlets` in `server/src/main.rs`. What is told and when is the index's business (ADR 0049). `index/src/tests_outlets.rs` shows both together.
 
 **A way to read sources.** Implement `Extractor` in its own crate, with fixtures. Call it at the right step in `Reader::read` (cheap and precise first) and give it a name in `labels::extractor`.
 

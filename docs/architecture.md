@@ -21,7 +21,7 @@ One Rust service in Docker: source plugins deliver event candidates, a matching 
 7. **Scoring:** explainable features (artist affinity, genre, followed venue, distance, friends, past answers) plus similarity to events you answered, by a local embedding model (`similar.rs`, [ADR 0046](adr/0046-similar-events.md)).
    Past answers count per kind of event, genre, venue and artist (`core/src/learning.rs`): yes and no strongly, maybe weakly, old ones less. People see what was learned under *Einstellungen, Dein Geschmack* and can turn each point up or down.
    Venues to follow are suggested the same way, by what is on there ([ADR 0033](adr/0033-suggested-venues.md)).
-8. **Outputs:** home page, iCal feeds, invitations via iMIP, later the event network and a Fediverse bridge.
+8. **Outputs:** home page, iCal feeds, invitations via iMIP, accounts in the Fediverse through an index.
 9. **Configuration:** `.env` plus TOML for the instance, settings in the database for each person. The owner signs in with the admin token, others with a personal link ([ADR 0014](adr/0014-profiles-by-link.md)). Shared instances can switch on accounts with roles, passkeys and links by mail ([ADR 0021](adr/0021-accounts-same-program.md)).
 10. **Web UI:** server-rendered components ([ADR 0015](adr/0015-server-rendered-components.md)), designed after [DESIGN.md](../DESIGN.md).
 
@@ -85,7 +85,7 @@ Besides invitations there are reminders (`reminders.rs`): two weeks before an ex
 | --- | --- | --- |
 | Source | Fetches candidates, often via a shared recipe | venue website, university department, Instagram |
 | Enrichment | Attaches annotations, and may name panels that sum them up ([ADR 0045](adr/0045-plugins-name-panels.md)) | SDG check, accessibility, family suitability |
-| Output | Passes events on | invitations, Fediverse bridge, Home Assistant sensor |
+| Output | Passes events on | invitations, Fediverse, Home Assistant sensor |
 
 Pipeline: source → extraction → matching → enrichment → scoring → output.
 
@@ -123,4 +123,4 @@ Record types: **event**, **observation**, **annotation**, **recipe**, **RSVP**. 
 
 Visibility levels: public (in the index), unlisted (link only), circle (members only, never indexed), private (own instance). Public school events are found via topic-and-area subscriptions; internal ones live in circles.
 
-Protocol: AT Protocol (with `community.lexicon.calendar.*`) or ActivityPub (with FEP-8a8e), decided by a prototype. See [ADR 0011](adr/0011-protocol-decided-in-phase-4.md).
+Instances and indexes exchange signed records ([ADR 0016](adr/0016-signed-records-before-protocol.md)). To others an index can speak ActivityPub with FEP-8a8e: every venue whose instance agrees becomes an account that Mastodon and Gancio can follow. This is an outlet, a module behind the traits in `crates/outlet`; further networks fit in next to it ([ADR 0049](adr/0049-activitypub-in-a-module.md)).

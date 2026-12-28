@@ -64,6 +64,8 @@ All three must pass before a pull request. CI runs the same.
 | `happenings-extract-ical` | iCal/ICS extractor |
 | `happenings-extract-jsonld` | schema.org JSON-LD extractor |
 | `happenings-extract-recipe` | Declarative CSS recipe extractor |
+| `happenings-outlet` | Traits between an index and modules for other networks (ADR 0049) |
+| `happenings-output-activitypub` | Venues as accounts in the Fediverse; keeps its own SQLite file |
 | `happenings-output-ical` | iCal feeds |
 | `happenings-output-imip` | Calendar invitations and reply handling |
 | `happenings-server` | Binary: web UI, scheduler, calendar mail, agents, MCP server and API |

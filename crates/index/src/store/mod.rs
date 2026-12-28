@@ -1,5 +1,9 @@
 //! One SQLite file (ADR 0017). The only place with SQL.
 
+mod calendars;
+
+pub use calendars::{Calendar, Told, PER_DAY};
+
 use chrono::{DateTime, Duration, Utc};
 use happenings_network::{
     artist_id, Area, Body, Neighbour, Passed, Record, Signed, Snapshot, FORMAT,
@@ -17,6 +21,8 @@ const PAGE: usize = 500;
 const VENUES: i64 = 150;
 const PROGRAMME: i64 = 12;
 const MAX_VENUES: usize = 2 * 1024 * 1024;
+/// Networks an author can agree to: more than there will be.
+const MAX_NETWORKS: usize = 10;
 
 #[derive(Debug, Clone, FromRow)]
 pub struct Author {
@@ -198,12 +204,23 @@ impl Store {
                 Body::Gone => month(14),
                 Body::Artist(_) | Body::Instance { .. } => None,
             };
-            if let Body::Instance { name } = &r.body {
+            if let Body::Instance { name, networks } = &r.body {
                 sqlx::query("UPDATE author SET name = ? WHERE key = ?")
                     .bind(name)
                     .bind(&r.author)
                     .execute(&mut *tx)
                     .await?;
+                sqlx::query("DELETE FROM agreed WHERE author = ?")
+                    .bind(&r.author)
+                    .execute(&mut *tx)
+                    .await?;
+                for network in networks.iter().take(MAX_NETWORKS) {
+                    sqlx::query("INSERT OR IGNORE INTO agreed (author, network) VALUES (?, ?)")
+                        .bind(&r.author)
+                        .bind(network)
+                        .execute(&mut *tx)
+                        .await?;
+                }
             }
             sqlx::query(
                 "INSERT OR REPLACE INTO record (author, id, kind, at, ends, venue, artists, lat, lon, payload, sig, target, page)
@@ -490,6 +507,10 @@ impl Store {
     pub async fn tidy(&self) -> Result<()> {
         sqlx::query("DELETE FROM record WHERE ends < ?")
             .bind((Utc::now() - Duration::days(1)).timestamp_millis())
+            .execute(&self.db)
+            .await?;
+        sqlx::query("DELETE FROM told WHERE ends < ?")
+            .bind((Utc::now() - Duration::days(30)).timestamp_millis())
             .execute(&self.db)
             .await?;
         sqlx::query("DELETE FROM author WHERE state = 'waiting' AND seen_at < ?")
