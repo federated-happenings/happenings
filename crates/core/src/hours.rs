@@ -25,6 +25,8 @@ struct Rule {
     holidays: bool,
     /// Empty: closed.
     spans: Vec<Span>,
+    /// After a comma: adds to what was said before instead of replacing it.
+    adds: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -42,7 +44,8 @@ pub struct Day {
 impl Hours {
     pub fn parse(text: &str) -> Option<Hours> {
         let rules = text.split(';').map(str::trim).filter(|r| !r.is_empty());
-        let rules: Vec<Rule> = rules.map(rule).collect::<Option<_>>()?;
+        let rules: Vec<Vec<Rule>> = rules.map(chain).collect::<Option<_>>()?;
+        let rules = rules.concat();
         rules
             .iter()
             .any(|r| !r.spans.is_empty())
@@ -53,20 +56,61 @@ impl Hours {
     pub fn on(&self, day: NaiveDate, german: bool) -> Day {
         let holiday = german && is_holiday(day);
         let weekday = day.weekday().num_days_from_monday() as usize;
-        let on = |r: &&Rule| r.dates.is_empty() || r.dates.iter().any(|d| within(*d, day));
-        let last = |fits: &dyn Fn(&Rule) -> bool| self.0.iter().rfind(|r| on(r) && fits(r));
-        // Said of this very day or of holidays: then it is sure.
-        let said = last(&|r| {
-            let few =
-                !r.dates.is_empty() && r.dates.iter().all(|(a, b)| a.0 == b.0 && b.1 - a.1 < 7);
-            few && r.days[weekday] || holiday && r.holidays
-        });
-        let rule = said.or_else(|| last(&|r| r.days[weekday]));
+        let spans = |fits: &dyn Fn(&Rule) -> bool| {
+            let mut open: Option<Vec<Span>> = None;
+            for r in self.0.iter().filter(|r| r.covers(day) && fits(r)) {
+                match &mut open {
+                    Some(before) if r.adds => before.extend(&r.spans),
+                    _ => open = Some(r.spans.clone()),
+                }
+            }
+            open.map(joined)
+        };
+        // Said of this very day: then it is sure.
+        if let Some(open) = spans(&|r| r.is_dated() && r.days[weekday]) {
+            return Day {
+                open,
+                doubtful: false,
+            };
+        }
+        if let Some(open) = spans(&|r| holiday && r.holidays) {
+            // Many open late on these two, even if they have hours for holidays.
+            let late = [(1, 1), (12, 25)].contains(&(day.month(), day.day()));
+            return Day {
+                doubtful: late && !open.is_empty(),
+                open,
+            };
+        }
         Day {
-            open: rule.map(|r| r.spans.clone()).unwrap_or_default(),
-            doubtful: said.is_none() && is_special(day, german),
+            open: spans(&|r| r.days[weekday]).unwrap_or_default(),
+            doubtful: is_special(day, german),
         }
     }
+}
+
+impl Rule {
+    fn covers(&self, day: NaiveDate) -> bool {
+        self.dates.is_empty() || self.dates.iter().any(|d| within(*d, day))
+    }
+
+    /// About a few days, not a season.
+    fn is_dated(&self) -> bool {
+        let few = |(a, b): &(Date, Date)| a.0 == b.0 && b.1 - a.1 < 7;
+        !self.dates.is_empty() && self.dates.iter().all(few)
+    }
+}
+
+/// In order, and one where they overlap.
+fn joined(mut spans: Vec<Span>) -> Vec<Span> {
+    spans.sort_unstable();
+    let mut out: Vec<Span> = Vec::new();
+    for s in spans {
+        match out.last_mut() {
+            Some(last) if s.0 <= last.1 => last.1 = last.1.max(s.1),
+            _ => out.push(s),
+        }
+    }
+    out
 }
 
 fn within((from, until): (Date, Date), day: NaiveDate) -> bool {
@@ -168,12 +212,27 @@ impl Rest<'_> {
     }
 }
 
-fn rule(text: &str) -> Option<Rule> {
+/// Rules with commas between them: `Tu,We 10:00-18:00, Th 10:00-20:00`.
+fn chain(text: &str) -> Option<Vec<Rule>> {
+    let text = if text == "24/7" { "00:00-24:00" } else { text };
     let mut rest = Rest(text);
-    if text == "24/7" {
-        rest.0 = "00:00-24:00";
+    let mut rules = vec![rule(&mut rest)?];
+    rest.space();
+    while rest.eat(",") {
+        rest.space();
+        let next = rule(&mut rest)?;
+        // Does the season count for this one, too?
+        if next.dates.is_empty() && !rules[0].dates.is_empty() {
+            return None;
+        }
+        rules.push(Rule { adds: true, ..next });
+        rest.space();
     }
-    let dates = dates(&mut rest)?;
+    rest.0.is_empty().then_some(rules)
+}
+
+fn rule(rest: &mut Rest) -> Option<Rule> {
+    let dates = dates(rest)?;
     if !dates.is_empty() {
         rest.eat(":");
     }
@@ -219,18 +278,20 @@ fn rule(text: &str) -> Option<Rule> {
                 return None;
             }
             spans.push((from, until));
-            if !rest.eat(",") {
-                break;
+            // Another time of the same days, or another rule?
+            let more = rest.0.strip_prefix(',').map(str::trim_start);
+            match more.filter(|m| m.starts_with(|c: char| c.is_ascii_digit())) {
+                Some(more) => rest.0 = more,
+                None => break,
             }
-            rest.space();
         }
     }
-    spans.sort_unstable();
-    rest.0.trim().is_empty().then_some(Rule {
+    Some(Rule {
         dates,
         days,
         holidays,
         spans,
+        adds: false,
     })
 }
 
@@ -323,6 +384,31 @@ mod tests {
     }
 
     #[test]
+    fn a_comma_adds_a_rule() {
+        // As at Museum Folkwang.
+        let text = "Tu,We,Sa,Su 10:00-18:00, Th,Fr 10:00-20:00";
+        assert_eq!(open(text, "2026-06-09"), [(600, SIX)]);
+        assert_eq!(open(text, "2026-06-11"), [(600, 20 * 60)]);
+        assert_eq!(open(text, "2026-06-08"), []);
+        let text = "Tu-Su 10:00-18:00, Th 10:00-20:00, Sa 20:00-22:00";
+        assert_eq!(open(text, "2026-06-11"), [(600, 20 * 60)]);
+        assert_eq!(open(text, "2026-06-13"), [(600, SIX), (1200, 1320)]);
+    }
+
+    #[test]
+    fn new_year_is_not_like_other_holidays() {
+        let h = Hours::parse("Tu-Su,PH 11:00-18:00").unwrap();
+        assert!(h.on(day("2027-01-01"), true).doubtful);
+        assert!(h.on(day("2026-12-25"), true).doubtful);
+        assert!(!h.on(day("2026-12-26"), true).doubtful);
+        let h = Hours::parse("Tu-Su 11:00-18:00; PH off").unwrap();
+        assert!(!h.on(day("2027-01-01"), true).doubtful);
+        let h = Hours::parse("Tu-Su,PH 11:00-18:00; Jan 01 14:00-18:00").unwrap();
+        let it = h.on(day("2027-01-01"), true);
+        assert_eq!((it.open, it.doubtful), (vec![(840, SIX)], false));
+    }
+
+    #[test]
     fn holidays_nobody_speaks_of_are_doubtful() {
         let h = Hours::parse("Tu-Su 11:00-18:00").unwrap();
         // Easter Monday, Good Friday, Corpus Christi, Christmas Eve, any Tuesday.
@@ -355,7 +441,8 @@ mod tests {
             "SH 10:00-12:00",
             "Fr 22:00-05:00",
             "Tu-Su 11:00-18:00 || \"nach Vereinbarung\"",
-            "Tu-Su 11:00-18:00, Mo 10:00-12:00",
+            "Mar-Oct Tu-Su 11:00-18:00, Mo 10:00-12:00",
+            "Tu-Su 11:00-18:00, nach Vereinbarung",
             "2026 Dec 24 off; 10:00-12:00",
             "Mar 15-Oct 10:00-12:00",
             "Dec 24-10 off; 10:00-12:00",

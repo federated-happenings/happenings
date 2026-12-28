@@ -33,6 +33,9 @@ struct Hit {
     /// The main tag, as `amenity`.
     #[serde(default)]
     category: String,
+    /// Its value, as `theatre`.
+    #[serde(default, rename = "type")]
+    kind: String,
     #[serde(default)]
     extratags: Option<HashMap<String, String>>,
 }
@@ -58,6 +61,8 @@ pub struct Place {
     pub hours: Option<String>,
     /// Something people go into, rather than a street, a stop or a town of that name.
     pub is_house: bool,
+    /// The map says that people go there for culture.
+    pub is_cultural: bool,
 }
 
 /// Main tags of what is no house. Stops are often called like the theatre behind them.
@@ -69,6 +74,50 @@ const OUTSIDE: [&str; 7] = [
     "public_transport",
     "railway",
     "waterway",
+];
+
+/// Amenities that are no house either, although a car park is called like the hall above it.
+const NO_HOUSE: [&str; 21] = [
+    "atm",
+    "bench",
+    "bicycle_parking",
+    "bicycle_rental",
+    "bus_station",
+    "car_rental",
+    "car_sharing",
+    "charging_station",
+    "clock",
+    "ferry_terminal",
+    "fountain",
+    "fuel",
+    "motorcycle_parking",
+    "parking",
+    "parking_entrance",
+    "parking_space",
+    "post_box",
+    "recycling",
+    "taxi",
+    "toilets",
+    "vending_machine",
+];
+
+/// Values of the main tag of houses with a programme.
+const CULTURAL: [&str; 15] = [
+    "arts_centre",
+    "cinema",
+    "community_centre",
+    "concert_hall",
+    "conference_centre",
+    "events_venue",
+    "exhibition_centre",
+    "gallery",
+    "library",
+    "museum",
+    "music_venue",
+    "nightclub",
+    "planetarium",
+    "social_centre",
+    "theatre",
 ];
 
 impl Hit {
@@ -112,7 +161,9 @@ impl Hit {
                 .get("opening_hours")
                 .filter(|h| h.len() <= 300)
                 .cloned(),
-            is_house: !OUTSIDE.contains(&self.category.as_str()),
+            is_house: !OUTSIDE.contains(&self.category.as_str())
+                && !NO_HOUSE.contains(&self.kind.as_str()),
+            is_cultural: CULTURAL.contains(&self.kind.as_str()),
         })
     }
 }

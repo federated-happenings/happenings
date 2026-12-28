@@ -3,7 +3,7 @@
 //! People give a website, tours and organisers give a name and a city. The rest stands in the
 //! imprint, and the map knows the district and the country. What people entered always wins.
 
-use crate::{geocode, reader, App};
+use crate::{geocode, profile, reader, App};
 use chrono::Utc;
 use happenings_core::address::{self, Address};
 use happenings_core::geo::{distance_km, Point};
@@ -110,6 +110,13 @@ pub async fn find(app: &App, id: &str) -> anyhow::Result<()> {
         app.store.set_whereabouts(id, &w).await?;
         return Ok(());
     }
+    // A museum with several houses is none of them, and each has hours of its own.
+    let all = app.store.venues().await?;
+    let is_whole = all.iter().any(|h| h.part_of.as_deref() == Some(id));
+    if is_whole {
+        app.store.forget_identity(id).await?;
+        v.osm_id = None;
+    }
     if let Some(there) = &v.osm_id {
         match geocode::entry(app, there).await {
             Some(Some(p)) => app.store.set_hours(id, p.hours.as_deref()).await?,
@@ -155,7 +162,7 @@ pub async fn find(app: &App, id: &str) -> anyhow::Result<()> {
             .is_none_or(|known| distance_km(known, p.at) <= SAME_PLACE_KM)
     };
     if let Some(p) = geocode::look(app, &what).await.filter(near) {
-        let itself = matching::similarity(&p.name, &v.name) >= 0.85;
+        let itself = matching::is_named(&p.name, &v.name);
         if address.is_empty() && itself {
             w.address = p.street;
             w.address_source = "OpenStreetMap".into();
@@ -166,7 +173,7 @@ pub async fn find(app: &App, id: &str) -> anyhow::Result<()> {
         }
         (w.region, w.state, w.country) = (p.region, p.state, p.country);
         w.at = Some(p.at);
-        if itself && p.is_house {
+        if itself && p.is_house && !is_whole {
             (w.osm_id, w.wikidata_id, hours) = (p.osm_id, p.wikidata_id, p.hours);
         }
     } else if let Some(at) = v.point() {
@@ -178,7 +185,7 @@ pub async fn find(app: &App, id: &str) -> anyhow::Result<()> {
         }
     }
     let city = either(&city, &w.city);
-    if v.osm_id.is_none() && w.osm_id.is_none() && !city.is_empty() {
+    if v.osm_id.is_none() && w.osm_id.is_none() && !city.is_empty() && !is_whole {
         // An address leads to a building, which seldom has the name.
         let known = v.point().or(w.at);
         let within = if address.is_empty() {
@@ -186,14 +193,28 @@ pub async fn find(app: &App, id: &str) -> anyhow::Result<()> {
         } else {
             SAME_HOUSE_KM
         };
-        let is_it = |p: &geocode::Place| {
-            let there = known.map_or(same_city(&city, &p.city), |k| {
+        let is_there = |p: &geocode::Place| {
+            known.map_or(same_city(&city, &p.city), |k| {
                 distance_km(k, p.at) <= within
-            });
-            there && matching::similarity(&p.name, &v.name) >= 0.85
+            })
         };
-        let houses = geocode::houses(app, &v.name, &city).await;
-        if let Some(p) = houses.into_iter().find(is_it) {
+        let whole = all.iter().find(|h| Some(&h.id) == v.part_of.as_ref());
+        let site = v.url.as_deref().or(whole.and_then(|h| h.url.as_deref()));
+        let at_address = !address.is_empty() && known.is_some();
+        // People add the city, the map seldom does.
+        let mut names = vec![v.name.clone(), matching::without_city(&v.name, &city)];
+        names.retain(|n| !n.is_empty());
+        names.dedup();
+        let mut found = None;
+        for name in names {
+            let mut houses = geocode::houses(app, &name, &city).await;
+            houses.retain(is_there);
+            found = which(houses, &v.name, &city, site, at_address);
+            if found.is_some() {
+                break;
+            }
+        }
+        if let Some(p) = found {
             (w.osm_id, w.wikidata_id, hours) = (p.osm_id, p.wikidata_id, p.hours);
         }
     }
@@ -202,6 +223,34 @@ pub async fn find(app: &App, id: &str) -> anyhow::Result<()> {
     }
     app.store.set_whereabouts(id, &w).await?;
     Ok(())
+}
+
+/// The entry that is this house. A longer name on the map is enough only for a place for culture
+/// and if something else agrees: the address or the website.
+fn which(
+    houses: Vec<geocode::Place>,
+    name: &str,
+    city: &str,
+    site: Option<&str>,
+    at_address: bool,
+) -> Option<geocode::Place> {
+    if let Some(p) = houses.iter().find(|p| matching::is_named(&p.name, name)) {
+        return Some(p.clone());
+    }
+    let host = |url: &str| {
+        let url = Url::parse(url).ok()?;
+        // Everybody has a page there.
+        let own = !profile::is_at(&url, &profile::PLACES);
+        own.then(|| profile::host(&url).to_owned())
+    };
+    let site = site.and_then(host);
+    let mut could = houses.into_iter().filter(|p| {
+        let same_site = site.is_some() && p.website.as_deref().and_then(host) == site;
+        p.is_cultural && (at_address || same_site) && matching::is_short_for(name, &p.name, city)
+    });
+    let first = could.next()?;
+    // "Kunstsammlung" could be K20 or K21.
+    could.all(|p| p.name == first.name).then_some(first)
 }
 
 /// The address on the page itself, or behind "Kontakt" or "Impressum".

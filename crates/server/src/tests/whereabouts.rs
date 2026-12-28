@@ -196,6 +196,89 @@ async fn the_map_knows_a_house_under_any_name() {
 }
 
 #[tokio::test]
+async fn a_shorter_name_needs_something_that_agrees() {
+    let find = |axum::extract::Query(q): axum::extract::Query<HashMap<String, String>>| async move {
+        let hit = |name: &str, lat: &str, id: u64, tag: (&str, &str), site: &str| {
+            serde_json::json!({
+                "lat": lat, "lon": "6.77", "name": name, "osm_type": "way", "osm_id": id,
+                "category": tag.0, "type": tag.1, "extratags": {"website": site},
+                "address": {"city": "Düsseldorf", "country": "Deutschland"}})
+        };
+        let museum = ("tourism", "museum");
+        let site = "https://www.sammlung.example/besuch";
+        let k20 = hit("K20 - Kunstsammlung NRW", "51.2279", 20, museum, site);
+        let k21 = hit("K21 - Kunstsammlung NRW", "51.2170", 21, museum, site);
+        let hits = match q["q"].as_str() {
+            "Grabbeplatz 5, Düsseldorf" => vec![hit("", "51.2280", 1, ("building", "yes"), "")],
+            "K20, Düsseldorf" => vec![k20],
+            "K21, Düsseldorf" => vec![k21],
+            "Kunstsammlung, Düsseldorf" => vec![
+                hit("Kunstsammlung", "51.2280", 2, ("amenity", "parking"), ""),
+                k20,
+                k21,
+            ],
+            "Halle, Düsseldorf" => vec![
+                hit("Halle am Platz", "51.2280", 3, ("amenity", "cafe"), ""),
+                hit(
+                    "Halle für Kunst",
+                    "51.2281",
+                    4,
+                    ("amenity", "arts_centre"),
+                    "",
+                ),
+            ],
+            _ => Vec::new(),
+        };
+        axum::Json(hits)
+    };
+    let site = Router::new().route("/search", get(find));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let map = format!("http://{}/search", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, site).await.unwrap() });
+    let app = app(|c| c.geocoder_url = map).await;
+    let there = "Grabbeplatz 5";
+    let web = "https://sammlung.example/";
+    let look = |id: &'static str, name: &'static str, address: &'static str, url: &'static str| {
+        let app = &app;
+        async move {
+            let v = Venue {
+                id: id.into(),
+                name: name.into(),
+                address: address.into(),
+                city: "Düsseldorf".into(),
+                url: Some(url.to_owned()).filter(|u| !u.is_empty()),
+                ..Venue::default()
+            };
+            app.store.save_venue(&v).await.unwrap();
+            crate::whereabouts::find(app, id).await.unwrap();
+            app.store.venue(id).await.unwrap().unwrap().osm_id
+        }
+    };
+    let k20 = look("k20", "K20", there, "").await;
+    assert_eq!(k20.as_deref(), Some("way/20"));
+    let hall = look("halle", "Halle Düsseldorf", there, "").await;
+    assert_eq!(hall.as_deref(), Some("way/4"), "not the café");
+    let k21 = look("k21", "K21", "", web).await;
+    assert_eq!(k21.as_deref(), Some("way/21"), "the website says so");
+    assert_eq!(look("far", "K21", there, "").await, None);
+    assert_eq!(look("bare", "K20", "", "").await, None);
+    // Two museums share the website, and the car park has the very name.
+    assert_eq!(look("either", "Kunstsammlung", "", web).await, None);
+
+    // Once a venue has houses, they have the entry and it has none.
+    let whole = look("whole", "K20", there, web).await;
+    assert_eq!(whole.as_deref(), Some("way/20"));
+    app.store.add_house("whole", "k20").await.unwrap();
+    for id in ["whole", "k20"] {
+        crate::whereabouts::find(&app, id).await.unwrap();
+    }
+    let whole = app.store.venue("whole").await.unwrap().unwrap();
+    assert_eq!(whole.osm_id, None);
+    let k20 = app.store.venue("k20").await.unwrap().unwrap();
+    assert_eq!(k20.osm_id.as_deref(), Some("way/20"));
+}
+
+#[tokio::test]
 async fn a_museum_says_whether_it_is_open() {
     let lookup = |axum::extract::Query(q): axum::extract::Query<HashMap<String, String>>| async move {
         // One of them was drawn anew.

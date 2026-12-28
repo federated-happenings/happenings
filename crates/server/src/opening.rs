@@ -26,8 +26,8 @@ impl Opening {
         let local = now.with_timezone(&tz);
         let minute = (local.hour() * 60 + local.minute()) as u16;
         Some(Opening {
-            now: today(&hours, local.date_naive(), minute, german),
-            week: week(&hours, local.date_naive()),
+            now: today(&hours, local.date_naive(), minute, german)?,
+            week: week(&hours, local.date_naive(), german),
             source: format!("https://www.openstreetmap.org/{}", venue.osm_id.as_deref()?),
         })
     }
@@ -45,16 +45,17 @@ fn weekday(day: NaiveDate) -> &'static str {
     WEEKDAYS[day.weekday().num_days_from_monday() as usize]
 }
 
-fn today(hours: &Hours, day: NaiveDate, minute: u16, german: bool) -> String {
+/// `None`: closed for weeks. We ask only because something is on there, so the hours are wrong.
+fn today(hours: &Hours, day: NaiveDate, minute: u16, german: bool) -> Option<String> {
     let it = hours.on(day, german);
     if it.doubtful {
-        return "Heute vielleicht andere Öffnungszeiten".into();
+        return Some("Heute vielleicht andere Öffnungszeiten".into());
     }
     if let Some((_, until)) = it.open.iter().find(|s| s.0 <= minute && minute < s.1) {
-        return format!("Jetzt offen bis {}", clock(*until));
+        return Some(format!("Jetzt offen bis {}", clock(*until)));
     }
     if let Some((from, _)) = it.open.iter().find(|s| s.0 > minute) {
-        return format!("Heute ab {} offen", clock(*from));
+        return Some(format!("Heute ab {} offen", clock(*from)));
     }
     let closed = if it.open.is_empty() {
         "Heute geschlossen"
@@ -75,18 +76,21 @@ fn today(hours: &Hours, day: NaiveDate, minute: u16, german: bool) -> String {
             true => String::new(),
             false => format!(", wieder {when} ab {}", clock(from)),
         })
-    });
-    match next {
-        Some(next) => format!("{closed}{next}"),
-        None => "Zurzeit geschlossen".into(),
-    }
+    })?;
+    Some(format!("{closed}{next}"))
 }
 
-/// The usual hours of this week, days with the same ones together.
-fn week(hours: &Hours, day: NaiveDate) -> String {
+/// The hours of this week, days with the same ones together.
+fn week(hours: &Hours, day: NaiveDate, german: bool) -> String {
     let mut groups: Vec<(Vec<usize>, Vec<Span>)> = Vec::new();
+    let mut doubtful = Vec::new();
     for (i, d) in hours::week(day).into_iter().enumerate() {
-        let open = hours.on(d, false).open;
+        let it = hours.on(d, german);
+        if it.doubtful {
+            doubtful.push(i);
+            continue;
+        }
+        let open = it.open;
         if open.is_empty() {
             continue;
         }
@@ -102,7 +106,11 @@ fn week(hours: &Hours, day: NaiveDate) -> String {
             .collect();
         format!("{} {}", names(days), spans.join(" und "))
     };
-    groups.iter().map(line).collect::<Vec<_>>().join(", ")
+    let mut lines: Vec<String> = groups.iter().map(line).collect();
+    if !lines.is_empty() && !doubtful.is_empty() {
+        lines.push(format!("{} vielleicht anders", names(&doubtful)));
+    }
+    lines.join(", ")
 }
 
 /// "Di, Mi und Fr bis So"
@@ -134,7 +142,7 @@ mod tests {
 
     const USUAL: &str = "Tu-Su 11:00-18:00; Th 11:00-20:30";
 
-    fn at(text: &str, day: &str, hour: u16) -> String {
+    fn at(text: &str, day: &str, hour: u16) -> Option<String> {
         let hours = Hours::parse(text).unwrap();
         today(&hours, day.parse().unwrap(), hour * 60, true)
     }
@@ -155,17 +163,26 @@ mod tests {
             // Christmas Eve is the next day.
             ("2026-12-23", 19, "Schon geschlossen"),
         ] {
-            assert_eq!(at(USUAL, day, hour), words, "{day}");
+            assert_eq!(at(USUAL, day, hour).as_deref(), Some(words), "{day}");
         }
+        // As at Skulpturenpark Waldfrieden, where an exhibition was on until 3 January.
+        let old = "Mar-Oct: Tu-Su,PH 11:00-18:00; Nov-Dec: Fr-Su,PH 11:00-17:00; Jan off; Feb off";
+        assert_eq!(at(old, "2026-12-28", 12), None);
         assert_eq!(
-            at("Apr-Oct 10:00-18:00", "2026-11-10", 12),
-            "Zurzeit geschlossen"
+            at(old, "2026-12-20", 12).as_deref(),
+            Some("Jetzt offen bis 17 Uhr")
         );
     }
 
     #[test]
     fn the_week_in_one_line() {
-        let week = |t: &str| week(&Hours::parse(t).unwrap(), "2026-06-10".parse().unwrap());
+        let on = |t: &str, d: &str| week(&Hours::parse(t).unwrap(), d.parse().unwrap(), true);
+        let week = |t: &str| on(t, "2026-06-10");
+        // New Year is a Friday.
+        assert_eq!(
+            on("Tu-Su,PH 11:00-18:00", "2026-12-29"),
+            "Di, Mi, Sa und So 11 bis 18 Uhr, Do und Fr vielleicht anders"
+        );
         assert_eq!(
             week(USUAL),
             "Di, Mi und Fr bis So 11 bis 18 Uhr, Do 11 bis 20:30 Uhr"
