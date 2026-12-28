@@ -45,5 +45,6 @@
 | [0041](0041-a-model-proposes-recipes.md) | A model proposes a recipe, a run checks it, a person decides | accepted |
 | [0042](0042-a-small-tree-of-genres.md) | A small tree of genres, written by hand | accepted |
 | [0043](0043-venues-on-the-map.md) | Venues carry the ids of OpenStreetMap and Wikidata | accepted |
+| [0044](0044-opening-hours-from-the-map.md) | Opening hours come from the map | accepted |
 
 New ADR: copy the shape of an existing one, take the next number, open a pull request.

@@ -37,7 +37,8 @@ crates/server/src
   present.rs           events → tickets, rows, wall
   pages/               one file per area: handler + page struct
   picture.rs           photos and pictures of programmes, made small and turned into text (ADR 0028)
-  whereabouts.rs       address, region and country of venues
+  whereabouts.rs       address, region and country of venues, their ids and hours on the map
+  opening.rs           when a museum is open, in words
   tests/               one file per topic, for what goes the whole way
   labels.rs            German words, pictograms, dates
 crates/server/templates

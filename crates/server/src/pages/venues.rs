@@ -6,6 +6,7 @@ use super::tips::{self, Tips};
 use super::{artists, feeds, html, return_path, slug, Page};
 use crate::auth::{Curator, Me};
 use crate::error::{AppError, Result};
+use crate::opening::Opening;
 use crate::present::{
     self, emblem, mark_style, Line, Person, Poster, Presenter, Size, Ticket, World,
 };
@@ -265,6 +266,8 @@ impl Look {
 struct VenuePage {
     page: Page,
     venue: Venue,
+    /// If exhibitions are on there.
+    opening: Option<Opening>,
     /// The same house under another name.
     twin: Option<Venue>,
     motif: String,
@@ -458,6 +461,11 @@ pub async fn show(
             venue.ink.as_deref(),
             person.profile.settings.quiet,
         ),
+        opening: events
+            .iter()
+            .any(|e| e.kind() == happenings_core::SchemaType::ExhibitionEvent)
+            .then(|| Opening::of(&venue, Utc::now(), app.config.tz))
+            .flatten(),
         twin: world
             .venues
             .values()

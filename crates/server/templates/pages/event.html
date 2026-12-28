@@ -27,6 +27,7 @@
 {% else if !back.acts.is_empty() %}<h2>{{ back.people }}</h2>{% call ui::acts(back.acts, back.crowd) %}{% endif %}
 <h2>Wo</h2>
 {% call ui::place(back) %}
+{% if let Some(o) = opening %}{% call ui::opening(o) %}{% endif %}
 {% if !back.houses.is_empty() %}{% if back.housed %}<details class="under" style="padding-inline:0"><summary>Falsches Haus?</summary>{% call ui::houses(event.id, back) %}</details>{% else %}<div id="haus" style="margin-top:16px"><p class="p" style="margin-bottom:8px"><b>In welchem Haus?</b> Auf der Website steht es nicht eindeutig.</p>{% call ui::houses(event.id, back) %}</div>{% endif %}{% endif %}
 {% if !back.same_day.is_empty() %}<h2>An dem Tag hast du schon was</h2>{% call ui::lines(back.same_day) %}{% endif %}
 {% if !back.there.is_empty() %}<h2>Dort kommt auch</h2>{% call ui::lines(back.there) %}{% endif %}

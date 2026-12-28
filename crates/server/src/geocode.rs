@@ -54,6 +54,8 @@ pub struct Place {
     pub osm_id: Option<String>,
     /// `Q42`.
     pub wikidata_id: Option<String>,
+    /// When it is open, as people wrote it there.
+    pub hours: Option<String>,
     /// Something people go into, rather than a street, a stop or a town of that name.
     pub is_house: bool,
 }
@@ -106,6 +108,10 @@ impl Hit {
                 .cloned(),
             osm_id: Some(osm_id).filter(|i| is_osm_id(i)),
             wikidata_id: tags.get("wikidata").filter(|q| is_wikidata_id(q)).cloned(),
+            hours: tags
+                .get("opening_hours")
+                .filter(|h| h.len() <= 300)
+                .cloned(),
             is_house: !OUTSIDE.contains(&self.category.as_str()),
         })
     }
@@ -133,6 +139,16 @@ pub async fn houses(app: &App, name: &str, city: &str) -> Vec<Place> {
     let hits: Option<Vec<Hit>> = ask(app, app.config.geocoder_url.clone(), &query).await;
     let hits = hits.unwrap_or_default().into_iter();
     hits.filter_map(Hit::place).filter(|p| p.is_house).collect()
+}
+
+/// The entry with this id, as `way/123`. `None`: no answer. `Some(None)`: there is none any more.
+pub async fn entry(app: &App, osm_id: &str) -> Option<Option<Place>> {
+    let url = app.config.geocoder_url.strip_suffix("/search")?;
+    let (kind, number) = osm_id.split_once('/')?;
+    let id = format!("{}{number}", kind.chars().next()?.to_uppercase());
+    let query = [("osm_ids", &*id), ("extratags", "1")];
+    let hits: Vec<Hit> = ask(app, format!("{url}/lookup"), &query).await?;
+    Some(hits.into_iter().find_map(Hit::place))
 }
 
 /// What is there. The street is the nearest one, not an address.

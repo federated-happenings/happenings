@@ -100,7 +100,7 @@ async fn is_festival(app: &App, id: &str) -> anyhow::Result<bool> {
 
 /// Looks up whatever is missing about one venue.
 pub async fn find(app: &App, id: &str) -> anyhow::Result<()> {
-    let Some(v) = app.store.venue(id).await? else {
+    let Some(mut v) = app.store.venue(id).await? else {
         return Ok(());
     };
     let mut w = Whereabouts::default();
@@ -110,6 +110,22 @@ pub async fn find(app: &App, id: &str) -> anyhow::Result<()> {
         app.store.set_whereabouts(id, &w).await?;
         return Ok(());
     }
+    if let Some(there) = &v.osm_id {
+        match geocode::entry(app, there).await {
+            Some(Some(p)) => app.store.set_hours(id, p.hours.as_deref()).await?,
+            // Somebody has drawn the house anew.
+            Some(None) => {
+                app.store.forget_identity(id).await?;
+                v.osm_id = None;
+            }
+            None => {}
+        }
+        if v.osm_id.is_some() && !v.address.is_empty() && !v.country.is_empty() {
+            app.store.set_whereabouts(id, &w).await?;
+            return Ok(());
+        }
+    }
+    let mut hours = None;
     if v.address.is_empty() && !is_festival(app, id).await? {
         if let Some(url) = &v.url {
             if let Some((found, source)) = on_website(app, url, &v.city).await {
@@ -151,7 +167,7 @@ pub async fn find(app: &App, id: &str) -> anyhow::Result<()> {
         (w.region, w.state, w.country) = (p.region, p.state, p.country);
         w.at = Some(p.at);
         if itself && p.is_house {
-            (w.osm_id, w.wikidata_id) = (p.osm_id, p.wikidata_id);
+            (w.osm_id, w.wikidata_id, hours) = (p.osm_id, p.wikidata_id, p.hours);
         }
     } else if let Some(at) = v.point() {
         if let Some(p) = geocode::around(app, at).await {
@@ -178,8 +194,11 @@ pub async fn find(app: &App, id: &str) -> anyhow::Result<()> {
         };
         let houses = geocode::houses(app, &v.name, &city).await;
         if let Some(p) = houses.into_iter().find(is_it) {
-            (w.osm_id, w.wikidata_id) = (p.osm_id, p.wikidata_id);
+            (w.osm_id, w.wikidata_id, hours) = (p.osm_id, p.wikidata_id, p.hours);
         }
+    }
+    if v.osm_id.is_none() {
+        app.store.set_hours(id, hours.as_deref()).await?;
     }
     app.store.set_whereabouts(id, &w).await?;
     Ok(())

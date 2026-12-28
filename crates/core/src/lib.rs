@@ -10,6 +10,7 @@ pub mod choice;
 pub mod classify;
 pub mod genre;
 pub mod geo;
+pub mod hours;
 pub mod houses;
 pub mod learning;
 pub mod look;

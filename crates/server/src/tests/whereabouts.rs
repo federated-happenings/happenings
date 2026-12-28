@@ -125,7 +125,7 @@ async fn map() -> String {
         let hit = |name: &str, lat: &str, kind: &str, id: u64, category: &str| {
             serde_json::json!({
                 "lat": lat, "lon": "7.15", "name": name, "osm_type": kind, "osm_id": id,
-                "category": category, "extratags": {"wikidata": format!("Q{id}")},
+                "category": category, "extratags": {"wikidata": format!("Q{id}"), "opening_hours": "24/7"},
                 "address": {"house_number": "1", "road": "Plateniusstraße", "city": "Wuppertal",
                     "state": "Nordrhein-Westfalen", "country": "Deutschland"}})
         };
@@ -193,4 +193,65 @@ async fn the_map_knows_a_house_under_any_name() {
     post(&app, "/ort/loch/angaben", edit).await;
     let v = app.store.venue("loch").await.unwrap().unwrap();
     assert_eq!((v.osm_id, v.wikidata_id), (None, None));
+}
+
+#[tokio::test]
+async fn a_museum_says_whether_it_is_open() {
+    let lookup = |axum::extract::Query(q): axum::extract::Query<HashMap<String, String>>| async move {
+        // One of them was drawn anew.
+        let known = q["osm_ids"] == "W9";
+        let hits = known.then(|| {
+            serde_json::json!({"lat": "51.25", "lon": "7.15", "osm_type": "way", "osm_id": 9,
+                "extratags": {"opening_hours": "00:00-24:00"}})
+        });
+        axum::Json(hits.into_iter().collect::<Vec<_>>())
+    };
+    let site = Router::new()
+        .route("/lookup", get(lookup))
+        .route("/search", get(|| async { "[]" }));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let map = format!("http://{}/search", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, site).await.unwrap() });
+    let app = app(|c| c.geocoder_url = map).await;
+    started(&app).await;
+    let house = |id: &str, osm: &str| Venue {
+        id: id.into(),
+        name: id.into(),
+        address: "Turmhof 8".into(),
+        city: "Wuppertal".into(),
+        osm_id: Some(osm.into()),
+        ..Venue::default()
+    };
+    for (id, osm) in [("haus", "way/9"), ("alt", "node/1")] {
+        app.store.save_venue(&house(id, osm)).await.unwrap();
+        crate::whereabouts::find(&app, id).await.unwrap();
+    }
+    let alt = app.store.venue("alt").await.unwrap().unwrap();
+    assert_eq!((alt.osm_id, alt.opening_hours), (None, None));
+    let hours = app
+        .store
+        .venue("haus")
+        .await
+        .unwrap()
+        .unwrap()
+        .opening_hours;
+    assert_eq!(hours.as_deref(), Some("00:00-24:00"));
+
+    let url = "https://haus.example";
+    let c = app.store.add_channel("haus", url, "web", 72).await.unwrap();
+    let show = happenings_core::EventCandidate {
+        schema_type: happenings_core::SchemaType::ExhibitionEvent,
+        end_date: Some(Utc::now() + Duration::days(60)),
+        all_day: true,
+        ..happenings_core::EventCandidate::new("Glas", Utc::now() - Duration::days(5))
+    };
+    app.store.observe(c, "haus", &show).await.unwrap();
+    let id = app.store.upcoming(Utc::now()).await.unwrap()[0].id;
+    for page in ["/museen", "/ort/haus", &format!("/event/{id}")] {
+        let body = open(&app, page).await.body;
+        // On holidays it says less.
+        let known = ["Jetzt offen bis 24 Uhr", "Heute vielleicht andere"];
+        assert!(known.iter().any(|w| body.contains(w)), "{page}");
+        assert_eq!(body.contains("openstreetmap.org/way/9"), page != "/museen");
+    }
 }
