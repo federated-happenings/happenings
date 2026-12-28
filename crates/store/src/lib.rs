@@ -9,6 +9,7 @@ mod backup;
 mod embeddings;
 mod events;
 mod exchange;
+mod friends;
 mod houses;
 mod matches;
 mod network;
@@ -26,6 +27,7 @@ mod venues;
 
 pub use accounts::*;
 pub use events::*;
+pub use friends::*;
 pub use matches::*;
 pub use network::*;
 pub use pairs::*;

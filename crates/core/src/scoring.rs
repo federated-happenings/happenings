@@ -1,7 +1,7 @@
 //! Explainable scoring: how well does an event fit a person?
 //!
 //! Every point comes from a [`Reason`] the person can read and turn up or down. There is no
-//! hidden number. Later signals (friends) are further reasons.
+//! hidden number.
 
 use crate::genre;
 use crate::learning::{About, Opinion};
@@ -15,6 +15,8 @@ pub enum Cause {
     FollowsVenue(String),
     /// Saw them on stage before.
     SawArtist(String),
+    /// A friend goes there and lets them know.
+    FriendGoes(String),
     /// Among those they listen to most.
     Hears(String),
     /// What earlier answers say about something this event has.
@@ -55,6 +57,8 @@ pub struct Signals {
     pub answers: Vec<(String, Opinion)>,
     /// What they answered to events with a similar text.
     pub similar: Option<Echo>,
+    /// Friends who go there.
+    pub friends: Vec<(i64, String)>,
     pub km: Option<f64>,
     pub radius_km: f64,
 }
@@ -94,6 +98,14 @@ pub fn reasons(s: &Signals, weights: &Weights) -> Vec<Reason> {
             format!("hears:{id}"),
             12.0 + 18.0 * much,
             Cause::Hears(name.clone()),
+        );
+    }
+    // The first friend is a reason to go, the tenth hardly another one.
+    for ((id, name), points) in s.friends.iter().zip([18.0, 9.0, 6.0]) {
+        add(
+            format!("friend:{id}"),
+            points,
+            Cause::FriendGoes(name.clone()),
         );
     }
     if let (true, Some((id, name))) = (s.follows_venue, &s.venue) {
@@ -220,6 +232,19 @@ mod tests {
     fn a_person_can_switch_a_reason_off() {
         let w = Weights::from([("venue:hof-12".to_string(), 0.0)]);
         assert!(score(&reasons(&signals(), &w)) < score(&reasons(&signals(), &Weights::new())));
+    }
+
+    #[test]
+    fn a_crowd_of_friends_does_not_drown_everything() {
+        let friends = |n: i64| {
+            let s = Signals {
+                friends: (0..n).map(|id| (id, "Ada".into())).collect(),
+                ..Signals::default()
+            };
+            score(&reasons(&s, &Weights::new()))
+        };
+        assert!(friends(1) > 0.0 && friends(1) < friends(2));
+        assert_eq!(friends(3), friends(30));
     }
 
     #[test]

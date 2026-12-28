@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-26
+- Extended by: [ADR 0050](0050-friends.md)
 - Extends: [ADR 0014](0014-profiles-by-link.md)
 
 ## Context

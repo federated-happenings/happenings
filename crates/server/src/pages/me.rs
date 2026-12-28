@@ -8,7 +8,7 @@ use crate::community::{self, Community};
 use crate::error::{AppError, Result};
 use crate::listens::Service;
 use crate::plugins::{self, Summary};
-use crate::present::{Person, Poster, Presenter, Ticket, World, CITY_RADIUS_KM};
+use crate::present::{Line, Person, Poster, Presenter, Ticket, World, CITY_RADIUS_KM};
 use crate::{geocode, labels, listens, network, whereabouts, App};
 use askama::Template;
 use axum::extract::{Path, Query, State};
@@ -27,6 +27,8 @@ struct Slip {
     title: String,
     maybe: bool,
     ticket: Option<bool>,
+    /// "mit Jana und Tom"
+    company: Option<String>,
     /// When tickets go on sale.
     sale: Option<String>,
     /// Between this and the one before: walk and overlap.
@@ -42,6 +44,9 @@ struct Been {
     ask: bool,
 }
 
+/// So many events of friends are listed.
+const FRIENDS_GO: usize = 20;
+
 #[derive(Template)]
 #[template(path = "pages/going.html")]
 struct GoingPage {
@@ -50,6 +55,10 @@ struct GoingPage {
     /// What goes on for weeks. It has no evening of its own.
     running: Vec<Slip>,
     been: Vec<Been>,
+    /// Where friends go and they have not said yes or maybe.
+    friends: Vec<Line>,
+    /// Has friends, or somebody who asks.
+    social: bool,
     /// What plugins make of their answers.
     summaries: Vec<Summary>,
     feed: String,
@@ -106,6 +115,9 @@ pub async fn going(State(app): State<App>, Me(me): Me) -> Result<Html<String>> {
             walk: gap.and_then(|b| walk(world.place(b)?, world.place(e)?)),
             clash: gap.and_then(|b| overlap((b.end_date? - e.start_date).num_minutes())),
             title: p.first(4),
+            company: Some(person.company(e.id))
+                .filter(|c| !c.is_empty())
+                .map(|c| format!("mit {}", labels::together(&c))),
             ticket: person.ticket(e).filter(|bought| *bought || !p.cancelled),
             sale: person.sale(e, now).map(|s| labels::sale(s, now, tz)),
             maybe: p.answer == "maybe",
@@ -122,6 +134,12 @@ pub async fn going(State(app): State<App>, Me(me): Me) -> Result<Html<String>> {
     }
     running.sort_by_key(|(end, _)| *end);
     let running: Vec<Slip> = running.into_iter().map(|(_, s)| s).collect();
+    let friends = world.events.iter().filter(|e| {
+        let undecided = !matches!(person.answer(e.id), Answer::Yes | Answer::Maybe);
+        undecided && !e.cancelled() && !person.company(e.id).is_empty()
+    });
+    let friends = show.by_day(friends.take(FRIENDS_GO));
+    let social = !app.store.friends(person.profile.id).await?.is_empty();
     let first = days.first().and_then(|(_, s)| s.first());
     let paper = first.or(running.first()).and_then(|s| s.p.paper());
     html(&GoingPage {
@@ -129,6 +147,8 @@ pub async fn going(State(app): State<App>, Me(me): Me) -> Result<Html<String>> {
         days,
         running,
         been,
+        friends,
+        social,
         summaries: plugins::about_person(&app, person.profile.id, 5).await?,
         feed,
         invite_to: person.profile.settings.invite_to.clone(),
@@ -349,6 +369,19 @@ async fn standing(app: &App, person: &Person, key: &str) -> Result<String> {
             0 => "Lernt aus deinen Antworten".into(),
             n => format!("{n} gelernt"),
         },
+        "freunde" => {
+            let all = app.store.friends(person.profile.id).await?;
+            let asks = all.iter().filter(|f| f.asks()).count();
+            let sees = all.iter().filter(|f| f.sees_me()).count();
+            match (asks, sees) {
+                (0, 0) => "Niemand sieht, wohin du gehst".into(),
+                (0, n) => format!(
+                    "{} deine Zusagen",
+                    labels::count(n, "Person sieht", "Personen sehen")
+                ),
+                (n, _) => labels::count(n, "Anfrage", "Anfragen"),
+            }
+        }
         "ansicht" => {
             let light = match s.theme.as_str() {
                 "tag" => "Tag",

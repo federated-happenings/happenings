@@ -507,6 +507,10 @@ pub async fn import(
         }
     }
     for (key, value) in l.weights.into_iter().take(500) {
+        // The numbers of people are others here.
+        if key.starts_with("friend:") {
+            continue;
+        }
         if key.len() <= 80 && [0.0, 1.0, 2.0].contains(&value) {
             app.store.set_weight(me.id, &key, value).await?;
         }

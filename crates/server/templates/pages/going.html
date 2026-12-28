@@ -2,7 +2,7 @@
 {% import "components/macros.html" as ui %}
 {% macro slip(s) %}<li class="hp-own" data-stock="{{ s.p.stock }}" data-face="{{ s.p.face }}" style="{{ s.p.style }}"{% if s.maybe %} data-maybe{% endif %}{% if s.p.cancelled %} data-off{% endif %}><a href="/event/{{ s.p.id }}">{{ s.p.motif|safe }}
 <time>{% if s.p.time.is_empty() %}{% let d = s.p.date_parts() %}<small>{{ d.0 }}</small>{{ d.1 }}{% else %}{{ s.p.time }}{% endif %}</time>
-<div><b lang="de">{{ s.title }}</b><p>{% if !s.p.names.is_empty() %}<span>{{ s.p.title }}</span>{% endif %}{% if let Some(m) = s.p.mark %}<span class="hp-mark" role="img" aria-label="{{ s.p.venue }}" style="{{ m }}"></span>{% else %}<span>{{ s.p.venue }}</span>{% endif %}{% if s.p.cancelled %}<i>abgesagt</i>{% else %}{% if s.maybe %}<i>Vielleicht</i>{% endif %}{% if let Some(sale) = s.sale %}<i>{{ sale }}</i>{% else if s.ticket == Some(true) %}<span>Ticket da</span>{% else if s.ticket == Some(false) && !s.maybe %}<i>Ticket fehlt noch</i>{% endif %}{% endif %}</p></div>
+<div><b lang="de">{{ s.title }}</b><p>{% if !s.p.names.is_empty() %}<span>{{ s.p.title }}</span>{% endif %}{% if let Some(m) = s.p.mark %}<span class="hp-mark" role="img" aria-label="{{ s.p.venue }}" style="{{ m }}"></span>{% else %}<span>{{ s.p.venue }}</span>{% endif %}{% if let Some(c) = s.company %}<span>{{ c }}</span>{% endif %}{% if s.p.cancelled %}<i>abgesagt</i>{% else %}{% if s.maybe %}<i>Vielleicht</i>{% endif %}{% if let Some(sale) = s.sale %}<i>{{ sale }}</i>{% else if s.ticket == Some(true) %}<span>Ticket da</span>{% else if s.ticket == Some(false) && !s.maybe %}<i>Ticket fehlt noch</i>{% endif %}{% endif %}</p></div>
 {% if !s.p.icon.is_empty() %}<svg class="hp-pic" viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="{{ s.p.icon }}"/></svg>{% endif %}</a></li>{% endmacro %}
 {% block main %}
 <h1 class="m">Dabei</h1>
@@ -15,7 +15,9 @@
 {% call slip(s) %}{% endfor %}</ol></section>
 {% endfor %}
 {% if !running.is_empty() %}<h2>Läuft länger</h2><ol class="hp-eve">{% for s in running %}{% call slip(s) %}{% endfor %}</ol>{% endif %}
+{% if !friends.is_empty() %}<h2 id="freunde">Da gehen Freund*innen hin</h2>{% call ui::days(friends) %}{% endif %}
 </div><div class="side">
+{% if !social %}<h2>Zusammen hingehen</h2><p class="p" style="margin-bottom:12px">Zeig Freund*innen, wohin du gehst, und sieh, wo sie sind. Ohne dein Ja sieht das niemand.</p><p><a class="hp-btn" href="/freunde">Freund*innen finden</a></p>{% endif %}
 {% if !been.is_empty() %}<h2>Da warst du</h2><div class="tight">{% for b in been %}<a class="row" href="/event/{{ b.event }}{% if b.ask %}#gesehen{% endif %}"><div><b>{{ b.title }}</b><small>{{ b.when }}{% if b.ask %}. Wen hast du gesehen?{% endif %}</small></div></a>{% endfor %}</div>{% endif %}
 {% for s in summaries %}{% call ui::summary(s, "Events mit deinem Ja") %}{% endfor %}
 <h2>In deinem Kalender</h2>

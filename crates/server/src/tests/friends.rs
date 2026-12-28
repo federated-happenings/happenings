@@ -1,0 +1,119 @@
+//! Friends and who sees where somebody goes (issue 48).
+
+use super::*;
+use happenings_core::EventCandidate;
+use happenings_store::Venue;
+
+/// Anna runs the instance, Ben is a member. Both have finished the first start.
+async fn two(app: &App) -> (Browser<'_>, Browser<'_>, i64, i64) {
+    let mut anna = Browser::new(app);
+    anna.post("/login", "token=geheim").await;
+    anna.post("/start", "section=kalender").await;
+    let made = app.store.create_profile("Ben", false).await.unwrap();
+    let mut ben = Browser::new(app);
+    ben.open(&format!("/p/{}", made.secret)).await;
+    ben.post("/start", "section=kalender").await;
+    let owner = app.store.owner().await.unwrap().unwrap().id;
+    app.store.rename_profile(owner, "Anna").await.unwrap();
+    (anna, ben, owner, made.id)
+}
+
+/// The link of somebody, as it stands on their page.
+async fn link(who: &mut Browser<'_>) -> String {
+    let page = who.open("/freunde").await.body;
+    let start = page.find("/freunde/").unwrap();
+    let mut links = page[start..].split('"').filter(|p| p.contains("/freunde/"));
+    let own = links.find(|p| !p.contains("findbar")).unwrap();
+    own[own.find("/freunde/").unwrap()..].to_owned()
+}
+
+async fn concert(app: &App) -> i64 {
+    let venue = Venue {
+        id: "hof".into(),
+        name: "Hof".into(),
+        ..Venue::default()
+    };
+    app.store.save_venue(&venue).await.unwrap();
+    let url = "https://hof.example";
+    let c = app.store.add_channel("hof", url, "web", 72).await.unwrap();
+    let e = EventCandidate::new("Hinterhof-Session", Utc::now() + Duration::days(3));
+    app.store.observe(c, "hof", &e).await.unwrap();
+    app.store.upcoming(Utc::now()).await.unwrap()[0].id
+}
+
+#[tokio::test]
+async fn a_friend_sees_a_yes_only_after_a_yes() {
+    let app = app(|c| c.admin_token = Some("geheim".into())).await;
+    let (mut anna, mut ben, a, b) = two(&app).await;
+    let id = concert(&app).await;
+    let event = format!("/event/{id}");
+    anna.post(&format!("{event}/antwort"), "answer=yes").await;
+    let hers = "Anna geht hin";
+
+    let to = link(&mut anna).await;
+    assert!(ben.open(&to).await.body.contains("Anfragen"));
+    ben.post(&to, "").await;
+    assert!(ben.open("/freunde").await.body.contains("Angefragt"));
+    for path in ["/", "/dabei", &event, "/?ansicht=liste"] {
+        assert!(!ben.open(path).await.body.contains(hers), "{path}");
+    }
+
+    // Nobody can answer for her.
+    ben.post("/freunde", &format!("id={a}&was=zeigen")).await;
+    assert!(!ben.open(&event).await.body.contains(hers));
+
+    let wall = anna.open("/").await.body;
+    assert!(wall.contains("Ben möchte sehen, wohin du gehst"));
+    anna.post("/freunde", &format!("id={b}&was=zeigen")).await;
+    for path in ["/", "/dabei", &event, "/?ansicht=liste"] {
+        assert!(ben.open(path).await.body.contains(hers), "{path}");
+    }
+    // That Ben goes stays his own business.
+    ben.post(&format!("{event}/antwort"), "answer=yes").await;
+    assert!(ben.open("/dabei").await.body.contains("mit Anna"));
+    assert!(!anna.open(&event).await.body.contains("Ben geht hin"));
+
+    // One event stays with her.
+    let page = anna.open(&event).await.body;
+    assert!(page.contains("sehen das: Ben") && page.contains("Für mich behalten"));
+    anna.post(&format!("{event}/fuer-mich"), "on=1").await;
+    assert!(anna.open(&event).await.body.contains("bleibt unter dir"));
+    assert!(!ben.open(&event).await.body.contains(hers));
+    anna.post(&format!("{event}/fuer-mich"), "on=0").await;
+    assert!(ben.open(&event).await.body.contains(hers));
+
+    // Taken back, and Ben is not told.
+    anna.post("/freunde", &format!("id={b}&was=nicht-zeigen"))
+        .await;
+    assert!(!ben.open(&event).await.body.contains(hers));
+    assert!(ben.open("/freunde").await.body.contains("Angefragt"));
+    assert!(!anna.open("/").await.body.contains("möchte sehen"));
+}
+
+#[tokio::test]
+async fn nobody_is_found_who_does_not_want_to() {
+    let app = app(|c| c.admin_token = Some("geheim".into())).await;
+    let (mut anna, mut ben, a, b) = two(&app).await;
+    assert!(!ben.open("/freunde").await.body.contains("Anna"));
+    let ask = format!("id={a}&was=folgen");
+    let answer = ben.post("/freunde", &ask).await;
+    assert_eq!(answer.status, StatusCode::NOT_FOUND);
+    let offer = ben.post("/freunde", &format!("id={a}&was=zeigen")).await;
+    assert_eq!(offer.status, StatusCode::NOT_FOUND);
+    let wrong = ben.open("/freunde/0123456789ab").await;
+    assert_eq!(wrong.status, StatusCode::NOT_FOUND);
+
+    anna.post("/freunde/findbar", "findbar=1").await;
+    assert!(ben.open("/freunde").await.body.contains("Anna"));
+    ben.post("/freunde", &ask).await;
+    assert!(app.store.friends(a).await.unwrap()[0].asks());
+
+    // Asking can come with an offer.
+    let to = link(&mut ben).await;
+    anna.post(&to, "zeigen=1").await;
+    let his = &app.store.friends(b).await.unwrap()[0];
+    assert!(his.i_see() && his.asks(), "{his:?}");
+    // Her own link leads home.
+    let to = link(&mut anna).await;
+    assert_eq!(anna.open(&to).await.location, "/freunde");
+}

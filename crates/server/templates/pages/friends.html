@@ -1,0 +1,22 @@
+{% extends "layout.html" %}
+{% import "components/macros.html" as ui %}
+{% macro act(id, was, label, name, main) %}<form method="post" action="/freunde"><input type="hidden" name="id" value="{{ id }}"><button class="hp-btn" name="was" value="{{ was }}" aria-label="{{ label }}: {{ name }}"{% if main %} data-main{% endif %}>{{ label }}</button></form>{% endmacro %}
+{% block main %}
+<div class="area"><h1 class="m">Freund*innen</h1>
+{% if !asking.is_empty() %}<section class="set" id="anfragen"><header><h2>Möchten sehen, wohin du gehst</h2><p>Zeigst du es, sehen sie, zu welchen kommenden Events du Ja sagst oder schon gesagt hast. Vielleicht, Nein und private Events sieht niemand.</p></header>
+<div class="tight">{% for f in asking %}<div class="row"><div><b>{{ f.name }}</b>{% if f.i_see() %}<small>Du siehst schon, wohin {{ f.name }} geht</small>{% endif %}</div><div class="flex">{% call act(f.id, "zeigen", "Zeigen", f.name, true) %}{% call act(f.id, "nicht-zeigen", "Nein", f.name, false) %}</div></div>{% endfor %}</div></section>{% endif %}
+<section class="set" id="leute"><header><h2>Deine Leute</h2><p>Du bestimmst für jede Person, ob sie deine Zusagen sieht. Einzelne Events behältst du auf ihrer Seite für dich.</p></header>
+<div>{% if friends.is_empty() %}<p class="p">Noch niemand. Schick jemandem deinen Link.</p>{% endif %}
+<div class="tight">{% for f in friends %}<div class="row duo"><div><b>{{ f.name }}</b><small>{% if f.i_see() %}Du siehst Zusagen von {{ f.name }}{% else if f.i_want %}Angefragt{% else if f.shows_me %}Zeigt dir Zusagen, wenn du magst{% else %}Du siehst keine Zusagen von {{ f.name }}{% endif %}.
+{% if f.sees_me() %}Sieht, wohin du gehst{% else if f.i_show == Some(true) %}Darf sehen, wohin du gehst{% else %}Sieht nicht, wohin du gehst{% endif %}.</small></div>
+<div class="flex">{% if f.i_want %}{% if f.i_see() %}{% call act(f.id, "nicht-folgen", "Nicht mehr folgen", f.name, false) %}{% else %}{% call act(f.id, "nicht-folgen", "Zurückziehen", f.name, false) %}{% endif %}{% else if f.shows_me %}{% call act(f.id, "folgen", "Folgen", f.name, true) %}{% else %}{% call act(f.id, "folgen", "Auch anfragen", f.name, false) %}{% endif %}
+{% if f.i_show == Some(true) %}{% call act(f.id, "nicht-zeigen", "Nicht mehr zeigen", f.name, false) %}{% else %}{% call act(f.id, "zeigen", "Zusagen zeigen", f.name, false) %}{% endif %}</div></div>{% endfor %}</div>
+{% if !refused.is_empty() %}<details class="fold"><summary>Abgelehnt</summary><div class="tight">{% for f in refused %}<div class="row"><div><b>{{ f.name }}</b><small>Erfährt nichts davon, dort steht weiter „Angefragt“</small></div>{% call act(f.id, "zeigen", "Doch zeigen", f.name, false) %}</div>{% endfor %}</div></details>{% endif %}</div></section>
+<section class="set" id="link"><header><h2>Dein Link</h2><p>Wer hier ein Konto hat und den Link öffnet, kann dich anfragen. Mehr geht damit nicht.</p></header>
+<div>{% call ui::copy("Dein Link für Freund*innen", link) %}</div></section>
+<section class="set" id="finden"><header><h2>Auf dieser Instanz</h2></header>
+<div class="gap">{% if !others.is_empty() %}<div class="tight">{% for (id, name) in others %}<div class="row"><div><b>{{ name }}</b></div>{% call act(id, "folgen", "Anfragen", name, false) %}</div>{% endfor %}</div>{% endif %}
+<form method="post" action="/freunde/findbar" data-auto><label class="check"><input type="checkbox" name="findbar" value="1"{% if findable %} checked{% endif %}><span>Andere hier dürfen meinen Namen finden und mich anfragen</span></label>
+<div data-save><button class="hp-btn">Speichern</button></div></form></div></section>
+</div>
+{% endblock %}
