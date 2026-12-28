@@ -261,6 +261,23 @@ pub fn is_mbid(s: &str) -> bool {
         })
 }
 
+/// An object of OpenStreetMap: `node/1`, `way/1` or `relation/1`.
+pub fn is_osm_id(s: &str) -> bool {
+    let number = s
+        .split_once('/')
+        .filter(|(kind, _)| ["node", "way", "relation"].contains(kind));
+    number.is_some_and(|(_, n)| is_number(n))
+}
+
+/// An entry of Wikidata: `Q42`.
+pub fn is_wikidata_id(s: &str) -> bool {
+    s.strip_prefix('Q').is_some_and(is_number)
+}
+
+fn is_number(s: &str) -> bool {
+    (1..=15).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_digit()) && !s.starts_with('0')
+}
+
 /// The id of an artist's record: the same for everyone who writes the name alike.
 pub fn artist_id(name: &str) -> String {
     let plain: String = name
@@ -286,6 +303,11 @@ pub struct Venue {
     pub ink: Option<String>,
     #[serde(default)]
     pub face: Option<String>,
+    /// Which house it is at OpenStreetMap and Wikidata, if the author knows (ADR 0043).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub osm: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wikidata: Option<String>,
 }
 
 /// An instance's key pair.
@@ -353,6 +375,8 @@ impl Venue {
             (self.lat, self.lon) = (None, None);
         }
         self.url = self.url.as_deref().and_then(web_url);
+        self.osm = self.osm.filter(|i| is_osm_id(i));
+        self.wikidata = self.wikidata.filter(|i| is_wikidata_id(i));
         let colours = [&self.paper, &self.ink];
         if !colours
             .iter()
@@ -607,5 +631,24 @@ mod tests {
             ..e(3)
         };
         assert!(accept_event(private, now).is_none());
+    }
+
+    #[test]
+    fn ids_of_houses_are_ids_and_nothing_else() {
+        for good in ["node/1", "way/9", "relation/123456"] {
+            assert!(is_osm_id(good), "{good}");
+        }
+        for bad in ["", "way/", "way/0", "way/1/2", "area/1", "way/1?x", "way/x"] {
+            assert!(!is_osm_id(bad), "{bad}");
+        }
+        assert!(is_wikidata_id("Q42") && !is_wikidata_id("42") && !is_wikidata_id("Q4x"));
+        let v = Venue {
+            name: "Loch".into(),
+            osm: Some("way/9".into()),
+            wikidata: Some("Q9\"><b>".into()),
+            ..Venue::default()
+        };
+        let v = v.accept().unwrap();
+        assert_eq!((v.osm.as_deref(), v.wikidata), (Some("way/9"), None));
     }
 }

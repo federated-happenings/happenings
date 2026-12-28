@@ -2,7 +2,7 @@
 //! (ADR 0032). Whoever calls [`Store::merge`] or [`Store::split`] must be alone with matching.
 
 use crate::events::{sales_json, Voice};
-use crate::{EventRow, Result, Store};
+use crate::{EventRow, Result, Store, Venue};
 use chrono::{DateTime, Duration, Utc};
 use happenings_core::matching::{self, Side};
 use happenings_core::EventCandidate;
@@ -48,20 +48,20 @@ impl Store {
         for (event, channel, recipe) in rows {
             told.entry(event).or_default().insert((channel, recipe));
         }
-        let points: HashMap<String, (f64, f64)> = sqlx::query_as::<_, (String, f64, f64)>(
-            "SELECT id, lat, lon FROM venue
-             WHERE lat IS NOT NULL AND lon IS NOT NULL AND profile_id IS NULL",
-        )
-        .fetch_all(&self.db)
-        .await?
-        .into_iter()
-        .map(|(id, lat, lon)| (id, (lat, lon)))
-        .collect();
-        let near = |a: &str, b: &str| match (points.get(a), points.get(b)) {
-            (Some(a), Some(b)) => {
-                (a.0 - b.0).abs() < NEXT_DOOR.0 && (a.1 - b.1).abs() < NEXT_DOOR.1
-            }
-            _ => false,
+        let venues: HashMap<String, Venue> = self
+            .venues()
+            .await?
+            .into_iter()
+            .map(|v| (v.id.clone(), v))
+            .collect();
+        let near = |a: &str, b: &str| {
+            let (Some(a), Some(b)) = (venues.get(a), venues.get(b)) else {
+                return false;
+            };
+            let next_door = a.point().zip(b.point()).is_some_and(|(a, b)| {
+                (a.lat - b.lat).abs() < NEXT_DOOR.0 && (a.lon - b.lon).abs() < NEXT_DOOR.1
+            });
+            next_door || a.is_same_as(b)
         };
         let one_source = |a: &EventRow, b: &EventRow| match (told.get(&a.id), told.get(&b.id)) {
             (Some(a), Some(b)) => !a.is_disjoint(b),

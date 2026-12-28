@@ -148,6 +148,7 @@ impl EventRow {
             city: or(&self.city),
             state: or(&self.city_state),
             country: or(&self.city_country),
+            osm_id: None,
         })
     }
 
