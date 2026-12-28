@@ -4,7 +4,7 @@ use crate::progress::{Claim, Step};
 use crate::reader::ReadError;
 use crate::{
     agent, demo, doubles, houses, invites, lend, musicbrainz, network, plugins, preview, profile,
-    publish, recipes, research, scout, tour, whereabouts, App,
+    publish, recipes, reminders, research, scout, tour, whereabouts, App,
 };
 use chrono::{DateTime, Utc};
 use happenings_core::EventCandidate;
@@ -236,6 +236,9 @@ pub fn start(app: App) {
             loop {
                 if let Err(e) = invites::run(&app).await {
                     tracing::error!("calendar mail: {e:#}");
+                }
+                if let Err(e) = reminders::round(&app, Utc::now()).await {
+                    tracing::error!("reminders: {e:#}");
                 }
                 tokio::time::sleep(Duration::from_secs(300)).await;
             }

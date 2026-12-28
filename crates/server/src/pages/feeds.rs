@@ -2,7 +2,7 @@
 
 use crate::error::{AppError, Result};
 use crate::present::Person;
-use crate::{auth, invites, labels, App};
+use crate::{auth, invites, labels, reminders, App};
 use axum::extract::{Path, State};
 use axum::http::header;
 use axum::response::{IntoResponse, Response};
@@ -67,13 +67,44 @@ async fn feed(
         .into_response())
 }
 
-/// Sales they should not miss, until they have a ticket.
-async fn sales(app: &App, p: &Profile) -> Result<Vec<Item>> {
+/// A day two weeks before an exhibition they want to see closes. Calendars ask rarely, so it is
+/// there from the start.
+fn closing(app: &App, person: &Person, e: &EventRow) -> Option<Item> {
+    let tz = app.config.tz;
+    let last = reminders::last_day(e, tz);
+    let day = reminders::first_call(last);
+    let opens = e.start_date.with_timezone(&tz).date_naive();
+    let wants = matches!(person.answer(e.id), Answer::Yes | Answer::Maybe);
+    let run = e.kind() == SchemaType::ExhibitionEvent && e.is_run() && !e.cancelled();
+    // A short one closes before anybody has to be reminded of it.
+    if !wants || !run || person.seen.contains_key(&e.id) || day <= opens {
+        return None;
+    }
+    let start = day.and_time(chrono::NaiveTime::MIN).and_utc();
+    Some(Item {
+        uid: format!("closing-{}@happenings", e.id),
+        sequence: 0,
+        title: format!("{}: nur noch bis {}", e.title, last.format("%-d.%-m.")),
+        start,
+        end: start + Duration::hours(24),
+        days: Some((day, day)),
+        location: String::new(),
+        description: String::new(),
+        url: Some(format!("{}/event/{}", app.config.public_url, e.id)),
+        cancelled: false,
+        tentative: false,
+        extra: Vec::new(),
+    })
+}
+
+/// What they should not miss: sales until they have a ticket, and exhibitions about to close.
+async fn calls(app: &App, p: &Profile) -> Result<Vec<Item>> {
     let now = Utc::now();
     let person = Person::load(app, p.clone()).await?;
     let events = app.store.upcoming_for(now, Some(p.id)).await?;
     let mut out = Vec::new();
     for e in &events {
+        out.extend(closing(app, &person, e));
         if person.sale(e, now).is_none() {
             continue;
         }
@@ -108,8 +139,8 @@ pub async fn me(
     }
     let p = person(&app, &key).await?;
     let answers = app.store.answers(p.id).await?;
-    let sales = sales(&app, &p).await?;
-    feed(&app, &p, "happenings", sales, |e| {
+    let calls = calls(&app, &p).await?;
+    feed(&app, &p, "happenings", calls, |e| {
         match answers.get(&e.id) {
             Some(Answer::Yes) => Some(false),
             Some(Answer::Maybe) => Some(true),

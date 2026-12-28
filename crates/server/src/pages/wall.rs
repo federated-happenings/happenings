@@ -11,6 +11,7 @@ use crate::present::{
     is_free, lies_in, Calendar, Line, Person, Pile, Presenter, Size, Stack, Ticket, World,
     NEAR_DAYS,
 };
+use crate::reminders;
 use crate::App;
 use askama::Template;
 use axum::extract::{Query, State};
@@ -428,6 +429,8 @@ struct WallPage {
     trips: Vec<(i64, String, String, String)>,
     /// Sales that begin these days or have begun: event, its title, when.
     sales: Vec<(i64, String, String)>,
+    /// Exhibitions they want to see and that close soon: event, its title, when.
+    closing: Vec<(i64, String, String)>,
     /// Where this person lives, if the map does not know it.
     lost: Option<String>,
     list: bool,
@@ -743,6 +746,17 @@ pub async fn wall(
         .take(3)
         .map(|(e, s)| (e.id, e.title.clone(), labels::sale(s, now, tz)))
         .collect();
+    let mut closing: Vec<_> = world
+        .events
+        .iter()
+        .filter_map(|e| Some((reminders::ends(&person, e, tz, now)?, e)))
+        .collect();
+    closing.sort_by_key(|c| c.0);
+    let closing = closing
+        .into_iter()
+        .take(3)
+        .map(|(last, e)| (e.id, e.title.clone(), labels::closes(last, now, tz)))
+        .collect();
     let trips = if city.is_some() || filter.any() || filter.calendar() {
         Vec::new()
     } else {
@@ -801,6 +815,7 @@ pub async fn wall(
         }),
         trips,
         sales,
+        closing,
         lost: Some(home(&person).to_owned())
             .filter(|h| !h.is_empty() && person.profile.settings.lat.is_none()),
         summary,

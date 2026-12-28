@@ -1,7 +1,7 @@
 //! German words and pictograms for things the core only knows by their schema.org name.
 
 use crate::progress::Step;
-use chrono::{DateTime, NaiveDate, Utc};
+use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use chrono_tz::Tz;
 use happenings_core::affinity::Tie;
 use happenings_core::learning::{About, Opinion};
@@ -90,6 +90,18 @@ pub fn sale(s: &Sale, now: DateTime<Utc>, tz: Tz) -> String {
         (true, Some(end)) => format!("{name} bis {}", moment(end, s.all_day, tz)),
         (true, None) => format!("{name} seit {}", moment(s.start, s.all_day, tz)),
         _ => format!("{name} ab {}", moment(s.start, s.all_day, tz)),
+    }
+}
+
+/// "Letzter Tag", "Noch bis morgen", "Noch bis So 14.2.": an exhibition that closes soon.
+pub fn closes(last: NaiveDate, now: DateTime<Utc>, tz: Tz) -> String {
+    match (last - now.with_timezone(&tz).date_naive()).num_days() {
+        ..=0 => "Letzter Tag".into(),
+        1 => "Noch bis morgen".into(),
+        _ => {
+            let weekday = WEEKDAYS[last.weekday().num_days_from_monday() as usize];
+            format!("Noch bis {weekday} {}", last.format("%-d.%-m."))
+        }
     }
 }
 

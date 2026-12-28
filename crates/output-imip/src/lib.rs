@@ -74,7 +74,7 @@ impl Mailer {
         let letter = Message::builder()
             .from(self.from.clone())
             .to(to.parse()?)
-            .subject(subject)
+            .subject(subject.replace(['\r', '\n', '\u{ad}'], ""))
             .singlepart(SinglePart::plain(text))?;
         self.smtp.send(letter).await?;
         Ok(())

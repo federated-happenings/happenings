@@ -196,16 +196,18 @@ impl Person {
         (bought || (sold && !e.cancelled())).then_some(bought)
     }
 
-    /// The sale this person should not miss: they want to go, or follow whoever invites to a
-    /// festival, and have no ticket yet.
+    /// The sale this person should not miss: they want to go, or follow who plays or whoever
+    /// invites to a festival, and have no ticket yet.
     pub fn sale<'e>(&self, e: &'e EventRow, now: DateTime<Utc>) -> Option<&'e Sale> {
         let follows = |id: &String| self.follows.venues.contains(id);
         let wants = match self.answer(e.id) {
             Answer::Yes | Answer::Maybe => true,
             Answer::No => false,
             Answer::Open => {
-                e.kind() == SchemaType::Festival
-                    && (follows(&e.venue_id) || e.organisers.iter().any(|(id, _)| follows(id)))
+                let artists = &self.follows.artists;
+                e.artists.iter().any(|a| artists.contains(&a.id))
+                    || e.kind() == SchemaType::Festival
+                        && (follows(&e.venue_id) || e.organisers.iter().any(|(id, _)| follows(id)))
             }
         };
         if !wants || e.cancelled() || self.tickets.contains(&e.id) {

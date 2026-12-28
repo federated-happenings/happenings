@@ -30,6 +30,8 @@ pub struct Settings {
     /// Also invite to the best events nobody answered yet.
     pub suggest: bool,
     pub weekly_cap: i64,
+    /// Write when an exhibition closes, tickets go on sale or an artist has a new date.
+    pub remind: bool,
     /// Cities they look at now and then, for a holiday or because friends live there.
     pub elsewhere: Vec<City>,
     /// Suggested venues they do not want to see again, see `pages/tips.rs`.
@@ -99,6 +101,7 @@ impl Default for Settings {
             invite_to: String::new(),
             suggest: false,
             weekly_cap: 5,
+            remind: true,
             elsewhere: Vec::new(),
             not_these: Vec::new(),
             area: String::new(),
@@ -456,6 +459,36 @@ impl Store {
         .bind(profile)
         .bind(event)
         .bind(Utc::now())
+        .execute(&self.db)
+        .await?;
+        Ok(())
+    }
+
+    /// What they were reminded of: event, what, when.
+    pub async fn reminded(&self, profile: i64) -> Result<Vec<(i64, String, DateTime<Utc>)>> {
+        Ok(
+            sqlx::query_as("SELECT event_id, what, sent_at FROM reminded WHERE profile_id = ?")
+                .bind(profile)
+                .fetch_all(&self.db)
+                .await?,
+        )
+    }
+
+    pub async fn remind(
+        &self,
+        profile: i64,
+        event: i64,
+        what: &str,
+        now: DateTime<Utc>,
+    ) -> Result<()> {
+        sqlx::query(
+            "INSERT OR REPLACE INTO reminded (profile_id, event_id, what, sent_at)
+             VALUES (?, ?, ?, ?)",
+        )
+        .bind(profile)
+        .bind(event)
+        .bind(what)
+        .bind(now)
         .execute(&self.db)
         .await?;
         Ok(())

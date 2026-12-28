@@ -47,6 +47,7 @@
 <label class="hp-field">Kalender-Adresse<input name="invite_to" type="email" value="{{ s.invite_to }}" autocomplete="email" placeholder="Leer lassen für keine Einladungen"></label>
 <label class="check"><input type="checkbox" name="suggest"{% if s.suggest %} checked{% endif %}><span>Auch zu Vorschlägen einladen<small>Zu den besten Plakaten, auf die du noch nicht geantwortet hast</small></span></label>
 <label class="hp-field">Höchstens Vorschläge pro Woche<input type="number" name="weekly_cap" min="0" max="50" value="{{ s.weekly_cap }}"></label>
+<label class="check"><input type="checkbox" name="remind"{% if s.remind %} checked{% endif %}><span>Erinnern, bevor du etwas verpasst<small>Eine Ausstellung schließt, der Vorverkauf beginnt, neue Termine von Leuten, denen du folgst. Höchstens eine Mail am Tag</small></span></label>
 <div data-save><button class="hp-btn" data-main>Speichern</button></div></form></section>{% endif %}
 <section class="set"><header><h2>Abonnieren</h2><p>Trag diese Adresse in deinem Kalender ein. Dort steht dann alles, wo du dabei bist.</p></header>{% call ui::copy("Dein Kalender-Feed", feed) %}</section>
 {% when _ %}{% endmatch %}
