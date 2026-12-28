@@ -1,6 +1,6 @@
 name: Release
 
-# A tag like v0.15.0 or 0.15.0 builds the image for amd64 and arm64, publishes it to
+# A tag like v0.16.0 or 0.16.0 builds the image for amd64 and arm64, publishes it to
 # ghcr.io/federated-happenings/happenings and creates the GitHub release. A release
 # made on the website creates the tag itself; it keeps its text and gets the image line.
 
