@@ -4,6 +4,7 @@ use crate::progress::Step;
 use chrono::{DateTime, NaiveDate, Utc};
 use chrono_tz::Tz;
 use happenings_core::affinity::Tie;
+use happenings_core::learning::{About, Opinion};
 use happenings_core::look::Face;
 use happenings_core::scoring::Cause;
 use happenings_core::{Sale, SchemaType, Stock};
@@ -121,17 +122,65 @@ fn ended(words: String) -> String {
     }
 }
 
-pub fn cause(c: &Cause, kind: SchemaType) -> String {
+pub fn cause(c: &Cause) -> String {
     match c {
         Cause::FollowsArtist(name) => ended(format!("Du folgst {name}")),
         Cause::FollowsVenue(name) => ended(format!("Du folgst {name}")),
         Cause::SawArtist(name) => format!("Du hast {name} schon gesehen."),
         Cause::LikedHere(name) => format!("Bei {name} hat dir schon eine Ausstellung gefallen."),
-        Cause::LikesKind(n) if *n > 0 => format!("Du sagst oft Ja zu: {}.", self::kind(kind)),
-        Cause::LikesKind(_) => format!("Du sagst oft Nein zu: {}.", self::kind(kind)),
+        Cause::Answers(o) => answers(o),
         Cause::Near(1) => "Zu Fuß ist es eine Minute.".into(),
         Cause::Near(m) => format!("Zu Fuß sind es {m} Minuten."),
         Cause::Far => "Liegt außerhalb deines Umkreises. Es hängt hier, weil du folgst.".into(),
+    }
+}
+
+/// What an opinion is about, on its own.
+pub fn about(a: &About) -> String {
+    match a {
+        About::Kind(k) => kind(*k).into(),
+        About::Genre(name) | About::Venue(name) | About::Artist(name) => name.clone(),
+    }
+}
+
+/// "Du sagst eher Ja zu: Techno (4 von 5)."
+fn answers(o: &Opinion) -> String {
+    let (word, n) = match o.lean() > 0.0 {
+        true => ("Ja", o.yes),
+        false => ("Nein", o.no),
+    };
+    let name = about(&o.about);
+    if let (About::Artist(_), 1) = (&o.about, o.of) {
+        return match n {
+            0 => format!("Zu {name} hast du schon Vielleicht gesagt."),
+            _ => format!("Zu {name} hast du schon {word} gesagt."),
+        };
+    }
+    // Many a maybe leans to a yes. The number would not explain that.
+    let often = match n * 2 > o.of {
+        true => format!(" ({n} von {})", o.of),
+        false => String::new(),
+    };
+    match &o.about {
+        About::Venue(_) => format!("Bei {name} sagst du eher {word}{often}."),
+        _ => format!("Du sagst eher {word} zu: {name}{often}."),
+    }
+}
+
+/// How somebody answered so far: "4-mal Ja, einmal Nein".
+pub fn counted(o: &Opinion) -> String {
+    let times = |n: usize, word: &str| match n {
+        0 => None,
+        1 => Some(format!("einmal {word}")),
+        n => Some(format!("{n}-mal {word}")),
+    };
+    let maybe = o.of - o.yes - o.no;
+    let all = [(o.yes, "Ja"), (maybe, "Vielleicht"), (o.no, "Nein")];
+    let all: Vec<_> = all.iter().filter_map(|(n, w)| times(*n, w)).collect();
+    let all = all.join(", ");
+    match all.strip_prefix('e') {
+        Some(rest) => format!("E{rest}"),
+        None => all,
     }
 }
 
@@ -305,6 +354,7 @@ pub fn sign(key: &str) -> &'static str {
         "konto" | "kuenstler" => "M12 2a5 5 0 1 0 0 10a5 5 0 1 0 0-10ZM3 22c0-5 3.5-8 9-8s9 3 9 8Z",
         "ansicht" => "M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20ZM12 5v14a7 7 0 0 0 0-14Z",
         "kalender" => "M3 4h4V2h3v2h4V2h3v2h4v17H3ZM6 10v8h12v-8Z",
+        "geschmack" => "M3 14h4.500v7H3ZM9.750 8h4.500v13h-4.500ZM16.500 3H21v18h-4.500Z",
         "folgst" => "M12 21.5L2.9 12.2A5.6 5.6 0 0 1 12 5.7A5.6 5.6 0 0 1 21.1 12.2Z",
         "ausgeblendet" => "M4.1 2L22 19.9L19.9 22L2 4.1ZM12 5c5 0 8.5 3.5 10 7c-.6 1.4-1.5 2.7-2.7 3.9L8.7 5.5C9.7 5.2 10.8 5 12 5ZM4.7 8.1L15.3 18.5C14.3 18.8 13.2 19 12 19c-5 0-8.5-3.5-10-7c.6-1.4 1.5-2.7 2.7-3.9Z",
         "agenten" => "M10.500 2h3v3H20v13h-6l-2 4l-2-4H4V5h6.500ZM7.500 9v4h3V9ZM13.500 9v4h3V9Z",

@@ -99,20 +99,21 @@ docker run --rm -v happenings_data:/data alpine sh -ec '
   cp /data/happenings.db /data/backups/before-going-back.db
   if [ -e /data/happenings.db-wal ]; then cp /data/happenings.db-wal /data/backups/before-going-back.db-wal; fi
   cp /data/backups/happenings-20261227T145239Z-schema-26.db /data/happenings.db
-  rm -f /data/happenings.db-wal /data/happenings.db-shm'
+  rm -f /data/happenings.db-wal /data/happenings.db-shm
+  chown 65532:65532 /data/happenings.db'
 HAPPENINGS_VERSION=0.12.0 docker compose -f docker-compose.release.yml up -d
 ```
 
-The two files that are removed belong to the database that is replaced and would damage the older one. Keep `HAPPENINGS_VERSION` in `.env` until a fixed version is out, or the next update brings the same one again. `before-going-back.db` is never deleted by the program; remove it when all is well.
+The program runs as user 65532 and cannot write to a database that belongs to root, so do not leave out the `chown`. The two files that are removed belong to the database that is replaced and would damage the older one. Keep `HAPPENINGS_VERSION` in `.env` until a fixed version is out, or the next update brings the same one again. `before-going-back.db` is never deleted by the program; remove it when all is well.
 
 ### Without building: the release image
 
-Every release (a tag like `v0.13.0`) publishes an image for amd64 and arm64 to `ghcr.io/federated-happenings/happenings`. [docker-compose.release.yml](../docker-compose.release.yml) runs it, so the machine never compiles anything:
+Every release (a tag like `v0.14.0`) publishes an image for amd64 and arm64 to `ghcr.io/federated-happenings/happenings`. [docker-compose.release.yml](../docker-compose.release.yml) runs it, so the machine never compiles anything:
 
 ```sh
 docker compose -f docker-compose.release.yml up -d                       # newest release
-HAPPENINGS_VERSION=0.13.0 docker compose -f docker-compose.release.yml up -d   # a fixed one
+HAPPENINGS_VERSION=0.14.0 docker compose -f docker-compose.release.yml up -d   # a fixed one
 docker compose -f docker-compose.release.yml pull && docker compose -f docker-compose.release.yml up -d   # update
 ```
 
-It uses the same `data` volume as the build variant, so switching keeps the database. Maintainers: raise `version` in `Cargo.toml`, merge, then publish a release with the new tag `v0.13.0` on GitHub, or `git tag v0.13.0 && git push origin v0.13.0`. The workflow refuses a tag that does not match the crate version.
+It uses the same `data` volume as the build variant, so switching keeps the database. Maintainers: raise `version` in `Cargo.toml`, merge, then publish a release with the new tag `v0.14.0` on GitHub, or `git tag v0.14.0 && git push origin v0.14.0`. The workflow refuses a tag that does not match the crate version.

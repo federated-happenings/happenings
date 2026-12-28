@@ -17,6 +17,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, VecDeque};
+use std::future::Future;
 use std::time::{Duration as Wait, Instant};
 use tokio::sync::{Mutex, Semaphore, SemaphorePermit};
 use url::Url;
@@ -32,6 +33,8 @@ pub const PATIENCE: Wait = Wait::from_secs(120);
 
 /// The longest a model may take for one answer.
 const ANSWER: Wait = Wait::from_secs(300);
+/// The longest until its server picks up. A computer that is switched off never says no.
+const CONNECT: Wait = Wait::from_secs(10);
 /// Tokens and time for a poster. It takes 13 to 33 seconds and up to 2100 tokens, most of them
 /// for thinking; a model that loses itself must not hold up the other jobs.
 const POSTER: (u32, Wait) = (5000, Wait::from_secs(90));
@@ -44,6 +47,9 @@ const BUSY: [Wait; 3] = if cfg!(test) {
 };
 /// However long the server would like us to wait.
 const LONGEST: Wait = Wait::from_secs(60);
+
+/// So long a model that did not answer in time is not asked again while somebody waits.
+const AWAY: Wait = Wait::from_secs(120);
 
 type Result<T, E = ReadError> = std::result::Result<T, E>;
 
@@ -140,6 +146,8 @@ pub struct Model {
     /// time a question may take, and whoever came first is done first.
     turn: Semaphore,
     recent: Mutex<HashMap<String, (Instant, Reading)>>,
+    /// When it last kept a person waiting for nothing.
+    silent: Mutex<Option<Instant>>,
 }
 
 impl Model {
@@ -147,7 +155,10 @@ impl Model {
         Ok(Model {
             // A model at home is in the local network, so this client may go there. Only the
             // people who run the instance can set its address.
-            http: reqwest::Client::builder().timeout(ANSWER).build()?,
+            http: reqwest::Client::builder()
+                .connect_timeout(CONNECT)
+                .timeout(ANSWER)
+                .build()?,
             url: format!("{}/chat/completions", setup.url.trim_end_matches('/')),
             address: setup.url,
             name: setup.name,
@@ -158,6 +169,7 @@ impl Model {
             window: window.max(2000),
             turn: Semaphore::new(parallel.clamp(1, 16)),
             recent: Mutex::default(),
+            silent: Mutex::default(),
         })
     }
 
@@ -174,19 +186,27 @@ impl Model {
     }
 
     /// Sends one question. A server that is busy for a moment gets a few more chances.
-    async fn send(&self, body: &Value, patience: Wait) -> Result<(StatusCode, String)> {
-        let mut pauses = BUSY.into_iter();
+    /// `chances`: the pauses before each of them.
+    async fn send(
+        &self,
+        body: &Value,
+        patience: Wait,
+        chances: &[Wait],
+    ) -> Result<(StatusCode, String)> {
+        let mut pauses = chances.iter().copied();
         loop {
             let mut request = self.http.post(&self.url).timeout(patience).json(body);
             if let Some(key) = &self.key {
                 request = request.bearer_auth(key);
             }
             let answer = request.send().await.map_err(|e| {
-                ReadError::Model(if e.is_timeout() {
-                    "Zeit abgelaufen".into()
+                if e.is_connect() {
+                    ReadError::Away("keine Verbindung".into())
+                } else if e.is_timeout() {
+                    ReadError::Model("Zeit abgelaufen".into())
                 } else {
-                    "keine Verbindung".into()
-                })
+                    ReadError::Model("keine Verbindung".into())
+                }
             })?;
             let status = answer.status();
             let wished = answer
@@ -208,6 +228,16 @@ impl Model {
     }
 
     async fn ask(&self, system: &str, schema: Value, question: &str) -> Result<String> {
+        self.ask_with(system, schema, question, &BUSY).await
+    }
+
+    async fn ask_with(
+        &self,
+        system: &str,
+        schema: Value,
+        question: &str,
+        chances: &[Wait],
+    ) -> Result<String> {
         // Strict answers where the server can, plain JSON where it cannot.
         let strict = json!({"type": "json_schema", "json_schema": {
             "name": "events", "strict": true, "schema": schema
@@ -225,7 +255,7 @@ impl Model {
             if let Some(f) = format {
                 body["response_format"] = f;
             }
-            let (status, answer) = self.send(&body, ANSWER).await?;
+            let (status, answer) = self.send(&body, ANSWER, chances).await?;
             let refused = matches!(
                 status,
                 StatusCode::BAD_REQUEST | StatusCode::UNPROCESSABLE_ENTITY
@@ -239,10 +269,12 @@ impl Model {
                     404 => ", Adresse oder Modell gibt es dort nicht",
                     _ => "",
                 };
-                return Err(ReadError::Model(format!(
-                    "Status {}{hint}",
-                    status.as_u16()
-                )));
+                let why = format!("Status {}{hint}", status.as_u16());
+                // An answer in the wrong format was work, too.
+                return Err(match is_misformed(&answer) {
+                    true => ReadError::Model(why),
+                    false => ReadError::Away(why),
+                });
             }
             let answer: Value = serde_json::from_str(&answer)
                 .map_err(|_| ReadError::Model("unverständliche Antwort".into()))?;
@@ -274,16 +306,16 @@ impl Model {
         if let Some((tokens, _)) = brief {
             body["max_tokens"] = tokens.into();
         }
-        let (mut status, mut answer) = self.send(&body, patience).await?;
+        let (mut status, mut answer) = self.send(&body, patience, &BUSY).await?;
         // Some servers do not know the limit, or call it something else.
         if brief.is_some() && status == StatusCode::BAD_REQUEST && answer.contains("max_tokens") {
             if let Some(b) = body.as_object_mut() {
                 b.remove("max_tokens");
             }
-            (status, answer) = self.send(&body, patience).await?;
+            (status, answer) = self.send(&body, patience, &BUSY).await?;
         }
         if !status.is_success() {
-            return Err(ReadError::Model(format!(
+            return Err(ReadError::Away(format!(
                 "es kann keine Bilder lesen, Status {}",
                 status.as_u16()
             )));
@@ -318,10 +350,8 @@ pub async fn ask_details(
         parts: 1,
         found: 0,
     });
-    spend(app, model, &Cause::event(venue), None).await?;
-    model
-        .ask(llm::details::system(), llm::details::schema(), question)
-        .await
+    let asking = model.ask(llm::details::system(), llm::details::schema(), question);
+    counted(app, model, &Cause::event(venue), None, asking).await
 }
 
 /// Are these two the same event? One question.
@@ -332,11 +362,10 @@ pub async fn ask_same(
     b: &llm::doubles::Entry,
 ) -> Result<String> {
     let _my_turn = model.my_turn(None).await?;
-    spend(app, model, &Cause::of("double", String::new()), None).await?;
     let question = llm::doubles::question(a, b, app.config.tz);
-    model
-        .ask(llm::doubles::system(), llm::doubles::schema(), &question)
-        .await
+    let asking = model.ask(llm::doubles::system(), llm::doubles::schema(), &question);
+    let cause = Cause::of("double", String::new());
+    counted(app, model, &cause, None, asking).await
 }
 
 /// One question with a schema of its own, for whatever is not worth a function here.
@@ -349,15 +378,47 @@ pub async fn ask_json(
     question: &str,
 ) -> Result<String> {
     let _my_turn = model.my_turn(None).await?;
-    spend(app, model, &cause, None).await?;
-    model.ask(system, schema, question).await
+    let asking = model.ask(system, schema, question);
+    counted(app, model, &cause, None, asking).await
+}
+
+/// The same while a person waits: a busy server gets no second chance, and one that was silent
+/// a moment ago is not asked at all.
+pub async fn ask_at_once(
+    app: &App,
+    model: &Model,
+    system: &str,
+    schema: Value,
+    question: &str,
+    patience: Wait,
+) -> Result<String> {
+    if model
+        .silent
+        .lock()
+        .await
+        .is_some_and(|t| t.elapsed() < AWAY)
+    {
+        return Err(ReadError::Away("antwortet gerade nicht".into()));
+    }
+    let asked = async {
+        let _my_turn = model.my_turn(None).await?;
+        let asking = model.ask_with(system, schema, question, &[]);
+        counted(app, model, &Cause::link(), None, asking).await
+    };
+    let reply = tokio::time::timeout(patience, asked)
+        .await
+        .unwrap_or_else(|_| Err(ReadError::Model("Zeit abgelaufen".into())));
+    let silent = matches!(reply, Err(ReadError::Model(_) | ReadError::Away(_)));
+    *model.silent.lock().await = silent.then(Instant::now);
+    reply
 }
 
 /// The words on a picture (picture.rs).
 pub async fn look(app: &App, model: &Model, picture: &str) -> Result<String> {
     let _my_turn = model.my_turn(None).await?;
-    spend(app, model, &Cause::of("note", String::new()), None).await?;
-    model.see(picture, llm::note::transcribe(), None).await
+    let asking = model.see(picture, llm::note::transcribe(), None);
+    let cause = Cause::of("note", String::new());
+    counted(app, model, &cause, None, asking).await
 }
 
 /// What a poster could look like in our shapes. One question.
@@ -370,23 +431,21 @@ pub async fn ask_poster(
 ) -> Result<Option<Print>> {
     let _my_turn = model.my_turn(Some(claim)).await?;
     claim.step(Step::Poster);
-    spend(app, model, &Cause::poster(venue), None).await?;
-    let reply = model
-        .see(picture, &llm::poster::question(), Some(POSTER))
-        .await?;
+    let question = llm::poster::question();
+    let asking = model.see(picture, &question, Some(POSTER));
+    let reply = counted(app, model, &Cause::poster(venue), None, asking).await?;
     llm::poster::answer(&reply).ok_or_else(|| ReadError::Model("Antwort ohne Daten".into()))
 }
 
 /// What somebody wrote or photographed, as entries for a form.
 pub async fn read_note(app: &App, model: &Model, text: &str) -> Result<Vec<llm::note::Note>> {
     let _my_turn = model.my_turn(None).await?;
-    spend(app, model, &Cause::of("note", String::new()), None).await?;
     let today = Utc::now().with_timezone(&app.config.tz).date_naive();
     let text: String = text.chars().take(model.window).collect();
     let question = llm::note::question(today, &text);
-    let reply = model
-        .ask(llm::note::system(), llm::note::schema(), &question)
-        .await?;
+    let asking = model.ask(llm::note::system(), llm::note::schema(), &question);
+    let cause = Cause::of("note", String::new());
+    let reply = counted(app, model, &cause, None, asking).await?;
     llm::note::answer(&reply).ok_or_else(|| ReadError::Model("Antwort ohne Daten".into()))
 }
 
@@ -525,9 +584,29 @@ pub async fn due_again(app: &App, error: Option<&str>) -> anyhow::Result<Option<
     }
 }
 
-/// Counts a question before it is asked. Those for others have a limit of their own, too, and
+/// Asks a question and counts it, unless the model never got to see it: a computer that is
+/// switched off for the night must not use up the week.
+async fn counted<T>(
+    app: &App,
+    model: &Model,
+    cause: &Cause,
+    lent: Option<u32>,
+    asking: impl Future<Output = Result<T>>,
+) -> Result<T> {
+    let day = spend(app, model, cause, lent).await?;
+    let answer = asking.await;
+    if matches!(answer, Err(ReadError::Away(_))) {
+        let (what, source) = (cause.what, cause.source.as_str());
+        if let Err(e) = app.store.uncount_question(day, what, source).await {
+            tracing::error!("counting questions: {e}");
+        }
+    }
+    answer
+}
+
+/// Counts a question before it is asked, and returns the day it counts for. Those for others have a limit of their own, too, and
 /// never go beyond ours.
-async fn spend(app: &App, model: &Model, cause: &Cause, lent: Option<u32>) -> Result<()> {
+async fn spend(app: &App, model: &Model, cause: &Cause, lent: Option<u32>) -> Result<NaiveDate> {
     let unclear = |e: anyhow::Error| {
         tracing::error!("counting questions: {e:#}");
         ReadError::Model("Zähler nicht lesbar".into())
@@ -555,7 +634,7 @@ async fn spend(app: &App, model: &Model, cause: &Cause, lent: Option<u32>) -> Re
         asked.today,
         asked.week
     );
-    Ok(())
+    Ok(day)
 }
 
 /// Asks the model to read a small made-up programme. `true`: it found the event on it.
@@ -568,12 +647,13 @@ pub async fn check(app: &App, model: &Model) -> Result<bool> {
         url,
         &format!("<h1>Programm</h1><p>Plattenabend, {day}, 20 Uhr, Eintritt frei</p>"),
     );
-    spend(app, model, &Cause::of("test", String::new()), None).await?;
     let question = llm::question("Beispiel", today, page.url.as_str(), &page.text);
     let busy = model.turn.available_permits() == 0;
     let trial = async {
         let _turn = model.my_turn(None).await?;
-        model.ask(llm::system(), llm::schema(), &question).await
+        let asking = model.ask(llm::system(), llm::schema(), &question);
+        let cause = Cause::of("test", String::new());
+        counted(app, model, &cause, None, asking).await
     };
     let reply = tokio::time::timeout(PATIENCE, trial).await.map_err(|_| {
         ReadError::Model(if busy {
@@ -753,7 +833,6 @@ async fn browse(
                     found: reading.candidates.len(),
                 });
             }
-            spend(app, model, &memory.cause, lent).await?;
             questions += 1;
             let (address, tz) = (page.url.as_str(), app.config.tz);
             let question = match tour {
@@ -766,7 +845,8 @@ async fn browse(
                 (_, true) => (llm::roaming_system(), llm::tour_schema()),
                 _ => (llm::system(), llm::schema()),
             };
-            let reply = model.ask(system, schema, &question).await?;
+            let asking = model.ask(system, schema, &question);
+            let reply = counted(app, model, &memory.cause, lent, asking).await?;
             let answer = match (tour, roams) {
                 (true, _) => llm::tour_answer(&reply, venue, &page, piece, tz),
                 (_, true) => llm::roaming_answer(&reply, &page, piece, tz),
@@ -857,9 +937,10 @@ async fn on_pictures(
                 continue;
             }
         };
-        spend(app, model, cause, None).await?;
         asked += 1;
-        match model.see(&picture, llm::note::transcribe(), None).await {
+        let asking = model.see(&picture, llm::note::transcribe(), None);
+        match counted(app, model, cause, None, asking).await {
+            Err(e @ ReadError::Budget(_)) => return Err(e),
             // The name often says which month it is.
             Ok(words) => page.text.push_str(&format!("Picture {name}\n{words}\n\n")),
             // Nobody promised that there is something in it.

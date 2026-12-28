@@ -6,13 +6,15 @@ use happenings_extract_recipe::Recipe;
 
 type Shared = Arc<Mutex<String>>;
 
+const GONE: &str = "gone";
+
 /// A venue without feed and event data. Counts what the model is asked.
 async fn hall(list: Shared) -> (String, Arc<Mutex<usize>>) {
     writing_hall(list, Arc::default()).await
 }
 
 /// Its model can write recipes, too: `drafts` are its answers, the last one again and again.
-/// An empty one stands for a model that fails.
+/// An empty one stands for a model that fails, `GONE` for one that is switched off.
 async fn writing_hall(
     list: Shared,
     drafts: Arc<Mutex<Vec<String>>>,
@@ -48,7 +50,11 @@ async fn writing_hall(
                     };
                 }
                 let content = Some(content).filter(|c| !c.is_empty());
-                axum::Json(serde_json::json!({"choices": [{"message": {"content": content}}]}))
+                let answer = serde_json::json!({"choices": [{"message": {"content": content}}]});
+                match content.as_deref() {
+                    Some(GONE) => Err(StatusCode::NOT_FOUND),
+                    _ => Ok(axum::Json(answer)),
+                }
             }),
         )
         .fallback(|| async { StatusCode::NOT_FOUND });
@@ -296,6 +302,10 @@ async fn a_model_that_does_not_help_does_not_spoil_a_page() {
     assert_eq!((second, away), (first * 2, 2));
     assert_eq!(state(&app).await, "none");
     assert_eq!(*asked.lock().unwrap(), questions + 2);
+    // Switched off: the same.
+    *drafts.lock().unwrap() = vec![GONE.into()];
+    recipes::next(&app, &mut away).await.unwrap();
+    assert_eq!((state(&app).await.as_str(), away), ("none", 3));
     *drafts.lock().unwrap() = vec![GOOD.into()];
     recipes::next(&app, &mut away).await.unwrap();
     assert_eq!((state(&app).await.as_str(), away), ("open", 0));

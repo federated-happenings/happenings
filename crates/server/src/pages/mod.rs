@@ -71,6 +71,7 @@ pub fn router(app: App) -> Router {
         .route("/ausblenden", post(mutes::add))
         .route("/ausblenden/{id}", post(mutes::change))
         .route("/event/{id}/gewicht", post(events::weight))
+        .route("/einstellungen/geschmack/gewicht", post(me::weight))
         .route("/event/{id}/aussehen", post(events::dress))
         .route("/kuenstler/neu", get(artists::new).post(artists::create))
         .route("/kuenstler/{id}/lesen", post(artists::read_now))
@@ -229,8 +230,9 @@ pub struct MenuItem {
 /// The areas of the settings: key, address, name. A new one is a line here, an icon in
 /// `labels::sign` and, if it lives in `settings.html`, a branch there. The order is the
 /// order of the list. The first is open when somebody comes to the settings.
-const YOURS: [(&str, &str, &str); 4] = [
+const YOURS: [(&str, &str, &str); 5] = [
     ("wand", "/einstellungen/wand", "Deine Wand"),
+    ("geschmack", "/einstellungen/geschmack", "Dein Geschmack"),
     ("ansicht", "/einstellungen/ansicht", "Darstellung"),
     ("kalender", "/einstellungen/kalender", "Kalender"),
     ("konto", "/konto", "Konto"),

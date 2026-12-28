@@ -4,6 +4,7 @@ use crate::{Result, Store};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
+use std::collections::HashMap;
 
 #[derive(Debug, Clone, Default, FromRow)]
 pub struct Match {
@@ -54,6 +55,16 @@ pub(crate) const PLAYING: &str = "FROM event_artist ea JOIN event e ON e.id = ea
 pub(crate) const MUSIC: &str = "e.schema_type IN ('MusicEvent', 'DanceEvent', 'Festival')";
 
 impl Store {
+    /// Genres of the artists we know, one per line.
+    pub async fn artist_genres(&self) -> Result<HashMap<i64, String>> {
+        let rows: Vec<(i64, String)> = sqlx::query_as(
+            "SELECT artist_id, genres FROM artist_match WHERE state = 'done' AND genres != ''",
+        )
+        .fetch_all(&self.db)
+        .await?;
+        Ok(rows.into_iter().collect())
+    }
+
     /// Artists to look up: who is followed first, then who plays soonest. An open question is
     /// looked at again when an event's page has told us more.
     pub async fn due_matches(&self, now: DateTime<Utc>) -> Result<Vec<i64>> {

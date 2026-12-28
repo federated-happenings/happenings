@@ -59,6 +59,9 @@ pub enum ReadError {
     Unseen,
     #[error("Das Sprachmodell hilft gerade nicht ({0})")]
     Model(String),
+    /// It was never asked: it is away, or the server in front of it turned the question down.
+    #[error("Das Sprachmodell hilft gerade nicht ({0})")]
+    Away(String),
     #[error("{}", .0.used_up())]
     Budget(Period),
 }
@@ -295,6 +298,16 @@ impl Reader {
             reserved: false,
         };
         self.extract(recipe, &doc)
+    }
+
+    /// What the website of a page we have opened already is called.
+    pub fn name_on(&self, url: &Url, body: &str) -> Option<String> {
+        let doc = Document {
+            url: url.clone(),
+            body: body.to_owned(),
+            reserved: false,
+        };
+        About::of(&doc).name
     }
 
     /// The events a page we have opened already declares for machines.
@@ -601,11 +614,23 @@ impl About {
                 .into_iter()
                 .map(|s| s.trim().to_owned())
                 .find(|s| !s.is_empty())
-                .or_else(|| named_like(&title, doc.url.host_str()?)),
+                .or_else(|| named_like(&title, doc.url.host_str()?))
+                .or_else(|| signed(&title, &html)),
             feeds,
             event_pages,
         }
     }
+}
+
+/// "Programm | LOCH" is "Programm" and "LOCH".
+fn parts(title: &str) -> impl Iterator<Item = String> {
+    let parts: Vec<String> = title
+        .replace([':', '|', '–', '—', '·', '•', '»', '«', '→'], "|")
+        .replace(" - ", "|")
+        .split('|')
+        .map(|part| part.split_whitespace().collect::<Vec<_>>().join(" "))
+        .collect();
+    parts.into_iter()
 }
 
 /// The part of a page's title that is the site's name: "Programm | LOCH" at loch-wuppertal.de
@@ -614,16 +639,28 @@ fn named_like(title: &str, host: &str) -> Option<String> {
     let plain = |s: &str| crate::pages::slug(s).replace('-', "");
     let host = host.trim_start_matches("www.");
     let host = plain(host.rsplit_once('.').map_or(host, |(name, _)| name));
-    title
-        .replace([':', '|', '–', '—', '·', '•', '»', '«', '→'], "|")
-        .replace(" - ", "|")
-        .split('|')
-        .map(|part| part.split_whitespace().collect::<Vec<_>>().join(" "))
+    parts(title)
         .filter(|part| {
             let part = plain(part);
             part.len() >= 3 && host.len() >= 3 && (host.contains(&part) || part.contains(&host))
         })
         .max_by_key(|part| part.chars().count())
+}
+
+/// The part of a title that also signs the page: "© 2026 Staatliche Sammlungen".
+fn signed(title: &str, html: &Html) -> Option<String> {
+    let body = Selector::parse("body").ok()?;
+    let texts = html.select(&body).next()?.text();
+    let line = |t: &str| t.split_whitespace().collect::<Vec<_>>().join(" ");
+    let signs: Vec<String> = texts
+        .map(line)
+        .filter(|t| t.contains('©') && t.chars().count() < 120)
+        .map(|t| t.to_lowercase())
+        .collect();
+    parts(title)
+        .filter(|p| p.chars().count() > 4)
+        .filter(|p| signs.iter().any(|s| s.contains(&p.to_lowercase())))
+        .max_by_key(|p| p.chars().count())
 }
 
 fn hash(s: &str) -> String {

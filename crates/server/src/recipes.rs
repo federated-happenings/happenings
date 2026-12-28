@@ -61,7 +61,7 @@ pub async fn next(app: &App, away: &mut u32) -> anyhow::Result<Wait> {
             row.missing = serde_json::to_string(&p.missing)?;
         }
         // Not the fault of the page: its turn comes again.
-        Err(Failure::Read(ReadError::Model(_) | ReadError::Budget(_))) => {
+        Err(Failure::Read(ReadError::Model(_) | ReadError::Away(_) | ReadError::Budget(_))) => {
             let rest = AWAY * 2u32.pow((*away).min(DOUBLINGS));
             *away += 1;
             return Ok(rest);

@@ -33,8 +33,7 @@
 <div class="fine"><details class="fold"><summary>Warum hängt das hier?</summary><div id="warum">
 {% if reasons.is_empty() %}<p class="p">Neu in deinem Umkreis. Deine Antwort hilft beim Sortieren.</p>{% else %}<div class="tight">
 {% for r in reasons %}<div class="row"><div><b>{{ r.text }}</b>{% if !r.key.is_empty() %}<small>{{ r.weight }}</small>{% endif %}</div>
-{% if !r.key.is_empty() %}<form class="flex" method="post" action="/event/{{ event.id }}/gewicht"><input type="hidden" name="key" value="{{ r.key }}">
-<button class="hp-btn" name="value" value="{% if r.less %}1{% else %}0{% endif %}" aria-pressed="{{ r.less }}">Weniger</button><button class="hp-btn" name="value" value="{% if r.more %}1{% else %}2{% endif %}" aria-pressed="{{ r.more }}">Mehr</button></form>{% endif %}</div>{% endfor %}</div>{% endif %}
+{% if !r.key.is_empty() %}{% call ui::weigh(r, weigh) %}{% endif %}</div>{% endfor %}</div>{% endif %}
 {% if hidden.is_none() && ticket.p.is_open() && !mine %}<form method="post" action="/event/{{ event.id }}/ausblenden" style="margin-top:8px"><button class="hp-btn">Sowas ausblenden</button></form>{% endif %}
 </div></details>
 <details class="fold"><summary>Quelle{% if let Some(s) = sources.first() %}: {{ s.name }}, gelesen {{ s.when }}{% endif %}</summary><div id="quelle">

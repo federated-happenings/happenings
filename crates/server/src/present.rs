@@ -4,6 +4,7 @@
 //! Every page and every partial answer uses the same ones.
 
 use crate::area::{Area, Spot};
+use crate::taste::Taste;
 use crate::{labels, App};
 use askama::filters::HtmlSafe;
 use askama::Template;
@@ -147,7 +148,7 @@ pub struct Person {
     visiting: Option<City>,
     /// How far they look around. Only where they browse: everything else keeps to the radius.
     area: Area,
-    balance: HashMap<String, i64>,
+    pub taste: Taste,
 }
 
 impl Person {
@@ -164,7 +165,7 @@ impl Person {
             liked_places: app.store.liked_places(id).await?,
             visiting: None,
             area: Area::Near,
-            balance: app.store.kind_balance(id).await?,
+            taste: Taste::load(app, id, Utc::now()).await?,
             profile,
         })
     }
@@ -270,7 +271,11 @@ impl Person {
     }
 
     pub fn reasons(&self, e: &EventRow, venue: Option<&Venue>) -> Vec<Reason> {
-        let kind = e.kind().as_str();
+        // Hearts and evenings that were already say it, and louder.
+        let said =
+            |id: i64| self.follows.artists.contains(&id) || self.saw.iter().any(|s| s.1 == id);
+        let mut traits = self.taste.traits(e, venue.map(|v| v.name.as_str()));
+        traits.artists.retain(|a| !said(a.0));
         let signals = Signals {
             venue: venue.map(|v| (v.id.clone(), v.name.clone())),
             liked_here: match e.kind() {
@@ -304,8 +309,7 @@ impl Person {
                 })
                 .cloned()
                 .collect(),
-            kind: kind.to_owned(),
-            kind_balance: self.balance.get(kind).copied().unwrap_or_default(),
+            answers: self.taste.learned.about(e.id, &traits),
             // Nobody walks from the middle of a city they visit, and whoever wants to see the
             // whole country does not mind the distance.
             km: self
@@ -904,7 +908,7 @@ impl Presenter<'_> {
         let why = (size == Size::A4)
             .then(|| self.person.reasons(e, self.world.place(e)))
             .and_then(|r| r.into_iter().find(|r| r.points > 0.0))
-            .map(|r| labels::cause(&r.cause, e.kind()));
+            .map(|r| labels::cause(&r.cause));
         Ticket::new(self.poster(e), size, why)
     }
 
@@ -923,7 +927,7 @@ impl Presenter<'_> {
                 Cause::FollowsArtist(name) | Cause::FollowsVenue(name) => {
                     format!("Du folgst {name}")
                 }
-                other => labels::cause(other, e.kind()),
+                other => labels::cause(other),
             }),
             day: None,
         }
@@ -1043,8 +1047,7 @@ impl Presenter<'_> {
             .filter_map(|e| {
                 let reasons = person.reasons(e, self.world.place(e));
                 let why = reasons.first()?;
-                (scoring::score(&reasons) >= WORTH_IT)
-                    .then(|| (e, labels::cause(&why.cause, e.kind())))
+                (scoring::score(&reasons) >= WORTH_IT).then(|| (e, labels::cause(&why.cause)))
             })
             .take(3)
             .collect()

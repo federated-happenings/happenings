@@ -40,6 +40,7 @@ mod scout;
 mod search;
 mod share;
 mod style;
+mod taste;
 #[cfg(test)]
 mod tests;
 mod tour;
