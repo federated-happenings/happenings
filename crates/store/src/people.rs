@@ -43,6 +43,8 @@ pub struct Settings {
     pub city: String,
     pub state: String,
     pub country: String,
+    /// Others on this instance see their name and may ask to be friends.
+    pub findable: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -109,6 +111,7 @@ impl Default for Settings {
             city: String::new(),
             state: String::new(),
             country: String::new(),
+            findable: false,
         }
     }
 }

@@ -60,7 +60,7 @@ All tasks are listed in [docs/roadmap/issues.tsv](docs/roadmap/issues.tsv). `scr
 
 ## Phase 4 · Network
 
-> Built early to test with people (ADR 0016, 0017): signed venues, events, looks and "recently read", following with or without an index, index node with admission. Venues as accounts in the Fediverse (ADR 0049). Open: circles, friends, indexes that copy from each other.
+> Built early to test with people (ADR 0016, 0017): signed venues, events, looks and "recently read", following with or without an index, index node with admission. Venues as accounts in the Fediverse (ADR 0049). Friends on one instance (ADR 0050). Open: circles, friends on other instances, indexes that copy from each other.
 
 - Protocol decision (done: ActivityPub, ADR 0049)
 - Record types: observation, annotation, recipe (proposed to Lexicon Community or as an FEP)
@@ -68,7 +68,7 @@ All tasks are listed in [docs/roadmap/issues.tsv](docs/roadmap/issues.tsv). `scr
 - Recipe registry: versions, health, orphaned sources
 - Trust: follow and mute instances, namespace subscriptions
 - Visibility levels and circles
-- Friends and RSVP sharing
+- Friends and RSVP sharing (done on one instance, ADR 0050)
 - Fediverse: accounts for venues (first version, ADR 0049), then artists, moderation
 - Venue suggestions (done, ADR 0033)
 

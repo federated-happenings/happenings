@@ -51,5 +51,6 @@
 | [0047](0047-plugins-may-have-the-model-asked.md) | Plugins may have the language model asked, the app does the asking | accepted |
 | [0048](0048-plugins-put-a-word-on-the-sheet.md) | Plugins put a word and a pictogram on the sheet | accepted |
 | [0049](0049-activitypub-in-a-module.md) | ActivityPub, spoken by the index, in a module of its own | accepted |
+| [0050](0050-friends.md) | Friends: two have to agree before a yes is seen | accepted |
 
 New ADR: copy the shape of an existing one, take the next number, open a pull request.

@@ -158,12 +158,20 @@ pub struct Person {
     area: Area,
     pub taste: Taste,
     ears: Ears,
+    /// Event → friends who go there: id and name.
+    company: HashMap<i64, Vec<(i64, String)>>,
 }
 
 impl Person {
     pub async fn load(app: &App, profile: Profile) -> Result<Person> {
         let id = profile.id;
+        let mut company: HashMap<_, Vec<_>> = HashMap::new();
+        for g in app.store.company(id, Utc::now()).await? {
+            let there = company.entry(g.event_id).or_default();
+            there.push((g.friend_id, g.name));
+        }
         Ok(Person {
+            company,
             follows: app.store.follows(id).await?,
             answers: app.store.answers(id).await?,
             weights: app.store.weights(id).await?,
@@ -182,6 +190,12 @@ impl Person {
 
     pub fn answer(&self, event: i64) -> Answer {
         self.answers.get(&event).copied().unwrap_or_default()
+    }
+
+    /// Friends who go there and let them know.
+    pub fn company(&self, event: i64) -> Vec<&str> {
+        let there = self.company.get(&event).into_iter().flatten();
+        there.map(|f| f.1.as_str()).collect()
     }
 
     /// The same person in another city, by its name in an address: one of theirs, or any where
@@ -327,6 +341,7 @@ impl Person {
                 })
                 .cloned()
                 .collect(),
+            friends: self.company.get(&e.id).cloned().unwrap_or_default(),
             answers: self.taste.learned.about(e.id, &traits),
             similar: self.taste.similar(e),
             // Nobody walks from the middle of a city they visit, and whoever wants to see the
@@ -925,13 +940,27 @@ impl Presenter<'_> {
         let venue = self.world.place(e);
         let mut p = Poster::new(e, venue, self.person, self.tz, self.host);
         p.badges = self.world.badges.get(&e.id).cloned().unwrap_or_default();
+        let company = self.person.company(e.id);
+        if !company.is_empty() {
+            // Before what plugins say: a sheet has room for one line.
+            let badge = Badge {
+                icon: labels::sign("freunde").into(),
+                text: labels::company(&company),
+                by: "Freund*innen".into(),
+            };
+            p.badges.insert(0, badge);
+        }
         p
     }
 
     pub fn ticket(&self, e: &EventRow, size: Size) -> Ticket {
         let why = (size == Size::A4)
             .then(|| self.person.reasons(e, self.world.place(e)))
-            .and_then(|r| r.into_iter().find(|r| r.points > 0.0))
+            // Friends are named on the sheet anyway.
+            .and_then(|r| {
+                let friend = |r: &Reason| matches!(r.cause, Cause::FriendGoes(_));
+                r.into_iter().find(|r| r.points > 0.0 && !friend(r))
+            })
             .map(|r| labels::cause(&r.cause));
         Ticket::new(self.poster(e), size, why)
     }

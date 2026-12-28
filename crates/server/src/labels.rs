@@ -139,6 +139,7 @@ pub fn cause(c: &Cause) -> String {
         Cause::FollowsArtist(name) => ended(format!("Du folgst {name}")),
         Cause::FollowsVenue(name) => ended(format!("Du folgst {name}")),
         Cause::SawArtist(name) => format!("Du hast {name} schon gesehen."),
+        Cause::FriendGoes(name) => format!("{name} geht hin."),
         Cause::Hears(name) => format!("Du hörst viel {name}."),
         Cause::LikedHere(name) => format!("Bei {name} hat dir schon eine Ausstellung gefallen."),
         Cause::Answers(o) => answers(o),
@@ -324,6 +325,22 @@ pub fn count(n: usize, one: &str, many: &str) -> String {
     format!("{n} {}", if n == 1 { one } else { many })
 }
 
+/// "Jana", "Jana und Tom", "Jana, Tom und Ada", "Jana, Tom und 2 weitere"
+pub fn together(names: &[&str]) -> String {
+    match names {
+        [] => String::new(),
+        [one] => (*one).to_owned(),
+        [first @ .., last] if names.len() <= 3 => format!("{} und {last}", first.join(", ")),
+        [a, b, more @ ..] => format!("{a}, {b} und {} weitere", more.len()),
+    }
+}
+
+/// "Jana geht hin", "Jana und Tom gehen hin"
+pub fn company(names: &[&str]) -> String {
+    let verb = if names.len() == 1 { "geht" } else { "gehen" };
+    format!("{} {verb} hin", together(names))
+}
+
 /// "Lotte Fluss, Rasterfeld und 3 weitere"
 pub fn people(names: &[String], most: usize) -> String {
     let more = names.len().saturating_sub(most);
@@ -366,7 +383,7 @@ pub fn sign(key: &str) -> &'static str {
         "museen" => "M12 2l10 5v3H2V7ZM4 11h3v7H4ZM10.5 11h3v7h-3ZM17 11h3v7h-3ZM2 19h20v3H2Z",
         "dabei" => "M2 5h20v4.5a2.5 2.5 0 0 0 0 5V19H2v-4.5a2.5 2.5 0 0 0 0-5ZM14 7.5v2h2v-2ZM14 11v2h2v-2ZM14 14.5v2h2v-2Z",
         "wand" => "M12 2.500L1.500 11.800H4.500V21.500H10V15H14V21.500H19.500V11.800H22.500Z",
-        "mitglieder" => "M8.500 3a4.500 4.500 0 1 0 0 9a4.500 4.500 0 1 0 0-9ZM1 21c0-5 3-7.500 7.500-7.500S16 16 16 21ZM16 4a3.800 3.800 0 1 1-1.200 7.400A6.500 6.500 0 0 0 14.700 4.200ZM18 21c0-3-.8-5.400-2.400-7.200C20.500 13.400 23 16.200 23 21Z",
+        "mitglieder" | "freunde" => "M8.500 3a4.500 4.500 0 1 0 0 9a4.500 4.500 0 1 0 0-9ZM1 21c0-5 3-7.500 7.500-7.500S16 16 16 21ZM16 4a3.800 3.800 0 1 1-1.200 7.400A6.500 6.500 0 0 0 14.700 4.200ZM18 21c0-3-.8-5.400-2.400-7.200C20.500 13.400 23 16.200 23 21Z",
         "quellen" => "M3 3h15v14h3v4H3ZM6 6v5h9V6ZM6 13v2h9v-2ZM6 17v2h9v-2Z",
         "szene" | "orte" | "ort" => "M12 2a7.5 7.5 0 0 0-7.5 7.5C4.5 15 12 22 12 22s7.5-7 7.5-12.5A7.5 7.5 0 0 0 12 2ZM12 6.5a3 3 0 1 0 0 6a3 3 0 1 0 0-6Z",
         "reihen" => "M3 3h18v5H3ZM3 10h18v4H3ZM3 16h18v5H3Z",

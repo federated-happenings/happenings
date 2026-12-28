@@ -220,6 +220,12 @@ pub fn feed_key(p: &Profile) -> String {
     hex(&Sha256::digest(format!("feed:{}", p.secret))[..16])
 }
 
+/// The link with which somebody lets others ask to be friends. It opens nothing: whoever has it
+/// learns the name and may ask.
+pub fn friend_key(p: &Profile) -> String {
+    hex(&Sha256::digest(format!("friend:{}", p.secret))[..12])
+}
+
 /// Installed apps start with this in their address, because some systems give them no
 /// cookies (ADR 0020). It is made from the cookie, but the cookie cannot be made from it.
 pub fn app_key(cookie: &str) -> String {

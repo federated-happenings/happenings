@@ -20,6 +20,7 @@ mod cities;
 mod doubles;
 mod entry;
 mod festivals;
+mod friends;
 mod hints;
 mod houses;
 mod learning;

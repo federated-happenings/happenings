@@ -433,6 +433,8 @@ struct WallPage {
     sales: Vec<(i64, String, String)>,
     /// Exhibitions they want to see and that close soon: event, its title, when.
     closing: Vec<(i64, String, String)>,
+    /// Who wants to see where they go.
+    asks: Vec<String>,
     /// Where this person lives, if the map does not know it.
     lost: Option<String>,
     list: bool,
@@ -828,6 +830,14 @@ pub async fn wall(
         trips,
         sales,
         closing,
+        asks: app
+            .store
+            .friends(person.profile.id)
+            .await?
+            .into_iter()
+            .filter(|f| f.asks())
+            .map(|f| f.name)
+            .collect(),
         lost: Some(home(&person).to_owned())
             .filter(|h| !h.is_empty() && person.profile.settings.lat.is_none()),
         summary,

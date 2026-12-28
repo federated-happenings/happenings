@@ -126,6 +126,11 @@ struct EventPage {
     genres: Vec<String>,
     /// Who plays, what else is on that day and at that place.
     back: Back,
+    /// "Jana und Tom gehen hin", or empty.
+    company: String,
+    /// Who sees their yes to this event, if anybody could: names, and whether they keep it to
+    /// themselves.
+    watched: Option<(String, bool)>,
     /// How many sources tell of it.
     merged: usize,
     /// Entered by this person, so they may change it.
@@ -436,6 +441,11 @@ pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
         bands: plugins::bands(&app, id).await?,
         text,
         genres,
+        company: Some(person.company(id))
+            .filter(|c| !c.is_empty())
+            .map(|c| labels::company(&c))
+            .unwrap_or_default(),
+        watched: super::friends::watched(&app, me.id, &event).await?,
         merged,
         mine: app.store.is_theirs(&event, me.id).await?,
         sales: event

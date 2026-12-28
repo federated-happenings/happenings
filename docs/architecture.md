@@ -18,7 +18,7 @@ One Rust service in Docker: source plugins deliver event candidates, a matching 
 4. **Matching:** stage 1 in code merges while reading what is clear (same venue, day and similar title). Stage 2 looks for pairs among the stored events that may be one and lets an LLM or a person decide ([ADR 0032](adr/0032-pairs-are-compared.md)). Every decision is logged and can be undone.
 5. **Entities:** artists get MusicBrainz IDs, venues OSM or Wikidata IDs.
 6. **Enrichment:** plugins attach annotations in their own namespace (e.g. `sdg`).
-7. **Scoring:** explainable features (artist affinity, genre, followed venue, distance, friends, past answers) plus similarity to events you answered, by a local embedding model (`similar.rs`, [ADR 0046](adr/0046-similar-events.md)).
+7. **Scoring:** explainable features (artist affinity, genre, followed venue, distance, friends who go there, past answers) plus similarity to events you answered, by a local embedding model (`similar.rs`, [ADR 0046](adr/0046-similar-events.md)).
    Past answers count per kind of event, genre, venue and artist (`core/src/learning.rs`): yes and no strongly, maybe weakly, old ones less. People see what was learned under *Einstellungen, Dein Geschmack* and can turn each point up or down.
    Venues to follow are suggested the same way, by what is on there ([ADR 0033](adr/0033-suggested-venues.md)).
 8. **Outputs:** home page, iCal feeds, invitations via iMIP, accounts in the Fediverse through an index.
@@ -75,6 +75,8 @@ Besides invitations there are reminders (`reminders.rs`): two weeks before an ex
 | `purchase` | event_id, bought_at: has a ticket |
 | `seen` | event_id, liked, seen_at: exhibitions |
 | `saw` | event_id, artist_id: whom somebody saw on stage |
+| `friend` | profile_id looks, friend_id is shown: wants, allowed (ADR 0050) |
+| `discreet` | event_id: whatever one person answers there, friends do not see it |
 | `peer` | actor_id, kind (friend, instance), trust, muted |
 
 **Genre inheritance:** genres named by the page or the text of an event apply; otherwise those of its artists. They are worked out when needed, and which genre belongs to which is a list in the code ([ADR 0042](adr/0042-a-small-tree-of-genres.md)).

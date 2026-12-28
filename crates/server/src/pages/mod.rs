@@ -9,6 +9,7 @@ mod doubles;
 mod entry;
 mod events;
 pub mod feeds;
+mod friends;
 mod houses;
 mod jobs;
 mod join;
@@ -65,6 +66,10 @@ pub fn router(app: App) -> Router {
         .route("/event/{id}/gesehen", post(museums::seen))
         .route("/event/{id}/vorschau.jpg", get(museums::picture))
         .route("/event/{id}/erlebt", post(events::saw))
+        .route("/event/{id}/fuer-mich", post(friends::keep))
+        .route("/freunde", get(friends::show).post(friends::change))
+        .route("/freunde/findbar", post(friends::findable))
+        .route("/freunde/{key}", get(friends::meet).post(friends::ask))
         .route("/event/{id}/ticket", post(events::ticket))
         .route("/event/{id}/ausblenden", post(mutes::hide))
         .route("/staedte", post(me::add_city))
@@ -234,9 +239,10 @@ pub struct MenuItem {
 /// The areas of the settings: key, address, name. A new one is a line here, an icon in
 /// `labels::sign` and, if it lives in `settings.html`, a branch there. The order is the
 /// order of the list. The first is open when somebody comes to the settings.
-const YOURS: [(&str, &str, &str); 5] = [
+const YOURS: [(&str, &str, &str); 6] = [
     ("wand", "/einstellungen/wand", "Deine Wand"),
     ("geschmack", "/einstellungen/geschmack", "Dein Geschmack"),
+    ("freunde", "/freunde", "Freund*innen"),
     ("ansicht", "/einstellungen/ansicht", "Darstellung"),
     ("kalender", "/einstellungen/kalender", "Kalender"),
     ("konto", "/konto", "Konto"),
