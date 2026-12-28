@@ -31,7 +31,8 @@ impl Store {
     }
 
     /// `house` belongs to `venue` from now on. The pages of its events are looked at again, and
-    /// so is the website. One level only: a house has no houses.
+    /// so is the website. One level only: a house has no houses. What the map said about `venue`
+    /// was about one of its houses, if anything.
     pub async fn add_house(&self, venue: &str, house: &str) -> Result<()> {
         let mut tx = self.db.begin().await?;
         sqlx::query(
@@ -41,6 +42,13 @@ impl Store {
         )
         .bind(venue)
         .bind(house)
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query(
+            "UPDATE venue SET osm_id = NULL, wikidata_id = NULL, opening_hours = NULL
+             WHERE id = ?1 AND EXISTS (SELECT 1 FROM venue h WHERE h.part_of = ?1)",
+        )
+        .bind(venue)
         .execute(&mut *tx)
         .await?;
         sqlx::query(

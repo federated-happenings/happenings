@@ -210,6 +210,8 @@ async fn a_shorter_name_needs_something_that_agrees() {
         let k21 = hit("K21 - Kunstsammlung NRW", "51.2170", 21, museum, site);
         let hits = match q["q"].as_str() {
             "Grabbeplatz 5, Düsseldorf" => vec![hit("", "51.2280", 1, ("building", "yes"), "")],
+            // The office is in one of the houses.
+            "Grabbeplatz 7, Düsseldorf" => vec![k20],
             "Johannisberg 40, Düsseldorf" => vec![
                 hit("", "51.2280", 5, ("building", "yes"), ""),
                 hit(
@@ -289,10 +291,18 @@ async fn a_shorter_name_needs_something_that_agrees() {
     assert_eq!(look("other", "Großer Saal", at, web).await, None);
     assert_eq!(look("mute", "Großer Saal", at, "").await, None);
 
+    // One of two houses is at the address of the museum, and nobody has named the houses yet.
+    let name = "Kunstsammlung Nordrhein-Westfalen";
+    assert_eq!(look("museum", name, "Grabbeplatz 7", web).await, None);
+    assert_eq!(look("short", "Kunstsammlung", there, web).await, None);
+
     // Once a venue has houses, they have the entry and it has none.
     let whole = look("whole", "K20", there, web).await;
     assert_eq!(whole.as_deref(), Some("way/20"));
     app.store.add_house("whole", "k20").await.unwrap();
+    // Not only when its turn comes, which may take a month.
+    let whole = app.store.venue("whole").await.unwrap().unwrap();
+    assert_eq!((whole.osm_id, whole.opening_hours), (None, None));
     for id in ["whole", "k20"] {
         crate::whereabouts::find(&app, id).await.unwrap();
     }
