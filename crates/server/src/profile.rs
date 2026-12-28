@@ -387,12 +387,12 @@ fn queries(name: &str, here: &[Appearance]) -> Vec<String> {
     out
 }
 
-fn host(url: &Url) -> &str {
+pub fn host(url: &Url) -> &str {
     let host = url.host_str().unwrap_or_default();
     host.trim_start_matches("www.")
 }
 
-fn is_at(url: &Url, places: &[&str]) -> bool {
+pub fn is_at(url: &Url, places: &[&str]) -> bool {
     let host = host(url);
     places
         .iter()

@@ -294,6 +294,33 @@ fn numbered_apart(a: &str, b: &str) -> bool {
     !a.is_empty() && !b.is_empty() && a != b
 }
 
+/// A name without the city in it: "Stadthalle" for "Stadthalle Wuppertal" in Wuppertal.
+/// Empty if nothing else is left.
+pub fn without_city(name: &str, city: &str) -> String {
+    let city = normalize(city);
+    let city: Vec<&str> = city.split(' ').collect();
+    let words = name.split_whitespace();
+    let kept = words.filter(|w| !normalize(w).split(' ').all(|w| city.contains(&w)));
+    kept.collect::<Vec<_>>().join(" ")
+}
+
+/// Whether a house on the map has the name of ours. A number we do not have tells houses apart:
+/// "K20 - Kunstsammlung NRW" is only one part of "Kunstsammlung NRW".
+pub fn is_named(on_map: &str, ours: &str) -> bool {
+    let (map, own) = (normalize(on_map), normalize(ours));
+    let own: Vec<&str> = own.split(' ').collect();
+    let mut numbers = map.split(' ').filter(|w| w.contains(char::is_numeric));
+    numbers.all(|n| own.contains(&n)) && similarity(on_map, ours) >= 0.85
+}
+
+/// Whether the longer name has all words of the shorter one, whatever the city: "K20" and
+/// "K20 - Kunstsammlung NRW". Much weaker than [`similarity`], so something else must agree.
+pub fn is_short_for(short: &str, long: &str, city: &str) -> bool {
+    let (short, long) = (normalize(&without_city(short, city)), normalize(long));
+    let long: Vec<&str> = long.split(' ').collect();
+    !short.is_empty() && short.split(' ').all(|w| long.contains(&w))
+}
+
 fn normalize(s: &str) -> String {
     let s: String = s
         .to_lowercase()
@@ -317,6 +344,24 @@ fn pairs(s: &str) -> Vec<(char, char)> {
 mod tests {
     use super::*;
     use chrono::TimeZone;
+
+    #[test]
+    fn short_names_of_houses() {
+        let short = |a: &str, b: &str, city: &str| is_short_for(a, b, city);
+        assert!(short("K20", "K20 - Kunstsammlung NRW", "Düsseldorf"));
+        assert!(!short("K21", "K20 - Kunstsammlung NRW", "Düsseldorf"));
+        let park = "Skulpturenpark Waldfrieden";
+        assert!(short("Skulpturenpark Wuppertal", park, "Wuppertal"));
+        assert!(!short("Wuppertal", "Oper Wuppertal", "Wuppertal"));
+        assert!(!short("Café im Skulpturenpark", park, "Wuppertal"));
+        assert_eq!(
+            without_city("Stadthalle Wuppertal", "Wuppertal"),
+            "Stadthalle"
+        );
+        assert_eq!(without_city("Köln", "Köln"), "");
+        assert!(is_named("Halle 32", "HALLE 32"));
+        assert!(!is_named("K20 - Kunstsammlung NRW", "Kunstsammlung NRW"));
+    }
 
     fn at(h: u32) -> DateTime<Utc> {
         Utc.with_ymd_and_hms(2027, 1, 2, h, 0, 0).unwrap()
