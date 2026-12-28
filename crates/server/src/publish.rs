@@ -244,8 +244,7 @@ async fn deliver(app: &App, index: &str, wanted: Vec<Statement>) -> Result<Strin
         parcel.push((id.clone(), None, me.sign(id.clone(), now, Body::Gone)));
     }
     // Always along: tells who is calling, and brings back an answer when nothing has changed.
-    let name = network::name(app).await?;
-    let hello = me.sign("instance", now, Body::Instance { name });
+    let hello = network::hello(app, &me).await?;
     let mut parts: Vec<&[_]> = parcel.chunks(happenings_index::MAX_DELIVERY - 1).collect();
     if parts.is_empty() {
         parts.push(&[]);

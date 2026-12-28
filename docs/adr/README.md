@@ -12,7 +12,7 @@
 | [0008](0008-imip-invitations.md) | Calendar invitations via iMIP | accepted |
 | [0009](0009-local-embeddings-for-learning.md) | Learning with local embeddings plus explainable features | accepted |
 | [0010](0010-network-local-plus-open-indexes.md) | Network: local records plus open index nodes | accepted |
-| [0011](0011-protocol-decided-in-phase-4.md) | Network protocol is decided in phase 4 | proposed |
+| [0011](0011-protocol-decided-in-phase-4.md) | Network protocol is decided in phase 4 | superseded by 0049 |
 | [0012](0012-instagram-separate-opt-in-plugin.md) | Instagram as a separate, opt-in channel plugin | accepted |
 | [0013](0013-english-project-language.md) | English as project language | accepted |
 | [0014](0014-profiles-by-link.md) | Profiles by link instead of accounts | accepted |
@@ -50,5 +50,6 @@
 | [0046](0046-similar-events.md) | Similar events are found in the app, and close is relative | accepted |
 | [0047](0047-plugins-may-have-the-model-asked.md) | Plugins may have the language model asked, the app does the asking | accepted |
 | [0048](0048-plugins-put-a-word-on-the-sheet.md) | Plugins put a word and a pictogram on the sheet | accepted |
+| [0049](0049-activitypub-in-a-module.md) | ActivityPub, spoken by the index, in a module of its own | accepted |
 
 New ADR: copy the shape of an existing one, take the next number, open a pull request.

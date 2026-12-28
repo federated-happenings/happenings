@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}{{ name }}{% endblock %}
+{% block main %}
+<h1 class="m">{{ name }}</h1>
+{% if closed %}<p class="lead">Dieser Kalender ist abgeschaltet.</p>
+{% else %}<p class="lead">Inoffizieller Kalender, automatisch gelesen von {{ from }}. {{ name }} hat damit nichts zu tun und schreibt hier nicht.</p>
+{% if !addresses.is_empty() %}<h2>Folgen</h2>
+<p class="p" style="margin-bottom:12px">Such in deiner App nach dieser Adresse, zum Beispiel in Mastodon. Neue Events stehen dann in deiner Timeline. In Gancio trägst du sie als vertrauenswürdige Instanz ein.</p>
+{% for a in addresses %}<div class="copy" style="grid-template-columns:1fr;margin-bottom:8px"><input readonly value="{{ a }}" aria-label="Adresse des Kalenders"></div>{% endfor %}{% endif %}
+<h2>Was ansteht</h2>
+{% if events.is_empty() %}<p class="p">Gerade nichts.</p>{% endif %}
+<div class="tight">{% for e in events %}<a class="row" href="{{ e.href }}"><div><b>{{ e.title }}</b><small>{{ e.when }}</small></div></a>{% endfor %}</div>
+{% if let Some(url) = website %}<h2>Quelle</h2>
+<p class="p"><a href="{{ url }}" rel="noopener noreferrer">Website von {{ name }}</a>. Was dort steht, gilt.</p>{% endif %}
+{% if let Some(c) = contact %}<h2 id="ort">Ist das euer Ort?</h2>
+<p class="p">Wenn ihr diesen Kalender nicht wollt, meldet euch: <a href="{{ c.0 }}">{{ c.1 }}</a>. Am besten von einer Adresse, die auf eurer Website steht. Dann wird er abgeschaltet.</p>{% endif %}
+{% endif %}
+{% if operator %}<h2>Betreiben</h2>
+<p class="p" style="margin-bottom:12px">{% if closed %}Wer dem Konto gefolgt ist, muss es danach neu tun, und manche Server nehmen es nicht wieder an.{% else %}Das Konto und seine Events verschwinden bei allen, die ihm folgen. Es gilt für alle Instanzen, die diesen Ort lesen.{% endif %}</p>
+<form method="post" action="/k/{{ handle }}">{% if closed %}<button class="hp-btn">Wieder einschalten</button>{% else %}<button class="hp-btn" name="closed" value="true">Abschalten</button>{% endif %}</form>{% endif %}
+{% endblock %}

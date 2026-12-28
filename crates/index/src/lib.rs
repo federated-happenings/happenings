@@ -5,7 +5,10 @@
 //! whom it lets in: new instances wait until whoever runs the index opens the door.
 
 mod event;
+mod outlets;
 mod store;
+#[cfg(test)]
+mod tests_outlets;
 
 pub use store::{Author, Store, Totals};
 
@@ -17,6 +20,7 @@ use axum::routing::{get, post};
 use axum::{Form, Json, Router};
 use chrono::{Duration, Utc};
 use happenings_network::{self as net, Area, Body, Card, Delivery, Receipt, FORMAT};
+use happenings_outlet::Outlet;
 use happenings_poster::{Format, Poster};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
@@ -32,7 +36,7 @@ const MAX_PAYLOAD: usize = 16 * 1024;
 pub const MAX_ANSWER: usize = 200 * 1024;
 const MAX_WAITING: i64 = 200;
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct Settings {
     pub name: String,
     /// New instances are let in without asking.
@@ -43,6 +47,10 @@ pub struct Settings {
     pub tz: chrono_tz::Tz,
     /// Records one instance may keep here.
     pub quota: i64,
+    /// Modules that bring events into other networks (ADR 0049).
+    pub outlets: Vec<Arc<dyn Outlet>>,
+    /// Whom a venue asks that does not want its calendar: a mail or web address.
+    pub contact: Option<String>,
 }
 
 struct Inner {
@@ -91,14 +99,33 @@ impl IntoResponse for Error {
 
 type Result<T> = std::result::Result<T, Error>;
 
-/// Everything but `/static`, which the binary adds.
+/// Everything but `/static`, which the binary adds. From now on it tells the
+/// networks it has outlets for.
 pub fn router(store: Store, settings: Settings) -> Router {
-    Router::new()
+    let app = inner(store, settings);
+    if !app.settings.outlets.is_empty() {
+        outlets::start(app.clone());
+    }
+    routes(app)
+}
+
+fn inner(store: Store, settings: Settings) -> App {
+    Arc::new(Inner {
+        store,
+        settings,
+        overview: Mutex::default(),
+        pictures: Mutex::default(),
+    })
+}
+
+fn routes(app: App) -> Router {
+    let router = Router::new()
         .route("/", get(home))
         .route("/i/{key}", get(author))
         .route("/i/{key}/.well-known/happenings", get(card))
         .route("/i/{key}/records", get(records))
         .route("/i/{key}/e/{file}", get(event::show))
+        .route("/k/{handle}", get(outlets::calendar).post(outlets::close))
         .route("/favicon.ico", get(event::favicon))
         .route("/net/v1/deliver", post(deliver))
         .route("/net/v1/instances", get(instances))
@@ -111,12 +138,12 @@ pub fn router(store: Store, settings: Settings) -> Router {
         .route("/tuer/{key}", post(door))
         .route("/healthz", get(health))
         .layer(DefaultBodyLimit::max(MAX_BYTES))
-        .with_state(Arc::new(Inner {
-            store,
-            settings,
-            overview: Mutex::default(),
-            pictures: Mutex::default(),
-        }))
+        .with_state(app.clone());
+    // Behind the layers of the index: every outlet has limits of its own.
+    app.settings
+        .outlets
+        .iter()
+        .fold(router, |r, o| r.merge(o.routes(app.clone())))
 }
 
 /// Clears out once an hour.
@@ -331,6 +358,8 @@ struct AuthorPage {
     index: String,
     row: Row,
     host: String,
+    /// Path and name of its venues in other networks.
+    calendars: Vec<(String, String)>,
 }
 
 fn pass(token: &str) -> String {
@@ -395,7 +424,9 @@ async fn author(
     let Some(a) = app.store.author(&key).await?.filter(|a| a.state == "open") else {
         return Ok(StatusCode::NOT_FOUND.into_response());
     };
+    let calendars = outlets::names(&app, &key).await?;
     page(&AuthorPage {
+        calendars,
         index: app.settings.name.clone(),
         row: a.into(),
         host: headers
@@ -472,6 +503,8 @@ mod tests {
             url: "https://index.example".into(),
             tz: chrono_tz::Europe::Berlin,
             quota: 1000,
+            outlets: Vec::new(),
+            contact: None,
         }
     }
 
@@ -545,7 +578,15 @@ mod tests {
         let hello = || {
             let name = "Tal".into();
             vec![
-                say(&tal, "instance", 1, Body::Instance { name }),
+                say(
+                    &tal,
+                    "instance",
+                    1,
+                    Body::Instance {
+                        name,
+                        networks: Vec::new(),
+                    },
+                ),
                 say(&tal, "venue/a", 1, venue("Hof", 51.2)),
             ]
         };

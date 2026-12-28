@@ -61,6 +61,28 @@ pub async fn sharing(app: &App) -> anyhow::Result<bool> {
     })
 }
 
+/// May an index show our venues in the Fediverse? Only what is shared at all.
+pub async fn fediverse(app: &App) -> anyhow::Result<bool> {
+    let on = match app.store.instance("fediverse").await? {
+        Some(v) => v == "1",
+        None => app.config.fediverse,
+    };
+    Ok(on && sharing(app).await?)
+}
+
+/// What we say about ourselves with every delivery.
+pub async fn hello(app: &App, me: &Identity) -> anyhow::Result<Signed> {
+    let networks = match fediverse(app).await? {
+        true => vec![happenings_output_activitypub::NETWORK.into()],
+        false => Vec::new(),
+    };
+    let body = Body::Instance {
+        name: name(app).await?,
+        networks,
+    };
+    Ok(me.sign("instance", Utc::now(), body))
+}
+
 pub async fn name(app: &App) -> anyhow::Result<String> {
     Ok(match app.store.instance("name").await? {
         Some(n) => n,

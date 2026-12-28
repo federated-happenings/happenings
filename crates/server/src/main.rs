@@ -53,6 +53,8 @@ mod whereabouts;
 use crate::config::Config;
 use crate::reader::Reader;
 use anyhow::{bail, Context};
+use happenings_outlet::Outlet;
+use happenings_output_activitypub::ActivityPub;
 use happenings_output_imip::Mailer;
 use happenings_store::Store;
 use std::sync::Arc;
@@ -224,6 +226,7 @@ async fn serve_index(config: Config) -> anyhow::Result<()> {
         tracing::warn!("Without HAPPENINGS_ADMIN_TOKEN nobody can let new instances in");
     }
     happenings_index::start_tidying(store.clone());
+    let outlets = outlets(&config).await?;
     let settings = happenings_index::Settings {
         name: config.name.unwrap_or_else(|| "Index".into()),
         open: config.index_open,
@@ -231,6 +234,8 @@ async fn serve_index(config: Config) -> anyhow::Result<()> {
         url: config.public_url,
         tz: config.tz,
         quota: 50_000,
+        outlets,
+        contact: config.contact,
     };
     let router = happenings_index::router(store, settings)
         .route("/static/{*path}", axum::routing::get(assets::serve));
@@ -240,6 +245,35 @@ async fn serve_index(config: Config) -> anyhow::Result<()> {
         .with_graceful_shutdown(shutdown())
         .await?;
     Ok(())
+}
+
+/// Modules that bring an index's events into other networks. A new one is added here.
+async fn outlets(config: &Config) -> anyhow::Result<Vec<Arc<dyn Outlet>>> {
+    let mut all: Vec<Arc<dyn Outlet>> = Vec::new();
+    if config.fediverse {
+        // Others would not accept an address without HTTPS, and could never forget it.
+        if !config.allow_private && !config.public_url.starts_with("https://") {
+            tracing::warn!("The Fediverse needs HAPPENINGS_PUBLIC_URL with https://");
+            return Ok(all);
+        }
+        if config.contact.is_none() {
+            tracing::warn!(
+                "The Fediverse needs HAPPENINGS_CONTACT, so that venues know whom to ask"
+            );
+            return Ok(all);
+        }
+        let settings = happenings_output_activitypub::Settings {
+            base: config.public_url.clone(),
+            tz: config.tz,
+            http: reader::Reader::new(config.tz, config.allow_private)?
+                .http()
+                .clone(),
+            private: config.allow_private,
+        };
+        let path = config.data_dir.join("activitypub.db");
+        all.push(Arc::new(ActivityPub::open(&path, settings).await?));
+    }
+    Ok(all)
 }
 
 async fn shutdown() {

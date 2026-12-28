@@ -2,8 +2,7 @@
 //!
 //! A record says what one instance has read: a venue, an event, or that it looked at a source.
 //! It is signed by its author, so it stays trustworthy when somebody else passes it on, as
-//! index nodes will. No I/O here, and nothing that knows how records travel: when ADR 0011
-//! picks AT Protocol or ActivityPub, the transport changes and this crate stays.
+//! index nodes will. No I/O here, and nothing that knows how records travel.
 
 use chrono::{DateTime, Duration, Utc};
 use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
@@ -173,6 +172,10 @@ pub enum Body {
     /// The author about itself.
     Instance {
         name: String,
+        /// Other networks an index may show the author's venues in, e.g. `activitypub`
+        /// (ADR 0049).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        networks: Vec<String>,
     },
     /// Please read this page for us: we have no language model (ADR 0022). An address, never
     /// a question, so nobody can use a lent model for anything else.

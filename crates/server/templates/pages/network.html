@@ -13,6 +13,7 @@
 <section class="set" id="teilen"><header><h2>Teilen</h2><p>Deine Instanz legt ihre Events bei einem Index ab und braucht keinen offenen Port. Er erfährt deine Gegend auf zehn Kilometer genau. Ohne Index folgt dir nur, wer deine Adresse erreicht.</p></header>
 <div class="gap"><form class="stack-form" method="post" action="/netzwerk/teilen">
 <label class="check"><input type="checkbox" name="share" value="1"{% if sharing %} checked{% endif %}><span>Meine Events teilen<small>Nur was diese Instanz selbst gelesen hat, gerade {{ shared }}</small></span></label>
+<label class="check"><input type="checkbox" name="fediverse" value="1"{% if fediverse %} checked{% endif %}><span>Auch im Fediverse zeigen<small>Deinen Orten kann man dann auf Mastodon oder in Gancio folgen, wenn dein Index das anbietet. Was einmal dort war, lässt sich nicht sicher zurückholen.</small></span></label>
 <label class="hp-field">Index<input name="index" inputmode="url" value="{{ index }}" placeholder="index.beispiel.de"></label>
 {% if !index_state.is_empty() %}<p class="strip" role="status" style="margin:0"><span>{{ index_state }}</span></p>{% endif %}
 <div><button class="hp-btn" data-main data-wait="Moment">Speichern</button></div></form>

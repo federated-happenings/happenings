@@ -7,4 +7,7 @@
 <p class="p" style="margin-bottom:12px">Trag diese Adresse in deiner Instanz unter Einstellungen, Betreiben, Netzwerk ein.</p>
 <div class="copy" style="grid-template-columns:1fr"><input readonly value="{{ host }}/i/{{ row.key }}" aria-label="Adresse"></div>
 <p class="hint" style="margin-top:8px">Kennung {{ row.fingerprint }}</p>
+{% if !calendars.is_empty() %}<h2>Orte, denen du folgen kannst</h2>
+<p class="p" style="margin-bottom:12px">Zum Beispiel auf Mastodon oder in Gancio, auch ohne happenings.</p>
+<div class="tight">{% for c in calendars %}<a class="row" href="{{ c.0 }}"><b>{{ c.1 }}</b></a>{% endfor %}</div>{% endif %}
 {% endblock %}
