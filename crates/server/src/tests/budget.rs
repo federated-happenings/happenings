@@ -94,3 +94,28 @@ async fn events_do_not_wait_for_midnight_once_the_limit_is_raised() {
     let hall = usage.iter().find(|u| u.what == "event").unwrap();
     assert_eq!((hall.name.as_str(), hall.week), ("Halle", 1));
 }
+
+#[tokio::test]
+async fn a_model_that_is_away_costs_nothing() {
+    // Nobody listens there any more.
+    let gone = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let nowhere = format!("http://{}/v1", gone.local_addr().unwrap());
+    drop(gone);
+    let away = app(|c| (c.llm_url, c.llm_model) = (Some(nowhere), Some("m".into()))).await;
+    let e = agent::check(&away, &away.model().unwrap())
+        .await
+        .unwrap_err();
+    assert!(e.to_string().contains("keine Verbindung"), "{e}");
+    assert_eq!(agent::asked(&away).await.unwrap().week, 0);
+    assert!(agent::usage(&away).await.unwrap().is_empty());
+
+    // The server is there, the computer behind it is not. Or the model has tried and failed.
+    for (error, cost) in [("no worker", 0), ("structured_output_failed", 1)] {
+        let app = moody_model(move |_, _| (StatusCode::SERVICE_UNAVAILABLE, error)).await;
+        crate::research::next(&app).await.unwrap();
+        assert_eq!(agent::asked(&app).await.unwrap().today, cost, "{error}");
+        // The outage is still one: it is tried again later, not at once.
+        let jobs = app.store.jobs(Utc::now()).await.unwrap();
+        assert!(jobs[0].note.contains("Status 503"), "{}", jobs[0].note);
+    }
+}

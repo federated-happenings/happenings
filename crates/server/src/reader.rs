@@ -59,6 +59,9 @@ pub enum ReadError {
     Unseen,
     #[error("Das Sprachmodell hilft gerade nicht ({0})")]
     Model(String),
+    /// It was never asked: it is away, or the server in front of it turned the question down.
+    #[error("Das Sprachmodell hilft gerade nicht ({0})")]
+    Away(String),
     #[error("{}", .0.used_up())]
     Budget(Period),
 }
