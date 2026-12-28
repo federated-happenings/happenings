@@ -33,6 +33,9 @@ pub struct EventRow {
     pub visibility: String,
     /// Who entered it by hand.
     pub profile_id: Option<i64>,
+    /// A private event for a circle: its number and name (ADR 0051).
+    pub circle_id: Option<i64>,
+    pub circle: Option<String>,
     /// When it became known here.
     pub created_at: DateTime<Utc>,
     sales_json: String,
@@ -285,7 +288,8 @@ impl KnownRow {
 const EVENT: &str =
     "SELECT id, title, schema_type, start_date, end_date, all_day, door_time, status,
     venue_id, description, url, ticket_url, price, previous_start, sequence,
-    visibility, profile_id, created_at, houses, sales AS sales_json, paper, ink, face, motif,
+    visibility, profile_id, circle_id, (SELECT name FROM circle c WHERE c.id = circle_id) AS circle,
+    created_at, houses, sales AS sales_json, paper, ink, face, motif,
     l.city, l.lat AS city_lat, l.lon AS city_lon, l.state AS city_state, l.country AS city_country
     FROM event LEFT JOIN event_look ON event_look.event_id = event.id
     LEFT JOIN locality l ON l.name = event.locality AND EXISTS
@@ -300,7 +304,7 @@ impl Store {
         self.upcoming_for(now, None).await
     }
 
-    /// The same with the private events of this profile.
+    /// The same with the private events of this profile and those of its circles.
     pub async fn upcoming_for(
         &self,
         now: DateTime<Utc>,
@@ -308,7 +312,9 @@ impl Store {
     ) -> Result<Vec<EventRow>> {
         let sql = format!(
             "{EVENT} WHERE (start_date >= ?1 OR end_date >= ?2)
-                AND (visibility != 'private' OR profile_id = ?3) ORDER BY start_date, id"
+                AND (visibility != 'private' OR profile_id = ?3 OR circle_id IN
+                    (SELECT m.circle_id FROM circle_member m WHERE m.profile_id = ?3))
+             ORDER BY start_date, id"
         );
         let rows = sqlx::query_as(&sql)
             .bind(now - Duration::hours(24))
@@ -338,8 +344,15 @@ impl Store {
 
     /// The event, if this profile may see it.
     pub async fn event_for(&self, id: i64, profile: i64) -> Result<Option<EventRow>> {
-        let e = self.any_event(id).await?;
-        Ok(e.filter(|e| !e.private() || e.profile_id == Some(profile)))
+        let Some(e) = self.any_event(id).await? else {
+            return Ok(None);
+        };
+        let theirs = match e.circle_id {
+            _ if !e.private() || e.profile_id == Some(profile) => true,
+            Some(circle) => self.circle(circle, profile).await?.is_some(),
+            None => false,
+        };
+        Ok(theirs.then_some(e))
     }
 
     pub(crate) async fn any_event(&self, id: i64) -> Result<Option<EventRow>> {

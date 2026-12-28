@@ -1,6 +1,7 @@
 # 27. People enter events themselves, for one, for all here, or for everybody
 
 - Status: accepted
+- Extended by: [ADR 0051](0051-circles.md), events for a circle
 - Date: 2026-12-26
 
 ## Context

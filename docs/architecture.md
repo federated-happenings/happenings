@@ -51,7 +51,7 @@ Besides invitations there are reminders (`reminders.rs`): two weeks before an ex
 | --- | --- |
 | `venue` | id, name, address, city, region, state, country, address_source, geo, osm_id, wikidata_id (ADR 0043), opening_hours (ADR 0044), profile_id: a private place (ADR 0027), part_of: the venue whose website speaks for this house (ADR 0038) |
 | `artist` | id, name, mbid, wikidata_id, aliases, links |
-| `event` | id, title, schema_type, start, end, venue_id, status, short_description, url, ticket_url, offers, door_time, sales (ADR 0030), network_id, visibility, profile_id: who entered it (ADR 0027), created_at |
+| `event` | id, title, schema_type, start, end, venue_id, status, short_description, url, ticket_url, offers, door_time, sales (ADR 0030), network_id, visibility, profile_id: who entered it (ADR 0027), circle_id: a private event for a circle (ADR 0051), created_at |
 | `event_artist` | event_id, artist_id, role |
 | `tag`, `event_tag` | free tags (outdoor, family, free) |
 | `source` / `channel` | id, venue_id, kind, url, extractor, recipe, interval, last_run, tdm_reservation, share; rules of the people who look after it: only_with, cities, hint, roams, pictures (ADR 0029) |
@@ -77,6 +77,8 @@ Besides invitations there are reminders (`reminders.rs`): two weeks before an ex
 | `saw` | event_id, artist_id: whom somebody saw on stage |
 | `friend` | profile_id looks, friend_id is shown: wants, allowed (ADR 0050) |
 | `discreet` | event_id: whatever one person answers there, friends do not see it |
+| `circle` | name, profile_id: who looks after it, code of its link (ADR 0051) |
+| `circle_member` | circle_id, profile_id, shows: the others see where this person goes |
 | `peer` | actor_id, kind (friend, instance), trust, muted |
 
 **Genre inheritance:** genres named by the page or the text of an event apply; otherwise those of its artists. They are worked out when needed, and which genre belongs to which is a list in the code ([ADR 0042](adr/0042-a-small-tree-of-genres.md)).

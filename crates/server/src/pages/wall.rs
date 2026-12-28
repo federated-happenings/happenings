@@ -433,6 +433,8 @@ struct WallPage {
     sales: Vec<(i64, String, String)>,
     /// Exhibitions they want to see and that close soon: event, its title, when.
     closing: Vec<(i64, String, String)>,
+    /// Events for their circles they have not answered: event, title, circle and day.
+    invited: Vec<(i64, String, String)>,
     /// Who wants to see where they go.
     asks: Vec<String>,
     /// Where this person lives, if the map does not know it.
@@ -830,6 +832,18 @@ pub async fn wall(
         trips,
         sales,
         closing,
+        invited: world
+            .events
+            .iter()
+            .filter(|e| e.profile_id != Some(person.profile.id) && !e.cancelled())
+            .filter(|e| person.answer(e.id) == Answer::Open)
+            .filter_map(|e| Some((e, e.circle.as_ref()?)))
+            .take(3)
+            .map(|(e, circle)| {
+                let day = labels::date(e.start_date, tz);
+                (e.id, e.title.clone(), format!("{day}, für „{circle}“"))
+            })
+            .collect(),
         asks: app
             .store
             .friends(person.profile.id)

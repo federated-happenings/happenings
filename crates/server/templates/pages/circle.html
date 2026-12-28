@@ -1,0 +1,18 @@
+{% extends "layout.html" %}
+{% import "components/macros.html" as ui %}
+{% block main %}
+<div class="area"><h1 class="m">{{ c.name }}</h1>
+<section class="set" id="events"><header><h2>Events</h2><p>Nur dieser Kreis sieht sie, und wer kommt.</p></header>
+<div class="gap">{% if lines.is_empty() %}<p class="p">Noch nichts geplant.</p>{% else %}{% call ui::days(lines) %}{% endif %}
+<div><a class="hp-btn" data-main href="/neu?kreis={{ c.id }}">Event eintragen</a></div></div></section>
+<section class="set" id="zusagen"><header><h2>Deine Zusagen</h2></header>
+<form method="post" action="/kreise/{{ c.id }}" data-auto><input type="hidden" name="was" value="zeigen"><label class="check"><input type="checkbox" name="an" value="1"{% if c.i_show %} checked{% endif %}><span>Der Kreis sieht, wohin ich sonst gehe, auch wer später dazukommt</span></label>
+<div data-save><button class="hp-btn">Speichern</button></div></form></section>
+{% if leads %}<section class="set" id="link"><header><h2>Einladen</h2><p>Wer hier ein Konto hat und den Link öffnet, kann beitreten. Ein neuer Link macht den alten ungültig.</p></header>
+<div>{% call ui::copy("Link in den Kreis", link) %}<form method="post" action="/kreise/{{ c.id }}" style="margin-top:12px"><button class="hp-btn" name="was" value="neuer-link">Neuer Link</button></form></div></section>{% endif %}
+<section class="set" id="leute"><header><h2>Wer dabei ist</h2></header>
+<div class="tight">{% for m in members %}<div class="row"><div><b>{{ m.name }}{% if m.id == me %} (du){% endif %}</b>{% if m.id == c.profile_id %}<small>Kümmert sich um den Kreis</small>{% endif %}</div>{% if leads && m.id != me %}<form class="inline" method="post" action="/kreise/{{ c.id }}"><input type="hidden" name="id" value="{{ m.id }}"><button class="hp-btn" name="was" value="entfernen" aria-label="Entfernen: {{ m.name }}">Entfernen</button></form>{% endif %}</div>{% endfor %}</div></section>
+<section class="set" id="ende"><header><h2>Verlassen</h2><p>Deine Events aus dem Kreis siehst danach nur noch du.{% if leads && members.len() > 1 %} Um den Kreis kümmert sich dann, wer am längsten dabei ist.{% endif %}</p></header>
+<details class="fold"><summary>Kreis verlassen{% if leads %} oder auflösen{% endif %}</summary><form class="flex" method="post" action="/kreise/{{ c.id }}"><button class="hp-btn" name="was" value="verlassen">Verlassen</button>{% if leads %}<button class="hp-btn" name="was" value="aufloesen">Für alle auflösen</button>{% endif %}</form></details></section>
+</div>
+{% endblock %}

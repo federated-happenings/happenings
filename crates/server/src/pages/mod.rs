@@ -5,6 +5,7 @@ mod agents;
 mod app;
 mod artists;
 mod back;
+mod circles;
 mod doubles;
 mod entry;
 mod events;
@@ -67,6 +68,12 @@ pub fn router(app: App) -> Router {
         .route("/event/{id}/vorschau.jpg", get(museums::picture))
         .route("/event/{id}/erlebt", post(events::saw))
         .route("/event/{id}/fuer-mich", post(friends::keep))
+        .route("/kreise", post(circles::begin))
+        .route("/kreise/{id}", get(circles::show).post(circles::change))
+        .route(
+            "/kreise/beitreten/{code}",
+            get(circles::door).post(circles::join),
+        )
         .route("/freunde", get(friends::show).post(friends::change))
         .route("/freunde/findbar", post(friends::findable))
         .route("/freunde/{key}", get(friends::meet).post(friends::ask))
@@ -242,7 +249,7 @@ pub struct MenuItem {
 const YOURS: [(&str, &str, &str); 6] = [
     ("wand", "/einstellungen/wand", "Deine Wand"),
     ("geschmack", "/einstellungen/geschmack", "Dein Geschmack"),
-    ("freunde", "/freunde", "Freund*innen"),
+    ("freunde", "/freunde", "Leute und Kreise"),
     ("ansicht", "/einstellungen/ansicht", "Darstellung"),
     ("kalender", "/einstellungen/kalender", "Kalender"),
     ("konto", "/konto", "Konto"),

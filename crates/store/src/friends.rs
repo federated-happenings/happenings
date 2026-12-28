@@ -94,17 +94,25 @@ impl Store {
         Ok(())
     }
 
-    /// Which of their friends go where: a yes to something that is not over. Private events and
-    /// what somebody keeps to themselves are left out.
+    /// Who goes where, of those who let them know: friends, circles that see where somebody goes,
+    /// and at an event for a circle everybody in it. Only a yes to something that is not over,
+    /// never a private event, nor what somebody keeps to themselves.
     pub async fn company(&self, profile: i64, now: DateTime<Utc>) -> Result<Vec<Goes>> {
         Ok(sqlx::query_as(
-            "SELECT f.event_id, p.id AS friend_id, p.name
-             FROM friend w
-             JOIN profile p ON p.id = w.friend_id
-             JOIN feedback f ON f.profile_id = w.friend_id AND f.answer = 'yes'
-             JOIN event e ON e.id = f.event_id
-             WHERE w.profile_id = ?1 AND w.wants AND w.allowed = 1
-                AND e.visibility != 'private' AND coalesce(e.end_date, e.start_date) >= ?2
+            "WITH shown AS (
+                SELECT friend_id AS id FROM friend WHERE profile_id = ?1 AND wants AND allowed = 1
+                UNION SELECT o.profile_id FROM circle_member me
+                    JOIN circle_member o ON o.circle_id = me.circle_id AND o.shows
+                    WHERE me.profile_id = ?1)
+             SELECT f.event_id, p.id AS friend_id, p.name
+             FROM feedback f JOIN event e ON e.id = f.event_id JOIN profile p ON p.id = f.profile_id
+             WHERE f.answer = 'yes' AND f.profile_id != ?1
+                AND coalesce(e.end_date, e.start_date) >= ?2
+                AND CASE e.visibility WHEN 'private' THEN
+                    EXISTS (SELECT 1 FROM circle_member me JOIN circle_member o USING (circle_id)
+                        WHERE me.circle_id = e.circle_id AND me.profile_id = ?1
+                            AND o.profile_id = f.profile_id)
+                    ELSE f.profile_id IN (SELECT id FROM shown) END
                 AND NOT EXISTS (SELECT 1 FROM discreet d
                     WHERE d.profile_id = f.profile_id AND d.event_id = f.event_id)
              ORDER BY f.event_id, lower(p.name), p.id",

@@ -282,6 +282,12 @@ impl Store {
     }
 
     pub async fn delete_profile(&self, id: i64) -> Result<()> {
+        // Circles go on without them.
+        if self.owner().await?.is_none_or(|o| o.id != id) {
+            for c in self.circles(id).await? {
+                self.leave_circle(c.id, id).await?;
+            }
+        }
         // Private events go with their person. What they entered for all stays.
         sqlx::query(
             "DELETE FROM event WHERE visibility = 'private'
