@@ -1917,9 +1917,15 @@ async fn lending_stops_at_its_limit_and_strangers_cannot_answer() {
 
 /// A plugin that has one thing to say about everything, or never stops.
 fn a_plugin(name: &str, version: &str, run: &str) -> Vec<u8> {
+    a_plugin_with(name, version, run, "")
+}
+
+/// `more`: the rest of the manifest.
+fn a_plugin_with(name: &str, version: &str, run: &str, more: &str) -> Vec<u8> {
+    let more = more.replace('\n', "\\0a");
     let note = r#"{"text":"Nur ein <b>Test</b>"}"#;
     let manifest = format!(
-        "[plugin]\\0aname='{name}'\\0atitle='Test {name}'\\0aversion='{version}'\\0akind='enrichment'\\0a[reads]\\0afields=['title']\\0a[writes]\\0anamespace='{name}'"
+        "[plugin]\\0aname='{name}'\\0atitle='Test {name}'\\0aversion='{version}'\\0akind='enrichment'\\0a[reads]\\0afields=['title']\\0a[writes]\\0anamespace='{name}'\\0a{more}"
     );
     let run = run.replace(
         "NOTE",

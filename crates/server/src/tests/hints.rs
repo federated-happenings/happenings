@@ -100,3 +100,86 @@ async fn the_wall_can_be_narrowed_to_what_a_plugin_says() {
     assert_eq!(there, [true; 4]);
     assert!(!page.contains("Test sdg") && page.contains("Test rad"));
 }
+
+#[tokio::test]
+async fn a_plugin_sums_up_what_somebody_goes_to_and_a_venue_shows() {
+    let app = app(|_| {}).await;
+    let me = started(&app).await;
+    let venue = happenings_store::Venue {
+        id: "hof".into(),
+        name: "Hof".into(),
+        ..Default::default()
+    };
+    app.store.save_venue(&venue).await.unwrap();
+    let c = app
+        .store
+        .add_channel("hof", "https://hof.example", "web", 72);
+    let c = c.await.unwrap();
+    // The first is over.
+    for (i, title) in ["Reparaturcafe", "Lesekreis", "Tanztee", "Chorprobe"]
+        .into_iter()
+        .enumerate()
+    {
+        let start = Utc::now() + Duration::days(i as i64 * 2 - 1);
+        let e = EventCandidate::new(title, start - Duration::hours(12));
+        app.store.observe(c, "hof", &e).await.unwrap();
+    }
+    let panels = "[[panels]]\nabout='person'\ntitle='Dein <Profil>'\n\
+                  [[panels]]\nabout='venue'\ntitle='Schwerpunkte'\ntext='Worum es geht.'\n";
+    for (name, more) in [("sdg", panels), ("rad", "")] {
+        let module = a_plugin_with(name, "1.0.0", "NOTE", more);
+        let saved = app.store.save_plugin(name, "1.0.0", &module, name, false);
+        saved.await.unwrap();
+    }
+    let four = r#"{"id":"sdg:4","label":"4 Bildung"}"#;
+    let twelve = r#"{"id":"sdg:12","label":"12 Konsum"}"#;
+    for (event, tags) in [
+        (1, format!("{four},{twelve}")),
+        (2, four.into()),
+        (3, format!("{twelve},{twelve}")),
+        (4, four.into()),
+    ] {
+        let body = format!(r#"{{"text":"x","tags":[{tags}]}}"#);
+        for plugin in ["sdg", "rad"] {
+            let who = (plugin, "1.0.0", plugin);
+            app.store.annotate(event, who, "", &body).await.unwrap();
+        }
+    }
+    let places = ["/", "/dabei", "/ort/hof"];
+    let shown = || async {
+        let mut all = Vec::new();
+        for path in places {
+            let page = open(&app, path).await.body;
+            all.push(page.contains("class=\"summary\""));
+        }
+        all
+    };
+    // Three are announced there, and nobody has said yes to anything.
+    assert_eq!(shown().await, [false, false, true]);
+    let page = open(&app, "/ort/hof").await.body;
+    assert!(page.contains("Schwerpunkte") && page.contains("Worum es geht."));
+    assert!(page.contains("Test sdg, aus 3 angekündigten Events"));
+
+    for (event, answer) in [(1, Answer::Yes), (2, Answer::Yes), (3, Answer::No)] {
+        app.store.answer(me, event, answer, "app").await.unwrap();
+    }
+    assert_eq!(shown().await, [false, false, true], "two are not enough");
+    app.store.answer(me, 4, Answer::Yes, "app").await.unwrap();
+    assert_eq!(shown().await, [true; 3]);
+    let page = open(&app, "/dabei").await.body;
+    assert!(page.contains("Dein &#60;Profil&#62;"));
+    assert!(page.contains("Test sdg, aus 3 Events mit deinem Ja"));
+    let most = page.find("<b>4 Bildung</b><span>3 Events").unwrap();
+    let least = page.find("<b>12 Konsum</b><span>1 Event<").unwrap();
+    assert!(most < least && page.contains(r#"href="/?hinweis=sdg:4""#));
+    assert!(!open(&app, "/?ansicht=liste")
+        .await
+        .body
+        .contains("class=\"summary\""));
+
+    app.store
+        .set_plugin_state("sdg", false, None)
+        .await
+        .unwrap();
+    assert_eq!(shown().await, [false; 3]);
+}

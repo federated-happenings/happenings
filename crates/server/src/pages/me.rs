@@ -7,6 +7,7 @@ use crate::auth::Me;
 use crate::community::{self, Community};
 use crate::error::{AppError, Result};
 use crate::listens::Service;
+use crate::plugins::{self, Summary};
 use crate::present::{Person, Poster, Presenter, Ticket, World, CITY_RADIUS_KM};
 use crate::{geocode, labels, listens, network, whereabouts, App};
 use askama::Template;
@@ -48,6 +49,8 @@ struct GoingPage {
     /// What goes on for weeks. It has no evening of its own.
     running: Vec<Slip>,
     been: Vec<Been>,
+    /// What plugins make of their answers.
+    summaries: Vec<Summary>,
     feed: String,
     invite_to: String,
     mail: bool,
@@ -125,6 +128,7 @@ pub async fn going(State(app): State<App>, Me(me): Me) -> Result<Html<String>> {
         days,
         running,
         been,
+        summaries: plugins::about_person(&app, person.profile.id, 5).await?,
         feed,
         invite_to: person.profile.settings.invite_to.clone(),
         mail: app.mailer.is_some(),

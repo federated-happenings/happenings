@@ -20,6 +20,11 @@
 {# When a museum is open, and who says so. #}
 {% macro opening(o) %}<p class="p" style="margin-top:12px"><b>{{ o.now }}</b>{% if !o.week.is_empty() %}<br>Diese Woche {{ o.week }}{% endif %}</p><p class="hint">Laut <a href="{{ o.source }}" rel="noopener noreferrer">OpenStreetMap</a></p>{% endmacro %}
 
+{# What a plugin makes of several events. We count and draw, it only named its tags. #}
+{% macro summary(s, whose) %}<section class="summary"><h2>{{ s.title }}</h2>{% if !s.text.is_empty() %}<p class="p">{{ s.text }}</p>{% endif %}
+<div class="shares">{% for t in s.tags %}<a href="{{ t.href }}"><b>{{ t.label }}</b><span>{{ t.events }}</span><i style="width:{{ t.width }}%"></i></a>{% endfor %}</div>
+<small>{{ s.name }}, aus {{ s.events }} {{ whose }}</small></section>{% endmacro %}
+
 {# Which house of a museum? For those who may say so. #}
 {% macro houses(id, b) %}<form class="flex" method="post" action="/event/{{ id }}/haus">{% for h in b.houses %}<button class="hp-btn" name="haus" value="{{ h.id }}"{% if h.id == b.venue.id %} aria-pressed="true"{% endif %}>{{ h.name }}</button>{% endfor %}{% if b.houses.len() > 1 %}<button class="hp-btn" name="haus" value="">{% if b.houses.len() == 2 %}In beiden{% else %}In mehreren{% endif %}</button>{% endif %}</form>{% endmacro %}
 

@@ -7,6 +7,7 @@ use super::{artists, feeds, html, return_path, slug, Page};
 use crate::auth::{Curator, Me};
 use crate::error::{AppError, Result};
 use crate::opening::Opening;
+use crate::plugins::{self, Summary};
 use crate::present::{
     self, emblem, mark_style, Line, Person, Poster, Presenter, Size, Ticket, World,
 };
@@ -278,6 +279,8 @@ struct VenuePage {
     wider: String,
     follows: bool,
     lines: Vec<Line>,
+    /// What plugins say about all of them together.
+    summaries: Vec<Summary>,
     curator: bool,
     channels: Vec<ChannelView>,
     /// Peers that tell us about this venue.
@@ -461,6 +464,7 @@ pub async fn show(
             venue.ink.as_deref(),
             person.profile.settings.quiet,
         ),
+        summaries: plugins::about_venue(&app, &events).await?,
         opening: events
             .iter()
             .any(|e| e.kind() == happenings_core::SchemaType::ExhibitionEvent)

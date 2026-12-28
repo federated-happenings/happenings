@@ -6,7 +6,7 @@ use crate::area::Area;
 use crate::auth::Me;
 use crate::error::Result;
 use crate::labels::{self, count};
-use crate::plugins::{in_address, Hints};
+use crate::plugins::{self, in_address, Hints, Summary};
 use crate::present::{
     is_free, lies_in, Calendar, Line, Person, Pile, Presenter, Size, Stack, Ticket, World,
     NEAR_DAYS,
@@ -450,6 +450,8 @@ struct WallPage {
     lines: Vec<Line>,
     rest: Vec<Line>,
     running: Vec<Line>,
+    /// What plugins make of their answers, for a glance.
+    summaries: Vec<Summary>,
     trouble: Vec<(String, String)>,
     /// Address and number of the rows not shown.
     more: Option<(String, usize)>,
@@ -790,7 +792,13 @@ pub async fn wall(
         (Vec::new(), shown)
     };
 
+    // Whoever filters or looks at another city is after something else.
+    let summaries = match filter.any() || filter.list() || filter.calendar() || city.is_some() {
+        true => Vec::new(),
+        false => plugins::about_person(&app, person.profile.id, 3).await?,
+    };
     let page = WallPage {
+        summaries,
         page: Page::new("Aktuell", "aktuell", &person).lit(
             &person,
             tickets

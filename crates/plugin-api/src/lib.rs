@@ -1,19 +1,18 @@
 //! Plugin interfaces for Happenings.
 //!
-//! There are four plugin kinds: sources, enrichment, UI and outputs. Every plugin
-//! ships a manifest that declares what it reads, writes and needs; the core enforces it.
+//! There are three plugin kinds: sources, enrichment and outputs. Every plugin ships a manifest
+//! that declares what it reads, writes, needs and shows; the core enforces it.
 
 use chrono_tz::Tz;
 use happenings_core::EventCandidate;
 use serde::Deserialize;
 
-/// The four kinds of plugins.
+/// The kinds of plugins.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum PluginKind {
     Source,
     Enrichment,
-    Ui,
     Output,
 }
 
@@ -29,6 +28,8 @@ pub struct Manifest {
     pub needs: Needs,
     #[serde(default)]
     pub sharing: Option<Sharing>,
+    #[serde(default)]
+    pub panels: Vec<Panel>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -87,6 +88,29 @@ pub struct Needs {
     pub network: bool,
 }
 
+/// A summary of the plugin's own tags. The app counts and draws it, the plugin never learns
+/// what came out (ADR 0045).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Panel {
+    pub about: About,
+    /// What people read above it.
+    pub title: String,
+    /// One sentence that explains it.
+    #[serde(default)]
+    pub text: String,
+}
+
+/// Whose events a panel sums up, which also says where it hangs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum About {
+    /// Those somebody said yes to. Only they see it.
+    Person,
+    /// Those at a venue.
+    Venue,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Sharing {
     pub default: String,
@@ -136,6 +160,15 @@ impl Manifest {
         }
         if p.version.is_empty() || p.version.len() > 20 || self.title().chars().count() > 40 {
             return refuse("version or title is missing or too long");
+        }
+        for (i, panel) in self.panels.iter().enumerate() {
+            let title = panel.title.trim().chars().count();
+            if !(1..=40).contains(&title) || panel.text.chars().count() > 160 {
+                return refuse("a panel needs a title of at most 40 and a text of at most 160");
+            }
+            if self.panels[..i].iter().any(|p| p.about == panel.about) {
+                return refuse("there can be one panel about a person and one about a venue");
+            }
         }
         match self
             .reads
@@ -188,6 +221,21 @@ mod tests {
         let m = Manifest::parse(SDG).unwrap();
         assert_eq!(m.writes.unwrap().namespace, "sdg");
         assert!(!m.needs.network);
+    }
+
+    #[test]
+    fn panels_are_few_and_short() {
+        let sdg = SDG.replace("llm_role = \"extraction\"", "");
+        let with = |panels: &str| Manifest::parse(&format!("{sdg}\n{panels}"));
+        let person = "[[panels]]\nabout = \"person\"\ntitle = \"Dein Profil\"\n";
+        let venue = "[[panels]]\nabout = \"venue\"\ntitle = \"Schwerpunkte\"\n";
+        let both = with(&format!("{person}{venue}")).unwrap();
+        assert!(both.check().is_ok() && both.panels[1].about == About::Venue);
+        assert!(with(&format!("{person}{person}")).unwrap().check().is_err());
+        let long = person.replace("Dein Profil", &"a".repeat(41));
+        assert!(with(&long).unwrap().check().is_err());
+        assert!(with(&person.replace("person", "peer")).is_err());
+        assert!(with(&format!("{person}html = \"<b>\"\n")).is_err());
     }
 
     #[test]
