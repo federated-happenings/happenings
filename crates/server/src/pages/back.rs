@@ -163,7 +163,7 @@ impl Back {
             reasons: person
                 .reasons(e, Some(&venue))
                 .iter()
-                .map(|r| labels::cause(&r.cause, e.kind()))
+                .map(|r| labels::cause(&r.cause))
                 .collect(),
             tickets: e.ticket_url.clone(),
             website: e.url.clone(),

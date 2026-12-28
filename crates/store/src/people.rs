@@ -1,6 +1,6 @@
 //! Profiles and everything personal: settings, follows, answers, weights, invitations.
 
-use crate::{EventRow, Result, Store};
+use crate::{DbType, EventRow, Result, Store};
 use chrono::{DateTime, NaiveDate, Utc};
 use happenings_core::repeats::names;
 use happenings_core::scoring::Weights;
@@ -195,6 +195,20 @@ pub struct Invitation {
     pub suggested: bool,
     pub cancelled: bool,
     pub sent_at: DateTime<Utc>,
+}
+
+/// An answer and the event it was about.
+#[derive(Debug, Clone, FromRow)]
+pub struct Answered {
+    pub event_id: i64,
+    pub answer: String,
+    pub answered_at: DateTime<Utc>,
+    pub title: String,
+    #[sqlx(try_from = "String")]
+    pub schema_type: DbType,
+    pub description: Option<String>,
+    pub venue_id: String,
+    pub venue: String,
 }
 
 /// Titles with these words are hidden from one person.
@@ -531,16 +545,30 @@ impl Store {
         Ok(())
     }
 
-    /// Yes minus no per kind of event: the simplest thing to learn from answers.
-    pub async fn kind_balance(&self, profile: i64) -> Result<HashMap<String, i64>> {
-        let rows: Vec<(String, i64)> = sqlx::query_as(
-            "SELECT e.schema_type, sum(CASE f.answer WHEN 'yes' THEN 1 WHEN 'no' THEN -1 ELSE 0 END)
-             FROM feedback f JOIN event e ON e.id = f.event_id WHERE f.profile_id = ? GROUP BY 1",
+    /// Their latest answers, with what the events were. Everything learned comes from here.
+    pub async fn answered(&self, profile: i64, most: i64) -> Result<Vec<Answered>> {
+        Ok(sqlx::query_as(
+            "SELECT f.event_id, f.answer, f.answered_at, e.title, e.schema_type, e.description,
+                e.venue_id, v.name AS venue
+             FROM feedback f JOIN event e ON e.id = f.event_id JOIN venue v ON v.id = e.venue_id
+             WHERE f.profile_id = ? ORDER BY f.answered_at DESC LIMIT ?",
+        )
+        .bind(profile)
+        .bind(most)
+        .fetch_all(&self.db)
+        .await?)
+    }
+
+    /// Who was on at the events they answered: event, artist, name.
+    pub async fn answered_artists(&self, profile: i64) -> Result<Vec<(i64, i64, String)>> {
+        Ok(sqlx::query_as(
+            "SELECT ea.event_id, a.id, a.name FROM feedback f
+             JOIN event_artist ea ON ea.event_id = f.event_id JOIN artist a ON a.id = ea.artist_id
+             WHERE f.profile_id = ? ORDER BY ea.event_id, ea.position",
         )
         .bind(profile)
         .fetch_all(&self.db)
-        .await?;
-        Ok(rows.into_iter().collect())
+        .await?)
     }
 
     pub async fn weights(&self, profile: i64) -> Result<Weights> {

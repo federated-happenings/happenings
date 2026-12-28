@@ -1,5 +1,6 @@
 //! The person: what they said yes to, their settings and first start.
 
+use super::events::{WeightForm, Why};
 use super::mutes::{self, Hidden};
 use super::{feeds, html, return_path, slug, wall, Page};
 use crate::auth::Me;
@@ -13,6 +14,7 @@ use axum::http::HeaderMap;
 use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::Form;
 use chrono::{NaiveDate, Utc};
+use happenings_core::learning::{About, Opinion};
 use happenings_core::{geo, Answer};
 use happenings_store::{City, EventRow, Profile, Role, Settings, Venue};
 use serde::Deserialize;
@@ -152,6 +154,51 @@ fn overlap(minutes: i64) -> Option<String> {
     }
 }
 
+/// Something they mostly say yes or no to.
+struct Leaning {
+    icon: &'static str,
+    /// "4-mal Ja, einmal Nein"
+    counted: String,
+    why: Why,
+}
+
+/// So many of each are more than enough to understand a wall.
+const LEANINGS: usize = 12;
+
+/// What their answers say: what they like, and what they do not.
+fn leanings(person: &Person) -> Vec<(&'static str, &'static str, Vec<Leaning>)> {
+    let all = person.taste.learned.all();
+    let (yes, no): (Vec<_>, Vec<_>) = all.into_iter().partition(|(_, o)| o.lean() > 0.0);
+    let show = |all: Vec<(&str, &Opinion)>| {
+        let all = all.into_iter().take(LEANINGS);
+        let line = |(key, o): (&str, &Opinion)| Leaning {
+            icon: match &o.about {
+                About::Kind(k) => labels::icon(*k),
+                About::Genre(_) => labels::sign("reihen"),
+                About::Venue(_) => labels::sign("ort"),
+                About::Artist(_) => labels::sign("kuenstler"),
+            },
+            counted: labels::counted(o),
+            why: Why::new(person, key, labels::about(&o.about)),
+        };
+        all.map(line).collect()
+    };
+    let more = "Hängt weiter oben. Neue Antworten zählen mehr als alte.";
+    let less = "Hängt weiter unten, verschwindet aber nicht.";
+    let mut both = vec![("Eher Ja", more, show(yes)), ("Eher Nein", less, show(no))];
+    both.retain(|b: &(_, _, Vec<_>)| !b.2.is_empty());
+    both
+}
+
+pub async fn weight(
+    State(app): State<App>,
+    Me(me): Me,
+    Form(f): Form<WeightForm>,
+) -> Result<Redirect> {
+    f.save(&app, me.id).await?;
+    Ok(Redirect::to("/einstellungen/geschmack"))
+}
+
 #[derive(Template)]
 #[template(path = "pages/settings.html")]
 struct SettingsPage {
@@ -167,6 +214,8 @@ struct SettingsPage {
     hidden: Vec<Hidden>,
     /// Name, name in addresses, radius and days.
     cities: Vec<(String, String, String)>,
+    /// What their answers say they like, and what not.
+    leanings: Vec<(&'static str, &'static str, Vec<Leaning>)>,
     /// What hangs first on the wall, to show what a choice does.
     sample: Vec<Ticket>,
 }
@@ -231,6 +280,10 @@ async fn standing(app: &App, person: &Person, key: &str) -> Result<String> {
             }
             all.join(", ")
         }
+        "geschmack" => match person.taste.learned.all().len() {
+            0 => "Lernt aus deinen Antworten".into(),
+            n => format!("{n} gelernt"),
+        },
         "ansicht" => {
             let light = match s.theme.as_str() {
                 "tag" => "Tag",
@@ -301,6 +354,7 @@ async fn show(app: &App, me: Profile, key: &str, saved: bool) -> Result<Html<Str
     let s = person.profile.settings.clone();
     let today = Utc::now().with_timezone(&app.config.tz).date_naive();
     html(&SettingsPage {
+        leanings: leanings(&person),
         page,
         section: section.into(),
         label,
