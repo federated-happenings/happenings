@@ -120,7 +120,7 @@ Everything is signed by its author: an index can leave things out, but not make 
 | --- | --- |
 | **Works** | Feeds, event data, recipes for single websites, also proposed by the model, language model and agents, duplicates also under different names, answers, calendar feeds and invitations, looks of venues and artists, network with index, installable app, sharing, accounts for shared instances, lending a language model, plugins |
 | **Next** | Flyers as pictures |
-| **Planned** | Taste from ListenBrainz, Last.fm and others, artists linked to Wikidata, circles and friends, Fediverse bridge |
+| **Planned** | Taste from Spotify and Apple Music, artists linked to Wikidata, circles and friends, Fediverse bridge |
 | **Not yet proven** | Four weeks with ten real venues. Tell us which ones are read wrongly |
 
 [PLAN.md](PLAN.md) has the phases and what has to be true before the next one starts.

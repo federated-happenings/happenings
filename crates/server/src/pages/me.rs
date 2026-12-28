@@ -6,6 +6,7 @@ use super::{feeds, html, return_path, slug, wall, Page};
 use crate::auth::Me;
 use crate::community::{self, Community};
 use crate::error::{AppError, Result};
+use crate::listens::Service;
 use crate::present::{Person, Poster, Presenter, Ticket, World, CITY_RADIUS_KM};
 use crate::{geocode, labels, listens, network, whereabouts, App};
 use askama::Template;
@@ -199,8 +200,9 @@ pub async fn weight(
     Ok(Redirect::to("/einstellungen/geschmack"))
 }
 
-/// Whom they listen to, as a music service says.
+/// Whom they listen to, as one music service says.
 struct Ears {
+    service: Service,
     account: String,
     /// "gelesen vor 2 Tagen"
     read: String,
@@ -209,29 +211,33 @@ struct Ears {
 }
 
 /// So many names show that it worked.
-const TOP: usize = 12;
+const TOP: i64 = 12;
 
-async fn ears(app: &App, person: &Person) -> Result<Option<Ears>> {
-    if app.config.listenbrainz_url.is_none() {
-        return Ok(None);
-    }
+/// The services we can ask, and those they named before we stopped asking.
+async fn ears(app: &App, person: &Person) -> Result<Vec<Ears>> {
     let id = person.profile.id;
-    let source = app.store.taste_source(id, listens::LISTENBRAINZ).await?;
-    let heard = app.store.heard(id).await?;
-    let read = source.as_ref().and_then(|s| s.read_at);
-    Ok(Some(Ears {
-        read: read.map(labels::ago).unwrap_or_default(),
-        error: source
-            .as_ref()
-            .and_then(|s| s.error.clone())
-            .unwrap_or_default(),
-        account: source.map(|s| s.account).unwrap_or_default(),
-        top: heard.into_iter().take(TOP).map(|h| h.name).collect(),
-    }))
+    let mut all = Vec::new();
+    for service in Service::ALL {
+        let source = app.store.taste_source(id, service.id()).await?;
+        if source.is_none() && !listens::asks(app, service).await? {
+            continue;
+        }
+        let read = source.as_ref().and_then(|s| s.read_at);
+        let (account, error) = source.map(|s| (s.account, s.error)).unwrap_or_default();
+        all.push(Ears {
+            service,
+            read: read.map(labels::ago).unwrap_or_default(),
+            error: error.unwrap_or_default(),
+            account,
+            top: app.store.heard_at(id, service.id(), TOP).await?,
+        });
+    }
+    Ok(all)
 }
 
 #[derive(Debug, Deserialize)]
 pub struct ListensForm {
+    service: String,
     account: String,
 }
 
@@ -241,8 +247,8 @@ pub async fn listens(
     Me(me): Me,
     Form(f): Form<ListensForm>,
 ) -> Result<Redirect> {
+    let service = Service::of(&f.service).ok_or(AppError::NotFound)?.id();
     let account: String = f.account.trim().chars().take(80).collect();
-    let service = listens::LISTENBRAINZ;
     app.store.set_taste_source(me.id, service, &account).await?;
     if let Some(source) = app.store.taste_source(me.id, service).await? {
         listens::read(&app, &source).await?;
@@ -265,9 +271,8 @@ struct SettingsPage {
     hidden: Vec<Hidden>,
     /// Name, name in addresses, radius and days.
     cities: Vec<(String, String, String)>,
+    ears: Vec<Ears>,
     /// What their answers say they like, and what not.
-    /// `None`: this instance asks no music service.
-    ears: Option<Ears>,
     leanings: Vec<(&'static str, &'static str, Vec<Leaning>)>,
     /// What hangs first on the wall, to show what a choice does.
     sample: Vec<Ticket>,
