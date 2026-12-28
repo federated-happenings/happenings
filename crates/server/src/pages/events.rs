@@ -64,12 +64,31 @@ impl Facts {
     }
 }
 
-struct Why {
-    text: String,
-    key: String,
-    weight: &'static str,
-    less: bool,
-    more: bool,
+/// Something that counts for this person, and how much they want it to.
+pub struct Why {
+    pub text: String,
+    /// Empty: not theirs to change.
+    pub key: String,
+    pub weight: &'static str,
+    pub less: bool,
+    pub more: bool,
+}
+
+impl Why {
+    pub fn new(person: &Person, key: &str, text: String) -> Why {
+        let w = person.weights.get(key).copied().unwrap_or(1.0);
+        Why {
+            text,
+            weight: match w {
+                0.0 => "Zählt nicht mehr",
+                w if w > 1.0 => "Zählt doppelt",
+                _ => "Zählt normal",
+            },
+            less: w == 0.0,
+            more: w > 1.0,
+            key: if key == "far" { "" } else { key }.to_owned(),
+        }
+    }
 }
 
 struct Source {
@@ -96,6 +115,8 @@ struct EventPage {
     event: EventRow,
     facts: Facts,
     reasons: Vec<Why>,
+    /// Where to send how much a reason counts.
+    weigh: String,
     sources: Vec<Source>,
     share: Share,
     bands: Vec<Band>,
@@ -238,20 +259,8 @@ pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
         .reasons(&event, Some(&venue))
         .into_iter()
         .map(|r| {
-            let w = person.weights.get(&r.key).copied().unwrap_or(1.0);
-            Why {
-                text: labels::cause(&r.cause, event.kind()),
-                weight: if w == 0.0 {
-                    "Zählt nicht mehr"
-                } else if w > 1.0 {
-                    "Zählt doppelt"
-                } else {
-                    "Zählt normal"
-                },
-                less: w == 0.0,
-                more: w > 1.0,
-                key: if r.key == "far" { String::new() } else { r.key },
-            }
+            let text = labels::cause(&r.cause);
+            Why::new(&person, &r.key, text)
         })
         .collect();
     let mut sources: Vec<Source> = app
@@ -414,6 +423,7 @@ pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
         ticket,
         facts: Facts::of(&event, app.config.tz).beyond_the_sheet(),
         reasons,
+        weigh: format!("/event/{id}/gewicht"),
         sources,
         share: share::link(&app, &event, &venue).await?,
         bands: plugins::bands(&app, id).await?,
@@ -607,15 +617,22 @@ pub struct WeightForm {
     value: f64,
 }
 
+impl WeightForm {
+    pub async fn save(&self, app: &App, profile: i64) -> Result<()> {
+        if self.key.len() <= 80 && [0.0, 1.0, 2.0].contains(&self.value) {
+            app.store.set_weight(profile, &self.key, self.value).await?;
+        }
+        Ok(())
+    }
+}
+
 pub async fn weight(
     State(app): State<App>,
     Me(me): Me,
     Path(id): Path<i64>,
     Form(f): Form<WeightForm>,
 ) -> Result<Redirect> {
-    if f.key.len() <= 80 && [0.0, 1.0, 2.0].contains(&f.value) {
-        app.store.set_weight(me.id, &f.key, f.value).await?;
-    }
+    f.save(&app, me.id).await?;
     Ok(Redirect::to(&format!("/event/{id}#warum")))
 }
 

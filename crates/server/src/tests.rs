@@ -21,6 +21,7 @@ mod entry;
 mod festivals;
 mod hints;
 mod houses;
+mod learning;
 mod links;
 mod museums;
 mod mutes;

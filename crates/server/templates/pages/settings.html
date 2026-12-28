@@ -22,6 +22,9 @@
 <div>{% if !hidden.is_empty() %}<div class="tight">{% for m in hidden %}{% call ui::hidden(m, true) %}{% endfor %}</div>{% endif %}
 <form class="put" method="post" action="/ausblenden"><label class="hp-field">Stichwort<input name="words" required minlength="3" maxlength="120" placeholder="Kinderschminken"></label><button class="hp-btn">Ausblenden</button></form></div></section>
 <section class="set"><header><h2>Folgen</h2></header><p class="p">Orten und Künstler*innen folgst du mit dem Herz. Alle zusammen stehen unter <a href="/orte">Szene</a>.</p></section>
+{% when "geschmack" %}{% if leanings.is_empty() %}<section class="set"><header><h2>Lernt aus deinen Antworten</h2></header><p class="p">Sag bei ein paar Events Ja, Vielleicht oder Nein, hier oder im Kalender. Dann steht hier, was wir daraus schließen, und die Wand sortiert danach.</p></section>{% endif %}
+{% for (title, about, all) in leanings %}<section class="set"><header><h2>{{ title }}</h2><p>{{ about }}</p></header>
+<div class="tight">{% for l in all %}<div class="row lean"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="{{ l.icon }}"/></svg><div><b>{{ l.why.text }}</b><small>{{ l.counted }}{% if l.why.less || l.why.more %}. {{ l.why.weight }}{% endif %}</small></div>{% call ui::weigh(l.why, "/einstellungen/geschmack/gewicht") %}</div>{% endfor %}</div></section>{% endfor %}
 {% when "ansicht" %}<form id="darstellung" method="post" action="/einstellungen/ansicht" data-auto>
 <section class="set"><header><h2>Helligkeit</h2></header>
 <fieldset class="choice" aria-label="Helligkeit">{% for (v, l) in [("auto", "Wie Gerät"), ("tag", "Tag"), ("nacht", "Nacht")] %}<label><input type="radio" name="theme" value="{{ v }}"{% if s.theme.as_str() == *v %} checked{% endif %}><span>{{ l }}</span></label>{% endfor %}</fieldset></section>

@@ -41,6 +41,11 @@ fn words(text: &str) -> Vec<String> {
         .collect()
 }
 
+/// "in der Alten Galerie" is the "Alte Galerie".
+fn same(word: &str, sign: &str) -> bool {
+    word == sign || (sign.ends_with('e') && word.strip_suffix('n') == Some(sign))
+}
+
 /// The houses a text names, by name or street, in the order of the list. The second value is
 /// what is left of the text without them.
 fn named<'a>(text: &str, houses: &'a [House]) -> (Vec<&'a House>, Vec<String>) {
@@ -54,7 +59,8 @@ fn named<'a>(text: &str, houses: &'a [House]) -> (Vec<&'a House>, Vec<String>) {
     signs.sort_by_key(|(w, _)| std::cmp::Reverse(w.len()));
     let mut found: Vec<&House> = Vec::new();
     for (sign, house) in signs {
-        while let Some(at) = left.windows(sign.len()).position(|w| w == sign) {
+        let is = |w: &[String]| w.iter().zip(&sign).all(|(w, s)| same(w, s));
+        while let Some(at) = left.windows(sign.len()).position(is) {
             left.splice(at..at + sign.len(), [String::new()]);
             if !found.contains(&house) {
                 found.push(house);
@@ -184,6 +190,11 @@ mod tests {
             Where::In("galerie nord".into())
         );
         assert_eq!(together(&["A", "B", "C"]), "A, B und C");
+        let h = houses(&[("Alte Galerie", ""), ("Neue Galerie", "")]);
+        assert_eq!(
+            printed("Führung in der Alten Galerie", &h),
+            Where::In("alte galerie".into())
+        );
     }
 
     #[test]

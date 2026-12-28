@@ -3,18 +3,18 @@
 //! Every point comes from a [`Reason`] the person can read and turn up or down. There is no
 //! hidden number. Later signals (music taste, friends, embeddings) are further reasons.
 
-use serde::{Deserialize, Serialize};
+use crate::learning::{About, Opinion};
 use std::collections::HashMap;
 
 /// Why an event hangs where it hangs. The user interface turns this into a sentence.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Cause {
     FollowsArtist(String),
     FollowsVenue(String),
     /// Saw them on stage before.
     SawArtist(String),
-    /// Net number of yes answers to this kind of event.
-    LikesKind(i64),
+    /// What earlier answers say about something this event has.
+    Answers(Opinion),
     /// An exhibition at this venue was good.
     LikedHere(String),
     /// Minutes on foot.
@@ -43,8 +43,8 @@ pub struct Signals {
     pub artists_followed: Vec<(i64, String)>,
     /// Seen on stage, but not followed.
     pub artists_seen: Vec<(i64, String)>,
-    pub kind: String,
-    pub kind_balance: i64,
+    /// What earlier answers say, with the keys of [`crate::learning::Learned::about`].
+    pub answers: Vec<(String, Opinion)>,
     pub km: Option<f64>,
     pub radius_km: f64,
 }
@@ -94,12 +94,33 @@ pub fn reasons(s: &Signals, weights: &Weights) -> Vec<Reason> {
             Cause::FollowsVenue(name.clone()),
         );
     }
-    if s.kind_balance != 0 {
-        let points = 5.0 * (s.kind_balance as f64).clamp(-4.0, 4.0);
+    let mut answers: Vec<_> = s.answers.iter().collect();
+    answers.sort_by(|a, b| b.1.lean().abs().total_cmp(&a.1.lean().abs()));
+    let (mut genres, mut artists) = (0, 0);
+    for (key, opinion) in answers {
+        // A page with five genres, or a bill with ten names, says the same thing many times.
+        let most = match opinion.about {
+            About::Kind(_) => 20.0,
+            About::Venue(_) => 14.0,
+            About::Genre(_) => {
+                genres += 1;
+                if genres > 2 {
+                    continue;
+                }
+                16.0
+            }
+            About::Artist(_) => {
+                artists += 1;
+                if artists > 2 {
+                    continue;
+                }
+                18.0
+            }
+        };
         add(
-            format!("kind:{}", s.kind),
-            points,
-            Cause::LikesKind(s.kind_balance),
+            key.clone(),
+            most * opinion.lean(),
+            Cause::Answers(opinion.clone()),
         );
     }
     match s.km {
@@ -128,13 +149,30 @@ pub fn score(reasons: &[Reason]) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::learning::{Given, Learned, Traits};
+    use crate::{Answer, SchemaType};
+
+    /// What so many answers to concerts say about the next one.
+    fn answered(answer: Answer, times: i64, genres: &[&str]) -> Vec<(String, Opinion)> {
+        let to = Traits {
+            kind: SchemaType::MusicEvent,
+            genres: genres.iter().map(|g| g.to_string()).collect(),
+            ..Traits::default()
+        };
+        let given = (0..times).map(|event| Given {
+            event,
+            answer,
+            days_ago: 0.0,
+            to: to.clone(),
+        });
+        Learned::from(given).about(-1, &to)
+    }
 
     fn signals() -> Signals {
         Signals {
             venue: Some(("hof-12".into(), "Hof 12".into())),
             follows_venue: true,
-            kind: "MusicEvent".into(),
-            kind_balance: 3,
+            answers: answered(Answer::Yes, 3, &[]),
             km: Some(0.4),
             radius_km: 5.0,
             ..Signals::default()
@@ -156,12 +194,23 @@ mod tests {
 
     #[test]
     fn many_no_answers_push_a_kind_down() {
-        let s = Signals {
-            kind_balance: -9,
-            ..signals()
+        let points = |times| {
+            let s = Signals {
+                answers: answered(Answer::No, times, &[]),
+                ..Signals::default()
+            };
+            score(&reasons(&s, &Weights::new()))
         };
-        assert!(reasons(&s, &Weights::new())
-            .iter()
-            .any(|r| r.points == -20.0));
+        assert!(points(9) < points(3) && points(3) < -10.0);
+        assert!(points(500) > -20.0);
+    }
+
+    #[test]
+    fn a_page_with_many_genres_does_not_count_many_times() {
+        let s = Signals {
+            answers: answered(Answer::Yes, 5, &["Techno", "Ambient", "Dub", "House"]),
+            ..Signals::default()
+        };
+        assert_eq!(reasons(&s, &Weights::new()).len(), 3);
     }
 }
