@@ -18,7 +18,7 @@ One Rust service in Docker: source plugins deliver event candidates, a matching 
 4. **Matching:** stage 1 in code merges while reading what is clear (same venue, day and similar title). Stage 2 looks for pairs among the stored events that may be one and lets an LLM or a person decide ([ADR 0032](adr/0032-pairs-are-compared.md)). Every decision is logged and can be undone.
 5. **Entities:** artists get MusicBrainz IDs, venues OSM or Wikidata IDs.
 6. **Enrichment:** plugins attach annotations in their own namespace (e.g. `sdg`).
-7. **Scoring:** explainable features (artist affinity, genre, followed venue, distance, friends, past answers) plus embedding similarity to your accepted events (local model, stored in sqlite-vec).
+7. **Scoring:** explainable features (artist affinity, genre, followed venue, distance, friends, past answers) plus similarity to events you answered, by a local embedding model (`similar.rs`, [ADR 0046](adr/0046-similar-events.md)).
    Past answers count per kind of event, genre, venue and artist (`core/src/learning.rs`): yes and no strongly, maybe weakly, old ones less. People see what was learned under *Einstellungen, Dein Geschmack* and can turn each point up or down.
    Venues to follow are suggested the same way, by what is on there ([ADR 0033](adr/0033-suggested-venues.md)).
 8. **Outputs:** home page, iCal feeds, invitations via iMIP, later the event network and a Fediverse bridge.
@@ -66,6 +66,7 @@ Besides invitations there are reminders (`reminders.rs`): two weeks before an ex
 | `merged` | old_id, event_id: where the number of a merged event leads |
 | `profile` | name, secret, is_owner, settings; `follow`, `feedback`, `weight` and `invitation` belong to one |
 | `follow` | target_type (venue, artist, tag, area), target_id, priority |
+| `embedding` | hash of model and text, vector: what a model made of the texts of public events (ADR 0046) |
 | `taste_source` | plugin (the music service), account, next_at, read_at, error |
 | `taste` | plugin, place (0 is whom they hear most), name, mbid, listens |
 | `feedback` | event_id, answer, channel, answered_at |

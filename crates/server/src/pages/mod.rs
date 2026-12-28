@@ -22,6 +22,7 @@ mod plugins;
 mod profiles;
 mod recipes;
 mod scene;
+mod similar;
 mod suggest;
 mod tips;
 pub mod venues;
@@ -184,6 +185,7 @@ pub fn router(app: App) -> Router {
         .route("/agenten/modell", post(agents::set_model))
         .route("/agenten/modell/testen", post(agents::test_model))
         .route("/agenten/suche", post(websearch::set))
+        .route("/agenten/aehnlich", post(similar::set))
         .route("/agenten/schluessel", post(agents::set_key))
         .route("/agenten/verleihen", post(agents::lend))
         .route("/agenten/helfer", post(agents::helper))

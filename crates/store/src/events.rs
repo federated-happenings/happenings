@@ -321,6 +321,16 @@ impl Store {
         Ok(rows)
     }
 
+    /// Everything somebody here answered, the latest answer first.
+    pub(crate) async fn answered_events(&self) -> Result<Vec<EventRow>> {
+        let sql = format!(
+            "{EVENT} JOIN (SELECT event_id, max(answered_at) AS answered_at FROM feedback
+                GROUP BY event_id) f ON f.event_id = event.id ORDER BY f.answered_at DESC"
+        );
+        let rows = sqlx::query_as(&sql).fetch_all(&self.db).await?;
+        self.with_artists(rows).await
+    }
+
     /// `None` also for private events: pages ask with [`Store::event_for`].
     pub async fn event(&self, id: i64) -> Result<Option<EventRow>> {
         Ok(self.any_event(id).await?.filter(|e| !e.private()))

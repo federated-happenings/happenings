@@ -83,6 +83,8 @@ HAPPENINGS_LLM_MODEL=qwen3:8b
 
 It clicks its way to the programme, remembers the page, and asks the model only when the page has changed. Events whose title and day are not on the page are thrown away. A daily limit caps the cost.
 
+A second, small model can compare events, so that the wall also finds what resembles the evenings you said yes to. [How to set it up](docs/agents.md#similar-events)
+
 **Your own.** Agents with a browser (Hermes, Claude, opencode …) can read the rest. They connect to the MCP server at `/mcp` or use plain HTTP:
 
 | Tool | Does |

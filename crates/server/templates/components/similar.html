@@ -1,0 +1,13 @@
+<section class="set" id="aehnlich"><header><h2>Ähnliche Events</h2><p>Ein zweites, kleines Modell vergleicht die Texte der Events. Dann hängt weiter oben, was dem ähnelt, wozu jemand Ja gesagt hat. Das Modell sieht nur öffentliche Events, keine Antworten.</p></header><div>
+{% if !similar.note.is_empty() %}<p class="strip" role="status"><span>{{ similar.note }}</span></p>{% endif %}
+{% if similar.name.is_empty() %}<p class="p">Aus. Es braucht ein Embedding-Modell, das Deutsch kann, zum Beispiel bge-m3 in Ollama.</p>
+{% else %}<p class="big-name">{{ similar.name }}</p><p class="p">{{ similar.state }}</p>{% endif %}
+<details class="fold"><summary>{% if similar.name.is_empty() %}Einrichten{% else %}Ändern{% endif %}</summary>
+<form class="stack-form" method="post" action="/agenten/aehnlich">
+<label class="hp-field">Modell<input name="name" value="{{ similar.name }}" placeholder="bge-m3" maxlength="200" autocapitalize="none" spellcheck="false" required></label>
+<label class="hp-field">Adresse<input type="url" name="url" value="{{ similar.url }}" placeholder="{% if similar.beside.is_empty() %}http://192.168.1.20:11434/v1{% else %}{{ similar.beside }}{% endif %}"{% if similar.beside.is_empty() %} required{% endif %}></label>
+{% if !similar.beside.is_empty() %}<p class="hint">Leer lassen, wenn es auf demselben Server läuft wie das Sprachmodell.</p>{% endif %}
+<label class="hp-field">Schlüssel, falls der Dienst einen will<input type="password" name="key" autocomplete="new-password"{% if similar.has_key %} placeholder="Leer lassen behält ihn"{% endif %}></label>
+<div><button class="hp-btn" data-main data-wait="Wird getestet">Speichern und testen</button></div></form>
+{% if !similar.name.is_empty() %}<form method="post" action="/agenten/aehnlich" style="margin-top:12px"><button class="hp-btn" name="set" value="off">Ausschalten</button></form>{% endif %}
+</details></div></section>

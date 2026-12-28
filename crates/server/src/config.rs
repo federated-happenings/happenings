@@ -48,6 +48,11 @@ pub struct Config {
     pub llm_window: usize,
     /// Questions to the model at the same time.
     pub llm_parallel: usize,
+    /// Another model that tells which events are alike (ADR 0046).
+    pub embedding_model: Option<String>,
+    /// `None`: it is where the language model is.
+    pub embedding_url: Option<String>,
+    pub embedding_key: Option<String>,
     /// Starting value of the key agents show.
     pub agent_key: Option<String>,
     /// Instances to follow from the start.
@@ -143,6 +148,9 @@ impl Config {
             llm_weekly: parsed("LLM_WEEKLY_LIMIT")?,
             llm_window: parsed("LLM_WINDOW")?.unwrap_or(16_000),
             llm_parallel: parsed("LLM_PARALLEL")?.unwrap_or(1),
+            embedding_model: var("EMBEDDING_MODEL"),
+            embedding_url: var("EMBEDDING_URL"),
+            embedding_key: var("EMBEDDING_KEY"),
             agent_key: var("AGENT_KEY"),
             follow: list("FOLLOW"),
             sync_every: std::time::Duration::from_secs(
@@ -209,6 +217,9 @@ impl Config {
             llm_weekly: None,
             llm_window: 16_000,
             llm_parallel: 1,
+            embedding_model: None,
+            embedding_url: None,
+            embedding_key: None,
             agent_key: None,
             follow: Vec::new(),
             sync_every: std::time::Duration::from_secs(1800),

@@ -47,5 +47,6 @@
 | [0043](0043-venues-on-the-map.md) | Venues carry the ids of OpenStreetMap and Wikidata | accepted |
 | [0044](0044-opening-hours-from-the-map.md) | Opening hours come from the map | accepted |
 | [0045](0045-plugins-name-panels.md) | Plugins describe panels, the app counts and draws them | accepted |
+| [0046](0046-similar-events.md) | Similar events are found in the app, and close is relative | accepted |
 
 New ADR: copy the shape of an existing one, take the next number, open a pull request.

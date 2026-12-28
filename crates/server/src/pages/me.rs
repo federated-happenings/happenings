@@ -17,6 +17,7 @@ use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::Form;
 use chrono::{NaiveDate, Utc};
 use happenings_core::learning::{About, Opinion};
+use happenings_core::scoring::SIMILAR;
 use happenings_core::{geo, Answer};
 use happenings_store::{City, EventRow, Profile, Role, Settings, Venue};
 use serde::Deserialize;
@@ -275,6 +276,8 @@ struct SettingsPage {
     hidden: Vec<Hidden>,
     /// Name, name in addresses, radius and days.
     cities: Vec<(String, String, String)>,
+    /// Events with a similar text count, or they switched that off.
+    similar: Option<Why>,
     ears: Vec<Ears>,
     /// What their answers say they like, and what not.
     leanings: Vec<(&'static str, &'static str, Vec<Leaning>)>,
@@ -416,6 +419,10 @@ async fn show(app: &App, me: Profile, key: &str, saved: bool) -> Result<Html<Str
     let s = person.profile.settings.clone();
     let today = Utc::now().with_timezone(&app.config.tz).date_naive();
     html(&SettingsPage {
+        similar: person
+            .taste
+            .compares()
+            .then(|| Why::new(&person, SIMILAR, "Ähnliche Events".into())),
         ears: ears(app, &person).await?,
         leanings: leanings(&person),
         page,

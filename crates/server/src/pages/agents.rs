@@ -123,6 +123,7 @@ struct AgentsPage {
     offers: Vec<lend::Offered>,
     wishes: usize,
     engine: super::websearch::Engine,
+    similar: super::similar::Comparing,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -131,6 +132,15 @@ pub struct Note {
     modell: String,
     /// The search engine is a new one: try it.
     suche: String,
+    /// So is the model that compares events.
+    aehnlich: String,
+}
+
+/// What came out when something new was tried.
+#[derive(Default)]
+struct Tried {
+    search: String,
+    similar: String,
 }
 
 pub async fn show(
@@ -145,11 +155,14 @@ pub async fn show(
         "env" => "Jetzt gilt wieder die .env.",
         _ => "",
     };
-    let found = match n.suche.is_empty() {
-        true => String::new(),
-        false => super::websearch::found(&app).await,
-    };
-    page(&app, me, None, note.into(), found).await
+    let mut tried = Tried::default();
+    if !n.suche.is_empty() {
+        tried.search = super::websearch::found(&app).await;
+    }
+    if !n.aehnlich.is_empty() {
+        tried.similar = super::similar::tried(&app).await;
+    }
+    page(&app, me, None, note.into(), tried).await
 }
 
 /// `typed`: what somebody entered and we did not take.
@@ -158,7 +171,7 @@ async fn page(
     me: Profile,
     typed: Option<ModelForm>,
     note: String,
-    found: String,
+    tried: Tried,
 ) -> Result<Html<String>> {
     let model = app.model();
     let person = Person::load(app, me).await?;
@@ -232,7 +245,8 @@ async fn page(
             Some(_) => Vec::new(),
         },
         wishes: app.store.wishes().await?.len(),
-        engine: super::websearch::engine(app, found).await?,
+        engine: super::websearch::engine(app, tried.search).await?,
+        similar: super::similar::comparing(app, tried.similar).await?,
     })
 }
 
@@ -253,9 +267,10 @@ pub struct ModelForm {
 }
 
 /// People copy the address from different places, so we take a few forms of it.
-fn model_address(s: &str) -> Option<Url> {
+pub(super) fn model_address(s: &str) -> Option<Url> {
     let s = s.trim().trim_end_matches('/');
     let s = s.strip_suffix("/chat/completions").unwrap_or(s);
+    let s = s.strip_suffix("/embeddings").unwrap_or(s);
     let mut url = Url::parse(s)
         .ok()
         .filter(|u| matches!(u.scheme(), "http" | "https") && u.has_host())?;
@@ -277,13 +292,13 @@ pub async fn set_model(
             let name = f.name.trim().to_owned();
             let Some(url) = model_address(&f.url) else {
                 let note = "Die Adresse muss mit http:// oder https:// beginnen.";
-                return Ok(page(&app, me, Some(f), note.into(), String::new())
+                return Ok(page(&app, me, Some(f), note.into(), Tried::default())
                     .await?
                     .into_response());
             };
             if name.is_empty() {
                 let note = "Trag ein, wie das Modell heißt.";
-                return Ok(page(&app, me, Some(f), note.into(), String::new())
+                return Ok(page(&app, me, Some(f), note.into(), Tried::default())
                     .await?
                     .into_response());
             }
@@ -294,7 +309,7 @@ pub async fn set_model(
                     // Taken for "no budget", a slip could become expensive.
                     Err(_) => {
                         let note = "Trag beim Wochenbudget eine Zahl ein, oder lass es leer.";
-                        return Ok(page(&app, me, Some(f), note.into(), String::new())
+                        return Ok(page(&app, me, Some(f), note.into(), Tried::default())
                             .await?
                             .into_response());
                     }
@@ -347,7 +362,7 @@ pub async fn test_model(State(app): State<App>, Admin(me): Admin) -> Result<Html
             }
         }
     };
-    page(&app, me, None, note, String::new()).await
+    page(&app, me, None, note, Tried::default()).await
 }
 
 #[derive(Deserialize)]

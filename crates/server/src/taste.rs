@@ -2,13 +2,15 @@
 //! the pages of events. The counting is in `core/src/learning.rs`, here it gets its facts.
 
 use crate::genres;
+use crate::similar::Alike;
 use crate::App;
 use chrono::{DateTime, Utc};
 use happenings_core::learning::{Given, Learned, Traits};
-use happenings_core::SchemaType;
+use happenings_core::similar::{echo, Echo, Like};
+use happenings_core::{Answer, SchemaType};
 use happenings_store::{EventRow, Result};
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 /// Older answers hardly count anyway.
 const LATEST: i64 = 1000;
@@ -61,6 +63,9 @@ pub struct Taste {
     genres: Genres,
     /// Looked up once per event, because walls are sorted by them.
     known: Mutex<HashMap<i64, Vec<String>>>,
+    alike: Arc<Alike>,
+    /// Their answers with the event, by the number of its text in `alike`.
+    said: HashMap<usize, Vec<(i64, Like)>>,
 }
 
 impl Taste {
@@ -74,6 +79,19 @@ impl Taste {
         for (event, id, name) in app.store.answered_artists(profile).await? {
             artists.entry(event).or_default().push((id, name));
         }
+        let alike = app.similar.alike();
+        let mut said: HashMap<usize, Vec<(i64, Like)>> = HashMap::new();
+        for a in &answers {
+            if let (Some(text), Ok(answer)) = (alike.text(a.event_id), a.answer.parse()) {
+                let like = Like {
+                    title: a.title.clone(),
+                    answer,
+                    days_ago: age(now, a.answered_at),
+                    much: 1.0,
+                };
+                said.entry(text).or_default().push((a.event_id, like));
+            }
+        }
         let given = answers.into_iter().filter_map(|a| {
             let artists = artists.remove(&a.event_id).unwrap_or_default();
             let kind = a.schema_type.0;
@@ -82,7 +100,7 @@ impl Taste {
             Some(Given {
                 event: a.event_id,
                 answer: a.answer.parse().ok()?,
-                days_ago: (now - a.answered_at).num_hours() as f64 / 24.0,
+                days_ago: age(now, a.answered_at),
                 to: Traits {
                     kind,
                     genres: genres.of(a.event_id, kind, &a.title, text, ids),
@@ -95,6 +113,8 @@ impl Taste {
             learned: Learned::from(given),
             genres,
             known: Mutex::default(),
+            alike,
+            said,
         })
     }
 
@@ -108,6 +128,25 @@ impl Taste {
         }
     }
 
+    /// Does it know events like those they answered?
+    pub fn compares(&self) -> bool {
+        !self.said.is_empty()
+    }
+
+    /// What they answered to other events with a similar text.
+    pub fn similar(&self, e: &EventRow) -> Option<Echo> {
+        let text = self.alike.text(e.id).filter(|_| !self.said.is_empty())?;
+        let likes = self.alike.around(text).flat_map(|(other, much)| {
+            let there = self.said.get(&other).map(Vec::as_slice).unwrap_or_default();
+            let others = there.iter().filter(|(event, l)| {
+                // No to one evening of a series mostly means that evening.
+                *event != e.id && !(l.answer == Answer::No && l.title == e.title)
+            });
+            others.map(move |(_, l)| Like { much, ..l.clone() })
+        });
+        echo(likes)
+    }
+
     fn genres_of(&self, e: &EventRow) -> Vec<String> {
         if !self.learned.knows_genres() {
             return Vec::new();
@@ -118,4 +157,9 @@ impl Taste {
             Err(_) => find(),
         }
     }
+}
+
+/// In days.
+fn age(now: DateTime<Utc>, then: DateTime<Utc>) -> f64 {
+    (now - then).num_hours() as f64 / 24.0
 }

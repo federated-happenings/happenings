@@ -32,6 +32,7 @@
 <div class="tight">{% for c in usage[0] %}{% call cost(c) %}{% endfor %}</div>
 {% if !usage[1].is_empty() %}<details class="fold"><summary>Alle anderen, {{ usage[1].len() }}</summary><div class="tight">{% for c in usage[1] %}{% call cost(c) %}{% endfor %}</div></details>{% endif %}
 </div></section>{% endif %}
+{% include "components/similar.html" %}
 {% include "components/websearch.html" %}
 {% if model.is_some() %}<section class="set" id="helfen"><header><h2>Anderen helfen</h2><p>Nicht jede Instanz hat ein Sprachmodell. Deins kann für andere Websites von Orten lesen. Sie nennen nur die Adresse, die Frage stellt immer deine Instanz. Für etwas anderes lässt sich dein Modell so nicht benutzen.</p></header>
 {% if index %}<form class="stack-form" method="post" action="/agenten/verleihen" data-auto><label class="check"><input type="checkbox" name="on" value="1"{% if lending.on %} checked{% endif %}><span>Für andere lesen<small id="verliehen" data-live>{% if lending.on %}Heute {{ asked.lent }} von {{ lending.per_day }} Fragen{% else %}Gerade aus{% endif %}</small></span></label>

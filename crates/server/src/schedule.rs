@@ -4,7 +4,7 @@ use crate::progress::{Claim, Step};
 use crate::reader::ReadError;
 use crate::{
     agent, demo, doubles, houses, invites, lend, listens, musicbrainz, network, plugins, preview,
-    profile, publish, recipes, reminders, research, scout, tour, whereabouts, App,
+    profile, publish, recipes, reminders, research, scout, similar, tour, whereabouts, App,
 };
 use chrono::{DateTime, Utc};
 use happenings_core::EventCandidate;
@@ -189,6 +189,15 @@ pub fn start(app: App) {
         loop {
             if let Err(e) = listens::round(&listening, Utc::now()).await {
                 tracing::error!("listens: {e}");
+            }
+            tokio::time::sleep(Duration::from_secs(600)).await;
+        }
+    });
+    let comparing = app.clone();
+    tokio::spawn(async move {
+        loop {
+            if let Err(e) = similar::round(&comparing, Utc::now()).await {
+                tracing::warn!("similar events: {e}");
             }
             tokio::time::sleep(Duration::from_secs(600)).await;
         }
