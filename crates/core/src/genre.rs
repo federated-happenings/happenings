@@ -3,6 +3,7 @@
 //! A small tree written by hand (ADR 0042), with the German names we show and the words that
 //! websites and MusicBrainz use. What is not in it stays what it is, a genre of its own.
 
+use crate::SchemaType;
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
@@ -269,6 +270,23 @@ pub fn above(name: &str) -> Vec<&'static str> {
         at = Some(up);
     }
     out
+}
+
+/// Some say "Comedy" for what it sounds like, others for what kind of evening it is. That is one
+/// thing and not two.
+pub fn kind(name: &str) -> Option<SchemaType> {
+    Some(match key(name).as_str() {
+        "konzert" => SchemaType::MusicEvent,
+        "party" => SchemaType::DanceEvent,
+        "festival" => SchemaType::Festival,
+        "theater" => SchemaType::TheaterEvent,
+        "comedy" => SchemaType::ComedyEvent,
+        "lesung" => SchemaType::LiteraryEvent,
+        "film" => SchemaType::ScreeningEvent,
+        "ausstellung" => SchemaType::ExhibitionEvent,
+        "workshop" => SchemaType::EducationEvent,
+        _ => return None,
+    })
 }
 
 /// Is `name` this genre, or a part of it?

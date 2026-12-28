@@ -47,26 +47,23 @@ impl Traits {
     /// Every trait with its key and how much of the answer it was about: among ten names on a
     /// bill, hardly anybody meant each one.
     pub fn all(&self) -> Vec<(String, About, f64)> {
-        let mut all = Vec::new();
-        // "Event" is what we call it when we do not know.
-        if self.kind != SchemaType::Event {
-            let key = format!("kind:{}", self.kind.as_str());
-            all.push((key, About::Kind(self.kind), 1.0));
-        }
-        for g in &self.genres {
-            let key = format!("genre:{}", genre::key(g));
+        let mut all: Vec<(String, About, f64)> = Vec::new();
+        let mut add = |(key, about): (String, About), part: f64| {
             // "Hip-Hop" and "Hip Hop" on one page are one.
             if !all.iter().any(|(k, ..)| *k == key) {
-                let name = genre::known(g).unwrap_or(g);
-                all.push((key, About::Genre(name.to_owned()), 1.0));
+                all.push((key, about, part));
             }
+        };
+        // "Event" is what we call it when we do not know.
+        if self.kind != SchemaType::Event {
+            add(of_kind(self.kind), 1.0);
+        }
+        for g in &self.genres {
+            add(of_genre(g), 1.0);
         }
         // A yes to techno is half a yes to electronic music.
         for up in self.genres.iter().flat_map(|g| genre::above(g)) {
-            let key = format!("genre:{}", genre::key(up));
-            if !all.iter().any(|(k, ..)| *k == key) {
-                all.push((key, About::Genre(up.to_owned()), 0.5));
-            }
+            add(of_genre(up), 0.5);
         }
         if let Some((id, name)) = &self.venue {
             all.push((format!("at:{id}"), About::Venue(name.clone()), 1.0));
@@ -77,6 +74,19 @@ impl Traits {
         }
         all
     }
+}
+
+fn of_kind(kind: SchemaType) -> (String, About) {
+    (format!("kind:{}", kind.as_str()), About::Kind(kind))
+}
+
+fn of_genre(name: &str) -> (String, About) {
+    if let Some(kind) = genre::kind(name) {
+        return of_kind(kind);
+    }
+    let known = genre::known(name).unwrap_or(name);
+    let key = format!("genre:{}", genre::key(name));
+    (key, About::Genre(known.to_owned()))
 }
 
 /// One answer somebody gave.
@@ -264,6 +274,34 @@ mod tests {
         let techno = lean(&l, &night(&["Techno"], &[]), "genre:techno");
         assert!(ambient > 0.0 && ambient < techno);
         assert_eq!(lean(&l, &night(&["Jazz"], &[]), "genre:elektronisch"), 0.0);
+    }
+
+    #[test]
+    fn a_genre_that_is_a_kind_of_evening_is_no_second_thing() {
+        let on = |kind, genres: &[&str]| Traits {
+            kind,
+            ..night(genres, &[])
+        };
+        let l = Learned::from([
+            given(
+                1,
+                Answer::Yes,
+                0.0,
+                on(SchemaType::ComedyEvent, &["Comedy"]),
+            ),
+            given(2, Answer::Yes, 0.0, on(SchemaType::ComedyEvent, &[])),
+            given(
+                3,
+                Answer::Yes,
+                0.0,
+                on(SchemaType::TheaterEvent, &["Stand-up"]),
+            ),
+        ]);
+        let of = |about: &About| *about == About::Kind(SchemaType::ComedyEvent);
+        let all = l.all();
+        let comedy: Vec<_> = all.iter().filter(|(_, o)| of(&o.about)).collect();
+        assert_eq!((comedy.len(), comedy[0].1.of), (1, 3));
+        assert!(!all.iter().any(|(k, _)| k.starts_with("genre:")));
     }
 
     #[test]

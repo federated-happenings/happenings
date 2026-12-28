@@ -649,12 +649,24 @@ fn named_like(title: &str, host: &str) -> Option<String> {
 
 /// The part of a title that also signs the page: "© 2026 Staatliche Sammlungen".
 fn signed(title: &str, html: &Html) -> Option<String> {
-    let body = Selector::parse("body").ok()?;
-    let texts = html.select(&body).next()?.text();
-    let line = |t: &str| t.split_whitespace().collect::<Vec<_>>().join(" ");
-    let signs: Vec<String> = texts
-        .map(line)
-        .filter(|t| t.contains('©') && t.chars().count() < 120)
+    let all = Selector::parse("body *").ok()?;
+    let says = |t: scraper::ElementRef| t.text().collect::<Vec<_>>().join(" ");
+    let own = |e: &scraper::ElementRef| {
+        let mut texts = e.children().filter_map(|c| c.value().as_text());
+        texts.any(|t| t.contains('©'))
+    };
+    // The name may go on after a line break, or stand beside an element with the sign alone.
+    let around = |e: scraper::ElementRef| {
+        let above = e.parent().and_then(scraper::ElementRef::wrap);
+        [Some(says(e)), above.map(says)]
+    };
+    let signs: Vec<String> = html
+        .select(&all)
+        .filter(own)
+        .flat_map(around)
+        .flatten()
+        .map(|t| t.split_whitespace().collect::<Vec<_>>().join(" "))
+        .filter(|t| t.chars().count() < 120)
         .map(|t| t.to_lowercase())
         .collect();
     parts(title)

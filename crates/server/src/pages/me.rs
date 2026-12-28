@@ -472,6 +472,11 @@ async fn apply(app: &App, me: &mut Profile, f: SettingsForm) -> Result<()> {
             s.quiet = !f.quiet.is_empty();
         }
         "kalender" => {
+            s.remind = f.remind.is_some();
+            if app.mailer.is_none() {
+                // The form had nothing else, so the rest stays as it is.
+                return Ok(());
+            }
             let mail = f.invite_to.trim().to_owned();
             if !mail.is_empty()
                 && !(mail.contains('@') && mail.len() < 200 && !mail.contains(char::is_whitespace))
@@ -482,8 +487,6 @@ async fn apply(app: &App, me: &mut Profile, f: SettingsForm) -> Result<()> {
             }
             s.invite_to = mail;
             s.suggest = f.suggest.is_some();
-            // The first start does not ask about it.
-            s.remind = f.remind.is_some() || !s.started;
             s.weekly_cap = f.weekly_cap.unwrap_or(s.weekly_cap).clamp(0, 50);
             let door = Community::load(app).await?.door(app);
             if !me.settings.invite_to.is_empty() && community::invite_to(door, me).is_none() {
@@ -674,9 +677,11 @@ pub async fn start(
 pub async fn save_start(
     State(app): State<App>,
     Me(mut me): Me,
-    Form(f): Form<SettingsForm>,
+    Form(mut f): Form<SettingsForm>,
 ) -> Result<Redirect> {
     let last = f.section == "kalender";
+    // Nobody is asked about it here, so it stays.
+    f.remind = me.settings.remind.then(|| "on".into());
     apply(&app, &mut me, f).await?;
     me.settings.started |= last;
     app.store.save_settings(me.id, &me.settings).await?;

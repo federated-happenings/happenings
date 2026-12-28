@@ -2,7 +2,7 @@
 
 use crate::answer::{printed, tokens, when};
 use crate::Page;
-use chrono::NaiveDate;
+use chrono::{Duration, NaiveDate};
 use chrono_tz::Tz;
 use happenings_core::{Details, Sale};
 use serde::Deserialize;
@@ -84,7 +84,14 @@ pub fn answer(reply: &str, page: &Page, tz: Tz) -> Option<Details> {
             label: r.label.unwrap_or_default(),
             start,
             all_day,
-            end: r.end.and_then(|e| when(&e, tz)).map(|e| e.0),
+            end: r
+                .end
+                .and_then(|e| when(&e, tz))
+                .map(|(end, bare)| match bare {
+                    // The last day belongs to it.
+                    true => end + Duration::minutes(1439),
+                    false => end,
+                }),
             note: r.note,
         })
     };

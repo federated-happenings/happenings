@@ -47,13 +47,15 @@
 <p class="p" data-app="insecure" hidden>Installieren geht nur über eine Adresse mit https. Über eine einfache Adresse im Heimnetz kann der Browser nur ein Lesezeichen anlegen.</p>
 <button type="button" class="hp-btn" data-install hidden>App installieren</button>
 <noscript><p class="p">Im Menü des Browsers findest du „App installieren“ oder „Zum Home-Bildschirm“.</p></noscript></div></section>
-{% when "kalender" %}{% if mail %}<section class="set"><header><h2>Einladungen</h2><p>Kommen per Mail, mit Ja, Nein und Vielleicht. Was du im Kalender antwortest, gilt auch hier.</p></header>
-<form class="stack-form" method="post" action="/einstellungen/kalender" data-auto>
+{% when "kalender" %}<form id="kalender" method="post" action="/einstellungen/kalender" data-auto>{% if mail %}<section class="set"><header><h2>Einladungen</h2><p>Kommen per Mail, mit Ja, Nein und Vielleicht. Was du im Kalender antwortest, gilt auch hier.</p></header>
+<div class="stack-form">
 <label class="hp-field">Kalender-Adresse<input name="invite_to" type="email" value="{{ s.invite_to }}" autocomplete="email" placeholder="Leer lassen für keine Einladungen"></label>
 <label class="check"><input type="checkbox" name="suggest"{% if s.suggest %} checked{% endif %}><span>Auch zu Vorschlägen einladen<small>Zu den besten Plakaten, auf die du noch nicht geantwortet hast</small></span></label>
 <label class="hp-field">Höchstens Vorschläge pro Woche<input type="number" name="weekly_cap" min="0" max="50" value="{{ s.weekly_cap }}"></label>
-<label class="check"><input type="checkbox" name="remind"{% if s.remind %} checked{% endif %}><span>Erinnern, bevor du etwas verpasst<small>Eine Ausstellung schließt, der Vorverkauf beginnt, neue Termine von Leuten, denen du folgst. Höchstens eine Mail am Tag</small></span></label>
-<div data-save><button class="hp-btn" data-main>Speichern</button></div></form></section>{% endif %}
+</div></section>{% endif %}
+<section class="set"><header><h2>Erinnern</h2><p>Bevor du etwas verpasst: an der Wand{% if mail %}, in deinem Kalender-Abo und mit höchstens einer Mail am Tag{% else %} und in deinem Kalender-Abo{% endif %}.</p></header>
+<div class="stack-form"><label class="check"><input type="checkbox" name="remind"{% if s.remind %} checked{% endif %}><span>An Termine erinnern<small>Eine Ausstellung schließt oder der Vorverkauf beginnt{% if mail %}. Per Mail auch neue Termine von Leuten, denen du folgst{% endif %}</small></span></label>
+<div data-save><button class="hp-btn" data-main>Speichern</button></div></div></section></form>
 <section class="set"><header><h2>Abonnieren</h2><p>Trag diese Adresse in deinem Kalender ein. Dort steht dann alles, wo du dabei bist.</p></header>{% call ui::copy("Dein Kalender-Feed", feed) %}</section>
 {% when _ %}{% endmatch %}
 </div>

@@ -99,6 +99,9 @@ fn closing(app: &App, person: &Person, e: &EventRow) -> Option<Item> {
 
 /// What they should not miss: sales until they have a ticket, and exhibitions about to close.
 async fn calls(app: &App, p: &Profile) -> Result<Vec<Item>> {
+    if !p.settings.remind {
+        return Ok(Vec::new());
+    }
     let now = Utc::now();
     let person = Person::load(app, p.clone()).await?;
     let events = app.store.upcoming_for(now, Some(p.id)).await?;

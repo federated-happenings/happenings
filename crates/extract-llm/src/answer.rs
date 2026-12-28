@@ -1,7 +1,7 @@
 //! From a model's answer to candidates that can be trusted.
 
 use crate::Page;
-use chrono::{DateTime, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Timelike, Utc};
+use chrono::{DateTime, Duration, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Timelike, Utc};
 use chrono_tz::Tz;
 use happenings_core::{classify, matching, EventCandidate, EventStatus, SchemaType};
 use serde::Deserialize;
@@ -179,7 +179,7 @@ fn candidate(f: Found, page: &Page, words: &HashSet<String>, tz: Tz) -> Option<E
     }
     let has = |n: String| words.contains(&n) || words.contains(n.trim_start_matches('0'));
     let day = |t: DateTime<Utc>| has(t.with_timezone(&tz).format("%d").to_string());
-    let end = f.end.and_then(|e| when(&e, tz)).map(|e| e.0);
+    let end = f.end.and_then(|e| when(&e, tz));
     let first = when(&f.start, tz).filter(|s| day(s.0));
     // "Until 14 February": open now, since whenever.
     let open = || {
@@ -189,6 +189,7 @@ fn candidate(f: Found, page: &Page, words: &HashSet<String>, tz: Tz) -> Option<E
             tz,
         )?;
         let begun = when(&f.start, tz).is_none_or(|s| s.0 <= Utc::now());
+        let end = end.map(|e| e.0);
         (begun && matching::is_run(today, end) && end.is_some_and(day)).then_some((today, true))
     };
     let (mut start, mut all_day) = first.or_else(open)?;
@@ -200,6 +201,14 @@ fn candidate(f: Found, page: &Page, words: &HashSet<String>, tz: Tz) -> Option<E
         start = at(local.date_naive(), NaiveTime::MIN, tz)?;
         all_day = true;
     }
+    let end = end.filter(|e| e.0 > start).map(|(end, bare)| {
+        // The last day belongs to it. Some write midnight if they know no hour.
+        let whole = bare && all_day || matching::is_run(start, Some(end));
+        match whole && end.with_timezone(&tz).time() == NaiveTime::MIN {
+            true => end + Duration::minutes(1439),
+            false => end,
+        }
+    });
     let text = |t: Option<String>| t.map(|t| t.trim().to_owned()).filter(|t| !t.is_empty());
     let description = text(f.description);
     let kind = f.kind.and_then(|k| k.parse().ok()).unwrap_or_default();
@@ -208,7 +217,7 @@ fn candidate(f: Found, page: &Page, words: &HashSet<String>, tz: Tz) -> Option<E
             SchemaType::Event => classify::guess(&title, description.as_deref().unwrap_or("")),
             k => k,
         },
-        end_date: end.filter(|e| *e > start),
+        end_date: end,
         all_day,
         price: text(f.price),
         performers: f
@@ -422,6 +431,13 @@ mod tests {
         };
         let open = read("");
         assert!(open[0].all_day && open[0].start_date <= Utc::now());
+        let last = open[0].end_date.unwrap().with_timezone(&Berlin);
+        assert_eq!(last.date_naive(), end.date_naive());
+        assert_eq!(
+            last.format("%H:%M").to_string(),
+            "23:59",
+            "it is open that day"
+        );
         // What a helper found is checked the same way.
         assert_eq!(confirm(open, std::slice::from_ref(&page), Berlin).len(), 1);
         assert!(read("2999-01-07").is_empty(), "an invented opening");

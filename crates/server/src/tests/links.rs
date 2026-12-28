@@ -109,19 +109,24 @@ async fn houses_in_capitals_a_closed_one_and_the_offices() {
         <p><b>GALERIE DER MODERNE</b><br>Barer Straße 4<br>80333 München</p>
         <p><b>STAATLICHE SAMMLUNGEN</b><br>(Sitz der Verwaltung)<br>Ringstr. 1<br>80333 München</p>";
     let site = Router::new()
-        .route("/", page("<title>Staatliche Sammlungen</title><a href=/kontakt>Kontakt</a><footer>© Staatliche Sammlungen</footer>"))
+        .route("/", page("<title>Staatliche Sammlungen</title><a href=/kontakt>Kontakt</a><footer>© Staatliche <br>Sammlungen</footer>"))
         .route("/programm", page("<title>Programm</title><h1>Programm</h1>"))
         .route("/kontakt", page(contact))
+        .route("/karte", get(|uri: axum::http::Uri| async move {
+            assert!(uri.query().unwrap().contains("Neue+Galerie"), "only what is missing");
+            axum::Json(serde_json::json!([{"lat": "48.15", "lon": "11.57", "name": "Neue Galerie",
+                "address": {"road": "Barer Straße", "house_number": "9", "city": "München"}}]))
+        }))
         .fallback(|| async { StatusCode::NOT_FOUND });
     let site = serve(site).await;
-    let app = app(|_| {}).await;
+    let app = app(|c| c.geocoder_url = format!("{site}/karte")).await;
     started(&app).await;
     let page = open(&app, &format!("/orte/neu?url={site}/programm"))
         .await
         .body;
     assert_eq!(chosen(&page), ["haeuser"]);
     assert!(page.contains("<h2>Staatliche Sammlungen</h2>"));
-    let list = "Alte Galerie, Barer Straße 7, München\nGalerie der Moderne, Barer Straße 4, München\nNeue Galerie, , München</textarea>";
+    let list = "Alte Galerie, Barer Straße 7, München\nGalerie der Moderne, Barer Straße 4, München\nNeue Galerie, Barer Straße 9, München</textarea>";
     assert!(page.contains(list), "{page}");
 }
 

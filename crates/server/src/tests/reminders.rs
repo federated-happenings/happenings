@@ -25,7 +25,13 @@ async fn town(app: &App) -> i64 {
     let c = app.store.add_channel("haus", url, "web", 72).await.unwrap();
     for (title, days) in [("Alte Farben", 10), ("Neue Farben", 90)] {
         let mut e = EventCandidate::new(title, Utc::now() - Duration::days(40));
-        e.end_date = Some(Utc::now() + Duration::days(days));
+        // Midnight, as other instances may still say it.
+        let last = Utc::now().with_timezone(&app.config.tz).date_naive() + Duration::days(days);
+        let last = last.and_hms_opt(0, 0, 0).unwrap();
+        e.end_date = last
+            .and_local_timezone(app.config.tz)
+            .earliest()
+            .map(|t| t.to_utc());
         e.schema_type = SchemaType::ExhibitionEvent;
         app.store.observe(c, "haus", &e).await.unwrap();
     }
@@ -70,6 +76,24 @@ async fn an_exhibition_somebody_wants_to_see_closes() {
         .body
         .replace("\r\n ", "");
     assert!(calendar.contains("UID:closing-1@") && calendar.contains("UID:closing-2@"));
+
+    // The last day is the same everywhere, and the first after it ends the entry.
+    let tz = app.config.tz;
+    let last = app.store.event(1).await.unwrap().unwrap();
+    let last = reminders::last_day(&last, tz);
+    let after = (last + Duration::days(1)).format("%Y%m%d");
+    assert!(calendar.contains(&format!("DTEND;VALUE=DATE:{after}")));
+
+    // Without mail there is the same switch, and it is for the wall and the calendar.
+    let settings = open(&app, "/einstellungen/kalender").await.body;
+    assert!(settings.contains(r#"name="remind" checked"#) && !settings.contains("invite_to"));
+    post(&app, "/einstellungen/kalender", "").await;
+    assert!(!open(&app, "/").await.body.contains("Alte Farben: Noch"));
+    let path = &feed[..feed.find(".ics").unwrap() + 4];
+    let quiet = open(&app, path).await.body;
+    assert!(quiet.contains("UID:event-1@") && !quiet.contains("UID:closing-"));
+    post(&app, "/einstellungen/kalender", "remind=on").await;
+    assert!(open(&app, "/").await.body.contains("Alte Farben: Noch"));
 
     app.store.remind(me, 1, &all[0].what, now).await.unwrap();
     assert!(due(&app, now + Duration::days(1)).await.is_empty(), "once");
