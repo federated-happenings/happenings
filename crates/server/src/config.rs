@@ -63,6 +63,9 @@ pub struct Config {
     pub musicbrainz_url: Option<String>,
     /// API of ListenBrainz; `off` asks nobody.
     pub listenbrainz_url: Option<String>,
+    /// API of Last.fm; `off` asks nobody. It also takes a key: a starting value, the app keeps it.
+    pub lastfm_url: Option<String>,
+    pub lastfm_key: Option<String>,
     /// Knows which clubs, theatres and museums are around (Overpass API); `off` asks nobody.
     pub places_url: Option<String>,
     /// Address of a Wikipedia; `off` asks none.
@@ -157,6 +160,11 @@ impl Config {
                 var("LISTENBRAINZ_URL").unwrap_or_else(|| "https://api.listenbrainz.org".into()),
             )
             .filter(|u| u != "off"),
+            lastfm_url: Some(
+                var("LASTFM_URL").unwrap_or_else(|| "https://ws.audioscrobbler.com/2.0/".into()),
+            )
+            .filter(|u| u != "off"),
+            lastfm_key: var("LASTFM_KEY"),
             places_url: Some(
                 var("PLACES_URL")
                     .unwrap_or_else(|| "https://overpass-api.de/api/interpreter".into()),
@@ -209,6 +217,8 @@ impl Config {
             geocoder_url: "http://127.0.0.1:9/".into(),
             musicbrainz_url: None,
             listenbrainz_url: None,
+            lastfm_url: None,
+            lastfm_key: None,
             places_url: None,
             wikipedia_url: None,
             search_url: None,

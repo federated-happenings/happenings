@@ -7,7 +7,7 @@ use crate::auth::Admin;
 use crate::community::Community;
 use crate::error::{AppError, Result};
 use crate::present::Person;
-use crate::{labels, network, publish, App};
+use crate::{labels, listens, network, publish, App};
 use askama::Template;
 use axum::extract::{Query, State};
 use axum::response::{Html, Redirect};
@@ -25,6 +25,8 @@ struct OperatePage {
     c: Community,
     mail: bool,
     replies: bool,
+    /// Whether there is a key. `None`: Last.fm is off.
+    lastfm: Option<bool>,
     saved: bool,
 }
 
@@ -48,6 +50,10 @@ pub async fn show(
         c: Community::load(&app).await?,
         mail: app.mailer.is_some(),
         replies: app.config.imap_url.is_some(),
+        lastfm: match app.config.lastfm_url {
+            Some(_) => Some(listens::key(&app).await?.is_some()),
+            None => None,
+        },
         saved: q.gespeichert.is_some(),
     })
 }
@@ -85,6 +91,29 @@ pub async fn save(State(app): State<App>, _: Admin, Form(f): Form<AboutForm>) ->
         }
     }
     Ok(Redirect::to("/betreiben?gespeichert=1"))
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct LastFmForm {
+    key: String,
+}
+
+/// An empty key removes it.
+pub async fn lastfm(
+    State(app): State<App>,
+    _: Admin,
+    Form(f): Form<LastFmForm>,
+) -> Result<Redirect> {
+    let key = Some(f.key.trim()).filter(|k| !k.is_empty());
+    // They are hexadecimal digits. Anything else was copied wrongly.
+    if key.is_some_and(|k| !k.chars().all(|c| c.is_ascii_alphanumeric())) {
+        return Err(AppError::Invalid(
+            "Der Schlüssel besteht nur aus Buchstaben und Ziffern.".into(),
+        ));
+    }
+    listens::set_key(&app, key).await?;
+    Ok(Redirect::to("/betreiben?gespeichert=1#lastfm"))
 }
 
 #[derive(Template)]

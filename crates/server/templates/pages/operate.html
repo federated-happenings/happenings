@@ -10,6 +10,10 @@
 <label class="hp-field">Kontakt<input name="contact" value="{{ c.contact }}" maxlength="200" placeholder="hallo@example.org"></label>
 <label class="hp-field">Regeln<textarea name="rules" rows="4" maxlength="5000" placeholder="Leer lassen, wenn es keine gibt">{{ c.rules }}</textarea></label>
 <div><button class="hp-btn" data-main data-wait="Moment">Speichern</button></div></form></section>
+{% if let Some(has_key) = lastfm %}<section class="set" id="lastfm"><header><h2>Last.fm</h2><p>Mit einem Schlüssel können alle hier unter <a href="/einstellungen/geschmack">Dein Geschmack</a> ihren Namen bei Last.fm eintragen.</p></header>
+<div><form class="put" method="post" action="/betreiben/lastfm"><label class="hp-field">API-Schlüssel<input type="password" name="key" required maxlength="100" autocomplete="new-password"{% if *has_key %} placeholder="Ist eingetragen"{% endif %}></label><button class="hp-btn">{% if *has_key %}Ersetzen{% else %}Speichern{% endif %}</button></form>
+{% if *has_key %}<form method="post" action="/betreiben/lastfm" style="margin-top:12px"><button class="hp-btn">Entfernen</button></form>{% endif %}
+<p class="hint">Gibt es kostenlos bei <a href="https://www.last.fm/api/account/create">last.fm</a>, für nicht kommerzielle Instanzen.</p></div></section>{% endif %}
 <section class="set"><header><h2>Kalender-Mail</h2></header><p class="p">{% if mail && replies %}Einladungen gehen raus, Antworten kommen zurück.{% elif mail %}Einladungen gehen raus. Antworten brauchen HAPPENINGS_IMAP_URL.{% else %}Aus. Dafür braucht die Instanz ein Postfach (HAPPENINGS_SMTP_URL). Kalender-Feeds gehen auch ohne.{% endif %}</p></section>
 </div>
 {% endblock %}

@@ -1,4 +1,4 @@
-//! Whom people listen to (issue 28), with a small ListenBrainz on this machine.
+//! Whom people listen to (issues 28 and 29), with a small ListenBrainz and Last.fm on this machine.
 
 use super::*;
 use crate::listens;
@@ -55,7 +55,11 @@ async fn club(app: &App) -> i64 {
 }
 
 async fn connect(app: &App, account: &str) -> String {
-    let form = format!("account={account}");
+    connect_to(app, "listenbrainz", account).await
+}
+
+async fn connect_to(app: &App, service: &str, account: &str) -> String {
+    let form = format!("service={service}&account={account}");
     post(app, "/einstellungen/geschmack/hoeren", &form).await;
     open(app, "/einstellungen/geschmack").await.body
 }
@@ -137,7 +141,10 @@ async fn it_says_what_went_wrong_and_keeps_what_it_knew() {
     assert!(app.store.due_taste_sources(now).await.unwrap().is_empty());
     let week = now + Duration::days(8);
     assert_eq!(app.store.due_taste_sources(week).await.unwrap().len(), 1);
-    let source = app.store.taste_source(me, listens::LISTENBRAINZ).await;
+    let source = app
+        .store
+        .taste_source(me, listens::Service::ListenBrainz.id())
+        .await;
     let source = source.unwrap().unwrap();
     let failed = app.store.save_taste(&source, Err("weg"), week).await;
     failed.unwrap();
@@ -145,4 +152,60 @@ async fn it_says_what_went_wrong_and_keeps_what_it_knew() {
     assert!(connect(&app, "kaputt")
         .await
         .contains("antwortet gerade nicht"));
+}
+
+/// Wants a key and knows "lena".
+async fn small_last_fm() -> String {
+    let answer = |Query(q): Query<HashMap<String, String>>| async move {
+        assert_eq!(q["method"], "user.gettopartists");
+        let error = |n: i64| serde_json::json!({"error": n, "message": "x"});
+        let (status, body) = match (q["api_key"].as_str(), q["user"].as_str()) {
+            ("abc123", "lena") => {
+                let top = serde_json::json!({"topartists": {
+                    "artist": [{"name": "Lotte Fluss", "mbid": "", "playcount": "7"}],
+                    "@attr": {"user": "Lena"}}});
+                (StatusCode::OK, top)
+            }
+            ("abc123", _) => (StatusCode::NOT_FOUND, error(6)),
+            _ => (StatusCode::FORBIDDEN, error(10)),
+        };
+        (status, body.to_string())
+    };
+    let router = axum::Router::new().route("/2.0/", get(answer));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = format!("http://{}/2.0/", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    address
+}
+
+#[tokio::test]
+async fn last_fm_needs_a_key_and_adds_to_the_other() {
+    let (brainz, fm) = (small_listenbrainz().await, small_last_fm().await);
+    let app = app(|c| (c.listenbrainz_url, c.lastfm_url) = (Some(brainz), Some(fm))).await;
+    club(&app).await;
+    let page = connect(&app, "lena").await;
+    assert!(!page.contains("Dein Name bei Last.fm"), "nobody has a key");
+
+    post(&app, "/betreiben/lastfm", "key=falsch").await;
+    let page = connect_to(&app, "lastfm", "lena").await;
+    assert!(page.contains("lehnt den Schlüssel dieser Instanz ab"));
+    post(&app, "/betreiben/lastfm", "key=+abc123+").await;
+    let operate = open(&app, "/betreiben").await.body;
+    assert!(operate.contains("Ist eingetragen") && !operate.contains("abc123"));
+    let page = connect_to(&app, "lastfm", "wer").await;
+    assert!(page.contains("„wer“ kennt Last.fm nicht."));
+    let page = connect_to(&app, "lastfm", "lena").await;
+    assert!(page.contains("Lotte Fluss") && page.contains("Ada Umspann, Rasterfeld"));
+    for (event, name) in [(1, "ADA UMSPANN"), (3, "Lotte Fluss")] {
+        let page = open(&app, &format!("/event/{event}")).await.body;
+        assert!(page.contains(&format!("Du hörst viel {name}.")), "{name}");
+    }
+
+    // Without the key nobody is asked, but people can still leave.
+    post(&app, "/betreiben/lastfm", "").await;
+    assert!(connect(&app, "lena")
+        .await
+        .contains("Dein Name bei Last.fm"));
+    let page = connect_to(&app, "lastfm", "").await;
+    assert!(!page.contains("Dein Name bei Last.fm") && !page.contains("Lotte Fluss"));
 }

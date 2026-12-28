@@ -107,7 +107,7 @@ impl Store {
         Ok(())
     }
 
-    /// Whom this person hears, the most heard first.
+    /// Whom this person hears, the most heard first, from all services.
     pub async fn heard(&self, profile: i64) -> Result<Vec<Heard>> {
         Ok(sqlx::query_as(
             "SELECT place, name, mbid, listens FROM taste WHERE profile_id = ? ORDER BY place",
@@ -115,6 +115,14 @@ impl Store {
         .bind(profile)
         .fetch_all(&self.db)
         .await?)
+    }
+
+    /// Those they hear most, as one service says.
+    pub async fn heard_at(&self, profile: i64, plugin: &str, most: i64) -> Result<Vec<String>> {
+        let sql =
+            "SELECT name FROM taste WHERE profile_id = ? AND plugin = ? ORDER BY place LIMIT ?";
+        let names = sqlx::query_scalar(sql).bind(profile).bind(plugin);
+        Ok(names.bind(most).fetch_all(&self.db).await?)
     }
 
     /// Which entry at MusicBrainz our artists are.

@@ -162,6 +162,7 @@ pub fn router(app: App) -> Router {
         .route("/event/{id}/trennen", post(doubles::separate))
         .route("/betreiben", get(operate::show))
         .route("/betreiben/angaben", post(operate::save))
+        .route("/betreiben/lastfm", post(operate::lastfm))
         .route("/quellen", get(operate::sources))
         .route("/quellen/bilder", post(operate::pictures))
         .route("/betreiben/person", post(members::add))
