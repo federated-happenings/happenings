@@ -83,8 +83,7 @@ Besides invitations there are reminders (`reminders.rs`): two weeks before an ex
 | Kind | Does | Examples |
 | --- | --- | --- |
 | Source | Fetches candidates, often via a shared recipe | venue website, university department, Instagram |
-| Enrichment | Attaches annotations | SDG check, accessibility, family suitability |
-| UI | Sidebar panel and home-page cards (web components) | SDG profile, organizer profile |
+| Enrichment | Attaches annotations, and may name panels that sum them up ([ADR 0045](adr/0045-plugins-name-panels.md)) | SDG check, accessibility, family suitability |
 | Output | Passes events on | invitations, Fediverse bridge, Home Assistant sensor |
 
 Pipeline: source → extraction → matching → enrichment → scoring → output.

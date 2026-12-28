@@ -148,6 +148,20 @@ impl Store {
         .await?)
     }
 
+    /// Notes about what somebody said yes to, long over or not, by plugins that are switched on.
+    pub async fn notes_of(&self, profile: i64) -> Result<Vec<NoteRow>> {
+        Ok(sqlx::query_as(
+            "SELECT a.event_id, a.namespace, a.plugin, a.body_json FROM annotation a
+             JOIN plugin p ON p.name = a.plugin JOIN event e ON e.id = a.event_id
+             JOIN feedback f ON f.event_id = a.event_id AND f.profile_id = ? AND f.answer = 'yes'
+             WHERE p.enabled = 1 AND a.body_json != 'null' AND e.status != 'cancelled'
+             ORDER BY a.plugin, a.event_id",
+        )
+        .bind(profile)
+        .fetch_all(&self.db)
+        .await?)
+    }
+
     /// Name and digest of what is installed, without the modules.
     pub async fn plugin_digests(&self) -> Result<Vec<(String, String)>> {
         Ok(

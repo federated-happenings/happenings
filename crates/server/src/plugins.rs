@@ -3,10 +3,11 @@
 
 use crate::present::World;
 use crate::reader::ReadError;
-use crate::App;
+use crate::{labels, App};
 use anyhow::Context;
+use happenings_plugin_api::{About, Panel};
 use happenings_plugin_host::{Event, HostError, Note, Plugin};
-use happenings_store::{EventRow, Venue};
+use happenings_store::{EventRow, NoteRow, Venue};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
@@ -241,17 +242,30 @@ pub async fn round(app: &App) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Plugin → what people call it.
-async fn titles(app: &App) -> anyhow::Result<HashMap<String, String>> {
-    let known = || app.plugin_titles.lock().unwrap_or_else(|e| e.into_inner());
+/// What a plugin shows of itself, by the digest of its file.
+#[derive(Clone)]
+pub struct Shown {
+    title: String,
+    panels: Vec<Panel>,
+}
+
+/// Plugin → what it shows.
+async fn shown(app: &App) -> anyhow::Result<HashMap<String, Shown>> {
+    let known = || app.plugins_shown.lock().unwrap_or_else(|e| e.into_inner());
     let all = app.store.plugin_digests().await?;
     if all.iter().any(|(_, digest)| !known().contains_key(digest)) {
         for p in app.store.plugins().await? {
-            let title = match Plugin::load(&p.module) {
-                Ok(m) => m.manifest.title().to_owned(),
-                Err(_) => p.name,
+            let shown = match Plugin::load(&p.module) {
+                Ok(m) => Shown {
+                    title: m.manifest.title().to_owned(),
+                    panels: m.manifest.panels,
+                },
+                Err(_) => Shown {
+                    title: p.name,
+                    panels: Vec::new(),
+                },
             };
-            known().insert(p.digest, title);
+            known().insert(p.digest, shown);
         }
     }
     let known = known();
@@ -259,6 +273,101 @@ async fn titles(app: &App) -> anyhow::Result<HashMap<String, String>> {
         .into_iter()
         .filter_map(|(name, digest)| Some((name, known.get(&digest)?.clone())))
         .collect())
+}
+
+/// From so many events on a summary says something.
+const ENOUGH: usize = 3;
+
+/// A plugin's summary of its tags (DESIGN.md, Plugins).
+pub struct Summary {
+    /// The plugin.
+    pub name: String,
+    pub title: String,
+    pub text: String,
+    /// Events it is made from.
+    pub events: usize,
+    /// The most frequent first.
+    pub tags: Vec<Share>,
+}
+
+pub struct Share {
+    pub href: String,
+    pub label: String,
+    /// "3 Events"
+    pub events: String,
+    /// Compared to the first, in percent.
+    pub width: usize,
+}
+
+/// What plugins make of the events somebody said yes to. At most so many tags each.
+pub async fn about_person(app: &App, profile: i64, most: usize) -> anyhow::Result<Vec<Summary>> {
+    let notes = app.store.notes_of(profile).await?;
+    summaries(app, About::Person, notes, most).await
+}
+
+/// The same for what is announced at a venue.
+pub async fn about_venue(app: &App, events: &[&EventRow]) -> anyhow::Result<Vec<Summary>> {
+    let mut notes = app.store.all_notes(chrono::Utc::now()).await?;
+    notes.retain(|n| events.iter().any(|e| e.id == n.event_id));
+    summaries(app, About::Venue, notes, 5).await
+}
+
+async fn summaries(
+    app: &App,
+    about: About,
+    notes: Vec<NoteRow>,
+    most: usize,
+) -> anyhow::Result<Vec<Summary>> {
+    if notes.len() < ENOUGH {
+        return Ok(Vec::new());
+    }
+    let mut plugins: Vec<(String, Shown)> = shown(app).await?.into_iter().collect();
+    plugins.sort_by(|a, b| a.0.cmp(&b.0));
+    let mut all = Vec::new();
+    for (plugin, shown) in plugins {
+        let Some(panel) = shown.panels.into_iter().find(|p| p.about == about) else {
+            continue;
+        };
+        // Label and number of events.
+        let mut tags: HashMap<String, (String, usize)> = HashMap::new();
+        let mut events = 0;
+        for n in notes.iter().filter(|n| n.plugin == plugin) {
+            let Ok(note) = serde_json::from_str::<Note>(&n.body_json) else {
+                continue;
+            };
+            let mut seen: Vec<String> = Vec::new();
+            for t in note.tags.into_iter().filter(|t| can_be_chosen(&t.id)) {
+                if !seen.contains(&t.id) {
+                    tags.entry(t.id.clone()).or_insert((t.label, 0)).1 += 1;
+                    seen.push(t.id);
+                }
+            }
+            events += usize::from(!seen.is_empty());
+        }
+        if events < ENOUGH {
+            continue;
+        }
+        let mut tags: Vec<_> = tags.into_iter().map(|(id, (l, n))| (n, l, id)).collect();
+        tags.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+        let top = tags.first().map_or(1, |t| t.0);
+        all.push(Summary {
+            name: shown.title,
+            title: panel.title,
+            text: panel.text,
+            events,
+            tags: tags
+                .into_iter()
+                .take(most)
+                .map(|(n, label, id)| Share {
+                    href: format!("/?hinweis={}", in_address(&id)),
+                    label,
+                    events: labels::count(n, "Event", "Events"),
+                    width: n * 100 / top,
+                })
+                .collect(),
+        });
+    }
+    Ok(all)
 }
 
 /// A strip on the event's page (DESIGN.md, Plugins).
@@ -274,13 +383,16 @@ pub async fn bands(app: &App, event: i64) -> anyhow::Result<Vec<Band>> {
     if notes.is_empty() {
         return Ok(Vec::new());
     }
-    let titles = titles(app).await?;
+    let shown = shown(app).await?;
     Ok(notes
         .into_iter()
         .filter_map(|(plugin, body)| {
             let note: Note = serde_json::from_str(&body).ok()?;
             Some(Band {
-                name: titles.get(&plugin).cloned().unwrap_or(plugin),
+                name: shown
+                    .get(&plugin)
+                    .map(|s| s.title.clone())
+                    .unwrap_or(plugin),
                 text: note.text,
                 tags: note
                     .tags
@@ -322,13 +434,13 @@ impl Hints {
         if notes.is_empty() {
             return Ok(all);
         }
-        let titles = titles(app).await?;
+        let shown = shown(app).await?;
         for n in notes {
             let Ok(note) = serde_json::from_str::<Note>(&n.body_json) else {
                 continue;
             };
             if !all.plugins.iter().any(|(space, _)| *space == n.namespace) {
-                let title = titles.get(&n.plugin).unwrap_or(&n.plugin);
+                let title = shown.get(&n.plugin).map_or(&n.plugin, |s| &s.title);
                 all.plugins.push((n.namespace.clone(), title.clone()));
             }
             let own = all.events.entry(n.event_id).or_default();

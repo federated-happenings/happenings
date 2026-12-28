@@ -17,6 +17,7 @@
 {% if !running.is_empty() %}<h2>Läuft länger</h2><ol class="hp-eve">{% for s in running %}{% call slip(s) %}{% endfor %}</ol>{% endif %}
 </div><div class="side">
 {% if !been.is_empty() %}<h2>Da warst du</h2><div class="tight">{% for b in been %}<a class="row" href="/event/{{ b.event }}{% if b.ask %}#gesehen{% endif %}"><div><b>{{ b.title }}</b><small>{{ b.when }}{% if b.ask %}. Wen hast du gesehen?{% endif %}</small></div></a>{% endfor %}</div>{% endif %}
+{% for s in summaries %}{% call ui::summary(s, "Events mit deinem Ja") %}{% endfor %}
 <h2>In deinem Kalender</h2>
 {% if mail && !invite_to.is_empty() %}<p class="p" style="margin-bottom:12px">Einladungen gehen an {{ invite_to }}. Antworten aus dem Kalender kommen hier an. <a href="/einstellungen/kalender">Ändern</a></p>{% else %}<p class="p" style="margin-bottom:12px">Abonniere diese Adresse in deinem Kalender, dann steht dort alles, wo du dabei bist.</p>{% endif %}
 {% call ui::copy("Dein Kalender-Feed", feed) %}

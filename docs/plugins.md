@@ -64,6 +64,19 @@ namespace = "sdg"
 
 An event is asked about once. It is asked again when one of these fields or the plugin changes, so the same input should give the same answer.
 
+## Panels
+
+A plugin can also sum up its tags over several events. It describes the panel in the manifest, the app counts, draws and links ([ADR 0045](adr/0045-plugins-name-panels.md)):
+
+```toml
+[[panels]]
+about = "person"              # or "venue"; one of each at most
+title = "Dein SDG-Profil"     # at most 40 characters
+text = "Welche Ziele hinter deinen Abenden stehen."  # optional, at most 160
+```
+
+`person` counts the events somebody said yes to and shows the result only to them, under *Dabei* and below the wall. `venue` counts what is announced at a venue and stands on its page. The plugin does not learn the result. A panel appears once three events have tags. Instances older than this feature refuse a plugin with panels.
+
 ## Larger ones
 
 What needs a browser, a login or a network of its own runs as a separate program and brings events through the [agent interface](agents.md#your-own-agent). Instagram will be one of those.
