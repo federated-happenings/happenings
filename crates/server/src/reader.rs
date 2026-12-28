@@ -163,7 +163,16 @@ impl Reader {
     }
 
     pub async fn read(&self, address: &str) -> Result<Reading> {
-        let (recipe, url) = self.programme(parse_address(address)?);
+        self.read_with(address, None).await
+    }
+
+    /// `own`: a recipe somebody took over for this source. It counts before ours.
+    pub async fn read_with(&self, address: &str, own: Option<&Recipe>) -> Result<Reading> {
+        let typed = parse_address(address)?;
+        let (recipe, url) = match own {
+            Some(r) => (Some(r), r.source().clone()),
+            None => self.programme(typed),
+        };
         if !self.allow_private && is_private_url(&url) {
             return Err(ReadError::Private);
         }
@@ -279,6 +288,16 @@ impl Reader {
             body: page.body,
             feed,
         })
+    }
+
+    /// What a recipe finds on a page we have opened already.
+    pub fn run_recipe(&self, recipe: &Recipe, url: &Url, body: &str) -> Vec<EventCandidate> {
+        let doc = Document {
+            url: url.clone(),
+            body: body.to_owned(),
+            reserved: false,
+        };
+        self.extract(recipe, &doc)
     }
 
     /// What the website of a page we have opened already is called.

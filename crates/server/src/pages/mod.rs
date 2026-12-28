@@ -20,6 +20,7 @@ mod network;
 mod operate;
 mod plugins;
 mod profiles;
+mod recipes;
 mod scene;
 mod suggest;
 mod tips;
@@ -146,6 +147,10 @@ pub fn router(app: App) -> Router {
         .route("/ort/{id}/quelle/{channel}", post(venues::rules))
         .route("/ort/{id}/angaben", post(venues::save))
         .route("/ort/{id}/haeuser", get(houses::show).post(houses::add))
+        .route(
+            "/ort/{id}/rezept/{channel}",
+            get(recipes::show).post(recipes::decide),
+        )
         .route("/ort/{id}/haus-entfernen", post(houses::remove))
         .route("/event/{id}/haus", post(houses::choose))
         .route("/ort/{id}/entfernen", post(venues::delete))

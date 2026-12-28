@@ -37,7 +37,7 @@ Whatever runs the same way every week is code. Whatever looks different every ti
 | Unclear duplicates, genres of unknown artists | LLM |
 | Setting up a new venue, finding a feed, login pages | Agent |
 
-**Recipe instead of a permanent agent:** a page is worked out once and written down as a declarative recipe. Code runs the recipe on schedule without an LLM. The agent returns only when the recipe breaks ([ADR 0040](adr/0040-recipes-come-first.md)). Today people write [recipes](../recipes/README.md) and they come with the program; later an agent proposes them when a venue is set up.
+**Recipe instead of a permanent agent:** a page is worked out once and written down as a declarative recipe. Code runs the recipe on schedule without an LLM. The agent returns only when the recipe breaks ([ADR 0040](adr/0040-recipes-come-first.md)). [Recipes](../recipes/README.md) written by people come with the program. For other pages the model proposes one after it has read them, a test run checks it, and a person takes it over ([ADR 0041](adr/0041-a-model-proposes-recipes.md)).
 
 ## Calendar output
 
@@ -57,6 +57,7 @@ Invitations are ordinary iMIP emails (`METHOD:REQUEST`) to your calendar address
 | `venue_genre` | venue_id, genre_id, weight |
 | `event_genre` | event_id, genre_id, origin (source, artist, venue, llm) |
 | `source` / `channel` | id, venue_id, kind, url, extractor, recipe, interval, last_run, tdm_reservation, share; rules of the people who look after it: only_with, cities, hint, roams, pictures (ADR 0029) |
+| `channel_recipe` | channel_id, used, proposal, state (again, open, refused, failed), events and missing of the test run, note, model (ADR 0041) |
 | `observation` | id, channel_id, event_id, raw_hash, extract_json, extractor, model, confidence, observed_at, echo: a second entry of the same source, was: event before a merger (ADR 0032) |
 | `annotation` | id, event_id, namespace, body_json, plugin, plugin_version, model, created_at |
 | `research` | event_id, url, state, description, genres, sales, lineup, source, model, raw_hash, via, links (ADR 0025, 0030), poster (ADR 0031) |

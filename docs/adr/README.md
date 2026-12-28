@@ -42,5 +42,6 @@
 | [0038](0038-one-website-several-houses.md) | One website may speak for several houses | accepted |
 | [0039](0039-one-field-for-every-link.md) | One field for every link | accepted |
 | [0040](0040-recipes-come-first.md) | A recipe comes first and stands aside when it breaks | accepted |
+| [0041](0041-a-model-proposes-recipes.md) | A model proposes a recipe, a run checks it, a person decides | accepted |
 
 New ADR: copy the shape of an existing one, take the next number, open a pull request.

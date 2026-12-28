@@ -54,6 +54,8 @@ struct JobsPage {
     /// Artists the web may know.
     profiles: Vec<Row>,
     doubles: Vec<Double>,
+    /// Venues that could do without the model.
+    recipes: Vec<Row>,
     /// How many artists are known, unclear and not to be found.
     artists: String,
     /// Something may change soon.
@@ -166,6 +168,20 @@ pub async fn show(State(app): State<App>, Curator(me): Curator) -> Result<Html<S
             again: None,
         })
         .collect();
+    let mut recipes = Vec::new();
+    for r in app.store.open_recipes().await?.iter().take(ROWS) {
+        let Some(c) = app.store.channel(r.channel_id).await? else {
+            continue;
+        };
+        let venue = app.store.venue(&c.venue_id).await?.unwrap_or_default();
+        recipes.push(Row {
+            href: format!("/ort/{}/rezept/{}", venue.id, c.id),
+            name: venue.name,
+            place: labels::count(r.found().len(), "Event gefunden", "Events gefunden"),
+            state: String::new(),
+            again: None,
+        });
+    }
     let mut doubles = Vec::new();
     for p in app.store.open_pairs().await? {
         if doubles.len() == ROWS {
@@ -266,6 +282,7 @@ pub async fn show(State(app): State<App>, Curator(me): Curator) -> Result<Html<S
         unclear,
         profiles,
         doubles,
+        recipes,
         artists,
         has_model: model.is_some(),
         questions,

@@ -212,6 +212,10 @@ struct ChannelView {
     /// The peer that read it for us within the interval.
     by: String,
     host: String,
+    /// See `ChannelRecipe::state`. Empty also if there is none.
+    recipe: String,
+    /// Somebody took a recipe over for it.
+    own_recipe: bool,
 }
 
 /// The colour form of a venue or an artist.
@@ -387,7 +391,10 @@ pub async fn show(
             result = Some((f + found, n + new));
         }
         let by = network::already_read(&app, &c).await?;
+        let recipe = app.store.recipe(c.id).await?.unwrap_or_default();
         channels.push(ChannelView {
+            own_recipe: recipe.used.is_some(),
+            recipe: recipe.state,
             by: by.unwrap_or_default(),
             how: c
                 .extractor

@@ -473,6 +473,11 @@ impl Cause {
         Cause::of("event", format!("venue:{venue}"))
     }
 
+    /// How to read the programme of a venue without us (recipes.rs).
+    pub fn recipe(venue: &str) -> Cause {
+        Cause::of("recipe", format!("venue:{venue}"))
+    }
+
     fn poster(venue: &str) -> Cause {
         Cause::of("poster", format!("venue:{venue}"))
     }
