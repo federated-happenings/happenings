@@ -20,6 +20,7 @@ mod houses;
 mod invites;
 mod labels;
 mod lend;
+mod listens;
 mod musicbrainz;
 mod network;
 mod pages;

@@ -71,6 +71,7 @@ pub fn router(app: App) -> Router {
         .route("/ausblenden", post(mutes::add))
         .route("/ausblenden/{id}", post(mutes::change))
         .route("/event/{id}/gewicht", post(events::weight))
+        .route("/einstellungen/geschmack/hoeren", post(me::listens))
         .route("/einstellungen/geschmack/gewicht", post(me::weight))
         .route("/event/{id}/aussehen", post(events::dress))
         .route("/kuenstler/neu", get(artists::new).post(artists::create))

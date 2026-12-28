@@ -61,6 +61,8 @@ pub struct Config {
     pub geocoder_url: String,
     /// API of MusicBrainz or a mirror; `off` asks nobody.
     pub musicbrainz_url: Option<String>,
+    /// API of ListenBrainz; `off` asks nobody.
+    pub listenbrainz_url: Option<String>,
     /// Knows which clubs, theatres and museums are around (Overpass API); `off` asks nobody.
     pub places_url: Option<String>,
     /// Address of a Wikipedia; `off` asks none.
@@ -151,6 +153,10 @@ impl Config {
                 var("MUSICBRAINZ_URL").unwrap_or_else(|| "https://musicbrainz.org/ws/2".into()),
             )
             .filter(|u| u != "off"),
+            listenbrainz_url: Some(
+                var("LISTENBRAINZ_URL").unwrap_or_else(|| "https://api.listenbrainz.org".into()),
+            )
+            .filter(|u| u != "off"),
             places_url: Some(
                 var("PLACES_URL")
                     .unwrap_or_else(|| "https://overpass-api.de/api/interpreter".into()),
@@ -202,6 +208,7 @@ impl Config {
             allow_private: true,
             geocoder_url: "http://127.0.0.1:9/".into(),
             musicbrainz_url: None,
+            listenbrainz_url: None,
             places_url: None,
             wikipedia_url: None,
             search_url: None,

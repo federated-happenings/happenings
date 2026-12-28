@@ -19,6 +19,7 @@ mod profiles;
 mod questions;
 mod recipes;
 mod research;
+mod taste;
 mod tours;
 mod venues;
 
@@ -34,6 +35,7 @@ pub use profiles::*;
 pub use questions::*;
 pub use recipes::*;
 pub use research::*;
+pub use taste::*;
 pub use tours::*;
 pub use venues::*;
 

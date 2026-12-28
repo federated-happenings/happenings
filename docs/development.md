@@ -20,6 +20,7 @@ crates/server/src
   lend.rs              asking others to read, and reading for them (ADR 0022)
   desk.rs              what agents from outside can do; doors in pages/agents.rs
   taste.rs             what somebody's answers say they like, for scoring
+  listens.rs           whom somebody listens to, from ListenBrainz
   tour.rs              artists' websites: which dates are near, and at which venue (ADR 0024)
   network.rs           who we are, and reading those we follow
   publish.rs           what we say, and telling an index
