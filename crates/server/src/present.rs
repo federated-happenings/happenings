@@ -946,7 +946,15 @@ impl Presenter<'_> {
             let badge = Badge {
                 icon: labels::sign("freunde").into(),
                 text: labels::company(&company),
-                by: "Freund*innen".into(),
+                by: "Deine Leute".into(),
+            };
+            p.badges.insert(0, badge);
+        }
+        if let Some(circle) = &e.circle {
+            let badge = Badge {
+                icon: labels::sign("kreis").into(),
+                text: circle.clone(),
+                by: "Nur für diesen Kreis".into(),
             };
             p.badges.insert(0, badge);
         }

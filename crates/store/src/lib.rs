@@ -6,6 +6,7 @@
 
 mod accounts;
 mod backup;
+mod circles;
 mod embeddings;
 mod events;
 mod exchange;
@@ -26,6 +27,7 @@ mod tours;
 mod venues;
 
 pub use accounts::*;
+pub use circles::*;
 pub use events::*;
 pub use friends::*;
 pub use matches::*;

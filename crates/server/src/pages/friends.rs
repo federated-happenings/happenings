@@ -10,7 +10,7 @@ use askama::Template;
 use axum::extract::{Path, State};
 use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::Form;
-use happenings_store::{EventRow, Friend, Profile};
+use happenings_store::{Circle, EventRow, Friend, Profile};
 use serde::Deserialize;
 use std::time::Duration;
 
@@ -25,6 +25,7 @@ struct FriendsPage {
     refused: Vec<Friend>,
     /// Others who may be found here: id and name.
     others: Vec<(i64, String)>,
+    circles: Vec<Circle>,
     findable: bool,
     link: String,
 }
@@ -45,9 +46,11 @@ pub async fn show(State(app): State<App>, Me(me): Me) -> Result<Html<String>> {
         app.config.public_url,
         auth::friend_key(&me)
     );
+    let circles = app.store.circles(me.id).await?;
     let person = Person::load(&app, me).await?;
     html(&FriendsPage {
-        page: Page::settings(&app, "Freund*innen", "freunde", &person).await?,
+        circles,
+        page: Page::settings(&app, "Leute und Kreise", "freunde", &person).await?,
         asking,
         friends,
         refused,
@@ -138,7 +141,7 @@ pub async fn meet(State(app): State<App>, Me(me): Me, Path(key): Path<String>) -
     }
     let person = Person::load(&app, me).await?;
     let page = MeetPage {
-        page: Page::new(other.name.clone(), "", &person).back("/freunde", "Freund*innen"),
+        page: Page::new(other.name.clone(), "", &person).back("/freunde", "Leute und Kreise"),
         name: other.name,
         key,
         shows: known.is_some_and(|f| f.i_show == Some(true)),
@@ -171,19 +174,26 @@ pub async fn ask(
 
 /// Who would see a yes to this event, and whether it is kept from them. `None`: nobody could.
 pub async fn watched(app: &App, me: i64, e: &EventRow) -> Result<Option<(String, bool)>> {
-    if e.private() || e.cancelled() || e.ends() < chrono::Utc::now() {
+    if e.cancelled() || e.ends() < chrono::Utc::now() {
         return Ok(None);
     }
-    let all = app.store.friends(me).await?;
-    let names: Vec<&str> = all
-        .iter()
-        .filter(|f| f.sees_me())
-        .map(|f| f.name.as_str())
-        .collect();
+    let circle = |name: &str| format!("Kreis „{name}“");
+    let names: Vec<String> = match (e.private(), &e.circle) {
+        (true, Some(name)) => vec![circle(name)],
+        (true, None) => Vec::new(),
+        (false, _) => {
+            let friends = app.store.friends(me).await?.into_iter();
+            let circles = app.store.circles(me).await?.into_iter();
+            let friends = friends.filter(Friend::sees_me).map(|f| f.name);
+            let circles = circles.filter(|c| c.i_show).map(|c| circle(&c.name));
+            friends.chain(circles).collect()
+        }
+    };
     if names.is_empty() {
         return Ok(None);
     }
     let kept = app.store.discreet(me).await?.contains(&e.id);
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
     Ok(Some((labels::together(&names), kept)))
 }
 

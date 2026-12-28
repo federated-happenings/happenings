@@ -4,7 +4,7 @@
 <h1 class="hp-sr">{{ event.title }}</h1>
 <div class="two story"><div class="bleed">{{ ticket }}</div><div>
 {% if event.cancelled() %}<p class="strip">Abgesagt. Eingeladene Kalender werden aktualisiert.</p>{% endif %}
-{% if mine || event.private() %}<p class="strip"><span>{% if event.private() %}Nur du siehst dieses Event{% else if event.visibility == "circle" %}Alle auf dieser Instanz sehen dieses Event{% else %}Von dir eingetragen, für alle{% endif %}</span>{% if mine %}<a href="/event/{{ event.id }}/bearbeiten">Bearbeiten</a>{% endif %}</p>{% endif %}
+{% if mine || event.private() %}<p class="strip"><span>{% if let Some(c) = event.circle %}Nur der Kreis „{{ c }}“ sieht dieses Event{% else if event.private() %}Nur du siehst dieses Event{% else if event.visibility == "circle" %}Alle auf dieser Instanz sehen dieses Event{% else %}Von dir eingetragen, für alle{% endif %}</span>{% if mine %}<a href="/event/{{ event.id }}/bearbeiten">Bearbeiten</a>{% endif %}</p>{% endif %}
 {% if let Some(m) = hidden %}<div id="ausgeblendet" style="margin-bottom:16px"><p class="strip"><span>Hängt nicht mehr an deiner Wand</span><a href="/einstellungen/wand#ausgeblendet">Alle Stichwörter</a></p>{% call ui::hidden(m, true) %}</div>{% endif %}
 {% call ui::kinds(ticket.p, genres) %}
 {% if let Some(a) = art %}{% call ui::art(a, a.page) %}{% endif %}

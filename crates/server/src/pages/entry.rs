@@ -64,6 +64,8 @@ const ROUNDS: usize = 3;
 struct Sheet {
     drafts: Vec<Draft>,
     visibility: Visibility,
+    /// Private, but for this circle, too.
+    circle: Option<i64>,
     going: bool,
     cancelled: bool,
     /// Model that filled in the form.
@@ -85,6 +87,7 @@ impl Sheet {
             let Some(d) = s.drafts.last_mut() else {
                 match key.as_str() {
                     "wer" => {
+                        s.circle = value.strip_prefix("kreis-").and_then(|id| id.parse().ok());
                         s.visibility = match value.as_str() {
                             "alle" => Visibility::Public,
                             "hier" => Visibility::Circle,
@@ -347,7 +350,10 @@ struct EntryPage {
     words: String,
     model: Option<String>,
     filled_by: String,
-    who: &'static str,
+    /// Who sees it: a value of the choice.
+    who: String,
+    /// Their circles, as values of the choice, and their names.
+    circles: Vec<(String, String)>,
     curator: bool,
     going: bool,
     cancelled: bool,
@@ -357,7 +363,13 @@ struct EntryPage {
 
 impl EntryPage {
     async fn new(app: &App, me: Profile, mut drafts: Vec<Draft>) -> Result<EntryPage> {
-        let known = app.store.venues_for(Some(me.id)).await?;
+        let mut known = app.store.venues_for(Some(me.id)).await?;
+        // Not the homes of others, known from an event for a circle.
+        known.retain(|v| v.profile_id.is_none_or(|p| p == me.id));
+        let circles = app.store.circles(me.id).await?.into_iter();
+        let circles = circles
+            .map(|c| (format!("kreis-{}", c.id), c.name))
+            .collect();
         let person = Person::load(app, me).await?;
         if drafts.is_empty() {
             drafts.push(Draft::default());
@@ -373,7 +385,8 @@ impl EntryPage {
             words: String::new(),
             model: app.model().map(|m| m.name.clone()),
             filled_by: String::new(),
-            who: "ich",
+            who: "ich".into(),
+            circles,
             curator: person.profile.role >= Role::Curator,
             cancelled: false,
             venues: known.into_iter().map(|v| v.name).collect(),
@@ -387,7 +400,7 @@ impl EntryPage {
 
     /// The form as it was sent, with what is wrong about it.
     async fn again(app: &App, me: Profile, s: Sheet, problem: String) -> Result<EntryPage> {
-        let who = who(s.visibility);
+        let who = who(s.visibility, s.circle);
         Ok(EntryPage {
             problem,
             who,
@@ -399,11 +412,12 @@ impl EntryPage {
     }
 }
 
-fn who(v: Visibility) -> &'static str {
-    match v {
-        Visibility::Public => "alle",
-        Visibility::Circle | Visibility::Unlisted => "hier",
-        Visibility::Private => "ich",
+fn who(v: Visibility, circle: Option<i64>) -> String {
+    match (v, circle) {
+        (Visibility::Public, _) => "alle".into(),
+        (Visibility::Circle | Visibility::Unlisted, _) => "hier".into(),
+        (Visibility::Private, Some(id)) => format!("kreis-{id}"),
+        (Visibility::Private, None) => "ich".into(),
     }
 }
 
@@ -413,6 +427,8 @@ pub struct Shared {
     title: String,
     text: String,
     url: String,
+    /// From the page of a circle.
+    kreis: Option<i64>,
     /// So many were entered a moment ago.
     fertig: usize,
 }
@@ -435,6 +451,7 @@ pub async fn new(
             n => format!("{} eingetragen.", labels::count(n, "Event", "Events")),
         },
         words: words.join("\n"),
+        who: who(Visibility::Private, q.kreis),
         ..EntryPage::new(&app, me, Vec::new()).await?
     })
 }
@@ -530,7 +547,7 @@ pub async fn create(
     Form(pairs): Form<Vec<(String, String)>>,
 ) -> Result<Response> {
     let mut sheet = Sheet::of(pairs);
-    allowed(&me, sheet.visibility)?;
+    allowed(&app, &me, &sheet).await?;
     if sheet.drafts.len() > 1 {
         sheet.drafts.retain(|d| d.take);
     }
@@ -556,6 +573,7 @@ pub async fn create(
         discreet(&app, &mut c).await?;
         let _one_at_a_time = app.reading.lock().await;
         last = app.store.enter(me.id, &venue, &c).await?;
+        app.store.set_circle(last, sheet.circle).await?;
         if sheet.going {
             app.store.answer(me.id, last, Answer::Yes, "web").await?;
         }
@@ -581,10 +599,14 @@ fn tell(app: &App, v: Visibility) {
 }
 
 /// Everybody may keep events for themselves. What others see is up to those who look after
-/// the venues.
-fn allowed(me: &Profile, v: Visibility) -> Result<()> {
-    if v != Visibility::Private && me.role < Role::Curator {
+/// the venues, and those in a circle speak to their circle.
+async fn allowed(app: &App, me: &Profile, sheet: &Sheet) -> Result<()> {
+    if sheet.visibility != Visibility::Private && me.role < Role::Curator {
         return Err(AppError::Forbidden);
+    }
+    if let Some(id) = sheet.circle {
+        let theirs = app.store.circle(id, me.id).await?;
+        theirs.ok_or(AppError::NotFound)?;
     }
     Ok(())
 }
@@ -631,6 +653,7 @@ async fn venue(app: &App, me: &Profile, d: &Draft, v: Visibility) -> Result<Stri
     let same = known.iter().find(|k| {
         plain(&k.name) == plain(&name)
             && (city.is_empty() || k.city.is_empty() || plain(&k.city) == plain(&city))
+            && k.profile_id.is_none_or(|p| p == me.id)
             // Two parties at "Privat" may be at two homes.
             && (k.profile_id.is_none() || plain(&k.address) == plain(&address))
     });
@@ -710,9 +733,9 @@ pub async fn edit(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
         .back(format!("/event/{id}"), e.title.clone()),
         edit: Some(id),
         who: match e.visibility.as_str() {
-            "private" => "ich",
-            "public" => "alle",
-            _ => "hier",
+            "private" => who(Visibility::Private, e.circle_id),
+            "public" => who(Visibility::Public, None),
+            _ => who(Visibility::Circle, None),
         },
         cancelled: e.cancelled(),
         ..form
@@ -727,7 +750,7 @@ pub async fn change(
 ) -> Result<Response> {
     let e = mine(&app, &me, id).await?;
     let sheet = Sheet::of(pairs);
-    allowed(&me, sheet.visibility)?;
+    allowed(&app, &me, &sheet).await?;
     let Some(d) = sheet.drafts.first() else {
         return Err(AppError::Invalid("Das Event braucht einen Namen.".into()));
     };
@@ -746,7 +769,12 @@ pub async fn change(
     let venue = venue(&app, &me, d, sheet.visibility).await?;
     discreet(&app, &mut c).await?;
     let _one_at_a_time = app.reading.lock().await;
+    if sheet.visibility == Visibility::Private && sheet.circle != e.circle_id {
+        // Those who saw it before learn nothing of what is new.
+        app.store.set_circle(e.id, None).await?;
+    }
     app.store.rewrite(e.id, &venue, &c).await?;
+    app.store.set_circle(e.id, sheet.circle).await?;
     // Also if it is no longer public: the index forgets it.
     tell(&app, Visibility::Public);
     Ok(Redirect::to(&format!("/event/{id}")).into_response())

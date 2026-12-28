@@ -325,6 +325,11 @@ pub fn count(n: usize, one: &str, many: &str) -> String {
     format!("{n} {}", if n == 1 { one } else { many })
 }
 
+/// "1 Person", "3 Personen".
+pub fn persons(n: &i64) -> String {
+    count(*n as usize, "Person", "Personen")
+}
+
 /// "Jana", "Jana und Tom", "Jana, Tom und Ada", "Jana, Tom und 2 weitere"
 pub fn together(names: &[&str]) -> String {
     match names {
@@ -386,6 +391,7 @@ pub fn sign(key: &str) -> &'static str {
         "mitglieder" | "freunde" => "M8.500 3a4.500 4.500 0 1 0 0 9a4.500 4.500 0 1 0 0-9ZM1 21c0-5 3-7.500 7.500-7.500S16 16 16 21ZM16 4a3.800 3.800 0 1 1-1.200 7.400A6.500 6.500 0 0 0 14.700 4.200ZM18 21c0-3-.8-5.400-2.400-7.200C20.500 13.400 23 16.200 23 21Z",
         "quellen" => "M3 3h15v14h3v4H3ZM6 6v5h9V6ZM6 13v2h9v-2ZM6 17v2h9v-2Z",
         "szene" | "orte" | "ort" => "M12 2a7.5 7.5 0 0 0-7.5 7.5C4.5 15 12 22 12 22s7.5-7 7.5-12.5A7.5 7.5 0 0 0 12 2ZM12 6.5a3 3 0 1 0 0 6a3 3 0 1 0 0-6Z",
+        "kreis" => "M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20ZM12 5a7 7 0 1 1 0 14a7 7 0 1 1 0-14ZM12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8Z",
         "reihen" => "M3 3h18v5H3ZM3 10h18v4H3ZM3 16h18v5H3Z",
         "links" => "M10 7v3H7a2 2 0 0 0 0 4h3v3H7A5 5 0 0 1 7 7ZM14 7h3a5 5 0 0 1 0 10h-3v-3h3a2 2 0 0 0 0-4h-3ZM8 10.500h8v3H8Z",
         "vorschlaege" => "M9.5 3h5v6.5H21v5h-6.5V21h-5v-6.5H3v-5h6.5Z",

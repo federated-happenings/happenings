@@ -16,6 +16,7 @@ use tower::ServiceExt;
 
 mod asking;
 mod budget;
+mod circles;
 mod cities;
 mod doubles;
 mod entry;

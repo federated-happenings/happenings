@@ -1,0 +1,6 @@
+{% extends "layout.html" %}
+{% block main %}
+<div class="narrow"><h1 class="m">{{ name }}</h1>
+<p class="lead" style="margin-bottom:16px">{{ by }} lädt dich in diesen Kreis ein. Du siehst dann die Events des Kreises. Die anderen sehen deinen Namen und ob du zu diesen Events kommst.</p>
+<form method="post" action="/kreise/beitreten/{{ code }}"><button class="hp-btn" data-main>Beitreten</button></form></div>
+{% endblock %}

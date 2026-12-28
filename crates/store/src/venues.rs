@@ -150,16 +150,21 @@ const VENUE: &str = "SELECT id, name, address, city, lat, lon, url, paper, ink, 
     region, state, country, address_source, profile_id, part_of, osm_id, wikidata_id,
     opening_hours, m.hash AS mark, m.ratio AS mark_ratio FROM venue LEFT JOIN mark m ON m.venue_id = venue.id";
 
+/// Where an event for one of the circles of profile `?1` takes place.
+const OF_CIRCLES: &str = "EXISTS (SELECT 1 FROM event e JOIN circle_member cm
+    ON cm.circle_id = e.circle_id AND cm.profile_id = ?1
+    WHERE e.venue_id = venue.id AND e.visibility = 'private')";
+
 impl Store {
     /// All venues, without private places.
     pub async fn venues(&self) -> Result<Vec<Venue>> {
         self.venues_for(None).await
     }
 
-    /// The same with the private places of this profile.
+    /// The same with the private places of this profile, and those of events for its circles.
     pub async fn venues_for(&self, profile: Option<i64>) -> Result<Vec<Venue>> {
         let sql = format!(
-            "{VENUE} WHERE profile_id IS NULL OR profile_id = ? ORDER BY name COLLATE NOCASE"
+            "{VENUE} WHERE profile_id IS NULL OR profile_id = ?1 OR {OF_CIRCLES} ORDER BY name COLLATE NOCASE"
         );
         Ok(sqlx::query_as(&sql)
             .bind(profile)
@@ -168,10 +173,12 @@ impl Store {
     }
 
     pub async fn venue_for(&self, id: &str, profile: i64) -> Result<Option<Venue>> {
-        let sql = format!("{VENUE} WHERE id = ? AND (profile_id IS NULL OR profile_id = ?)");
+        let sql = format!(
+            "{VENUE} WHERE id = ?2 AND (profile_id IS NULL OR profile_id = ?1 OR {OF_CIRCLES})"
+        );
         Ok(sqlx::query_as(&sql)
-            .bind(id)
             .bind(profile)
+            .bind(id)
             .fetch_optional(&self.db)
             .await?)
     }

@@ -2,7 +2,7 @@
 {% import "components/macros.html" as ui %}
 {% macro act(id, was, label, name, main) %}<form method="post" action="/freunde"><input type="hidden" name="id" value="{{ id }}"><button class="hp-btn" name="was" value="{{ was }}" aria-label="{{ label }}: {{ name }}"{% if main %} data-main{% endif %}>{{ label }}</button></form>{% endmacro %}
 {% block main %}
-<div class="area"><h1 class="m">Freund*innen</h1>
+<div class="area"><h1 class="m">Leute und Kreise</h1>
 {% if !asking.is_empty() %}<section class="set" id="anfragen"><header><h2>Möchten sehen, wohin du gehst</h2><p>Zeigst du es, sehen sie, zu welchen kommenden Events du Ja sagst oder schon gesagt hast. Vielleicht, Nein und private Events sieht niemand.</p></header>
 <div class="tight">{% for f in asking %}<div class="row"><div><b>{{ f.name }}</b>{% if f.i_see() %}<small>Du siehst schon, wohin {{ f.name }} geht</small>{% endif %}</div><div class="flex">{% call act(f.id, "zeigen", "Zeigen", f.name, true) %}{% call act(f.id, "nicht-zeigen", "Nein", f.name, false) %}</div></div>{% endfor %}</div></section>{% endif %}
 <section class="set" id="leute"><header><h2>Deine Leute</h2><p>Du bestimmst für jede Person, ob sie deine Zusagen sieht. Einzelne Events behältst du auf ihrer Seite für dich.</p></header>
@@ -12,6 +12,9 @@
 <div class="flex">{% if f.i_want %}{% if f.i_see() %}{% call act(f.id, "nicht-folgen", "Nicht mehr folgen", f.name, false) %}{% else %}{% call act(f.id, "nicht-folgen", "Zurückziehen", f.name, false) %}{% endif %}{% else if f.shows_me %}{% call act(f.id, "folgen", "Folgen", f.name, true) %}{% else %}{% call act(f.id, "folgen", "Auch anfragen", f.name, false) %}{% endif %}
 {% if f.i_show == Some(true) %}{% call act(f.id, "nicht-zeigen", "Nicht mehr zeigen", f.name, false) %}{% else %}{% call act(f.id, "zeigen", "Zusagen zeigen", f.name, false) %}{% endif %}</div></div>{% endfor %}</div>
 {% if !refused.is_empty() %}<details class="fold"><summary>Abgelehnt</summary><div class="tight">{% for f in refused %}<div class="row"><div><b>{{ f.name }}</b><small>Erfährt nichts davon, dort steht weiter „Angefragt“</small></div>{% call act(f.id, "zeigen", "Doch zeigen", f.name, false) %}</div>{% endfor %}</div></details>{% endif %}</div></section>
+<section class="set" id="kreise"><header><h2>Kreise</h2><p>Eine Gruppe mit eigenen Events, die sonst niemand sieht. Hinein kommt nur, wer den Link des Kreises hat.</p></header>
+<div class="gap">{% if !circles.is_empty() %}<div class="tight">{% for c in circles %}<a class="row" href="/kreise/{{ c.id }}"><div><b>{{ c.name }}</b><small>{{ crate::labels::persons(c.members) }}{% if c.i_show %}, sieht deine Zusagen{% endif %}</small></div></a>{% endfor %}</div>{% endif %}
+<form class="put" method="post" action="/kreise"><label class="hp-field">Neuer Kreis<input name="name" required maxlength="40" placeholder="Stammtisch"></label><button class="hp-btn">Anlegen</button></form></div></section>
 <section class="set" id="link"><header><h2>Dein Link</h2><p>Wer hier ein Konto hat und den Link öffnet, kann dich anfragen. Mehr geht damit nicht.</p></header>
 <div>{% call ui::copy("Dein Link für Freund*innen", link) %}</div></section>
 <section class="set" id="finden"><header><h2>Auf dieser Instanz</h2></header>
