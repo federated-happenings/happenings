@@ -196,7 +196,9 @@ mod tests {
         };
         for (cookie, name) in [("one", "phone"), ("two", "laptop"), ("link", "tablet")] {
             if cookie != "link" {
-                s.open_session(anna, cookie, cookie, name).await.unwrap();
+                s.open_session(anna, cookie, cookie, name, Utc::now())
+                    .await
+                    .unwrap();
             }
             let d = browser(anna, name);
             s.add_push_device(cookie, &d).await.unwrap();
