@@ -106,13 +106,20 @@ pub async fn enter(
         let cookie = auth::sign_in_app(&app, p.id, &headers, &key).await?;
         return Ok((cookie, Redirect::to("/")).into_response());
     }
-    // Somebody with a personal link.
+    // Somebody whose cookie is still a personal link.
     let all = app.store.profiles().await?;
-    match all
+    let linked = all
         .iter()
-        .find(|p| auth::same_token(&auth::app_key(&p.secret), &key))
-    {
-        Some(p) => Ok((auth::set_cookie(&app, &p.secret), Redirect::to("/")).into_response()),
+        .find(|p| auth::same_token(&auth::app_key(&p.secret), &key));
+    let linked = match linked {
+        Some(p) => auth::by_link(&app, &p.secret).await?,
+        None => None,
+    };
+    match linked {
+        Some(p) => {
+            let cookie = auth::exchange(&app, p.id, &headers).await?;
+            Ok((cookie, Redirect::to("/")).into_response())
+        }
         // Still signed in although this key is gone.
         None if me.is_ok() => Ok(Redirect::to("/").into_response()),
         // Removed, or the instance was set up anew: the login explains itself.
