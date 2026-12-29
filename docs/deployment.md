@@ -156,12 +156,12 @@ Copies hold everything: mail addresses, answers, keys of services. Deleted accou
 
 ### Without building: the release image
 
-Every release (a tag like `v0.18.0`) publishes an image for amd64 and arm64 to `ghcr.io/federated-happenings/happenings`. [docker-compose.release.yml](../docker-compose.release.yml) runs it, so the machine never compiles anything:
+Every release (a tag like `v0.19.0`) publishes an image for amd64 and arm64 to `ghcr.io/federated-happenings/happenings`. [docker-compose.release.yml](../docker-compose.release.yml) runs it, so the machine never compiles anything:
 
 ```sh
 docker compose -f docker-compose.release.yml up -d                       # newest release
-HAPPENINGS_VERSION=0.18.0 docker compose -f docker-compose.release.yml up -d   # a fixed one
+HAPPENINGS_VERSION=0.19.0 docker compose -f docker-compose.release.yml up -d   # a fixed one
 docker compose -f docker-compose.release.yml pull && docker compose -f docker-compose.release.yml up -d   # update
 ```
 
-It uses the same `data` volume as the build variant, so switching keeps the database. Maintainers: raise `version` in `Cargo.toml`, merge, then publish a release with the new tag `v0.18.0` on GitHub, or `git tag v0.18.0 && git push origin v0.18.0`. The workflow refuses a tag that does not match the crate version.
+It uses the same `data` volume as the build variant, so switching keeps the database. Maintainers: raise `version` in `Cargo.toml`, merge, then publish a release with the new tag `v0.19.0` on GitHub, or `git tag v0.19.0 && git push origin v0.19.0`. The workflow refuses a tag that does not match the crate version.
