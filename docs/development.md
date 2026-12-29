@@ -29,6 +29,8 @@ crates/server/src
   share.rs             which link is handed on
   style.rs             a website's colours, typeface and logo
   looks.rs             fetches them once for venues nobody reads (ADR 0052)
+  backups.rs           daily copies of the database on another disk (ADR 0058)
+  elsewhere.rs         encrypted copies for a cloud, another computer or a download (ADR 0058)
   schedule.rs          when to read, and what happens with what was found
   musicbrainz.rs       who an artist is, for genres and links (ADR 0026)
   profile.rs           who an artist is, from pages on the web (ADR 0034)

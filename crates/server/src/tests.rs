@@ -15,6 +15,7 @@ use std::sync::{Arc, Mutex};
 use tower::ServiceExt;
 
 mod asking;
+mod backup;
 mod budget;
 mod circles;
 mod cities;

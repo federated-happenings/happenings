@@ -22,6 +22,8 @@ pub struct Config {
     /// Address people use, for links in feeds and mails.
     pub public_url: String,
     pub data_dir: PathBuf,
+    /// On another disk, for copies of the database.
+    pub backup_dir: Option<PathBuf>,
     pub venues_dir: PathBuf,
     pub tz: Tz,
     pub admin_token: Option<String>,
@@ -133,6 +135,7 @@ impl Config {
                 .trim_end_matches('/')
                 .to_owned(),
             listen,
+            backup_dir: var("BACKUP_DIR").map(Into::into),
             data_dir: var("DATA_DIR").unwrap_or_else(|| "./data".into()).into(),
             venues_dir: var("VENUES_DIR")
                 .unwrap_or_else(|| "./config/venues".into())
@@ -207,6 +210,7 @@ impl Config {
             listen: ([127, 0, 0, 1], 0).into(),
             public_url: "http://happenings.test".into(),
             data_dir: ".".into(),
+            backup_dir: None,
             venues_dir: "/nonexistent".into(),
             tz: chrono_tz::Europe::Berlin,
             admin_token: None,

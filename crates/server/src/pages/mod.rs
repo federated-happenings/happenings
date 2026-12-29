@@ -5,6 +5,7 @@ mod agents;
 mod app;
 mod artists;
 mod back;
+mod backup;
 mod circles;
 mod doubles;
 mod entry;
@@ -14,7 +15,7 @@ mod friends;
 mod genres;
 mod houses;
 mod jobs;
-mod join;
+pub(crate) mod join;
 mod kin;
 mod me;
 mod members;
@@ -185,6 +186,16 @@ pub fn router(app: App) -> Router {
         .route("/doppelt", post(doubles::decide))
         .route("/event/{id}/trennen", post(doubles::separate))
         .route("/betreiben", get(operate::show))
+        .route("/sicherung", get(backup::show).post(backup::choose))
+        .route("/sicherung/jetzt", post(backup::now))
+        .route("/sicherung/schluessel", post(backup::new_key))
+        .route("/sicherung/laden", get(backup::download))
+        .route("/sicherung/cloud", post(backup::connect))
+        .route("/sicherung/cloud/jetzt", post(backup::upload))
+        .route("/sicherung/cloud/trennen", post(backup::disconnect))
+        .route("/sicherung/link", post(backup::new_link))
+        .route("/sicherung/link/aus", post(backup::no_link))
+        .route("/sicherung/abholen/{token}", get(backup::fetch))
         .route("/betreiben/angaben", post(operate::save))
         .route("/betreiben/lastfm", post(operate::lastfm))
         .route("/quellen", get(operate::sources))
@@ -268,8 +279,9 @@ const YOURS: [(&str, &str, &str); 6] = [
 ];
 
 /// The same for whoever runs the instance.
-const INSTANCE: [(&str, &str, &str); 6] = [
+const INSTANCE: [(&str, &str, &str); 7] = [
     ("betreiben", "/betreiben", "Instanz"),
+    ("sicherung", "/sicherung", "Sicherung"),
     ("mitglieder", "/mitglieder", "Mitglieder"),
     ("quellen", "/quellen", "Bilder, Doppelte"),
     ("agenten", "/agenten", "Sprachmodell"),

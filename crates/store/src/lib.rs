@@ -29,6 +29,7 @@ mod tours;
 mod venues;
 
 pub use accounts::*;
+pub use backup::{hand_out, kept, KeptCopy};
 pub use circles::*;
 pub use evenings::*;
 pub use events::*;
