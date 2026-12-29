@@ -1,5 +1,5 @@
-//! Friends: who sees where somebody goes (ADR 0050). Both sides have to agree, and only the one
-//! whose answers it is about decides whether they are shown.
+//! Friends: two people who see where the other goes (ADR 0050, 0062). Nobody sees a name unless
+//! both share with each other.
 
 use crate::{Result, Store};
 use chrono::{DateTime, Duration, Utc};
@@ -11,28 +11,30 @@ use std::collections::HashSet;
 pub struct Friend {
     pub id: i64,
     pub name: String,
-    /// I want to see where they go.
+    /// I have asked them.
     pub i_want: bool,
-    /// They let me.
+    /// They want to share with me. Alone that shows nothing.
     pub shows_me: bool,
-    /// They want to see where I go.
+    /// They have asked me.
     pub they_want: bool,
-    /// I let them. `None`: not decided.
+    /// I want to share with them. `None`: not decided.
     pub i_show: Option<bool>,
 }
 
 impl Friend {
-    pub fn i_see(&self) -> bool {
-        self.i_want && self.shows_me
-    }
-
-    pub fn sees_me(&self) -> bool {
-        self.they_want && self.i_show == Some(true)
+    /// Both share, so each sees where the other goes.
+    pub fn together(&self) -> bool {
+        self.shows_me && self.i_show == Some(true)
     }
 
     /// Waits for my answer.
     pub fn asks(&self) -> bool {
-        self.they_want && self.i_show.is_none()
+        (self.they_want || self.shows_me) && self.i_show.is_none()
+    }
+
+    /// Waits for theirs, or was told no without hearing of it.
+    pub fn asked(&self) -> bool {
+        !self.shows_me && self.i_show == Some(true)
     }
 }
 
@@ -62,7 +64,23 @@ impl Store {
         .await?)
     }
 
-    /// `profile` wants to see where `friend` goes, or no longer. What the other one said stays,
+    /// `profile` shares with `friend` and asks for the same.
+    pub async fn befriend(&self, profile: i64, friend: i64) -> Result<()> {
+        self.show_to(profile, friend, true).await?;
+        self.want(profile, friend, true).await
+    }
+
+    /// As if `profile` had never asked. What the other one said stays.
+    pub async fn take_back(&self, profile: i64, friend: i64) -> Result<()> {
+        sqlx::query("UPDATE friend SET allowed = NULL WHERE profile_id = ? AND friend_id = ?")
+            .bind(friend)
+            .bind(profile)
+            .execute(&self.db)
+            .await?;
+        self.want(profile, friend, false).await
+    }
+
+    /// `profile` asks `friend`, or no longer. What the other one said stays,
     /// so asking again does not help against a no.
     pub async fn want(&self, profile: i64, friend: i64, on: bool) -> Result<()> {
         sqlx::query(
@@ -78,7 +96,7 @@ impl Store {
         Ok(())
     }
 
-    /// `profile` lets `viewer` see where they go, or does not. Only ever called for whoever is
+    /// `profile` shares with `viewer`, or does not. Only ever called for whoever is
     /// asking: nobody decides this for somebody else.
     pub async fn show_to(&self, profile: i64, viewer: i64, on: bool) -> Result<()> {
         sqlx::query(
@@ -94,16 +112,18 @@ impl Store {
         Ok(())
     }
 
-    /// Who goes where, of those who let them know: friends, circles that see where somebody goes,
-    /// and at an event for a circle everybody in it. Only a yes to something that is not over,
+    /// Who goes where, of those who share with them and they with those: friends, members of a
+    /// circle who both show it where they go, and at an event for a circle everybody in it. Only a yes to something that is not over,
     /// never a private event, nor what somebody keeps to themselves.
     pub async fn company(&self, profile: i64, now: DateTime<Utc>) -> Result<Vec<Goes>> {
         Ok(sqlx::query_as(
             "WITH shown AS (
-                SELECT friend_id AS id FROM friend WHERE profile_id = ?1 AND wants AND allowed = 1
+                SELECT o.friend_id AS id FROM friend o JOIN friend i
+                    ON i.profile_id = o.friend_id AND i.friend_id = o.profile_id
+                    WHERE o.profile_id = ?1 AND o.allowed = 1 AND i.allowed = 1
                 UNION SELECT o.profile_id FROM circle_member me
                     JOIN circle_member o ON o.circle_id = me.circle_id AND o.shows
-                    WHERE me.profile_id = ?1)
+                    WHERE me.profile_id = ?1 AND me.shows)
              SELECT f.event_id, p.id AS friend_id, p.name
              FROM feedback f JOIN event e ON e.id = f.event_id JOIN profile p ON p.id = f.profile_id
              WHERE f.answer = 'yes' AND f.profile_id != ?1
@@ -186,7 +206,13 @@ mod tests {
         s.want(ben, anna, true).await.unwrap();
         assert_eq!(sees().await, none, "asking is not enough");
         assert!(s.friends(anna).await.unwrap()[0].asks());
+        // What was agreed before ADR 0062 went one way. It shows nothing until Ben shares, too.
         s.show_to(anna, ben, true).await.unwrap();
+        assert_eq!(sees().await, none);
+        assert!(s.friends(ben).await.unwrap()[0].asks());
+        assert!(s.friends(anna).await.unwrap()[0].asked());
+        s.befriend(ben, anna).await.unwrap();
+        assert!(s.friends(anna).await.unwrap()[0].together());
         assert_eq!(sees().await, [public], "never the private one");
         assert!(s.company(anna, Utc::now()).await.unwrap().is_empty());
 
@@ -201,17 +227,17 @@ mod tests {
         s.answer(anna, public, Answer::Yes, "web").await.unwrap();
         assert_eq!(sees().await, [public]);
 
-        // A no outlasts asking again.
+        // A no ends it for both and outlasts asking again.
+        s.answer(ben, public, Answer::Yes, "web").await.unwrap();
+        assert_eq!(s.company(anna, Utc::now()).await.unwrap().len(), 1);
         s.show_to(anna, ben, false).await.unwrap();
-        s.want(ben, anna, false).await.unwrap();
-        s.want(ben, anna, true).await.unwrap();
+        assert!(s.company(anna, Utc::now()).await.unwrap().is_empty());
+        s.take_back(ben, anna).await.unwrap();
+        assert!(s.friends(ben).await.unwrap().is_empty());
+        s.befriend(ben, anna).await.unwrap();
         assert_eq!(sees().await, none);
         assert!(!s.friends(anna).await.unwrap()[0].asks());
-
-        // Offered before anybody asked.
-        s.show_to(ben, anna, true).await.unwrap();
-        let ben_to_anna = &s.friends(anna).await.unwrap()[0];
-        assert!(ben_to_anna.shows_me && !ben_to_anna.i_see());
+        assert!(s.friends(ben).await.unwrap()[0].asked());
         s.delete_profile(ben).await.unwrap();
         assert!(s.friends(anna).await.unwrap().is_empty());
     }

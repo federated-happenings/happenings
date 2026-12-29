@@ -58,5 +58,7 @@
 | [0054](0054-following-a-series.md) | A series can be followed by its words | accepted |
 | [0055](0055-genres-by-hand.md) | A person has the last word about genres | accepted |
 | [0059](0059-the-door-counts-wrong-keys.md) | The door counts wrong keys | accepted |
+| [0061](0061-how-many-go.md) | How many go: a number for everybody, names only for friends | accepted |
+| [0062](0062-names-only-both-ways.md) | Names only between two who both share | accepted, changes 0050 and 0051 |
 
 New ADR: copy the shape of an existing one, take the next number, open a pull request.

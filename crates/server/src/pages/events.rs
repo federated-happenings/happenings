@@ -2,6 +2,7 @@
 
 use super::artists::Elsewhere;
 use super::back::Back;
+use super::friends::Watched;
 use super::genres::Trimming;
 use super::kin::Kin;
 use super::museums::Seen;
@@ -129,11 +130,10 @@ struct EventPage {
     genres: Vec<String>,
     /// Who plays, what else is on that day and at that place.
     back: Back,
-    /// "Jana und Tom gehen hin", or empty.
+    /// "7 gehen hin", "Jana geht hin", or empty.
     company: String,
-    /// Who sees their yes to this event, if anybody could: names, and whether they keep it to
-    /// themselves.
-    watched: Option<(String, bool)>,
+    /// What others learn of their yes to this event, if anything.
+    watched: Option<Watched>,
     /// How many sources tell of it.
     merged: usize,
     /// Entered by this person, so they may change it.
@@ -304,14 +304,15 @@ pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
         host: None,
     };
     let venue = world.place(&event).cloned().unwrap_or_default();
-    let reasons = person
-        .reasons(&event, Some(&venue))
-        .into_iter()
-        .map(|r| {
-            let text = labels::cause(&r.cause);
-            Why::new(&person, &r.key, text)
-        })
-        .collect();
+    let mut reasons: Vec<Why> = Vec::new();
+    for r in person.reasons(&event, Some(&venue)) {
+        let text = person.because(&event, &r);
+        // Several friends without names read the same: then none can be turned down here.
+        match reasons.iter_mut().find(|w| w.text == text) {
+            Some(same) => same.key.clear(),
+            None => reasons.push(Why::new(&person, &r.key, text)),
+        }
+    }
     let mut sources: Vec<Source> = app
         .store
         .observations(id)
@@ -522,11 +523,8 @@ pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
         text,
         genres,
         trimming,
-        company: Some(person.company(id))
-            .filter(|c| !c.is_empty())
-            .map(|c| labels::company(&c))
-            .unwrap_or_default(),
-        watched: super::friends::watched(&app, me.id, &event).await?,
+        company: person.who_goes(&event).unwrap_or_default(),
+        watched: super::friends::watched(&app, &person.profile, &event).await?,
         merged,
         mine: app.store.is_theirs(&event, me.id).await?,
         sales: event
