@@ -9,11 +9,14 @@ use crate::auth::Me;
 use crate::error::Result;
 use crate::present::{emblem, mark, Person, Presenter, World};
 use crate::scout::{self, Found, On, REACH_KM};
-use crate::{genres, labels, App};
+use crate::taste::{self, Genres};
+use crate::{labels, App};
 use axum::extract::State;
 use axum::response::Redirect;
 use axum::Form;
+use chrono::Utc;
 use happenings_core::affinity::{Evening, Taste, Tie, WORTH_A_LOOK};
+use happenings_core::genre::Heard;
 use happenings_core::geo::{distance_km, Point};
 use happenings_core::look::{self, Face};
 use happenings_core::scoring::Cause;
@@ -170,23 +173,36 @@ fn key(name: &str) -> String {
     name.trim().to_lowercase().chars().take(80).collect()
 }
 
-fn on(e: &EventRow, researched: &HashMap<i64, String>) -> On {
-    let text = e.description.as_deref().unwrap_or_default();
+fn on(e: &EventRow, genres: &Genres) -> On {
     On {
         title: e.title.clone(),
         start: e.start_date,
         end: e.ends(),
         kind: e.kind(),
         artists: e.artists.iter().map(|a| a.name.clone()).collect(),
-        genres: match researched.get(&e.id) {
-            Some(g) => g.lines().map(str::to_owned).collect(),
-            None => genres::printed(e.kind(), &format!("{}. {text}", e.title)),
-        },
+        genres: genres.of_event(e),
     }
 }
 
 fn evenings(programme: &[On]) -> Vec<Evening> {
     programme.iter().map(On::evening).collect()
+}
+
+/// With what was on there before. Of the past only the genres count: who has played there does
+/// not play there now.
+fn known_for(programme: &[On], heard: Option<&Vec<Heard>>) -> Vec<Evening> {
+    let Some(heard) = heard else {
+        return evenings(programme);
+    };
+    let coming = programme.iter().map(|o| Evening {
+        genres: Vec::new(),
+        ..o.evening()
+    });
+    let genres = heard.iter().map(|h| Evening {
+        genres: h.genres.clone(),
+        ..Evening::default()
+    });
+    coming.chain(genres).collect()
 }
 
 fn host(url: &str) -> Option<String> {
@@ -261,11 +277,12 @@ pub async fn of(
     if person.follows.venues.is_empty() && person.follows.artists.is_empty() {
         return Ok(tips);
     }
-    let researched = app.store.researched_genres().await?;
+    let genres = Genres::load(app).await?;
+    let heard = taste::heard(app, Utc::now()).await?;
     let mut programmes: HashMap<&str, Vec<On>> = HashMap::new();
     let mut stars: Vec<&str> = Vec::new();
     for e in world.events.iter().filter(|e| !e.cancelled()) {
-        let one = on(e, &researched);
+        let one = on(e, &genres);
         programmes.entry(&e.venue_id).or_default().push(one);
     }
     let artists = super::artists::followed(app, &person.follows).await?;
@@ -278,7 +295,10 @@ pub async fn of(
             let programme = programmes.get(v.id.as_str());
             (
                 v.name.clone(),
-                programme.map(|p| evenings(p)).unwrap_or_default(),
+                known_for(
+                    programme.map(Vec::as_slice).unwrap_or_default(),
+                    heard.get(&v.id),
+                ),
             )
         })
         .collect();
@@ -333,8 +353,11 @@ pub async fn of(
         Some((SIMILAR * much, Tie::Alike(world.venue(v)?.name.clone())))
     };
     // Points and words, if a programme has enough for this person.
-    let fits = |programme: &[On], more: Option<(f64, Tie)>, km: Option<f64>| {
-        let mut ties = taste.ties(&evenings(programme));
+    let fits = |programme: &[On],
+                heard: Option<&Vec<Heard>>,
+                more: Option<(f64, Tie)>,
+                km: Option<f64>| {
+        let mut ties = taste.ties(&known_for(programme, heard));
         ties.extend(more);
         ties.sort_by(|a, b| b.0.total_cmp(&a.0));
         let points: f64 = ties.iter().map(|t| t.0).sum();
@@ -361,7 +384,8 @@ pub async fn of(
         let (false, Some(programme)) = (other || far || refused(&v.name), programme) else {
             continue;
         };
-        let Some((points, why, next)) = fits(programme, like(&v.id), km) else {
+        let more = like(&v.id);
+        let Some((points, why, next)) = fits(programme, heard.get(&v.id), more, km) else {
             continue;
         };
         // Of a venue on somebody's tour we know that evening only. Its website tells more.
@@ -427,7 +451,7 @@ pub async fn of(
             dress(tip, f.paper.as_deref(), f.ink.as_deref(), f.face.as_deref())
         };
         if f.sort.is_empty() {
-            if let Some((points, why, next)) = fits(&f.programme, None, km) {
+            if let Some((points, why, next)) = fits(&f.programme, None, None, km) {
                 all.push((points, tip(why, next)));
             }
             continue;

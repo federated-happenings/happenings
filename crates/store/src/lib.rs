@@ -8,6 +8,7 @@ mod accounts;
 mod backup;
 mod circles;
 mod embeddings;
+mod evenings;
 mod events;
 mod exchange;
 mod friends;
@@ -28,6 +29,7 @@ mod venues;
 
 pub use accounts::*;
 pub use circles::*;
+pub use evenings::*;
 pub use events::*;
 pub use friends::*;
 pub use matches::*;

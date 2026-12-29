@@ -1,6 +1,7 @@
 {% macro told(p) %}{% if !p.about.is_empty() %}<p class="lead" style="margin-top:12px">{{ p.about }}</p>{% endif %}
 <p class="hint" style="margin-top:8px">Quelle: {% for (u, name) in p.sources %}<a href="{{ u }}" rel="noopener noreferrer">{{ name }}</a>{% if !loop.last %}, {% endif %}{% endfor %}{% if p.wikipedia %}. Text aus Wikipedia unter <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.de" rel="noopener noreferrer">CC BY-SA 4.0</a>{% endif %}. Ausgesucht von {{ p.model }}, {{ p.when }}.</p>{% endmacro %}
 {% if portrait.done %}<section class="narrow" id="profil">{% call told(portrait) %}</section>{% endif %}
+{% if portrait.soon %}<p class="p" id="profil" style="margin-top:12px">Wir schauen gerade nach, was {{ name }} macht. Das kann etwas dauern.</p>{% endif %}
 {% if curator %}{% if portrait.open %}<section class="narrow" id="profil"><h2>Ist das {{ name }}?</h2>{% if !portrait.what.is_empty() %}<p class="p"><b>{{ portrait.what }}</b></p>{% endif %}{% call told(portrait) %}
 {% if !portrait.links.is_empty() %}<p class="links">{% for (u, n) in portrait.links %}<a href="{{ u }}" rel="noopener noreferrer">{{ n }}</a> {% endfor %}</p>{% endif %}
 <form class="flex" method="post" action="/kuenstler/{{ id }}/profil" style="margin-top:12px"><button class="hp-btn" data-main name="value" value="ja">Ja, das passt</button><button class="hp-btn" name="value" value="nein">Jemand anderes</button></form></section>

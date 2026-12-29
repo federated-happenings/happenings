@@ -246,7 +246,7 @@ One sheet after the other, in the order of the wall.
 
 Set like a programme. On a phone the sheet runs from edge to edge, below it the strip with kind and genres, the text, one large button for tickets, then the small tools. Names and place are the size of headlines, their headings are small. Other events are timetable rows. Why it hangs here, the source and the tools for curators are folded at the foot; the line of the source is readable without opening it. On a desktop the sheet stays in view beside it.
 
-A strip of the poster says what kind of evening it is: pictogram and kind, and as large as a headline the genres or kinds of art, in the guest's typeface. The same strip stands on the event's page. We show what the event's own page or its text names, never a guess.
+A strip of the poster says what kind of evening it is: pictogram and kind, and as large as a headline the genres or kinds of art, in the guest's typeface. The same strip stands on the event's page. We show what the event's own page or its text names, or else what those on stage are known for, never a guess.
 
 What the back says, in the order of the decision: when and what it costs, sales to come, what they already have on that day, the text, tickets and website, who plays (genres, seen before, where else), where and how to get there, what else comes there, why it hangs here, the source. What we do not know is left out, without a gap.
 

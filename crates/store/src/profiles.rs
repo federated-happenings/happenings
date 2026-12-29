@@ -41,12 +41,13 @@ pub struct Appearance {
 
 impl Store {
     /// The next artist to search for, and whether a person asked. Without being asked we search
-    /// for those MusicBrainz does not know, once the pages of their events are read: these are
-    /// the best way to tell namesakes apart. `all`: MusicBrainz is not asked here.
+    /// once MusicBrainz has answered and the pages of their events are read: these are the best
+    /// way to tell namesakes apart. Whom somebody looks at comes first, whom MusicBrainz knows
+    /// last. `all`: MusicBrainz is not asked here.
     pub async fn due_profile(&self, now: DateTime<Utc>, all: bool) -> Result<Option<(i64, bool)>> {
         let sql = format!(
             "SELECT id, asked FROM (
-                SELECT a.id, coalesce(p.asked, 0) AS asked, p.changed_at,
+                SELECT a.id, coalesce(p.asked, 0) AS asked, coalesce(p.state = 'waiting', 0) AS wanted,
                     EXISTS (SELECT 1 FROM follow f WHERE f.target_type = 'artist'
                         AND f.target_id = CAST(a.id AS TEXT)) AS followed,
                     (SELECT min(e.start_date) {PLAYING}) AS soon,
@@ -59,9 +60,10 @@ impl Store {
                 WHERE p.artist_id IS NULL OR (p.next_at <= ?1 AND (p.asked
                     OR (p.state != 'open' AND NOT (p.state = 'none' AND p.how = 'person'))))
              ) WHERE asked OR (NOT unread AND (
-                (soon IS NOT NULL AND (?2 OR other OR known IN ('none', 'open')))
-                OR (followed AND (?2 OR known IN ('none', 'open', 'done')))))
-             ORDER BY asked DESC, followed DESC, soon IS NULL, soon, id LIMIT 1"
+                (soon IS NOT NULL AND other)
+                OR ((soon IS NOT NULL OR followed OR wanted)
+                    AND (?2 OR known IN ('none', 'open', 'done')))))
+             ORDER BY asked DESC, wanted DESC, followed DESC, known = 'done', soon IS NULL, soon, id LIMIT 1"
         );
         Ok(sqlx::query_as(&sql)
             .bind(now)

@@ -15,13 +15,14 @@ use crate::progress::Claim;
 use crate::reader::parse_address;
 use crate::recognise::{self, Seen, What};
 use crate::style::{self, Style};
-use crate::{houses, labels, network, schedule, whereabouts, App};
+use crate::{houses, labels, network, schedule, taste, whereabouts, App};
 use askama::Template;
 use axum::extract::{Path, Query, State};
 use axum::http::{header, HeaderMap};
 use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::Form;
 use chrono::Utc;
+use happenings_core::genre;
 use happenings_core::geo::{distance_km, Point};
 use happenings_core::look::{self, Face};
 use happenings_core::repeats;
@@ -432,6 +433,10 @@ struct VenuePage {
     wider: String,
     follows: bool,
     lines: Vec<Line>,
+    /// What is usual here: genre, how many of a hundred.
+    usual: Vec<(String, u32)>,
+    /// So many evenings say so.
+    evenings: usize,
     /// What plugins say about all of them together.
     summaries: Vec<Summary>,
     curator: bool,
@@ -453,8 +458,8 @@ struct VenuePage {
     homeless: bool,
     /// Only some of its events are wanted.
     filtered: bool,
-    /// What comes again and again: words, how often.
-    often: Vec<(String, usize)>,
+    /// What comes again and again: words, how often, genres.
+    often: Vec<(String, usize, String)>,
     hidden: Vec<Hidden>,
     /// Too far for the wall at home, and in none of their other cities.
     far: bool,
@@ -601,7 +606,25 @@ pub async fn show(
             l.at_home();
         }
     }
+    let heard = taste::heard_at(&app, &id, Utc::now()).await?;
+    let usual = genre::usual(&heard);
+    let often = mutes::often(&events, &person).into_iter();
+    let often = often
+        .map(|(words, n)| {
+            let same = heard.iter().filter(|h| repeats::names(&h.title, &words));
+            let known = same.filter(|h| !h.genres.is_empty());
+            let lists: Vec<_> = known.map(|h| h.genres.clone()).collect();
+            let genres = genre::together(&lists, true, 3).join(", ");
+            (words, n, genres)
+        })
+        .collect();
     html(&VenuePage {
+        evenings: usual.evenings,
+        usual: usual
+            .genres
+            .into_iter()
+            .map(|(g, part)| (g, (part * 100.0).round() as u32))
+            .collect(),
         page: Page::new(venue.name.clone(), "szene", &person)
             .of(
                 &person,
@@ -686,7 +709,7 @@ pub async fn show(
                 };
                 km > s.radius_km.max(FAR_KM) && !s.elsewhere.iter().any(there)
             }),
-        often: mutes::often(&events, &person),
+        often,
         hidden: mutes::hidden(&world, &person)
             .into_iter()
             .filter(|h| {

@@ -14,7 +14,7 @@ use happenings_store::{EventRow, Mute};
 use serde::Deserialize;
 
 /// Comes so often that a venue's page offers to hide it.
-const OFTEN: usize = 3;
+const OFTEN: usize = crate::series::DATES;
 
 /// Where everything hidden is listed.
 const LIST: &str = "/einstellungen/wand#ausgeblendet";

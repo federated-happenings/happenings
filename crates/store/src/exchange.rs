@@ -1,6 +1,7 @@
 //! Changes instead of snapshots: reading a peer behind an index, telling an index what is new
 //! (ADR 0017), and forgetting what nobody needs any more.
 
+use crate::evenings::EVENT_DAYS;
 use crate::{Artist, Peer, Result, Store};
 use chrono::{DateTime, Duration, Utc};
 use std::collections::HashMap;
@@ -125,19 +126,21 @@ impl Store {
     }
 
     /// Forgets events that ended three months ago, unless somebody went there, and artists
-    /// without events, followers or a look. An instance knows its region, not the world.
+    /// without events, past evenings, followers or a look. An instance knows its region, not the
+    /// world. [`Store::retire`] comes first and keeps what the events said about genres.
     pub async fn tidy(&self, now: DateTime<Utc>) -> Result<()> {
         sqlx::query(
             "DELETE FROM event WHERE coalesce(end_date, start_date) < ?
                 AND id NOT IN (SELECT event_id FROM feedback WHERE answer = 'yes'
                     UNION SELECT event_id FROM seen UNION SELECT event_id FROM purchase)",
         )
-        .bind(now - Duration::days(90))
+        .bind(now - Duration::days(EVENT_DAYS))
         .execute(&self.db)
         .await?;
         sqlx::query(
             "DELETE FROM artist WHERE paper IS NULL
                 AND NOT EXISTS (SELECT 1 FROM event_artist ea WHERE ea.artist_id = artist.id)
+                AND NOT EXISTS (SELECT 1 FROM past_act pa WHERE pa.artist_id = artist.id)
                 AND NOT EXISTS (SELECT 1 FROM follow f WHERE f.target_type = 'artist'
                     AND f.target_id = CAST(artist.id AS TEXT))",
         )
