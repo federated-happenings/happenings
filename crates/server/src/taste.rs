@@ -2,10 +2,11 @@
 //! the pages of events. The counting is in `core/src/learning.rs`, here it gets its facts.
 
 use crate::genres;
+use crate::series::Series;
 use crate::similar::Alike;
 use crate::App;
 use chrono::{DateTime, Utc};
-use happenings_core::genre::{self, Heard, Usual};
+use happenings_core::genre::{self, Heard};
 use happenings_core::learning::{Given, Learned, Traits};
 use happenings_core::similar::{echo, Echo, Like};
 use happenings_core::{Answer, SchemaType};
@@ -17,7 +18,7 @@ use std::sync::{Arc, Mutex};
 const LATEST: i64 = 1000;
 
 /// At most so many for one event or one person.
-const GENRES: usize = 4;
+pub const GENRES: usize = 4;
 
 /// Who says what somebody plays or makes.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -37,11 +38,12 @@ pub struct Trade {
 }
 
 /// Which music or art an event is: as its page says, else in plain words of its text, else as
-/// the people on stage are known for (docs/architecture.md, genre inheritance).
+/// the people on stage are known for, else as the other dates of its series (docs/architecture.md, genre inheritance).
 #[derive(Default)]
 pub struct Genres {
     pages: HashMap<i64, String>,
     artists: HashMap<i64, Trade>,
+    series: Arc<Series>,
 }
 
 fn lines(s: &str) -> Vec<String> {
@@ -123,6 +125,13 @@ fn own(page: Option<&str>, kind: SchemaType, title: &str, text: Option<&str>) ->
     }
 }
 
+/// The genres an evening names itself, without those that only say what kind of evening it is.
+pub fn own_genres(e: &EveningRow) -> Vec<String> {
+    let mut own = lines(&last_words(e));
+    own.retain(|g| tells(g));
+    own
+}
+
 /// What to keep of an event that is forgotten.
 pub fn last_words(e: &EveningRow) -> String {
     let text = e.description.as_deref();
@@ -134,29 +143,52 @@ impl Genres {
         Ok(Genres {
             pages: app.store.researched_genres().await?,
             artists: Trade::known(app, None).await?,
+            series: app.series.now(),
         })
     }
 
     pub fn of_event(&self, e: &EventRow) -> Vec<String> {
         let artists = e.artists.iter().map(|a| a.id);
-        self.of(e.id, e.kind(), &e.title, e.description.as_deref(), artists)
+        let houses = houses(e);
+        self.of(
+            e.id,
+            e.kind(),
+            &e.title,
+            e.description.as_deref(),
+            artists,
+            houses,
+        )
     }
 
-    fn of(
+    fn of<'a>(
         &self,
         event: i64,
         kind: SchemaType,
         title: &str,
         text: Option<&str>,
         artists: impl IntoIterator<Item = i64>,
+        houses: impl IntoIterator<Item = &'a str>,
     ) -> Vec<String> {
         let page = self.pages.get(&event).map(String::as_str);
         let said = own(page, kind, title, text);
-        settled(said, || inherited(kind, artists, &self.artists).0).0
+        let others = || {
+            let theirs = inherited(kind, artists, &self.artists).0;
+            match theirs.is_empty() {
+                true => self.series.genres(houses, title, kind).map(|s| s.0),
+                false => Some(theirs),
+            }
+        };
+        settled(said, || others().unwrap_or_default()).0
     }
 }
 
-/// An event's own genres, or else those of its artists, and whether they are its own.
+/// Where an event may be part of a series: at its venue, or with whoever organises it.
+pub fn houses(e: &EventRow) -> impl Iterator<Item = &str> {
+    let organisers = e.organisers.iter().map(|o| o.0.as_str());
+    std::iter::once(e.venue_id.as_str()).chain(organisers)
+}
+
+/// An event's own genres, or else those of others, and whether they are its own.
 fn settled(own: Vec<String>, others: impl FnOnce() -> Vec<String>) -> (Vec<String>, bool) {
     if !bare(&own) {
         return (own, true);
@@ -168,40 +200,56 @@ fn settled(own: Vec<String>, others: impl FnOnce() -> Vec<String>) -> (Vec<Strin
     }
 }
 
-/// All evenings by venue, coming and past, with their genres: of one venue and its houses, or of
-/// all.
-pub async fn heard(
+/// All evenings, coming and past, with their genres: of one venue and its houses, of one
+/// organiser, or of all.
+async fn listen(
     app: &App,
     venue: Option<&str>,
     now: DateTime<Utc>,
-) -> Result<HashMap<String, Vec<Heard>>> {
+) -> Result<Vec<(EveningRow, Heard)>> {
     let known = Trade::known(app, None).await?;
-    let mut all: HashMap<String, Vec<Heard>> = HashMap::new();
-    for e in app.store.evenings(venue).await? {
+    let series = app.series.now();
+    let heard = |e: EveningRow| {
         let kind = e.schema_type.0;
-        let said = lines(&last_words(&e));
-        let (genres, own) = settled(said, || inherited(kind, e.artists(), &known).0);
-        // Here "Konzert" would only repeat what kind of evening it is.
-        let genres = match bare(&genres) {
-            true => Vec::new(),
-            false => genre::together(&[genres], false, GENRES),
+        let said = own_genres(&e);
+        let own = !said.is_empty();
+        let genres = match own {
+            true => said,
+            false => match inherited(kind, e.artists(), &known).0 {
+                none if none.is_empty() => {
+                    let series = series.genres(e.houses(), &e.title, kind);
+                    series.map(|s| s.0).unwrap_or_default()
+                }
+                theirs => theirs,
+            },
         };
-        all.entry(e.venue_id).or_default().push(Heard {
-            days_ago: age(now, e.start_date),
-            title: e.title,
-            genres,
+        let heard = Heard {
+            days_ago: age(now, e.day),
+            title: e.title.clone(),
+            genres: genre::together(&[genres], false, GENRES),
             own,
-        });
+        };
+        (e, heard)
+    };
+    let all = app.store.evenings(venue).await?;
+    Ok(all.into_iter().map(heard).collect())
+}
+
+/// Everything we know of, by venue and by organiser.
+pub async fn heard(app: &App, now: DateTime<Utc>) -> Result<HashMap<String, Vec<Heard>>> {
+    let mut all: HashMap<String, Vec<Heard>> = HashMap::new();
+    for (e, h) in listen(app, None, now).await? {
+        for id in e.houses() {
+            all.entry(id.to_owned()).or_default().push(h.clone());
+        }
     }
     Ok(all)
 }
 
-/// What is usual at a venue and its houses.
-pub async fn usual(app: &App, venue: &str, now: DateTime<Utc>) -> Result<Usual> {
-    let all = heard(app, Some(venue), now).await?;
-    Ok(genre::usual(
-        &all.into_values().flatten().collect::<Vec<_>>(),
-    ))
+/// The evenings of a venue and its houses, or of an organiser. See [`genre::usual`].
+pub async fn heard_at(app: &App, venue: &str, now: DateTime<Utc>) -> Result<Vec<Heard>> {
+    let all = listen(app, Some(venue), now).await?;
+    Ok(all.into_iter().map(|(_, h)| h).collect())
 }
 
 #[derive(Default)]
@@ -242,6 +290,7 @@ impl Taste {
         let given = answers.into_iter().filter_map(|a| {
             let artists = artists.remove(&a.event_id).unwrap_or_default();
             let kind = a.schema_type.0;
+            let house = a.venue_id.clone();
             let ids = artists.iter().map(|x| x.0);
             let text = a.description.as_deref();
             Some(Given {
@@ -250,7 +299,7 @@ impl Taste {
                 days_ago: age(now, a.answered_at),
                 to: Traits {
                     kind,
-                    genres: genres.of(a.event_id, kind, &a.title, text, ids),
+                    genres: genres.of(a.event_id, kind, &a.title, text, ids, [house.as_str()]),
                     venue: Some((a.venue_id, a.venue)),
                     artists,
                 },

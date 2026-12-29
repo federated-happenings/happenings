@@ -19,7 +19,10 @@ pub struct EveningRow {
     pub title: String,
     #[sqlx(try_from = "String")]
     pub schema_type: DbType,
-    pub start_date: DateTime<Utc>,
+    /// The last one, for what is on for longer: an exhibition is as new as its last day.
+    pub day: DateTime<Utc>,
+    /// Who organises it and has no place of their own.
+    pub organiser: Option<String>,
     pub description: Option<String>,
     /// As its page named them, one per line.
     pub genres: String,
@@ -27,29 +30,40 @@ pub struct EveningRow {
 }
 
 impl EveningRow {
+    /// The venue and the organiser.
+    pub fn houses(&self) -> impl Iterator<Item = &str> {
+        std::iter::once(self.venue_id.as_str()).chain(self.organiser.as_deref())
+    }
+
     pub fn artists(&self) -> impl Iterator<Item = i64> + '_ {
         self.artist_ids.split(',').filter_map(|a| a.parse().ok())
     }
 }
 
 /// An event `e`, as an [`EveningRow`].
-const COMING: &str = "SELECT e.id AS event_id, e.venue_id, e.title, e.schema_type, e.start_date,
-        e.description, coalesce(r.genres, '') AS genres,
+const COMING: &str = "SELECT e.id AS event_id, e.venue_id, e.title, e.schema_type,
+        coalesce(e.end_date, e.start_date) AS day, own.id AS organiser, e.description, coalesce(r.genres, '') AS genres,
         coalesce((SELECT group_concat(artist_id) FROM event_artist WHERE event_id = e.id), '') AS artist_ids
     FROM event e LEFT JOIN research r ON r.event_id = e.id AND r.state = 'done'
+        LEFT JOIN (SELECT o.event_id, min(c.venue_id) AS id FROM channel c
+            JOIN channel t ON t.url = c.url AND t.kind = 'tour'
+            JOIN observation o ON o.channel_id = t.id
+            WHERE c.roams GROUP BY o.event_id) own ON own.event_id = e.id
     WHERE e.visibility != 'private' AND e.status != 'cancelled'";
 
 impl Store {
-    /// Everything we know to be or have been on, at one venue and its houses or everywhere.
+    /// Everything we know to be or have been on, at one venue and its houses, by one
+    /// organiser, or everywhere.
     pub async fn evenings(&self, venue: Option<&str>) -> Result<Vec<EveningRow>> {
-        let there = "(?1 IS NULL OR venue_id = ?1
+        let there = "(?1 IS NULL OR venue_id = ?1 OR organiser = ?1
             OR venue_id IN (SELECT id FROM venue WHERE part_of = ?1))";
+        let past = there.replace("organiser", "organiser_id");
         let sql = format!(
             "SELECT * FROM ({COMING}) WHERE {there}
              UNION ALL
-             SELECT NULL, venue_id, title, schema_type, start_date, NULL, genres,
+             SELECT NULL, venue_id, title, schema_type, day, organiser_id AS organiser, NULL, genres,
                 coalesce((SELECT group_concat(artist_id) FROM past_act WHERE evening_id = p.id), '')
-             FROM past_evening p WHERE {there}"
+             FROM past_evening p WHERE {past}"
         );
         Ok(sqlx::query_as(&sql).bind(venue).fetch_all(&self.db).await?)
     }
@@ -76,14 +90,15 @@ impl Store {
             // An evening that names neither genres nor people has nothing to tell.
             if !genres.is_empty() || !e.artist_ids.is_empty() {
                 let id = sqlx::query(
-                    "INSERT INTO past_evening (venue_id, title, schema_type, start_date, genres, source)
-                     SELECT venue_id, title, schema_type, start_date, ?2, coalesce(url,
+                    "INSERT INTO past_evening (venue_id, title, schema_type, day, genres, organiser_id, source)
+                     SELECT venue_id, title, schema_type, coalesce(end_date, start_date), ?2, ?3, coalesce(url,
                         (SELECT c.url FROM observation o JOIN channel c ON c.id = o.channel_id
                          WHERE o.event_id = event.id ORDER BY o.echo, o.id LIMIT 1), '')
                      FROM event WHERE id = ?1",
                 )
                 .bind(e.event_id)
                 .bind(genres)
+                .bind(&e.organiser)
                 .execute(&mut *tx)
                 .await?
                 .last_insert_rowid();
@@ -102,7 +117,7 @@ impl Store {
                 .await?;
             tx.commit().await?;
         }
-        sqlx::query("DELETE FROM past_evening WHERE start_date < ?")
+        sqlx::query("DELETE FROM past_evening WHERE day < ?")
             .bind(now - Duration::days(EVENING_DAYS))
             .execute(&self.db)
             .await?;

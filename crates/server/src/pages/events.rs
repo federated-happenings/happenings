@@ -188,6 +188,8 @@ pub struct Told {
     source: Option<Source>,
     /// Who among the artists brought the genres, if the event names none.
     pub from: Vec<(i64, Teller)>,
+    /// The series whose other dates name the genres, if nobody else does.
+    pub series: Option<String>,
 }
 
 pub async fn told(app: &App, event: &EventRow) -> Result<Told> {
@@ -201,6 +203,14 @@ pub async fn told(app: &App, event: &EventRow) -> Result<Told> {
             told.from = who.into_iter().map(|a| (a, known[&a].from)).collect();
         }
     }
+    if taste::bare(&told.genres) {
+        let series = app.series.now();
+        let known = series.genres(taste::houses(event), &event.title, event.kind());
+        if let Some((genres, words)) = known {
+            told.genres = genres;
+            told.series = Some(words);
+        }
+    }
     Ok(told)
 }
 
@@ -210,6 +220,7 @@ async fn own_words(app: &App, event: &EventRow) -> Result<Told> {
         genres: Vec::new(),
         source: None,
         from: Vec::new(),
+        series: None,
     };
     let plain = |text: &Option<String>| {
         let text = text.as_deref().unwrap_or_default();
@@ -325,6 +336,7 @@ pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
         genres,
         source,
         from,
+        series,
     } = told(&app, &event).await?;
     sources.extend(source);
     for a in &event.artists {
@@ -353,6 +365,13 @@ pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
             apart: None,
         });
     }
+    sources.extend(series.map(|words| Source {
+        name: "Andere Termine der Reihe".into(),
+        href: None,
+        how: format!("Genre von „{words}“"),
+        when: String::new(),
+        apart: None,
+    }));
     let mut twins: Vec<&EventRow> = world
         .events
         .iter()

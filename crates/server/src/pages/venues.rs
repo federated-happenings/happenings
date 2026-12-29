@@ -22,6 +22,7 @@ use axum::http::{header, HeaderMap};
 use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::Form;
 use chrono::Utc;
+use happenings_core::genre;
 use happenings_core::geo::{distance_km, Point};
 use happenings_core::look::{self, Face};
 use happenings_core::repeats;
@@ -457,8 +458,8 @@ struct VenuePage {
     homeless: bool,
     /// Only some of its events are wanted.
     filtered: bool,
-    /// What comes again and again: words, how often.
-    often: Vec<(String, usize)>,
+    /// What comes again and again: words, how often, genres.
+    often: Vec<(String, usize, String)>,
     hidden: Vec<Hidden>,
     /// Too far for the wall at home, and in none of their other cities.
     far: bool,
@@ -605,7 +606,18 @@ pub async fn show(
             l.at_home();
         }
     }
-    let usual = taste::usual(&app, &id, Utc::now()).await?;
+    let heard = taste::heard_at(&app, &id, Utc::now()).await?;
+    let usual = genre::usual(&heard);
+    let often = mutes::often(&events, &person).into_iter();
+    let often = often
+        .map(|(words, n)| {
+            let same = heard.iter().filter(|h| repeats::names(&h.title, &words));
+            let known = same.filter(|h| !h.genres.is_empty());
+            let lists: Vec<_> = known.map(|h| h.genres.clone()).collect();
+            let genres = genre::together(&lists, true, 3).join(", ");
+            (words, n, genres)
+        })
+        .collect();
     html(&VenuePage {
         evenings: usual.evenings,
         usual: usual
@@ -697,7 +709,7 @@ pub async fn show(
                 };
                 km > s.radius_km.max(FAR_KM) && !s.elsewhere.iter().any(there)
             }),
-        often: mutes::often(&events, &person),
+        often,
         hidden: mutes::hidden(&world, &person)
             .into_iter()
             .filter(|h| {

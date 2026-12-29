@@ -42,6 +42,7 @@ mod research;
 mod schedule;
 mod scout;
 mod search;
+mod series;
 mod share;
 mod similar;
 mod style;
@@ -92,6 +93,7 @@ pub struct Inner {
     pub wishes: std::sync::Mutex<Vec<plugins::Wish>>,
     /// Which events are alike.
     pub similar: similar::Desk,
+    pub series: series::Shelf,
     /// Only one delivery to the index at a time.
     pub publishing: tokio::sync::Mutex<()>,
     /// When the map was asked last.
@@ -140,6 +142,7 @@ impl App {
             plugins_shown: Default::default(),
             wishes: Default::default(),
             similar: Default::default(),
+            series: Default::default(),
             publishing: tokio::sync::Mutex::new(()),
             geocoding: Default::default(),
         })))

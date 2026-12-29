@@ -278,7 +278,7 @@ pub async fn of(
         return Ok(tips);
     }
     let genres = Genres::load(app).await?;
-    let heard = taste::heard(app, None, Utc::now()).await?;
+    let heard = taste::heard(app, Utc::now()).await?;
     let mut programmes: HashMap<&str, Vec<On>> = HashMap::new();
     let mut stars: Vec<&str> = Vec::new();
     for e in world.events.iter().filter(|e| !e.cancelled()) {

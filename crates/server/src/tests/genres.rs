@@ -174,3 +174,126 @@ async fn whoever_is_looked_at_is_next() {
     at_musicbrainz(&app, late[0], "techno").await;
     assert_eq!(due(false).await.unwrap(), Some((late[0], false)));
 }
+
+#[tokio::test]
+async fn dates_of_a_series_help_each_other() {
+    let app = app(|_| {}).await;
+    started(&app).await;
+    let mut ids = Vec::new();
+    for (n, who) in ["Ada", "Bo", "Cem", "Dora"].iter().enumerate() {
+        let title = format!("Kellerklang: {who}");
+        ids.push(evening(&app, &title, "", &[], 3 + n as i64).await.0);
+        evening(&app, &format!("Konzert {who}"), "", &[], 9 + n as i64).await;
+    }
+    let konzert = evening(&app, "Konzert Emil", "", &[], 20).await.0;
+    let last = format!("/event/{}", ids[3]);
+    read_page(&app, ids[0], "Jazz", "").await;
+    crate::series::round(&app).await.unwrap();
+    assert!(
+        !open(&app, &last).await.body.contains("<li>Jazz"),
+        "one is no proof"
+    );
+    read_page(&app, ids[1], "Jazz\nBlues", "").await;
+    crate::series::round(&app).await.unwrap();
+    let page = open(&app, &last).await.body;
+    assert!(
+        page.contains("<li>Jazz</li>") && page.contains("Genre von „Kellerklang“"),
+        "{page}"
+    );
+    // That something is a concert makes no series.
+    let page = open(&app, &format!("/event/{konzert}")).await.body;
+    assert!(!page.contains("<li>Jazz"));
+    let page = open(&app, "/ort/halle").await.body;
+    assert!(
+        page.contains("<b>Kellerklang</b><small>4 Events, Jazz"),
+        "{page}"
+    );
+    assert!(page.contains("Aus 4 Events"));
+}
+
+#[tokio::test]
+async fn an_exhibition_counts_as_long_as_it_is_on() {
+    let app = app(|_| {}).await;
+    started(&app).await;
+    evening(&app, "Offen", "", &[], 1).await;
+    let url = "https://halle.example/";
+    let channel = app
+        .store
+        .add_channel("halle", url, "web", 72)
+        .await
+        .unwrap();
+    let show = |title: &str, text: &str, from: i64, to: i64| EventCandidate {
+        source_uid: Some(title.into()),
+        schema_type: SchemaType::ExhibitionEvent,
+        description: Some(text.into()),
+        end_date: Some(Utc::now() + Duration::days(to)),
+        ..EventCandidate::new(title, Utc::now() + Duration::days(from))
+    };
+    for c in [
+        show("Sammlung", "Malerei aus drei Jahrhunderten.", -2000, 300),
+        show("Neu", "Skulpturen im Garten.", -5, 60),
+        show("Bald", "Fotografie der Stadt.", 10, 90),
+    ] {
+        app.store.observe(channel, "halle", &c).await.unwrap();
+    }
+    let page = open(&app, "/ort/halle").await.body;
+    for what in ["Malerei", "Skulptur", "Fotografie"] {
+        assert!(page.contains(&format!(">{what} <small>33 %")), "{page}");
+    }
+}
+
+#[tokio::test]
+async fn an_organiser_is_known_for_evenings_elsewhere() {
+    let app = app(|_| {}).await;
+    started(&app).await;
+    for n in 0..3 {
+        evening(
+            &app,
+            &format!("Abend {n}"),
+            "Ein Abend mit Jazz.",
+            &[],
+            3 + n,
+        )
+        .await;
+    }
+    let who = happenings_store::Venue {
+        id: "reihe".into(),
+        name: "Reihe".into(),
+        ..Default::default()
+    };
+    app.store.save_venue(&who).await.unwrap();
+    let site = "https://reihe.example/";
+    let own = app
+        .store
+        .add_channel("reihe", site, "web", 72)
+        .await
+        .unwrap();
+    let rules = happenings_store::Rules {
+        roams: true,
+        ..Default::default()
+    };
+    app.store.set_rules(own, &rules).await.unwrap();
+    let tour = app
+        .store
+        .add_channel("halle", site, "tour", 72)
+        .await
+        .unwrap();
+    for n in 0..3 {
+        let title = format!("Abend {n}");
+        let start = Utc::now() + Duration::days(3 + n);
+        let c = EventCandidate::new(title, start);
+        app.store.observe(tour, "halle", &c).await.unwrap();
+    }
+    let page = open(&app, "/ort/reihe").await.body;
+    assert!(
+        page.contains("Aus 3 Events") && page.contains(">Jazz <small>100 %"),
+        "{page}"
+    );
+    // It is still theirs when the events are gone.
+    let later = Utc::now() + Duration::days(180);
+    app.store
+        .retire(later, crate::taste::last_words)
+        .await
+        .unwrap();
+    assert_eq!(app.store.evenings(Some("reihe")).await.unwrap().len(), 3);
+}

@@ -61,7 +61,7 @@ Besides invitations there are reminders (`reminders.rs`): two weeks before an ex
 | `research` | event_id, url, state, description, genres, sales, lineup, source, model, raw_hash, via, links (ADR 0025, 0030), poster (ADR 0031) |
 | `event_look` | event_id, channel_id (the peer who said so), paper, ink, face, motif |
 | `artist_match` | artist_id, state, mbid, how, genres, url, links, options, via (ADR 0026) |
-| `past_evening`, `past_act` | venue_id, title, schema_type, start_date, genres, source, and who was on: what is left of a public event when it is forgotten (ADR 0053) |
+| `past_evening`, `past_act` | venue_id, organiser_id, title, schema_type, day, genres, source, and who was on: what is left of a public event when it is forgotten (ADR 0053) |
 | `dedupe_decision` | event_id, candidate, decision (same, two, split), decided_by, reason |
 | `pair` | a, b: two events that may be one, state, reason, note, decided_by (ADR 0032) |
 | `merged` | old_id, event_id: where the number of a merged event leads |
@@ -82,7 +82,7 @@ Besides invitations there are reminders (`reminders.rs`): two weeks before an ex
 | `circle_member` | circle_id, profile_id, shows: the others see where this person goes |
 | `peer` | actor_id, kind (friend, instance), trust, muted |
 
-**Genre inheritance:** genres named by the page or the text of an event apply; otherwise those of all its artists that suit this kind of event. What a venue is known for is counted from its evenings and passed on to nobody ([ADR 0053](adr/0053-what-people-and-places-are-known-for.md)). Genres are worked out when needed, and which genre belongs to which is a list in the code ([ADR 0042](adr/0042-a-small-tree-of-genres.md)).
+**Genre inheritance:** genres named by the page or the text of an event apply; otherwise those of all its artists that suit this kind of event, otherwise those other dates of its series name. What a venue is known for is counted from its evenings and passed on to nobody ([ADR 0053](adr/0053-what-people-and-places-are-known-for.md)). Genres are worked out when needed, and which genre belongs to which is a list in the code ([ADR 0042](adr/0042-a-small-tree-of-genres.md)).
 
 ## Plugin system
 

@@ -29,7 +29,7 @@
 <div class="side">
 {% if !often.is_empty() || !hidden.is_empty() %}<h2 id="wiederholt">Kommt immer wieder</h2>
 <p class="p" style="margin-bottom:12px">Was du hier ausblendest, hängt nicht mehr an deiner Wand. Alle anderen sehen es weiter.</p>
-<div class="tight">{% for m in hidden %}{% call ui::hidden(m, false) %}{% endfor %}{% for (words, n) in often %}<div class="row"><div><b>{{ words }}</b><small>{{ n }} Events</small></div><form class="inline" method="post" action="/ausblenden"><input type="hidden" name="venue" value="{{ venue.id }}"><input type="hidden" name="words" value="{{ words }}"><button class="hp-btn">Ausblenden</button></form></div>{% endfor %}</div>{% endif %}
+<div class="tight">{% for m in hidden %}{% call ui::hidden(m, false) %}{% endfor %}{% for (words, n, genres) in often %}<div class="row"><div><b>{{ words }}</b><small>{{ n }} Events{% if !genres.is_empty() %}, {{ genres }}{% endif %}</small></div><form class="inline" method="post" action="/ausblenden"><input type="hidden" name="venue" value="{{ venue.id }}"><input type="hidden" name="words" value="{{ words }}"><button class="hp-btn">Ausblenden</button></form></div>{% endfor %}</div>{% endif %}
 {% for s in summaries %}{% call ui::summary(s, "angekündigten Events") %}{% endfor %}
 <h2 id="abo">Im Kalender abonnieren</h2>{% call ui::copy("Kalender-Feed", feed) %}
 {% if curator %}

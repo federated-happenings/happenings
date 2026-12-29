@@ -15,11 +15,13 @@ Many events name people and no genre. Whoever opens the page of an artist wants 
 
 **An event's genres** are its own, or else those of everybody on stage: what several share comes first, then the order of the bill, at most four. Painting does not get into a concert, nor punk into a reading. The event's page names the source for each person. "Konzert" is no genre.
 
-**A venue's genres** are worked out from all its public evenings, past and coming, from three on. Evenings count half after a year and a half, a long run counts as the root of its length, and a genre passed on from artists counts 0.7 of one that is printed. Small parts are added to what they belong to in the tree. The venue's page shows the result and how many evenings it stands on. Suggestions of venues compare these evenings as well.
+**A series helps its own dates.** What titles of one venue or organiser share makes a series, from three dates on. If at least two of them name genres themselves, or one while the title is always the same, those most of them agree on are given to dates that have neither genres nor known artists. "Konzert" is not a series. The venue's page shows the genres beside what comes again and again.
 
-**No circles.** Venues give nothing to events or artists. Artists learn from evenings only what these name themselves. So a guess never becomes its own proof.
+**A venue's genres** are worked out from all its public evenings, past and coming, from three on. Evenings count half after a year and a half, a long run counts as the root of its length, and a genre passed on from artists counts 0.7 of one that is printed. An exhibition is as new as its last day, so what is on now counts in full, however long it has been on. Organisers without a place of their own are counted by their evenings elsewhere. Small parts are added to what they belong to in the tree. The venue's page shows the result and how many evenings it stands on. Suggestions of venues compare these evenings as well.
 
-**Evenings outlive events.** When an event is forgotten, a `past_evening` keeps venue, title, kind, day, the genres it named itself, where it was read, and who was on. It keeps no text and no picture, nothing about who went there, and nothing of private events. After three years it goes, too. Results are not stored: learning about an artist today also improves what we say about a venue for last year.
+**No circles.** Venues give nothing to events or artists. Artists and series learn from evenings only what these name themselves. So a guess never becomes its own proof.
+
+**Evenings outlive events.** When an event is forgotten, a `past_evening` keeps venue, title, kind, day, the genres it named itself, where it was read, and who was on. It also keeps who organised it, if they have no place of their own. It keeps no text and no picture, nothing about who went there, and nothing of private events. After three years it goes, too. Results are not stored, and series are counted anew every ten minutes: learning about an artist today also improves what we say about a venue for last year.
 
 ## Consequences
 
