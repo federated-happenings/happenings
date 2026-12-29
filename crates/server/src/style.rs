@@ -71,6 +71,16 @@ const MAX_LOGOS: usize = 3;
 
 pub async fn read(reader: &Reader, address: &str) -> Result<Style, ReadError> {
     let (url, html) = reader.page(address).await?;
+    of(reader, url, html).await
+}
+
+/// The same if nobody asked for this very website: only where robots may look.
+pub async fn read_politely(reader: &Reader, address: Url) -> Result<Style, ReadError> {
+    let (url, html) = reader.allowed_page(address).await?;
+    of(reader, url, html).await
+}
+
+async fn of(reader: &Reader, url: Url, html: String) -> Result<Style, ReadError> {
     let (sheets, own, logos, icon) = survey(&html, &url);
     // Linked sheets come before what the page itself adds.
     let mut css = String::new();

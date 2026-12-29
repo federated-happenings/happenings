@@ -25,6 +25,8 @@ pub enum Tie {
     /// These are on here and at a venue the person follows, whose name comes second.
     Shares(Vec<String>, String),
     Genres(Vec<String>),
+    /// By what a model makes of the texts, the programme is like the one of this followed venue.
+    Alike(String),
     Kind(SchemaType),
 }
 

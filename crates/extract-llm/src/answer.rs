@@ -440,7 +440,10 @@ mod tests {
         );
         // What a helper found is checked the same way.
         assert_eq!(confirm(open, std::slice::from_ref(&page), Berlin).len(), 1);
-        assert!(read("2999-01-07").is_empty(), "an invented opening");
+        // Another day than the last one, which the page does name.
+        let invented = (end + chrono::Duration::days(1)).format("2999-01-%d");
+        let read = read(&invented.to_string());
+        assert!(read.is_empty(), "an invented opening");
     }
 
     #[test]

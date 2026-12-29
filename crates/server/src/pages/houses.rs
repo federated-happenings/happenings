@@ -52,9 +52,14 @@ pub async fn show(
     let known = app.store.houses(&id).await?;
     let mut offered = Vec::new();
     if let (Some(_), Some(url)) = (q.suchen, &venue.url) {
-        offered = houses::on_website(&app, url).await;
+        offered = houses::in_programme(&app.store.declared(&id).await?);
+        match offered.is_empty() {
+            true => offered = houses::on_website(&app, url).await,
+            false => houses::streets(&app, &mut offered).await,
+        }
         offered.retain(|(name, a)| {
-            let same = |h: &House| h.name == *name || h.street == a.street;
+            let there = |h: &House| !a.street.is_empty() && h.street == a.street;
+            let same = |h: &House| h.name == *name || there(h);
             !known.iter().any(same)
         });
     }
