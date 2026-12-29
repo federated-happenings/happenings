@@ -451,6 +451,8 @@ struct WallPage {
     /// What plugins make of their answers, for a glance.
     summaries: Vec<Summary>,
     trouble: Vec<(String, String)>,
+    /// For admins: no copy of the database for days.
+    unsaved: bool,
     /// Address and number of the rows not shown.
     more: Option<(String, usize)>,
     empty_house: bool,
@@ -881,6 +883,8 @@ pub async fn wall(
         more,
         running: show.lines(runs.into_iter().take(ROWS)),
         trouble,
+        unsaved: person.profile.role >= happenings_store::Role::Admin
+            && crate::backups::late(&app, now).await?,
         empty_house: world.events.is_empty(),
     };
     Ok(html(&page)?.into_response())

@@ -348,6 +348,7 @@ async fn standing(app: &App, person: &Person, key: &str) -> Result<String> {
         },
         "konto" => person.profile.name.clone(),
         "betreiben" => network::name(app).await?,
+        "sicherung" => super::backup::about(app).await?,
         "mitglieder" => {
             let n = app.store.profiles().await?.len();
             labels::count(n, "Person", "Personen")

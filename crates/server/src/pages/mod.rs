@@ -5,6 +5,7 @@ mod agents;
 mod app;
 mod artists;
 mod back;
+mod backup;
 mod circles;
 mod doubles;
 mod entry;
@@ -185,6 +186,8 @@ pub fn router(app: App) -> Router {
         .route("/doppelt", post(doubles::decide))
         .route("/event/{id}/trennen", post(doubles::separate))
         .route("/betreiben", get(operate::show))
+        .route("/sicherung", get(backup::show).post(backup::choose))
+        .route("/sicherung/jetzt", post(backup::now))
         .route("/betreiben/angaben", post(operate::save))
         .route("/betreiben/lastfm", post(operate::lastfm))
         .route("/quellen", get(operate::sources))
@@ -268,8 +271,9 @@ const YOURS: [(&str, &str, &str); 6] = [
 ];
 
 /// The same for whoever runs the instance.
-const INSTANCE: [(&str, &str, &str); 6] = [
+const INSTANCE: [(&str, &str, &str); 7] = [
     ("betreiben", "/betreiben", "Instanz"),
+    ("sicherung", "/sicherung", "Sicherung"),
     ("mitglieder", "/mitglieder", "Mitglieder"),
     ("quellen", "/quellen", "Bilder, Doppelte"),
     ("agenten", "/agenten", "Sprachmodell"),

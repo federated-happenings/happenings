@@ -86,23 +86,7 @@ docker compose down -v                     # removes everything, including the d
 
 When a new version has to change the database, it first writes a copy to `backups/` in the data volume, for example `happenings-20261227T145239Z-schema-26.db`. That also covers updates that come by themselves at night. Without a copy nothing is changed: if there is no space for one, the program stops and its log says why.
 
-Starts that change nothing make no copy. The last three stay, older ones are deleted once an update went well. They hold everything the database holds, and have the same file permissions. They are on the same disk, so they help against a bad update, not against a broken disk: keep making copies elsewhere.
-
-### Copies on another disk or machine
-
-`happenings backup` writes a whole, checked copy of the running database to its output, so it goes wherever a pipe goes. [scripts/keep-backup.sh](../scripts/keep-backup.sh) puts it somewhere, checks what arrived and keeps the last 14.
-
-**A second disk in the server,** for example a USB disk. Mount it by its UUID in `/etc/fstab` with `nofail`, so that the server starts without it, and make a folder on it. If the disk is not there, the script stops instead of filling the first one:
-
-```sh
-scripts/keep-backup.sh - ~/happenings-docker /mnt/backup/happenings
-```
-
-Once a day, with full paths in `crontab -e`: `30 3 * * * sh /home/me/keep-backup.sh - /home/me/happenings-docker /mnt/backup/happenings 2>&1 | logger -t happenings-backup`.
-
-**Another machine** fetches it over SSH, so the server needs no address or password of it: `scripts/keep-backup.sh home-server happenings-docker ~/happenings-backup`. That also helps after a fire or a theft, a disk beside the server does not.
-
-A copy holds everything: mail addresses, answers, keys of services. Deleted accounts live on in old ones. Keep it on an encrypted disk, and encrypt it before it goes to somebody else's cloud. To go back to one, put it in place of the database as described below for copies before an update.
+Starts that change nothing make no copy. The last three stay, older ones are deleted once an update went well. They hold everything the database holds, and have the same file permissions. They are on the same disk, so they help against a bad update, not against a broken disk: keep [copies elsewhere](#copies-on-another-disk), too.
 
 **Going back** loses everything since the copy, and needs the version from before the update, because the new one would update the copy again. With the release image:
 
@@ -119,6 +103,38 @@ HAPPENINGS_VERSION=0.12.0 docker compose -f docker-compose.release.yml up -d
 ```
 
 The program runs as user 65532 and cannot write to a database that belongs to root, so do not leave out the `chown`. The two files that are removed belong to the database that is replaced and would damage the older one. Keep `HAPPENINGS_VERSION` in `.env` until a fixed version is out, or the next update brings the same one again. `before-going-back.db` is never deleted by the program; remove it when all is well.
+
+### Copies on another disk
+
+Settings > *Sicherung* makes a whole, checked copy of the running database once a day and keeps the last 7, 14 or 30. It needs a second disk, for example a USB disk, and somebody who connects it once:
+
+```sh
+lsblk -f                                         # find its UUID and file system. This formats nothing.
+sudo mkdir -p /mnt/backup
+echo 'UUID=<uuid> /mnt/backup ext4 nofail,noatime 0 2' | sudo tee -a /etc/fstab
+sudo systemctl daemon-reload && sudo mount /mnt/backup
+sudo install -d -o 65532 -g 65532 -m 700 /mnt/backup/happenings
+```
+
+`nofail` lets the server start without the disk. A disk with exFAT, NTFS or FAT knows no owners: mount it with `uid=65532,umask=077` instead and make the folder with `mkdir`.
+
+Then add [docker-compose.backup.yml](../docker-compose.backup.yml), which hands the folder to the container, and switch it on in the app:
+
+```sh
+# in .env, so that it holds for every command:
+COMPOSE_FILE=docker-compose.release.yml:docker-compose.backup.yml
+HAPPENINGS_BACKUP=/mnt/backup/happenings
+
+docker compose up -d
+```
+
+Switching on makes the first copy at once, or says why it cannot. It refuses a folder on the disk of the database. If the disk is missing later, nothing is written, the page says so, and after two days admins see it on their wall. Connect the disk, mount it and restart the container.
+
+### Copies on another machine
+
+A disk beside the server does not help after a fire or a theft. `happenings backup` writes such a copy to its output, so it goes wherever a pipe goes. [scripts/fetch-backup.sh](../scripts/fetch-backup.sh) runs on the other machine, fetches it over SSH, checks what arrived and keeps the last 14: `scripts/fetch-backup.sh home-server happenings-docker ~/happenings-backup`.
+
+Copies hold everything: mail addresses, answers, keys of services. Deleted accounts live on in old ones. Keep them on an encrypted disk, and encrypt them before they go to somebody else's cloud. Going back to one works as above, with the file from there.
 
 ### Without building: the release image
 

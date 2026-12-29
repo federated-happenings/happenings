@@ -5,7 +5,8 @@
 //!
 //! And a copy for somewhere else, whenever somebody asks for one ([`hand_out`]).
 
-use crate::{Result, StoreError};
+use crate::{Result, Store, StoreError};
+use chrono::{DateTime, NaiveDateTime, Utc};
 use sqlx::migrate::Migrator;
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
 use sqlx::{ConnectOptions, Connection, SqlitePool};
@@ -90,16 +91,28 @@ async fn write(db: &SqlitePool, path: &Path, target: &Path) -> io::Result<()> {
     // database can read the copy, not even while it is written.
     let file = fs::File::create(target)?;
     file.set_permissions(fs::metadata(path)?.permissions())?;
+    fill(db, &file, target).await
+}
+
+/// Writes the database into the empty `file` at `target` and looks whether it is sound.
+async fn fill(db: &SqlitePool, file: &fs::File, target: &Path) -> io::Result<()> {
     let name = target
         .to_str()
         .ok_or_else(|| io::Error::other("the path of the data folder is not UTF-8"))?;
-    sqlx::query("VACUUM INTO ?")
-        .bind(name)
-        .execute(db)
-        .await
-        .map_err(io::Error::other)?;
+    let written = sqlx::query("VACUUM INTO ?").bind(name).execute(db).await;
+    written.map_err(|e| match &e {
+        // SQLITE_FULL
+        sqlx::Error::Database(d) if d.code().as_deref() == Some("13") => {
+            io::Error::new(io::ErrorKind::StorageFull, e)
+        }
+        _ => io::Error::other(e),
+    })?;
     file.sync_all()?;
 
+    // An empty file is a sound database to SQLite.
+    if file.metadata()?.len() == 0 {
+        return Err(io::Error::other("the copy is empty"));
+    }
     let mut copy = SqliteConnectOptions::new()
         .filename(target)
         .read_only(true)
@@ -142,6 +155,69 @@ pub async fn hand_out(path: &Path, out: &mut impl io::Write) -> io::Result<u64> 
     });
     let _ = fs::remove_file(&passing);
     sent
+}
+
+/// A copy on another disk.
+#[derive(Debug, Clone, PartialEq)]
+pub struct KeptCopy {
+    pub path: PathBuf,
+    pub at: DateTime<Utc>,
+    pub bytes: u64,
+}
+
+const STAMP: &str = "%Y%m%dT%H%M%SZ";
+
+/// The copies [`Store::keep_copy`] made in this folder, the newest first.
+pub fn kept(folder: &Path) -> Vec<KeptCopy> {
+    let all = fs::read_dir(folder).into_iter().flatten().flatten();
+    let mut all: Vec<KeptCopy> = all
+        .filter_map(|f| {
+            let name = f.file_name();
+            let stamp = name.to_str()?.strip_prefix("happenings-")?;
+            let at = NaiveDateTime::parse_from_str(stamp.strip_suffix(".db")?, STAMP).ok()?;
+            Some(KeptCopy {
+                path: f.path(),
+                at: at.and_utc(),
+                bytes: f.metadata().ok()?.len(),
+            })
+        })
+        .collect();
+    all.sort_by_key(|c| std::cmp::Reverse(c.at));
+    all
+}
+
+impl Store {
+    /// A whole and checked copy in this folder, and only then all but the newest `keep` go.
+    pub async fn keep_copy(&self, folder: &Path, keep: usize) -> io::Result<PathBuf> {
+        sweep(folder);
+        let part = folder.join(format!("{PASSING}{}.part", std::process::id()));
+        let written = async {
+            let file = fs::File::create(&part)?;
+            // Disks for all kinds of computers know no permissions.
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let _ = file.set_permissions(fs::Permissions::from_mode(0o600));
+            }
+            fill(&self.db, &file, &part).await
+        }
+        .await;
+        if written.is_err() {
+            let _ = fs::remove_file(&part);
+        }
+        written?;
+        let now = Utc::now().format(STAMP);
+        let done = folder.join(format!("happenings-{now}.db"));
+        fs::rename(&part, &done)?;
+        // Not every file system can do this for a folder.
+        #[cfg(unix)]
+        let _ = fs::File::open(folder).and_then(|f| f.sync_all());
+        let old = kept(folder).into_iter().filter(|c| c.path != done);
+        for c in old.skip(keep.saturating_sub(1)) {
+            remove(&c.path);
+        }
+        Ok(done)
+    }
 }
 
 /// Copies that were interrupted, by a power cut or an impatient person.
@@ -350,6 +426,31 @@ mod tests {
         open.close().await;
         let left = fs::read_dir(folder.backups()).unwrap().count();
         assert_eq!(left, 0, "nothing stays behind");
+    }
+
+    #[tokio::test]
+    async fn copies_on_another_disk_come_and_go() {
+        let disk = Folder::new("disk");
+        let own = Folder::new("own");
+        let store = Store::open(&own.database()).await.unwrap();
+        for day in 1..=4 {
+            fs::write(
+                disk.0.join(format!("happenings-2020010{day}T030000Z.db")),
+                "",
+            )
+            .unwrap();
+        }
+        fs::write(disk.0.join("mine.db"), "").unwrap();
+        let done = store.keep_copy(&disk.0, 3).await.unwrap();
+        let there = kept(&disk.0);
+        assert_eq!(there.len(), 3);
+        assert_eq!(there[0].path, done);
+        assert!(there[0].bytes > 0 && there[2].path.ends_with("happenings-20200103T030000Z.db"));
+        assert!(disk.0.join("mine.db").exists());
+
+        // The disk is gone: nothing else is touched.
+        assert!(store.keep_copy(&disk.0.join("gone"), 1).await.is_err());
+        assert_eq!(kept(&disk.0).len(), 3);
     }
 
     #[tokio::test]

@@ -8,6 +8,7 @@ mod agent;
 mod area;
 mod assets;
 mod auth;
+mod backups;
 mod community;
 mod config;
 mod demo;
@@ -92,6 +93,8 @@ pub struct Inner {
     pub plugins_shown: std::sync::Mutex<std::collections::HashMap<String, plugins::Shown>>,
     /// Questions of plugins for the model, the soonest event first.
     pub wishes: std::sync::Mutex<Vec<plugins::Wish>>,
+    /// Only one copy of the database at a time.
+    pub backing_up: tokio::sync::Mutex<()>,
     /// Which events are alike.
     pub similar: similar::Desk,
     pub series: series::Shelf,
@@ -142,6 +145,7 @@ impl App {
             annotating: tokio::sync::Mutex::new(()),
             plugins_shown: Default::default(),
             wishes: Default::default(),
+            backing_up: Default::default(),
             similar: Default::default(),
             series: Default::default(),
             publishing: tokio::sync::Mutex::new(()),
