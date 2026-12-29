@@ -431,6 +431,8 @@ struct WallPage {
     invited: Vec<(i64, String, String)>,
     /// Who wants to see where they go.
     asks: Vec<String>,
+    /// They do not know yet that their yes is counted.
+    counts: bool,
     /// Where this person lives, if the map does not know it.
     lost: Option<String>,
     list: bool,
@@ -853,6 +855,7 @@ pub async fn wall(
             .filter(|f| f.asks())
             .map(|f| f.name)
             .collect(),
+        counts: person.profile.settings.counted.is_none() && super::friends::several(&app).await?,
         lost: Some(home(&person).to_owned())
             .filter(|h| !h.is_empty() && person.profile.settings.lat.is_none()),
         summary,

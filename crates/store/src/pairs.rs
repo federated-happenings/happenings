@@ -259,6 +259,7 @@ impl Store {
                     WHERE excluded.answered_at > feedback.answered_at",
             "UPDATE OR IGNORE purchase SET event_id = ?1 WHERE event_id = ?2",
             "UPDATE OR IGNORE discreet SET event_id = ?1 WHERE event_id = ?2",
+            "UPDATE OR IGNORE headcount SET event_id = ?1 WHERE event_id = ?2",
             "UPDATE OR IGNORE seen SET event_id = ?1 WHERE event_id = ?2",
             "UPDATE OR IGNORE saw SET event_id = ?1 WHERE event_id = ?2",
             "UPDATE OR IGNORE event_look SET event_id = ?1 WHERE event_id = ?2",

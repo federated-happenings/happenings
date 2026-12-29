@@ -13,7 +13,7 @@ pub struct Circle {
     pub profile_id: i64,
     pub code: String,
     pub members: i64,
-    /// The others see where I go.
+    /// Those who do the same see where I go.
     pub i_show: bool,
 }
 
@@ -236,8 +236,8 @@ mod tests {
 
         // In the circle people see who comes, and nobody else does.
         s.answer(cleo, event, Answer::Yes, "web").await.unwrap();
-        s.want(anna, cleo, true).await.unwrap();
-        s.show_to(cleo, anna, true).await.unwrap();
+        s.befriend(anna, cleo).await.unwrap();
+        s.befriend(cleo, anna).await.unwrap();
         assert_eq!(s.company(ben, Utc::now()).await.unwrap()[0].name, "Cleo");
         assert!(s.company(anna, Utc::now()).await.unwrap().is_empty());
 
@@ -272,9 +272,12 @@ mod tests {
         let sees = || async { s.company(anna, Utc::now()).await.unwrap().len() };
         assert_eq!(sees().await, 0);
         s.show_to_circle(circle, ben, true).await.unwrap();
+        assert_eq!(sees().await, 0, "she does not show it where she goes");
+        s.show_to_circle(circle, anna, true).await.unwrap();
+        assert_eq!(sees().await, 1);
         // Friends as well: still one person.
-        s.want(anna, ben, true).await.unwrap();
-        s.show_to(ben, anna, true).await.unwrap();
+        s.befriend(anna, ben).await.unwrap();
+        s.befriend(ben, anna).await.unwrap();
         assert_eq!(sees().await, 1);
         s.set_discreet(ben, event, true).await.unwrap();
         assert_eq!(sees().await, 0);

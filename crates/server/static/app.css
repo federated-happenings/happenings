@@ -30,6 +30,9 @@ h2{font-family:var(--font-narrow);font-weight:800;font-size:23px;line-height:1;m
 
 .strip{display:flex;justify-content:space-between;align-items:center;gap:12px;background:var(--paste);color:var(--on-paste);padding:4px 4px 4px 12px;min-height:44px;font-weight:600;line-height:20px;margin-bottom:8px}
 .strip button,.strip a{min-height:44px;display:flex;align-items:center;padding:0 10px;font-weight:700;text-decoration:underline;text-underline-offset:4px;color:inherit;flex:none}
+/* Dark on white in every theme, or no camera reads it. */
+.qr{display:block;width:min(100%,260px);background:#fff;fill:#000;border-radius:var(--radius)}
+form.strip{flex-wrap:wrap}form.strip>span:first-of-type{flex:1 1 240px;padding-block:8px}
 /* A line of a list lies on the wall without a surface; its buttons have one. */
 .row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 16px;align-items:center;padding:7px 0;min-height:48px;text-decoration:none;color:var(--ink)}
 .row small{overflow-wrap:anywhere}.hp-btn[aria-pressed=true]{background:var(--ink)!important;color:var(--on-ink)}

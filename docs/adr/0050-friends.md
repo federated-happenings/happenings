@@ -1,6 +1,6 @@
 # 50. Friends: two have to agree before a yes is seen
 
-- Status: accepted
+- Status: accepted, changed by [ADR 0062](0062-names-only-both-ways.md): it no longer works in one direction
 - Date: 2026-12-28
 - Extends: [ADR 0021](0021-accounts-same-program.md)
 

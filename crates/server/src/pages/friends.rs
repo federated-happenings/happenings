@@ -1,5 +1,5 @@
-//! Friends: who sees where somebody goes (ADR 0050). Every person decides for themselves, one
-//! by one, and nothing is shown before that.
+//! Friends: two people who see where the other goes (ADR 0050, 0062). Both decide for
+//! themselves, and nothing is shown before both did.
 
 use super::{html, Page};
 use crate::auth::{self, Me};
@@ -11,6 +11,7 @@ use axum::extract::{Path, State};
 use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::Form;
 use happenings_store::{Circle, EventRow, Friend, Profile};
+use qrcodegen::{QrCode, QrCodeEcc};
 use serde::Deserialize;
 use std::time::Duration;
 
@@ -23,24 +24,32 @@ struct FriendsPage {
     friends: Vec<Friend>,
     /// Those who were told no.
     refused: Vec<Friend>,
-    /// Others who may be found here: id and name.
-    others: Vec<(i64, String)>,
     circles: Vec<Circle>,
+    /// Under which name others find them.
+    name: String,
     findable: bool,
+    counted: bool,
     link: String,
+    /// The link as a QR code: its size and the path of its dark squares.
+    code: Option<(i32, String)>,
+}
+
+fn qr(link: &str) -> Option<(i32, String)> {
+    let code = QrCode::encode_text(link, QrCodeEcc::Medium).ok()?;
+    let size = code.size();
+    let dark = (0..size)
+        .flat_map(|y| (0..size).map(move |x| (x, y)))
+        .filter(|(x, y)| code.get_module(*x, *y));
+    Some((
+        size,
+        dark.map(|(x, y)| format!("M{x} {y}h1v1h-1z")).collect(),
+    ))
 }
 
 pub async fn show(State(app): State<App>, Me(me): Me) -> Result<Html<String>> {
     let all = app.store.friends(me.id).await?;
-    let others = app.store.profiles().await?.into_iter();
-    let others: Vec<_> = others
-        .filter(|p| p.settings.findable && p.id != me.id && !all.iter().any(|f| f.id == p.id))
-        .map(|p| (p.id, p.name))
-        .collect();
     let (asking, rest): (Vec<_>, Vec<_>) = all.into_iter().partition(Friend::asks);
-    let (refused, friends) = rest
-        .into_iter()
-        .partition(|f| !f.i_want && !f.shows_me && f.i_show != Some(true));
+    let (refused, friends) = rest.into_iter().partition(|f| f.i_show == Some(false));
     let link = format!(
         "{}/freunde/{}",
         app.config.public_url,
@@ -54,8 +63,10 @@ pub async fn show(State(app): State<App>, Me(me): Me) -> Result<Html<String>> {
         asking,
         friends,
         refused,
-        others,
+        name: person.profile.name.clone(),
         findable: person.profile.settings.findable,
+        counted: person.profile.settings.counted != Some(false),
+        code: qr(&link),
         link,
     })
 }
@@ -63,7 +74,7 @@ pub async fn show(State(app): State<App>, Me(me): Me) -> Result<Html<String>> {
 #[derive(Deserialize)]
 pub struct ChangeForm {
     id: i64,
-    /// `folgen`, `nicht-folgen`, `zeigen`, `nicht-zeigen`
+    /// `teilen`: ask or accept, `nein`: refuse or end, `zurueck`: take a request back.
     was: String,
 }
 
@@ -74,29 +85,24 @@ pub async fn change(
 ) -> Result<Redirect> {
     let known = app.store.friends(me.id).await?.iter().any(|k| k.id == f.id);
     if !known {
-        // Whoever did not choose to be found is not there, whatever number somebody tries.
-        let all = app.store.profiles().await?;
-        let mut there = all.iter().filter(|p| p.settings.findable);
-        if f.id == me.id || !there.any(|p| p.id == f.id) {
-            return Err(AppError::NotFound);
-        }
+        // Nobody is met by trying numbers: that would tell their names.
+        return Err(AppError::NotFound);
     }
     match f.was.as_str() {
-        "folgen" => want(&app, &me, f.id).await?,
-        "nicht-folgen" => app.store.want(me.id, f.id, false).await?,
-        "zeigen" => app.store.show_to(me.id, f.id, true).await?,
-        "nicht-zeigen" => app.store.show_to(me.id, f.id, false).await?,
+        "teilen" => befriend(&app, &me, f.id).await?,
+        "nein" => app.store.show_to(me.id, f.id, false).await?,
+        "zurueck" => app.store.take_back(me.id, f.id).await?,
         _ => return Err(AppError::Invalid("Das kenne ich nicht.".into())),
     }
     Ok(Redirect::to("/freunde"))
 }
 
-async fn want(app: &App, me: &Profile, friend: i64) -> Result<()> {
+async fn befriend(app: &App, me: &Profile, friend: i64) -> Result<()> {
     let hour = Duration::from_secs(3600);
     if !app.limits.allow(&format!("friend {}", me.id), 60, hour) {
         return Err(super::join::too_often());
     }
-    Ok(app.store.want(me.id, friend, true).await?)
+    Ok(app.store.befriend(me.id, friend).await?)
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -115,6 +121,36 @@ pub async fn findable(
     Ok(Redirect::to("/freunde#finden"))
 }
 
+#[derive(Deserialize)]
+pub struct FindForm {
+    wen: String,
+}
+
+/// By the whole name, and only those who want to be found. There is no list to look through.
+pub async fn find(State(app): State<App>, Me(me): Me, Form(f): Form<FindForm>) -> Result<Redirect> {
+    let hour = Duration::from_secs(3600);
+    if !app.limits.allow(&format!("find {}", me.id), 20, hour) {
+        return Err(super::join::too_often());
+    }
+    let plain = |s: &str| s.trim().to_lowercase();
+    let wanted = plain(&f.wen);
+    let all = app.store.profiles().await?.into_iter();
+    let mut found =
+        all.filter(|p| p.settings.findable && p.id != me.id && plain(&p.name) == wanted);
+    match (found.next(), found.next()) {
+        (Some(one), None) => {
+            let to = format!("/freunde/{}", auth::friend_key(&one));
+            Ok(Redirect::to(&to))
+        }
+        (Some(_), Some(_)) => Err(AppError::Invalid(
+            "So heißen hier mehrere. Lass dir den Link schicken.".into(),
+        )),
+        _ => Err(AppError::Invalid(
+            "Unter diesem Namen lässt sich hier niemand finden. Lass dir den Link schicken.".into(),
+        )),
+    }
+}
+
 async fn whose(app: &App, key: &str) -> Result<Profile> {
     let all = app.store.profiles().await?;
     all.into_iter()
@@ -128,7 +164,6 @@ struct MeetPage {
     page: Page,
     name: String,
     key: String,
-    shows: bool,
 }
 
 /// Somebody opened a friend's link.
@@ -136,7 +171,7 @@ pub async fn meet(State(app): State<App>, Me(me): Me, Path(key): Path<String>) -
     let other = whose(&app, &key).await?;
     let all = app.store.friends(me.id).await?;
     let known = all.iter().find(|f| f.id == other.id);
-    if other.id == me.id || known.is_some_and(|f| f.i_want) {
+    if other.id == me.id || known.is_some_and(|f| f.i_show == Some(true)) {
         return Ok(Redirect::to("/freunde").into_response());
     }
     let person = Person::load(&app, me).await?;
@@ -144,36 +179,30 @@ pub async fn meet(State(app): State<App>, Me(me): Me, Path(key): Path<String>) -
         page: Page::new(other.name.clone(), "", &person).back("/freunde", "Leute und Kreise"),
         name: other.name,
         key,
-        shows: known.is_some_and(|f| f.i_show == Some(true)),
     };
     Ok(html(&page)?.into_response())
 }
 
-#[derive(Debug, Default, Deserialize)]
-#[serde(default)]
-pub struct AskForm {
-    /// The other one may see this person's answers, too.
-    zeigen: Option<String>,
-}
-
-pub async fn ask(
-    State(app): State<App>,
-    Me(me): Me,
-    Path(key): Path<String>,
-    Form(f): Form<AskForm>,
-) -> Result<Redirect> {
+pub async fn ask(State(app): State<App>, Me(me): Me, Path(key): Path<String>) -> Result<Redirect> {
     let other = whose(&app, &key).await?;
     if other.id != me.id {
-        want(&app, &me, other.id).await?;
-        if f.zeigen.is_some() {
-            app.store.show_to(me.id, other.id, true).await?;
-        }
+        befriend(&app, &me, other.id).await?;
     }
     Ok(Redirect::to("/freunde"))
 }
 
-/// Who would see a yes to this event, and whether it is kept from them. `None`: nobody could.
-pub async fn watched(app: &App, me: i64, e: &EventRow) -> Result<Option<(String, bool)>> {
+/// What a yes to an event tells others.
+pub struct Watched {
+    /// Who sees it with a name. May be empty.
+    pub who: String,
+    /// It counts for how many go.
+    pub counted: bool,
+    /// They keep this event to themselves, so none of that happens.
+    pub kept: bool,
+}
+
+/// `None`: nobody would learn anything.
+pub async fn watched(app: &App, me: &Profile, e: &EventRow) -> Result<Option<Watched>> {
     if e.cancelled() || e.ends() < chrono::Utc::now() {
         return Ok(None);
     }
@@ -182,19 +211,52 @@ pub async fn watched(app: &App, me: i64, e: &EventRow) -> Result<Option<(String,
         (true, Some(name)) => vec![circle(name)],
         (true, None) => Vec::new(),
         (false, _) => {
-            let friends = app.store.friends(me).await?.into_iter();
-            let circles = app.store.circles(me).await?.into_iter();
-            let friends = friends.filter(Friend::sees_me).map(|f| f.name);
+            let friends = app.store.friends(me.id).await?.into_iter();
+            let circles = app.store.circles(me.id).await?.into_iter();
+            let friends = friends.filter(Friend::together).map(|f| f.name);
             let circles = circles.filter(|c| c.i_show).map(|c| circle(&c.name));
             friends.chain(circles).collect()
         }
     };
-    if names.is_empty() {
+    let counted = !e.private() && me.settings.counted != Some(false) && several(app).await?;
+    if names.is_empty() && !counted {
         return Ok(None);
     }
-    let kept = app.store.discreet(me).await?.contains(&e.id);
+    let kept = app.store.discreet(me.id).await?.contains(&e.id);
     let names: Vec<&str> = names.iter().map(String::as_str).collect();
-    Ok(Some((labels::together(&names), kept)))
+    Ok(Some(Watched {
+        who: labels::together(&names),
+        counted,
+        kept,
+    }))
+}
+
+/// Is anybody else here who could be counted?
+pub async fn several(app: &App) -> Result<bool> {
+    Ok(app.store.profiles().await?.len() > 1)
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct CountForm {
+    zaehlen: Option<String>,
+    /// Pressed on the wall.
+    wand: Option<String>,
+}
+
+/// Whether their yes counts for how many go (ADR 0061).
+pub async fn count(
+    State(app): State<App>,
+    Me(mut me): Me,
+    Form(f): Form<CountForm>,
+) -> Result<Redirect> {
+    me.settings.counted = Some(f.zaehlen.is_some());
+    app.store.save_settings(me.id, &me.settings).await?;
+    let to = match f.wand {
+        Some(_) => "/",
+        None => "/freunde#mitzaehlen",
+    };
+    Ok(Redirect::to(to))
 }
 
 #[derive(Deserialize)]
