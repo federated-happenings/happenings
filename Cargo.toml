@@ -16,6 +16,7 @@ members = [
     "crates/output-activitypub",
     "crates/output-ical",
     "crates/output-imip",
+    "crates/output-push",
     "crates/server",
 ]
 
@@ -42,6 +43,7 @@ happenings-outlet = { path = "crates/outlet" }
 happenings-output-activitypub = { path = "crates/output-activitypub" }
 happenings-output-ical = { path = "crates/output-ical" }
 happenings-output-imip = { path = "crates/output-imip" }
+happenings-output-push = { path = "crates/output-push" }
 
 # 0.13 needs a newer Rust than we ask for.
 age = { version = "0.11", default-features = false }

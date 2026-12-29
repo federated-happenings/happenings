@@ -192,6 +192,10 @@ async fn open_device(
             since,
         )
         .await?;
+    if let Some(old) = cookie(headers) {
+        let (old, new) = (digest(&old), digest(&key));
+        app.store.push_changes_hands(&old, &new, profile).await?;
+    }
     Ok(set_cookie(app, &key))
 }
 

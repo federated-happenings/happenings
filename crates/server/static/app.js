@@ -379,6 +379,39 @@ document.addEventListener("click",function(e){
       if(x.name==="InvalidStateError")toast("Dieses Gerät hat schon einen Passkey für dein Konto.");
       else if(x.name!=="NotAllowedError"&&x.name!=="AbortError")toast(x.message)});
 });
+
+/* Notifications: the browser asks the person and names its address, the server keeps it. */
+(function(){
+  var box=document.querySelector("[data-push]");if(!box)return;
+  var phone=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.maxTouchPoints>1&&/Mac/.test(navigator.userAgent));
+  function is(what){box.querySelectorAll("[data-push-is]").forEach(function(p){p.hidden=p.dataset.pushIs!==what})}
+  function row(s){return crypto.subtle.digest("SHA-256",new TextEncoder().encode(s.endpoint)).then(function(d){
+    return document.querySelector('[data-device="'+Array.prototype.map.call(new Uint8Array(d),function(b){return("0"+b.toString(16)).slice(-2)}).join("")+'"]')})}
+  if(!isSecureContext)return is("insecure");
+  if(!("serviceWorker"in navigator&&"PushManager"in window&&"Notification"in window))return is(phone&&!navigator.standalone?"ios":"none");
+  if(Notification.permission==="denied")return is("denied");
+  var ready=navigator.serviceWorker.ready;
+  /* Whoever was signed out elsewhere, or somebody else on this device, is not known any more. */
+  ready.then(function(r){return r.pushManager.getSubscription()}).then(function(s){return s&&row(s)}).then(function(r){
+    is(r?"on":"off");if(r)r.querySelector("small").textContent="Dieses Gerät";
+  }).catch(function(){is("off")});
+  function reload(){location.replace("/mitteilungen")}
+  function off(){return ready.then(function(r){return r.pushManager.getSubscription()}).then(function(s){return s&&s.unsubscribe()})}
+  box.querySelector("[data-push-on]").onclick=function(){
+    var b=this;b.disabled=true;b.classList.add("wait");
+    Notification.requestPermission().then(function(p){
+      if(p==="denied"){is("denied");throw null}
+      if(p!=="granted")throw null;
+      /* An old address may belong to another key or another person. */
+      return off().then(function(){return ready}).then(function(r){return r.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:bytes(box.dataset.push)})});
+    }).then(function(s){return fetch("/mitteilungen/geraet",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(s)})})
+      .then(function(r){if(r.redirected)throw new Error("Lade die Seite neu und melde dich an.");return r.json()}).then(function(r){if(r.problem)throw new Error(r.problem);reload()})
+      .catch(function(x){b.disabled=false;b.classList.remove("wait");if(x)toast(x.name==="AbortError"?"Der Browser erreicht seinen Mitteilungsdienst nicht.":x.message)});
+  };
+  box.querySelector("[data-push-off]").onclick=function(){
+    var f;ready.then(function(r){return r.pushManager.getSubscription()}).then(function(s){return s&&row(s)}).then(function(r){f=r&&r.querySelector("form");return off()}).then(function(){if(f)f.submit();else reload()});
+  };
+})();
 })();
 /* The strip of Szene begins with the page that is open. */
 (function(){var on=document.querySelector(".strip-list>.sections [aria-current]");if(on)on.parentNode.scrollLeft=on.offsetLeft-on.parentNode.clientWidth/2+on.offsetWidth/2})();

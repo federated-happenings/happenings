@@ -146,7 +146,7 @@ pub struct Person {
     pub weights: Weights,
     pub mutes: Vec<Mute>,
     /// Events they have a ticket for.
-    tickets: HashSet<i64>,
+    pub tickets: HashSet<i64>,
     /// Exhibitions they have seen, and whether they liked them.
     pub seen: HashMap<i64, Option<bool>>,
     liked_places: HashMap<String, i64>,

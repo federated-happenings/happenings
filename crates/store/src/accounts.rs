@@ -142,16 +142,24 @@ impl Store {
             .bind(digest)
             .execute(&self.db)
             .await?;
+        // A personal link has no session that would take them along.
+        sqlx::query("DELETE FROM push_device WHERE profile_id = ? AND cookie = ?")
+            .bind(profile)
+            .bind(digest)
+            .execute(&self.db)
+            .await?;
         Ok(())
     }
 
     /// Signs out everywhere. The secret changes, too, so old cookies, personal links and
     /// calendar addresses stop working.
     pub async fn close_all_sessions(&self, profile: i64) -> Result<()> {
-        sqlx::query("DELETE FROM session WHERE profile_id = ?")
-            .bind(profile)
-            .execute(&self.db)
-            .await?;
+        for sql in [
+            "DELETE FROM session WHERE profile_id = ?",
+            "DELETE FROM push_device WHERE profile_id = ?",
+        ] {
+            sqlx::query(sql).bind(profile).execute(&self.db).await?;
+        }
         sqlx::query("UPDATE profile SET secret = lower(hex(randomblob(32))) WHERE id = ?")
             .bind(profile)
             .execute(&self.db)
