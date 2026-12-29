@@ -41,6 +41,7 @@ mod sources;
 mod tickets;
 mod tips;
 mod wall;
+mod weekend;
 mod whereabouts;
 
 async fn app(change: impl FnOnce(&mut Config)) -> App {

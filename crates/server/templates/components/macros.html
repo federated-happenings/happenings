@@ -68,3 +68,10 @@
 
 {# The picture an exhibition offers for links to its page, hung like a work, always with its source. #}
 {% macro art(a, to) %}<figure class="art"><a href="{{ to }}" rel="noopener noreferrer"><img src="{{ a.src }}" width="{{ a.width }}" height="{{ a.height }}" alt="{{ a.alt }}" loading="lazy" decoding="async"></a><figcaption>Bild: <a href="{{ a.page }}" rel="noopener noreferrer">{{ a.host }}</a></figcaption></figure>{% endmacro %}
+{# An event they go to. #}
+{% macro slip(s) %}<li class="hp-own" data-stock="{{ s.p.stock }}" data-face="{{ s.p.face }}" style="{{ s.p.style }}"{% if s.maybe %} data-maybe{% endif %}{% if s.p.cancelled %} data-off{% endif %}><a href="/event/{{ s.p.id }}">{{ s.p.motif|safe }}
+<time>{% if s.p.time.is_empty() %}{% let d = s.p.date_parts() %}<small>{{ d.0 }}</small>{{ d.1 }}{% else %}{{ s.p.time }}{% endif %}</time>
+<div><b lang="de">{{ s.title }}</b><p>{% if !s.p.names.is_empty() %}<span>{{ s.p.title }}</span>{% endif %}{% if let Some(m) = s.p.mark %}<span class="hp-mark" role="img" aria-label="{{ s.p.venue }}" style="{{ m }}"></span>{% else %}<span>{{ s.p.venue }}</span>{% endif %}{% if let Some(c) = s.company %}<span>{{ c }}</span>{% endif %}{% if s.p.cancelled %}<i>abgesagt</i>{% else %}{% if s.maybe %}<i>Vielleicht</i>{% endif %}{% if let Some(sale) = s.sale %}<i>{{ sale }}</i>{% else if s.ticket == Some(true) %}<span>Ticket da</span>{% else if s.ticket == Some(false) && !s.maybe %}<i>Ticket fehlt noch</i>{% endif %}{% endif %}</p></div>
+{% if !s.p.icon.is_empty() %}<svg class="hp-pic" viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="{{ s.p.icon }}"/></svg>{% endif %}</a></li>{% endmacro %}
+{# On the way from one event to the next. #}
+{% macro between(walk, clash) %}{% if let Some(w) = walk %}<li class="hp-walk">{% call icon(crate::labels::sign("ort")) %}{{ w }}</li>{% endif %}{% if let Some(c) = clash %}<li class="hp-walk" data-clash>{{ c }}</li>{% endif %}{% endmacro %}

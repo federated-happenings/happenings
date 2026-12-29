@@ -14,7 +14,7 @@
     <form class="go hp-field" method="post" action="/staedte"><input type="hidden" name="hin" value="1"><input name="name" required maxlength="80" placeholder="Stadt eingeben" aria-label="Stadt" autocomplete="off"><button class="hp-btn">Hin</button></form>
     <a class="crumb" href="/einstellungen/wand">Wohnort, Umkreis und Städte ändern</a></div></details>
     <div class="view" role="group" aria-label="Ansicht"><a class="hp-tog" href="{{ wall_href }}" data-swap{% if !list && calendar.is_none() %} aria-current="true"{% endif %}>Wand</a><a class="hp-tog" href="{{ list_href }}" data-swap{% if list %} aria-current="true"{% endif %}>Liste</a><a class="hp-tog" href="{{ calendar_href }}" data-swap{% if calendar.is_some() %} aria-current="true"{% endif %}>Kalender</a></div>
-    <p class="b">{{ summary }}</p>
+    <p class="b">{{ summary }}{% if home.is_none() %}. <a href="/wochenende">Wochenende planen</a>{% endif %}</p>
     {% if let Some(home) = home %}<div class="away"><a class="crumb" href="/">{% if home.is_empty() %}Zurück nach Hause{% else %}Zurück nach {{ home }}{% endif %}</a>{% if let Some(name) = keep %}<form method="post" action="/staedte"><input type="hidden" name="hin" value="1"><button class="hp-btn" name="name" value="{{ name }}">{{ name }} merken</button></form>{% endif %}</div>{% endif %}</div>
   <div class="stackbox{% if calendar.is_some() %} jump{% endif %}">{{ stack }}</div>
   <div class="filters">{% if let Some(c) = calendar %}<nav class="hp-togs" id="monate" aria-label="Monate">{% for m in c.months %}<a class="hp-tog" href="{{ m.href() }}" data-day>{% if loop.first %}Heute{% else %}{{ m.name }}{% endif %}</a>{% endfor %}</nav>{% else if !when.is_empty() %}{% call ui::chips(when, "Wann") %}{% endif %}

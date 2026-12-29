@@ -27,11 +27,13 @@ mod recipes;
 mod scene;
 pub mod series;
 mod similar;
+mod slip;
 mod suggest;
 mod tips;
 pub mod venues;
 mod wall;
 mod websearch;
+mod weekend;
 
 use crate::error::Result;
 use crate::present::Person;
@@ -102,6 +104,7 @@ pub fn router(app: App) -> Router {
         .route("/kuenstler/{id}/folgen", post(events::follow_artist))
         .route("/kuenstler/{id}/aussehen", post(events::dress_artist))
         .route("/dabei", get(me::going))
+        .route("/wochenende", get(weekend::show))
         .route("/einstellungen", get(me::settings))
         .route(
             "/einstellungen/{section}",
