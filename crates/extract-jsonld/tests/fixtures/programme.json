@@ -1,0 +1,33 @@
+{
+  "generated": "2026-12-29T14:26:13+01:00",
+  "count": 3,
+  "events": [
+    {
+      "@context": "https://schema.org",
+      "@id": "https://halle.example/programm/licht/#event",
+      "@type": "Event",
+      "name": "Licht, eine Installation",
+      "startDate": "2026-10-09T00:00:00+02:00",
+      "endDate": "2027-02-28T23:59:00+01:00",
+      "location": {
+        "@type": "EventVenue",
+        "name": "Halle E",
+        "address": { "@type": "PostalAddress", "addressLocality": "München" },
+        "containedInPlace": { "@type": "Place", "name": "Haus am Fluss" }
+      }
+    },
+    {
+      "@type": "Event",
+      "name": "Kammerkonzert",
+      "startDate": "2027-01-09T19:30:00+01:00",
+      "location": { "@type": "Place", "name": "Showroom, Haus am Markt", "containedInPlace": { "@type": "Place", "name": "Haus am Markt" } },
+      "offers": [{ "@type": "Offer", "price": 31, "priceCurrency": "EUR" }]
+    },
+    {
+      "@type": "Event",
+      "name": "Lesung",
+      "startDate": "2027-01-10T19:30:00+01:00",
+      "location": { "@type": "Place", "name": "Saal", "containedInPlace": { "@type": "City", "name": "München" } }
+    }
+  ]
+}

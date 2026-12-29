@@ -1,8 +1,9 @@
-//! Reads schema.org `Event` data embedded as JSON-LD in web pages.
+//! Reads schema.org `Event` data embedded as JSON-LD in web pages, or offered next to them as a
+//! file of its own.
 //!
 //! Checked before any LLM run: cheap, precise and published by the site itself.
 
-use chrono::{DateTime, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc};
+use chrono::{DateTime, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Timelike, Utc};
 use chrono_tz::Tz;
 use happenings_core::{classify, matching, web_url, EventCandidate, EventStatus, SchemaType};
 use happenings_plugin_api::{Context, Extractor, PluginError};
@@ -21,6 +22,15 @@ impl Extractor for JsonLd {
         let selector = Selector::parse(r#"script[type="application/ld+json"]"#)
             .map_err(|e| PluginError::Input(e.to_string()))?;
         let mut out = Vec::new();
+        if raw.trim_start().starts_with(['{', '[']) {
+            let value = serde_json::from_str::<Value>(raw);
+            walk(
+                &value.map_err(|e| PluginError::Input(e.to_string()))?,
+                cx.tz,
+                &mut out,
+            );
+            return Ok(out);
+        }
         for script in Html::parse_document(raw).select(&selector) {
             let text: String = script.text().collect();
             // One broken block must not hide the others.
@@ -85,11 +95,15 @@ fn event_type(v: &Value) -> Option<SchemaType> {
 
 fn candidate(v: &Value, schema_type: SchemaType, tz: Tz) -> Option<EventCandidate> {
     let title = text(v.get("name")?)?;
-    let (start, all_day) = parse_time(v.get("startDate")?.as_str()?, tz)?;
+    let (start, mut all_day) = parse_time(v.get("startDate")?.as_str()?, tz)?;
     let end = v
         .get("endDate")
         .and_then(Value::as_str)
         .and_then(|s| parse_time(s, tz));
+    // From midnight to a minute before it: whole days, written as hours.
+    let clock = |t: DateTime<Utc>| t.with_timezone(&tz).time();
+    all_day |= clock(start) == NaiveTime::MIN
+        && end.is_some_and(|(t, _)| (clock(t).hour(), clock(t).minute()) == (23, 59));
     let description = v.get("description").and_then(text);
     let schema_type = match schema_type {
         SchemaType::Event => classify::guess(&title, description.as_deref().unwrap_or_default()),
@@ -128,10 +142,7 @@ fn candidate(v: &Value, schema_type: SchemaType, tz: Tz) -> Option<EventCandidat
         } else {
             EventStatus::Scheduled
         },
-        venue_name: v
-            .get("location")
-            .map(first)
-            .and_then(|l| text(l.get("name")?)),
+        venue_name: v.get("location").map(first).and_then(place),
         city: v
             .get("location")
             .map(first)
@@ -142,6 +153,25 @@ fn candidate(v: &Value, schema_type: SchemaType, tz: Tz) -> Option<EventCandidat
         price: price(v, festival),
         performers: names(v.get("performer").or_else(|| v.get("performers"))),
         ..EventCandidate::new(title, start)
+    })
+}
+
+/// "Halle E" says little without its house: "Halle E, Gasteig HP8".
+fn place(l: &Value) -> Option<String> {
+    let name = text(l.get("name")?)?;
+    let house = l.get("containedInPlace").map(first).filter(|h| {
+        // Some name the city there, or the country.
+        let kind = h.get("@type").map(first).and_then(Value::as_str);
+        !kind.is_some_and(|k| ["City", "Country", "State", "AdministrativeArea"].contains(&k))
+    });
+    let city = l.get("address").map(first);
+    let city = city.and_then(|a| text(first(a.get("addressLocality")?)));
+    let house = house
+        .and_then(|h| text(h.get("name")?))
+        .filter(|h| !name.contains(h.as_str()) && Some(h) != city.as_ref());
+    Some(match house {
+        Some(house) => format!("{name}, {house}"),
+        None => name,
     })
 }
 
@@ -316,6 +346,25 @@ mod tests {
         assert_eq!(until, "2027-01-10T22:59:00+00:00");
         let until = end("2027-01-09T20:00", "2027-01-10T00:00");
         assert_eq!(until, "2027-01-09T23:00:00+00:00");
+    }
+
+    #[test]
+    fn reads_a_file_of_its_own_with_rooms_in_houses() {
+        let events = read(include_str!("../tests/fixtures/programme.json"));
+        assert_eq!(events.len(), 3);
+        let places: Vec<_> = events.iter().filter_map(|e| e.venue_name.clone()).collect();
+        assert_eq!(
+            places,
+            ["Halle E, Haus am Fluss", "Showroom, Haus am Markt", "Saal"]
+        );
+        // From midnight to a minute before it are whole days.
+        assert!(events[0].all_day && !events[1].all_day);
+        assert_eq!(events[1].price.as_deref(), Some("31 €"));
+        let cx = Context {
+            source: "test",
+            tz: chrono_tz::Europe::Berlin,
+        };
+        assert!(JsonLd.extract(cx, "{broken").is_err());
     }
 
     #[test]
