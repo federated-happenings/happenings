@@ -130,6 +130,8 @@ input[type=color]::-webkit-color-swatch-wrapper{padding:0}input[type=color]::-we
 /* What you go to: on a wide window the day stands beside its evening. */
 .evening{max-width:820px}.evening .hp-dayset+.hp-dayset{margin-top:26px}
 @media(min-width:760px){.evening .hp-dayset{display:grid;grid-template-columns:132px minmax(0,1fr);align-items:start}.evening .hp-date{top:calc(var(--bar) + 12px);margin-top:14px}}
+.wk-top{align-items:center;gap:8px 16px;margin-bottom:20px}.wk-top :is(.b,.hp-togs){margin:0}
+.idea>p{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:44px;margin-bottom:-12px;padding-left:12px;font-size:var(--small);font-weight:600;color:var(--ink-2)}.idea>p a{margin-left:auto}
 .bar nav .wide{display:none}
 @media(min-width:760px){
 html{--bar:56px}

@@ -42,6 +42,7 @@ crates/server/src
   picture.rs           photos and pictures of programmes, made small and turned into text (ADR 0028)
   whereabouts.rs       address, region and country of venues, their ids and hours on the map
   opening.rs           when a museum is open, in words
+  pages/weekend.rs     a plan around what is settled; its rules are in core/src/weekend.rs (ADR 0056)
   tests/               one file per topic, for what goes the whole way
   labels.rs            German words, pictograms, dates
 crates/server/templates

@@ -22,7 +22,7 @@ pub struct Opening {
 impl Opening {
     pub fn of(venue: &Venue, now: DateTime<Utc>, tz: Tz) -> Option<Opening> {
         let hours = Hours::parse(venue.opening_hours.as_deref()?)?;
-        let german = matches!(venue.country.as_str(), "" | "Deutschland");
+        let german = german(venue);
         let local = now.with_timezone(&tz);
         let minute = (local.hour() * 60 + local.minute()) as u16;
         Some(Opening {
@@ -31,6 +31,29 @@ impl Opening {
             source: format!("https://www.openstreetmap.org/{}", venue.osm_id.as_deref()?),
         })
     }
+}
+
+/// When a house is open on one day: "11 bis 18 Uhr", empty if it is closed or may be.
+/// `None`: nobody knows.
+pub fn on(venue: &Venue, day: NaiveDate) -> Option<String> {
+    let hours = Hours::parse(venue.opening_hours.as_deref()?)?;
+    let it = hours.on(day, german(venue));
+    Some(match it.doubtful {
+        true => String::new(),
+        false => spans(&it.open),
+    })
+}
+
+fn german(venue: &Venue) -> bool {
+    matches!(venue.country.as_str(), "" | "Deutschland")
+}
+
+/// "10 bis 13 Uhr und 14 bis 18 Uhr"
+fn spans(open: &[Span]) -> String {
+    let all = open
+        .iter()
+        .map(|(a, b)| format!("{} bis {}", clock(*a).trim_end_matches(" Uhr"), clock(*b)));
+    all.collect::<Vec<_>>().join(" und ")
 }
 
 /// "18 Uhr", "17:30 Uhr"
@@ -99,13 +122,7 @@ fn week(hours: &Hours, day: NaiveDate, german: bool) -> String {
             None => groups.push((vec![i], open)),
         }
     }
-    let line = |(days, open): &(Vec<usize>, Vec<Span>)| {
-        let spans: Vec<String> = open
-            .iter()
-            .map(|(a, b)| format!("{} bis {}", clock(*a).trim_end_matches(" Uhr"), clock(*b)))
-            .collect();
-        format!("{} {}", names(days), spans.join(" und "))
-    };
+    let line = |(days, open): &(Vec<usize>, Vec<Span>)| format!("{} {}", names(days), spans(open));
     let mut lines: Vec<String> = groups.iter().map(line).collect();
     if !lines.is_empty() && !doubtful.is_empty() {
         lines.push(format!("{} vielleicht anders", names(&doubtful)));

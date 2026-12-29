@@ -20,5 +20,6 @@ pub mod motif;
 pub mod repeats;
 pub mod scoring;
 pub mod similar;
+pub mod weekend;
 
 pub use model::*;

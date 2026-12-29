@@ -1,0 +1,16 @@
+{% extends "layout.html" %}
+{% import "components/macros.html" as ui %}
+{% block main %}
+<h1 class="m">Dein Wochenende</h1>
+<div class="flex wk-top"><p class="b">{{ dates }}</p><div class="hp-togs" role="group" aria-label="Wann"><a class="hp-tog" href="/wochenende" data-swap{% if !later %} aria-current="true"{% endif %}>Dieses</a><a class="hp-tog" href="/wochenende?wann=naechstes" data-swap{% if later %} aria-current="true"{% endif %}>Nächstes</a></div>{% if let Some(href) = again %}<a class="crumb" href="{{ href }}" data-swap>Von vorn</a>{% endif %}</div>
+<div class="evening" data-plan>
+{% for d in days %}<section class="hp-dayset"><h2 class="hp-date"><span>{{ d.name }}</span></h2>
+<ol class="hp-eve">{% for e in d.entries %}{% match e %}
+{% when Entry::Settled with (s) %}{% call ui::between(s.walk, s.clash) %}{% call ui::slip(s) %}
+{% when Entry::Idea with { idea, walk, clash } %}{% call ui::between(walk, clash) %}<li class="idea"><ul class="hp-lines hp-days">{{ idea.line }}</ul>{% if !idea.open.is_empty() || idea.line.p.is_open() %}<p>{% if !idea.open.is_empty() %}<span>{{ idea.open }}</span>{% endif %}{% if idea.line.p.is_open() %}<a class="crumb" href="{{ idea.other }}" data-swap aria-label="Etwas anderes als {{ idea.line.p.label() }}">Etwas anderes</a>{% endif %}</p>{% endif %}</li>
+{% endmatch %}{% endfor %}
+{% if d.entries.is_empty() %}<li class="p">Hier passt gerade nichts. <a href="{{ d.all }}">Alles an diesem Tag</a></li>{% endif %}</ol></section>
+{% endfor %}
+{% if !friends.is_empty() %}<h2 id="freunde">Da gehen deine Leute hin</h2>{% call ui::days(friends) %}{% endif %}
+</div>
+{% endblock %}
