@@ -105,9 +105,18 @@ async fn nobody_is_found_who_does_not_want_to() {
     let wrong = ben.open("/freunde/0123456789ab").await;
     assert_eq!(wrong.status, StatusCode::NOT_FOUND);
 
+    let hidden = ben.post("/freunde/suchen", "wen=Anna").await;
+    assert_eq!(hidden.status, StatusCode::UNPROCESSABLE_ENTITY);
     anna.post("/freunde/findbar", "findbar=1").await;
-    assert!(ben.open("/freunde").await.body.contains("Anna"));
-    ben.post("/freunde", &ask).await;
+    // No list and no numbers, only the whole name.
+    assert!(!ben.open("/freunde").await.body.contains("Anna"));
+    let answer = ben.post("/freunde", &ask).await;
+    assert_eq!(answer.status, StatusCode::NOT_FOUND);
+    let part = ben.post("/freunde/suchen", "wen=Ann").await;
+    assert_eq!(part.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let to = ben.post("/freunde/suchen", "wen=+anna").await.location;
+    assert!(ben.open(&to).await.body.contains("Anfragen"));
+    ben.post(&to, "").await;
     assert!(app.store.friends(a).await.unwrap()[0].asks());
 
     // Asking somebody who has asked is a yes.

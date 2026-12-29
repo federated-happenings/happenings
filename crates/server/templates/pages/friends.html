@@ -13,10 +13,10 @@
 <div class="gap">{% if !circles.is_empty() %}<div class="tight">{% for c in circles %}<a class="row" href="/kreise/{{ c.id }}"><div><b>{{ c.name }}</b><small>{{ crate::labels::persons(c.members) }}{% if c.i_show %}, Zusagen geteilt{% endif %}</small></div></a>{% endfor %}</div>{% endif %}
 <form class="put" method="post" action="/kreise"><label class="hp-field">Neuer Kreis<input name="name" required maxlength="40" placeholder="Stammtisch"></label><button class="hp-btn">Anlegen</button></form></div></section>
 <section class="set" id="link"><header><h2>Dein Link</h2><p>Wer hier ein Konto hat und den Link öffnet, kann dich anfragen. Mehr geht damit nicht.</p></header>
-<div>{% call ui::copy("Dein Link für Freund*innen", link) %}</div></section>
-<section class="set" id="finden"><header><h2>Auf dieser Instanz</h2></header>
-<div class="gap">{% if !others.is_empty() %}<div class="tight">{% for (id, name) in others %}<div class="row"><div><b>{{ name }}</b></div>{% call act(id, "teilen", "Anfragen", name, false) %}</div>{% endfor %}</div>{% endif %}
-<form method="post" action="/freunde/findbar" data-auto><label class="check"><input type="checkbox" name="findbar" value="1"{% if findable %} checked{% endif %}><span>Andere hier dürfen meinen Namen finden und mich anfragen</span></label>
+<div>{% call ui::copy("Dein Link für Freund*innen", link) %}{% if let Some((size, dark)) = code %}<details class="fold"><summary>Als QR-Code zeigen</summary><svg class="qr" role="img" aria-label="QR-Code mit deinem Link" viewBox="-4 -4 {{ size + 8 }} {{ size + 8 }}" shape-rendering="crispEdges"><path d="{{ dark }}"/></svg></details>{% endif %}</div></section>
+<section class="set" id="finden"><header><h2>Auf dieser Instanz</h2><p>Du findest nur, wer das möchte und wessen ganzen Namen du kennst.</p></header>
+<div class="gap"><form class="put" method="post" action="/freunde/suchen"><label class="hp-field">Name<input name="wen" required maxlength="80" autocomplete="off"></label><button class="hp-btn">Finden</button></form>
+<form method="post" action="/freunde/findbar" data-auto><label class="check"><input type="checkbox" name="findbar" value="1"{% if findable %} checked{% endif %}><span>Wer hier „{{ name }}“ eintippt, darf mich finden und anfragen</span></label>
 <div data-save><button class="hp-btn">Speichern</button></div></form></div></section>
 <section class="set" id="mitzaehlen"><header><h2>Wie viele hingehen</h2><p>Am Event steht für alle hier, wie viele hingehen, ohne Namen. Die Zahl erscheint erst, wenn sich daraus nicht erraten lässt, wer es ist. Gezählt wird einmal pro Nacht. Private Events, Kreise und was du für dich behältst, zählen nie.</p></header>
 <form method="post" action="/freunde/mitzaehlen" data-auto><label class="check"><input type="checkbox" name="zaehlen" value="1"{% if counted %} checked{% endif %}><span>Mein Ja zählt mit</span></label>

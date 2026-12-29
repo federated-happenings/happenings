@@ -14,6 +14,7 @@ So far seeing went one way: Ben asked, Anna allowed it, and Ben saw Anna while s
 - **Either ends it for both,** at once.
 - **A no stays quiet,** as before: the other one goes on reading "Angefragt".
 - **In a circle** the switch works between those who both use it. At an event for the circle itself people still see who comes: everybody who joined was told so and sees the others, too.
+- **Finding each other needs no list.** People pass on their own link, as text or as a QR code. Whoever wants to can also be found on the instance, by somebody who types the whole name. Nobody can look through names, and the search is limited to twenty tries an hour.
 - **Keeping a single event to oneself** stays as it was.
 
 ## Consequences

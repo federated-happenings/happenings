@@ -11,6 +11,7 @@ use axum::extract::{Path, State};
 use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::Form;
 use happenings_store::{Circle, EventRow, Friend, Profile};
+use qrcodegen::{QrCode, QrCodeEcc};
 use serde::Deserialize;
 use std::time::Duration;
 
@@ -23,21 +24,30 @@ struct FriendsPage {
     friends: Vec<Friend>,
     /// Those who were told no.
     refused: Vec<Friend>,
-    /// Others who may be found here: id and name.
-    others: Vec<(i64, String)>,
     circles: Vec<Circle>,
+    /// Under which name others find them.
+    name: String,
     findable: bool,
     counted: bool,
     link: String,
+    /// The link as a QR code: its size and the path of its dark squares.
+    code: Option<(i32, String)>,
+}
+
+fn qr(link: &str) -> Option<(i32, String)> {
+    let code = QrCode::encode_text(link, QrCodeEcc::Medium).ok()?;
+    let size = code.size();
+    let dark = (0..size)
+        .flat_map(|y| (0..size).map(move |x| (x, y)))
+        .filter(|(x, y)| code.get_module(*x, *y));
+    Some((
+        size,
+        dark.map(|(x, y)| format!("M{x} {y}h1v1h-1z")).collect(),
+    ))
 }
 
 pub async fn show(State(app): State<App>, Me(me): Me) -> Result<Html<String>> {
     let all = app.store.friends(me.id).await?;
-    let others = app.store.profiles().await?.into_iter();
-    let others: Vec<_> = others
-        .filter(|p| p.settings.findable && p.id != me.id && !all.iter().any(|f| f.id == p.id))
-        .map(|p| (p.id, p.name))
-        .collect();
     let (asking, rest): (Vec<_>, Vec<_>) = all.into_iter().partition(Friend::asks);
     let (refused, friends) = rest.into_iter().partition(|f| f.i_show == Some(false));
     let link = format!(
@@ -53,9 +63,10 @@ pub async fn show(State(app): State<App>, Me(me): Me) -> Result<Html<String>> {
         asking,
         friends,
         refused,
-        others,
+        name: person.profile.name.clone(),
         findable: person.profile.settings.findable,
         counted: person.profile.settings.counted != Some(false),
+        code: qr(&link),
         link,
     })
 }
@@ -74,12 +85,8 @@ pub async fn change(
 ) -> Result<Redirect> {
     let known = app.store.friends(me.id).await?.iter().any(|k| k.id == f.id);
     if !known {
-        // Whoever did not choose to be found is not there, whatever number somebody tries.
-        let all = app.store.profiles().await?;
-        let mut there = all.iter().filter(|p| p.settings.findable);
-        if f.id == me.id || !there.any(|p| p.id == f.id) {
-            return Err(AppError::NotFound);
-        }
+        // Nobody is met by trying numbers: that would tell their names.
+        return Err(AppError::NotFound);
     }
     match f.was.as_str() {
         "teilen" => befriend(&app, &me, f.id).await?,
@@ -112,6 +119,36 @@ pub async fn findable(
     me.settings.findable = f.findbar.is_some();
     app.store.save_settings(me.id, &me.settings).await?;
     Ok(Redirect::to("/freunde#finden"))
+}
+
+#[derive(Deserialize)]
+pub struct FindForm {
+    wen: String,
+}
+
+/// By the whole name, and only those who want to be found. There is no list to look through.
+pub async fn find(State(app): State<App>, Me(me): Me, Form(f): Form<FindForm>) -> Result<Redirect> {
+    let hour = Duration::from_secs(3600);
+    if !app.limits.allow(&format!("find {}", me.id), 20, hour) {
+        return Err(super::join::too_often());
+    }
+    let plain = |s: &str| s.trim().to_lowercase();
+    let wanted = plain(&f.wen);
+    let all = app.store.profiles().await?.into_iter();
+    let mut found =
+        all.filter(|p| p.settings.findable && p.id != me.id && plain(&p.name) == wanted);
+    match (found.next(), found.next()) {
+        (Some(one), None) => {
+            let to = format!("/freunde/{}", auth::friend_key(&one));
+            Ok(Redirect::to(&to))
+        }
+        (Some(_), Some(_)) => Err(AppError::Invalid(
+            "So heißen hier mehrere. Lass dir den Link schicken.".into(),
+        )),
+        _ => Err(AppError::Invalid(
+            "Unter diesem Namen lässt sich hier niemand finden. Lass dir den Link schicken.".into(),
+        )),
+    }
 }
 
 async fn whose(app: &App, key: &str) -> Result<Profile> {
