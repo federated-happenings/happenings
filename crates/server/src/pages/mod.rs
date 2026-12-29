@@ -25,6 +25,7 @@ mod network;
 mod operate;
 mod plugins;
 mod profiles;
+mod push;
 mod recipes;
 mod scene;
 pub mod series;
@@ -180,6 +181,10 @@ pub fn router(app: App) -> Router {
         .route("/ort/{id}/haus-entfernen", post(houses::remove))
         .route("/event/{id}/haus", post(houses::choose))
         .route("/ort/{id}/entfernen", post(venues::delete))
+        .route("/mitteilungen", get(push::show).post(push::choose))
+        .route("/mitteilungen/geraet", post(push::add))
+        .route("/mitteilungen/geraet/entfernen", post(push::remove))
+        .route("/mitteilungen/probe", post(push::sample_now))
         .route("/jobs", get(jobs::show))
         .route("/jobs/nochmal", post(jobs::again))
         .route("/jobs/{id}/nochmal", post(jobs::once_more))
@@ -261,12 +266,13 @@ pub struct MenuItem {
 /// The areas of the settings: key, address, name. A new one is a line here, an icon in
 /// `labels::sign` and, if it lives in `settings.html`, a branch there. The order is the
 /// order of the list. The first is open when somebody comes to the settings.
-const YOURS: [(&str, &str, &str); 6] = [
+const YOURS: [(&str, &str, &str); 7] = [
     ("wand", "/einstellungen/wand", "Deine Wand"),
     ("geschmack", "/einstellungen/geschmack", "Dein Geschmack"),
     ("freunde", "/freunde", "Leute und Kreise"),
     ("ansicht", "/einstellungen/ansicht", "Darstellung"),
     ("kalender", "/einstellungen/kalender", "Kalender"),
+    ("mitteilungen", "/mitteilungen", "Mitteilungen"),
     ("konto", "/konto", "Konto"),
 ];
 

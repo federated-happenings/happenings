@@ -4,7 +4,7 @@ use crate::progress::{Claim, Step};
 use crate::reader::ReadError;
 use crate::{
     agent, backups, demo, doubles, houses, invites, lend, listens, looks, musicbrainz, network,
-    plugins, preview, profile, publish, recipes, reminders, research, scout, series, similar,
+    plugins, preview, profile, publish, push, recipes, reminders, research, scout, series, similar,
     taste, tour, whereabouts, App,
 };
 use chrono::{DateTime, Utc};
@@ -298,14 +298,30 @@ pub fn start(app: App) {
             }
         }
     });
+    let telling = app.clone();
+    tokio::spawn(async move {
+        loop {
+            {
+                // Not while a mail about the same goes out.
+                let _one_at_a_time = telling.telling.lock().await;
+                if let Err(e) = push::round(&telling, Utc::now()).await {
+                    tracing::error!("notifications: {e:#}");
+                }
+            }
+            tokio::time::sleep(Duration::from_secs(300)).await;
+        }
+    });
     if app.mailer.is_some() {
         tokio::spawn(async move {
             loop {
                 if let Err(e) = invites::run(&app).await {
                     tracing::error!("calendar mail: {e:#}");
                 }
-                if let Err(e) = reminders::round(&app, Utc::now()).await {
-                    tracing::error!("reminders: {e:#}");
+                {
+                    let _one_at_a_time = app.telling.lock().await;
+                    if let Err(e) = reminders::round(&app, Utc::now()).await {
+                        tracing::error!("reminders: {e:#}");
+                    }
                 }
                 tokio::time::sleep(Duration::from_secs(300)).await;
             }

@@ -346,6 +346,7 @@ async fn standing(app: &App, person: &Person, key: &str) -> Result<String> {
             true => format!("Einladungen an {}", s.invite_to),
             false => "Abonnieren".into(),
         },
+        "mitteilungen" => super::push::about(app, person.profile.id).await?,
         "konto" => person.profile.name.clone(),
         "betreiben" => network::name(app).await?,
         "sicherung" => super::backup::about(app).await?,

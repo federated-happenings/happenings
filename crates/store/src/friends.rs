@@ -42,6 +42,7 @@ pub struct Goes {
     pub event_id: i64,
     pub friend_id: i64,
     pub name: String,
+    pub answered_at: DateTime<Utc>,
 }
 
 impl Store {
@@ -104,7 +105,7 @@ impl Store {
                 UNION SELECT o.profile_id FROM circle_member me
                     JOIN circle_member o ON o.circle_id = me.circle_id AND o.shows
                     WHERE me.profile_id = ?1)
-             SELECT f.event_id, p.id AS friend_id, p.name
+             SELECT f.event_id, p.id AS friend_id, p.name, f.answered_at
              FROM feedback f JOIN event e ON e.id = f.event_id JOIN profile p ON p.id = f.profile_id
              WHERE f.answer = 'yes' AND f.profile_id != ?1
                 AND coalesce(e.end_date, e.start_date) >= ?2

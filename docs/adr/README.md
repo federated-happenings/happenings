@@ -57,5 +57,6 @@
 | [0053](0053-what-people-and-places-are-known-for.md) | What artists and venues are known for grows with every evening | accepted |
 | [0054](0054-following-a-series.md) | A series can be followed by its words | accepted |
 | [0055](0055-genres-by-hand.md) | A person has the last word about genres | accepted |
+| [0060](0060-notifications.md) | Notifications by Web Push | accepted |
 
 New ADR: copy the shape of an existing one, take the next number, open a pull request.

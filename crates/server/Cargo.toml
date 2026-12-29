@@ -26,6 +26,7 @@ happenings-outlet.workspace = true
 happenings-output-activitypub.workspace = true
 happenings-output-ical.workspace = true
 happenings-output-imip.workspace = true
+happenings-output-push.workspace = true
 happenings-poster.workspace = true
 anyhow.workspace = true
 askama.workspace = true

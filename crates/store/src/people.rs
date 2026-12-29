@@ -46,6 +46,30 @@ pub struct Settings {
     pub country: String,
     /// Others on this instance see their name and may ask to be friends.
     pub findable: bool,
+    /// What they want notifications about, on all their devices.
+    pub push: PushAbout,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PushAbout {
+    pub sales: bool,
+    /// Cancelled, or on another day.
+    pub changes: bool,
+    pub friends: bool,
+    /// Exhibitions that close, new dates of artists and series.
+    pub more: bool,
+}
+
+impl Default for PushAbout {
+    fn default() -> Self {
+        PushAbout {
+            sales: true,
+            changes: true,
+            friends: true,
+            more: false,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -113,6 +137,7 @@ impl Default for Settings {
             state: String::new(),
             country: String::new(),
             findable: false,
+            push: PushAbout::default(),
         }
     }
 }
@@ -536,14 +561,35 @@ impl Store {
         Ok(())
     }
 
-    /// What they were reminded of: event, what, when.
-    pub async fn reminded(&self, profile: i64) -> Result<Vec<(i64, String, DateTime<Utc>)>> {
-        Ok(
-            sqlx::query_as("SELECT event_id, what, sent_at FROM reminded WHERE profile_id = ?")
-                .bind(profile)
-                .fetch_all(&self.db)
-                .await?,
+    /// What they were reminded of: event, what, when, and whether by a notification.
+    pub async fn reminded(&self, profile: i64) -> Result<Vec<(i64, String, DateTime<Utc>, bool)>> {
+        Ok(sqlx::query_as(
+            "SELECT event_id, what, sent_at, push FROM reminded WHERE profile_id = ?",
         )
+        .bind(profile)
+        .fetch_all(&self.db)
+        .await?)
+    }
+
+    /// A notification said it, so no mail has to.
+    pub async fn remind_by_push(
+        &self,
+        profile: i64,
+        event: i64,
+        what: &str,
+        now: DateTime<Utc>,
+    ) -> Result<()> {
+        sqlx::query(
+            "INSERT INTO reminded (profile_id, event_id, what, sent_at, push)
+             VALUES (?, ?, ?, ?, 1) ON CONFLICT DO NOTHING",
+        )
+        .bind(profile)
+        .bind(event)
+        .bind(what)
+        .bind(now)
+        .execute(&self.db)
+        .await?;
+        Ok(())
     }
 
     pub async fn remind(

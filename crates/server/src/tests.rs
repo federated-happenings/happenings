@@ -35,6 +35,7 @@ mod museums;
 mod mutes;
 mod posters;
 mod profiles;
+mod push;
 mod recipes;
 mod reminders;
 mod series;

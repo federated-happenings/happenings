@@ -1248,6 +1248,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "happenings-output-push"
+version = "0.18.0"
+dependencies = [
+ "base64 0.22.1",
+ "ring",
+ "serde_json",
+ "thiserror 2.0.24",
+]
+
+[[package]]
 name = "happenings-plugin-api"
 version = "0.18.0"
 dependencies = [
@@ -1304,6 +1314,7 @@ dependencies = [
  "happenings-output-activitypub",
  "happenings-output-ical",
  "happenings-output-imip",
+ "happenings-output-push",
  "happenings-plugin-api",
  "happenings-plugin-host",
  "happenings-poster",

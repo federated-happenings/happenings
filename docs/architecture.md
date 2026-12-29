@@ -43,7 +43,9 @@ Whatever runs the same way every week is code. Whatever looks different every ti
 
 Invitations are ordinary iMIP emails (`METHOD:REQUEST`) to your calendar address, so they work with Gmail, Outlook and CalDAV alike. Replies (`REPLY`) arrive at Happenings' mailbox and are read via IMAP. Changes reuse the UID with a higher `SEQUENCE`; cancellations use `METHOD:CANCEL`. Only events above a score threshold become invitations, with a weekly cap; the rest goes to a digest. Accept counts strongly, decline strongly negative, maybe weakly, no answer is no signal.
 
-Besides invitations there are reminders (`reminders.rs`): two weeks before an exhibition somebody wants to see closes, two days before a sale, and when an artist they follow has a new date within reach. The wall and the personal feed show closing exhibitions and sales. One switch turns all of it off, also where no mail is set up. By mail all of it comes as one plain letter a day at most, only to the calendar address and only by day.
+Besides invitations there are reminders (`reminders.rs`): two weeks before an exhibition somebody wants to see closes, two days before a sale, and when an artist they follow has a new date within reach. The wall and the personal feed show closing exhibitions and sales. One switch turns off the wall, the feed and the mail, also where no mail is set up. By mail all of it comes as one plain letter a day at most, only to the calendar address and only by day.
+
+Notifications (`push.rs`, [ADR 0060](adr/0060-notifications.md)) reach phones and computers by Web Push, without mail: sales, events that are cancelled or have a new date, friends who go, and the other reminders for whoever wants them. Each kind has its own switch, and each device agrees by itself. What a notification said is not said again by mail.
 
 ## Data model
 
@@ -72,7 +74,9 @@ Besides invitations there are reminders (`reminders.rs`): two weeks before an ex
 | `taste` | plugin, place (0 is whom they hear most), name, mbid, listens |
 | `feedback` | event_id, answer, channel, answered_at |
 | `mute` | words in titles one person does not want to see, at a venue_id or everywhere |
-| `reminded` | event_id, what (last day, sale, artist), sent_at: what one person was reminded of by mail |
+| `reminded` | event_id, what (last day, sale, artist, friend), sent_at, push: what one person was told by mail or by a notification |
+| `push_device` | profile_id, cookie (digest), endpoint, p256dh, auth, device, failing_since: a browser that shows notifications. Goes with its session |
+| `counted_on` | event_id, start_date, all_day, cancelled: an event as somebody with such a browser last knew it |
 | `purchase` | event_id, bought_at: has a ticket |
 | `seen` | event_id, liked, seen_at: exhibitions |
 | `saw` | event_id, artist_id: whom somebody saw on stage |

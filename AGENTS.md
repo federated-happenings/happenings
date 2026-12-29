@@ -68,6 +68,7 @@ All three must pass before a pull request. CI runs the same.
 | `happenings-output-activitypub` | Venues as accounts in the Fediverse; keeps its own SQLite file |
 | `happenings-output-ical` | iCal feeds |
 | `happenings-output-imip` | Calendar invitations and reply handling |
+| `happenings-output-push` | Web Push: seals and signs notifications, no I/O (ADR 0060) |
 | `happenings-server` | Binary: web UI, scheduler, calendar mail, agents, MCP server and API |
 
 ## Commit messages

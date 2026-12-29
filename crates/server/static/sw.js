@@ -53,6 +53,30 @@ function shared(request){
     return Response.redirect((/https?:/.test(all)?"/orte/neu?":"/neu?")+q,303);
   });
 }
+/* Notifications. The server has sealed them, the browser has opened them (ADR 0060). */
+self.addEventListener("push",function(e){
+  var n={};try{n=e.data.json()}catch(x){}
+  /* Every message has to be shown, or browsers take the permission away. */
+  e.waitUntil(self.registration.showNotification(n.title||"happenings",{body:n.body||"Es gibt etwas Neues.",tag:n.tag||"news",renotify:true,lang:"de",
+    icon:"/static/icons/any-192.png",badge:"/static/icons/mono-512.png",data:{path:n.path||"/"}}));
+});
+self.addEventListener("notificationclick",function(e){
+  e.notification.close();
+  var to=new URL(e.notification.data&&e.notification.data.path||"/",location.origin);
+  if(to.origin!==location.origin)return;
+  e.waitUntil(self.clients.matchAll({type:"window"}).then(function(all){
+    var c=all[0];if(!c)return self.clients.openWindow(to.href);
+    return c.focus().then(function(c){return c.navigate(to.href)}).catch(function(){return self.clients.openWindow(to.href)});
+  }));
+});
+/* The push service gave this browser a new address. */
+self.addEventListener("pushsubscriptionchange",function(e){
+  var old=e.oldSubscription;if(!old)return;
+  e.waitUntil((e.newSubscription?Promise.resolve(e.newSubscription):self.registration.pushManager.subscribe(old.options)).then(function(s){
+    var said=s.toJSON();said.before=old.endpoint;
+    return fetch("/mitteilungen/geraet",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(said)});
+  }));
+});
 self.addEventListener("fetch",function(e){
   var u=new URL(e.request.url);
   if(e.request.method==="POST"&&u.origin===location.origin&&u.pathname==="/neu/geteilt"){e.respondWith(shared(e.request));return}
