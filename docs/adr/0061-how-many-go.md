@@ -23,7 +23,7 @@ It helps to know that others go. So far only friends and circles learn it, by na
 1. at least three go whom they cannot know by name. "Three in all" would not do: whoever knows that Jana goes subtracts her and is left with two.
 2. at least three others are around who are not counted. Where everybody goes, a number is a list of names. Around is who answered anything in the last 90 days, so that forgotten accounts do not help.
 
-Whoever lets somebody see where they go never counts towards the three, whether that person follows them or not. Else one could follow and unfollow to get below the limit.
+Whoever is ready to share with the reader (ADR 0062) never counts towards the three, whether the reader has agreed or not. Else one could agree and end it again to get below the limit.
 
 **Counted once a night.** If the number moved while somebody answers, it would say who it was. Taking back a yes shows the next night, too.
 

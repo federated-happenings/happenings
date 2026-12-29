@@ -48,8 +48,8 @@ impl Store {
     /// where nobody can tell who they are. Whoever switches counting off or keeps an event to
     /// themselves is out at once.
     pub async fn crowds(&self, profile: i64, now: DateTime<Utc>) -> Result<HashMap<i64, i64>> {
-        // `known` let this person see where they go. Whether they look makes no difference: else
-        // following and leaving somebody would get around the limit.
+        // `known` would let this person see where they go. Whether that is mutual makes no
+        // difference: else accepting and ending it would get around the limit.
         let rows: Vec<(i64, i64)> = sqlx::query_as(
             "WITH known AS (
                 SELECT friend_id AS id FROM friend WHERE profile_id = ?1 AND allowed = 1
@@ -57,10 +57,12 @@ impl Store {
                     JOIN circle_member o ON o.circle_id = me.circle_id AND o.shows
                     WHERE me.profile_id = ?1),
              named AS (
-                SELECT friend_id AS id FROM friend WHERE profile_id = ?1 AND wants AND allowed = 1
+                SELECT o.friend_id AS id FROM friend o JOIN friend i
+                    ON i.profile_id = o.friend_id AND i.friend_id = o.profile_id
+                    WHERE o.profile_id = ?1 AND o.allowed = 1 AND i.allowed = 1
                 UNION SELECT o.profile_id FROM circle_member me
                     JOIN circle_member o ON o.circle_id = me.circle_id AND o.shows
-                    WHERE me.profile_id = ?1),
+                    WHERE me.profile_id = ?1 AND me.shows),
              around AS (
                 SELECT DISTINCT profile_id AS id FROM feedback
                 WHERE answered_at >= ?3 AND profile_id != ?1
@@ -197,15 +199,15 @@ mod tests {
         t.s.show_to(jana, me, true).await.unwrap();
         t.go(1..4).await;
         t.night().await;
-        // Jana and two others. Neither following her nor stopping gives that away.
+        // Jana and two others. Neither accepting her nor ending it gives that away.
         for on in [true, false] {
-            t.s.want(me, jana, on).await.unwrap();
+            t.s.show_to(me, jana, on).await.unwrap();
             assert_eq!(t.sees().await, None);
         }
         t.go(4..5).await;
         t.night().await;
         assert_eq!(t.sees().await, Some(4), "not named, so she is one of them");
-        t.s.want(me, jana, true).await.unwrap();
+        t.s.show_to(me, jana, true).await.unwrap();
         assert_eq!(t.sees().await, Some(3), "besides Jana");
     }
 

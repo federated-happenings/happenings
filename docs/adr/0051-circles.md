@@ -1,6 +1,6 @@
 # 51. Circles: private events with a few more eyes
 
-- Status: accepted
+- Status: accepted, changed by [ADR 0062](0062-names-only-both-ways.md): the switch works between those who both use it
 - Date: 2026-12-28
 - Extends: [ADR 0027](0027-events-by-hand.md), [ADR 0050](0050-friends.md)
 

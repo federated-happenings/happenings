@@ -76,12 +76,12 @@ Besides invitations there are reminders (`reminders.rs`): two weeks before an ex
 | `purchase` | event_id, bought_at: has a ticket |
 | `seen` | event_id, liked, seen_at: exhibitions |
 | `saw` | event_id, artist_id: whom somebody saw on stage |
-| `friend` | profile_id looks, friend_id is shown: wants, allowed (ADR 0050) |
+| `friend` | profile_id looks, friend_id is shown: wants, allowed (ADR 0050). Names show only if both rows of a pair are allowed (ADR 0062) |
 | `discreet` | event_id: whatever one person answers there, friends do not see it and it is not counted |
 | `headcount` | who was counted last night for how many go; only sums leave the store (ADR 0061) |
 | `headcount_state` | since when answers count, day of the last count |
 | `circle` | name, profile_id: who looks after it, code of its link (ADR 0051) |
-| `circle_member` | circle_id, profile_id, shows: the others see where this person goes |
+| `circle_member` | circle_id, profile_id, shows: shares where they go with the others who do the same |
 | `peer` | actor_id, kind (friend, instance), trust, muted |
 
 **Genre inheritance:** genres named by the page or the text of an event apply; otherwise those of all its artists that suit this kind of event, otherwise those other dates of its series name. What a venue is known for is counted from its evenings and passed on to nobody ([ADR 0053](adr/0053-what-people-and-places-are-known-for.md)). Genres are worked out when needed, and which genre belongs to which is a list in the code ([ADR 0042](adr/0042-a-small-tree-of-genres.md)).

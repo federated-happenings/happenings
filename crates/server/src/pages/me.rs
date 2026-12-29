@@ -323,13 +323,10 @@ async fn standing(app: &App, person: &Person, key: &str) -> Result<String> {
         "freunde" => {
             let all = app.store.friends(person.profile.id).await?;
             let asks = all.iter().filter(|f| f.asks()).count();
-            let sees = all.iter().filter(|f| f.sees_me()).count();
+            let sees = all.iter().filter(|f| f.together()).count();
             match (asks, sees) {
-                (0, 0) => "Niemand sieht, wohin du gehst".into(),
-                (0, n) => format!(
-                    "{} deine Zusagen",
-                    labels::count(n, "Person sieht", "Personen sehen")
-                ),
+                (0, 0) => "Du teilst deine Zusagen mit niemandem".into(),
+                (0, n) => format!("Geteilt mit {}", labels::persons(&(n as i64))),
                 (n, _) => labels::count(n, "Anfrage", "Anfragen"),
             }
         }

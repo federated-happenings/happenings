@@ -1,5 +1,5 @@
-//! Friends: who sees where somebody goes (ADR 0050). Every person decides for themselves, one
-//! by one, and nothing is shown before that.
+//! Friends: two people who see where the other goes (ADR 0050, 0062). Both decide for
+//! themselves, and nothing is shown before both did.
 
 use super::{html, Page};
 use crate::auth::{self, Me};
@@ -39,9 +39,7 @@ pub async fn show(State(app): State<App>, Me(me): Me) -> Result<Html<String>> {
         .map(|p| (p.id, p.name))
         .collect();
     let (asking, rest): (Vec<_>, Vec<_>) = all.into_iter().partition(Friend::asks);
-    let (refused, friends) = rest
-        .into_iter()
-        .partition(|f| !f.i_want && !f.shows_me && f.i_show != Some(true));
+    let (refused, friends) = rest.into_iter().partition(|f| f.i_show == Some(false));
     let link = format!(
         "{}/freunde/{}",
         app.config.public_url,
@@ -65,7 +63,7 @@ pub async fn show(State(app): State<App>, Me(me): Me) -> Result<Html<String>> {
 #[derive(Deserialize)]
 pub struct ChangeForm {
     id: i64,
-    /// `folgen`, `nicht-folgen`, `zeigen`, `nicht-zeigen`
+    /// `teilen`: ask or accept, `nein`: refuse or end, `zurueck`: take a request back.
     was: String,
 }
 
@@ -84,21 +82,20 @@ pub async fn change(
         }
     }
     match f.was.as_str() {
-        "folgen" => want(&app, &me, f.id).await?,
-        "nicht-folgen" => app.store.want(me.id, f.id, false).await?,
-        "zeigen" => app.store.show_to(me.id, f.id, true).await?,
-        "nicht-zeigen" => app.store.show_to(me.id, f.id, false).await?,
+        "teilen" => befriend(&app, &me, f.id).await?,
+        "nein" => app.store.show_to(me.id, f.id, false).await?,
+        "zurueck" => app.store.take_back(me.id, f.id).await?,
         _ => return Err(AppError::Invalid("Das kenne ich nicht.".into())),
     }
     Ok(Redirect::to("/freunde"))
 }
 
-async fn want(app: &App, me: &Profile, friend: i64) -> Result<()> {
+async fn befriend(app: &App, me: &Profile, friend: i64) -> Result<()> {
     let hour = Duration::from_secs(3600);
     if !app.limits.allow(&format!("friend {}", me.id), 60, hour) {
         return Err(super::join::too_often());
     }
-    Ok(app.store.want(me.id, friend, true).await?)
+    Ok(app.store.befriend(me.id, friend).await?)
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -130,7 +127,6 @@ struct MeetPage {
     page: Page,
     name: String,
     key: String,
-    shows: bool,
 }
 
 /// Somebody opened a friend's link.
@@ -138,7 +134,7 @@ pub async fn meet(State(app): State<App>, Me(me): Me, Path(key): Path<String>) -
     let other = whose(&app, &key).await?;
     let all = app.store.friends(me.id).await?;
     let known = all.iter().find(|f| f.id == other.id);
-    if other.id == me.id || known.is_some_and(|f| f.i_want) {
+    if other.id == me.id || known.is_some_and(|f| f.i_show == Some(true)) {
         return Ok(Redirect::to("/freunde").into_response());
     }
     let person = Person::load(&app, me).await?;
@@ -146,30 +142,14 @@ pub async fn meet(State(app): State<App>, Me(me): Me, Path(key): Path<String>) -
         page: Page::new(other.name.clone(), "", &person).back("/freunde", "Leute und Kreise"),
         name: other.name,
         key,
-        shows: known.is_some_and(|f| f.i_show == Some(true)),
     };
     Ok(html(&page)?.into_response())
 }
 
-#[derive(Debug, Default, Deserialize)]
-#[serde(default)]
-pub struct AskForm {
-    /// The other one may see this person's answers, too.
-    zeigen: Option<String>,
-}
-
-pub async fn ask(
-    State(app): State<App>,
-    Me(me): Me,
-    Path(key): Path<String>,
-    Form(f): Form<AskForm>,
-) -> Result<Redirect> {
+pub async fn ask(State(app): State<App>, Me(me): Me, Path(key): Path<String>) -> Result<Redirect> {
     let other = whose(&app, &key).await?;
     if other.id != me.id {
-        want(&app, &me, other.id).await?;
-        if f.zeigen.is_some() {
-            app.store.show_to(me.id, other.id, true).await?;
-        }
+        befriend(&app, &me, other.id).await?;
     }
     Ok(Redirect::to("/freunde"))
 }
@@ -196,7 +176,7 @@ pub async fn watched(app: &App, me: &Profile, e: &EventRow) -> Result<Option<Wat
         (false, _) => {
             let friends = app.store.friends(me.id).await?.into_iter();
             let circles = app.store.circles(me.id).await?.into_iter();
-            let friends = friends.filter(Friend::sees_me).map(|f| f.name);
+            let friends = friends.filter(Friend::together).map(|f| f.name);
             let circles = circles.filter(|c| c.i_show).map(|c| circle(&c.name));
             friends.chain(circles).collect()
         }
