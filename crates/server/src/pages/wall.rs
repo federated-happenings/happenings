@@ -1,6 +1,7 @@
 //! The wall, the list, discovering one by one, and search.
 
 use super::back::Back;
+use super::series::Strand;
 use super::{html, slug, Page};
 use crate::area::Area;
 use crate::auth::Me;
@@ -20,7 +21,7 @@ use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::Form;
 use chrono::{Datelike, Days, NaiveDate, Utc};
 use happenings_core::genre;
-use happenings_core::{Answer, SchemaType, Stock};
+use happenings_core::{weekend, Answer, SchemaType, Stock};
 use happenings_store::{City, EventRow, Venue};
 use serde::Deserialize;
 use std::collections::HashMap;
@@ -164,18 +165,11 @@ impl Filter {
         if let Some(tag) = self.tag {
             return day == tag;
         }
-        // On Sunday the weekend is still this one.
-        let to_saturday = (5 + 7 - i64::from(today.weekday().num_days_from_monday())) % 7;
-        let saturday = if today.weekday() == chrono::Weekday::Sun {
-            today - Days::new(1)
-        } else {
-            today + Days::new(to_saturday as u64)
-        };
-        let friday = saturday - Days::new(1);
+        let friday = weekend::friday(today);
         match self.wann.as_str() {
             "heute" => day == today,
-            "wochenende" => day >= friday && day <= saturday + Days::new(1),
-            "naechstes" => day >= friday + Days::new(7) && day <= saturday + Days::new(8),
+            "wochenende" => day >= friday && day <= friday + Days::new(2),
+            "naechstes" => day >= friday + Days::new(7) && day <= friday + Days::new(9),
             _ => true,
         }
     }
@@ -457,6 +451,8 @@ struct WallPage {
     /// What plugins make of their answers, for a glance.
     summaries: Vec<Summary>,
     trouble: Vec<(String, String)>,
+    /// For admins: no copy of the database for days.
+    unsaved: bool,
     /// Address and number of the rows not shown.
     more: Option<(String, usize)>,
     empty_house: bool,
@@ -887,6 +883,8 @@ pub async fn wall(
         more,
         running: show.lines(runs.into_iter().take(ROWS)),
         trouble,
+        unsaved: person.profile.role >= happenings_store::Role::Admin
+            && crate::backups::late(&app, now).await?,
         empty_house: world.events.is_empty(),
     };
     Ok(html(&page)?.into_response())
@@ -995,6 +993,7 @@ struct SearchPage {
     page: Page,
     q: String,
     artists: Vec<(i64, String)>,
+    series: Vec<Strand>,
     venues: Vec<Venue>,
     lines: Vec<Line>,
     found: String,
@@ -1087,6 +1086,12 @@ pub async fn search(
     let found = lines.len() + hits.count();
     artists.truncate(ROWS);
     venues.truncate(ROWS);
+    let mut series = match q.is_empty() {
+        true => Vec::new(),
+        false => Strand::all(&app, &show),
+    };
+    series.retain(|s| hit(&[&s.words]));
+    series.truncate(ROWS);
     html(&SearchPage {
         page: Page::new("Suche", "suche", &person),
         found: if found > lines.len() {
@@ -1117,6 +1122,7 @@ pub async fn search(
         },
         q: s.q.trim().to_owned(),
         artists,
+        series,
         venues,
         lines,
     })

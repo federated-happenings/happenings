@@ -105,6 +105,15 @@ pub async fn enter(
     Ok((cookie, Redirect::to("/")).into_response())
 }
 
+/// Another way in outlives this device, so an admin has to have signed in just now. Whoever has
+/// none yet cannot do that.
+pub async fn may_add_way_in(app: &App, p: &happenings_store::Profile, key: &Key) -> Result<()> {
+    if p.role == happenings_store::Role::Admin && has_way_in(app, p).await? {
+        auth::fresh(app, key).await?;
+    }
+    Ok(())
+}
+
 // Something to tell, with one thing to do next.
 
 #[derive(Template)]
@@ -297,7 +306,7 @@ pub async fn use_ticket(
             )?;
             // This device came in by the link that has just ended.
             if linked.is_some_and(|p| p.id == id) {
-                let cookie = auth::sign_in(&app, id, &headers).await?;
+                let cookie = auth::exchange(&app, id, &headers).await?;
                 return Ok((cookie, said).into_response());
             }
             return Ok(said);
@@ -447,6 +456,8 @@ struct AboutPage {
     model: bool,
     shares: bool,
     geocoder: String,
+    /// Where encrypted copies of the database go.
+    cloud: Option<String>,
 }
 
 pub async fn about(State(app): State<App>) -> Result<Html<String>> {
@@ -462,5 +473,6 @@ pub async fn about(State(app): State<App>) -> Result<Html<String>> {
             .ok()
             .and_then(|u| u.host_str().map(str::to_owned))
             .unwrap_or_default(),
+        cloud: crate::elsewhere::status(&app).await?.cloud.map(|c| c.host),
     })
 }

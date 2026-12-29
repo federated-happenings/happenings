@@ -15,6 +15,7 @@ use std::sync::{Arc, Mutex};
 use tower::ServiceExt;
 
 mod asking;
+mod backup;
 mod budget;
 mod circles;
 mod cities;
@@ -23,22 +24,27 @@ mod doubles;
 mod entry;
 mod festivals;
 mod friends;
+mod genres;
 mod hints;
 mod houses;
+mod kin;
 mod learning;
 mod links;
 mod listens;
+mod many;
 mod museums;
 mod mutes;
 mod posters;
 mod profiles;
 mod recipes;
 mod reminders;
+mod series;
 mod similar;
 mod sources;
 mod tickets;
 mod tips;
 mod wall;
+mod weekend;
 mod whereabouts;
 
 async fn app(change: impl FnOnce(&mut Config)) -> App {
@@ -2316,8 +2322,10 @@ async fn every_event_is_a_job_and_its_page_is_read_once() {
     assert_eq!((at_once, asked), (1, 2));
     let events = app.store.upcoming(Utc::now()).await.unwrap();
     let lotte = open(&app, &format!("/event/{}", events[0].id)).await.body;
-    assert!(lotte.contains("leise Lieder über laute Städte.") && lotte.contains("Indie-Folk"));
-    assert!(!lotte.contains("Schlager"), "not on the page");
+    assert!(
+        lotte.contains("leise Lieder über laute Städte.") && lotte.contains("<li>Indie-Folk</li>")
+    );
+    assert!(!lotte.contains("<li>Schlager"), "not on the page");
     assert!(lotte.contains("Eventseite, Sprachmodell (test-8b)"));
     assert!(
         events[0].description.is_none(),
@@ -2668,20 +2676,20 @@ async fn artists_are_looked_up_once_and_never_guessed() {
     assert_eq!(state(lotte_id).await, "done");
     let page = open(&app, &format!("/kuenstler/{lotte_id}")).await.body;
     assert!(
-        page.contains("folk")
+        page.contains("Folk")
             && page.contains(">Instagram<")
             && page.contains("https://lotte.example/")
     );
     assert!(!page.contains("discogs") && page.contains("CC BY-NC-SA"));
     let page = open(&app, &format!("/event/{lotte}")).await.body;
-    assert!(page.contains("folk") && page.contains("Genre von Lotte Fluss"));
+    assert!(page.contains("Folk") && page.contains("Genre von Lotte Fluss"));
 
     // Of two bands one plays the genre on the page.
     read_page(&app, nebel, "Techno", "").await;
     name_all(&app).await;
     let page = open(&app, &format!("/kuenstler/{nebel_id}")).await.body;
     assert!(
-        page.contains("techno") && page.contains("am Genre"),
+        page.contains("Techno") && page.contains("am Genre"),
         "{page}"
     );
 
@@ -2741,7 +2749,7 @@ async fn a_person_says_who_it_is_and_followers_hear_of_it() {
     let there = events[0].artists[0].id;
     let page = open(&other, &format!("/kuenstler/{there}")).await.body;
     assert!(
-        page.contains("shoegaze") && page.contains("andere Instanz"),
+        page.contains("Shoegaze") && page.contains("andere Instanz"),
         "{page}"
     );
 }

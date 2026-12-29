@@ -53,6 +53,14 @@ const ART: Words = &[
     ("Gemälde", "Malerei"),
     ("Aquarell", "Aquarell"),
     ("Fotografie", "Fotografie"),
+    ("Street Photography", "Street Photography"),
+    ("Streetfotografie", "Street Photography"),
+    ("Straßenfotografie", "Street Photography"),
+    ("Dokumentarfotografie", "Dokumentarfotografie"),
+    ("Porträtfotografie", "Porträtfotografie"),
+    ("Landschaftsfotografie", "Landschaftsfotografie"),
+    ("Architekturfotografie", "Architekturfotografie"),
+    ("Modefotografie", "Modefotografie"),
     ("Photographie", "Fotografie"),
     ("Skulptur", "Skulptur"),
     ("Bildhauer", "Skulptur"),
@@ -62,6 +70,12 @@ const ART: Words = &[
     ("Lithografie", "Lithografie"),
     ("Collage", "Collage"),
     ("Installation", "Installation"),
+    ("Medieninstallation", "Medieninstallation"),
+    ("Videoinstallation", "Videokunst"),
+    ("Lichtinstallation", "Lichtkunst"),
+    ("Lichtkunst", "Lichtkunst"),
+    ("Klanginstallation", "Klangkunst"),
+    ("Klangkunst", "Klangkunst"),
     ("Videokunst", "Videokunst"),
     ("Medienkunst", "Medienkunst"),
     ("Performance", "Performance"),
@@ -71,6 +85,26 @@ const ART: Words = &[
     ("Street Art", "Street-Art"),
     ("Pop-Art", "Pop-Art"),
     ("Pop Art", "Pop-Art"),
+    ("Radierung", "Radierung"),
+    ("Barockmalerei", "Barockkunst"),
+    ("Jugendstil", "Jugendstil"),
+    ("Kubist", "Kubismus"),
+    ("Kubismus", "Kubismus"),
+    ("Dadaist", "Dada"),
+    ("Dadaismus", "Dada"),
+    ("Neue Sachlichkeit", "Neue Sachlichkeit"),
+    ("Neuen Sachlichkeit", "Neue Sachlichkeit"),
+    ("Klassische Moderne", "Klassische Moderne"),
+    ("Klassischen Moderne", "Klassische Moderne"),
+    ("Zeitgenössische Kunst", "Zeitgenössische Kunst"),
+    ("Zeitgenössischer Kunst", "Zeitgenössische Kunst"),
+    ("Gegenwartskunst", "Zeitgenössische Kunst"),
+    ("Abstrakte Kunst", "Abstrakte Kunst"),
+    ("Abstrakte Malerei", "Abstrakte Kunst"),
+    ("Op-Art", "Op-Art"),
+    ("Minimal Art", "Minimal Art"),
+    ("Fluxus", "Fluxus"),
+    ("Land Art", "Land Art"),
     ("Expressionist", "Expressionismus"),
     ("Expressionismus", "Expressionismus"),
     ("Impressionist", "Impressionismus"),
@@ -163,6 +197,14 @@ mod tests {
             ["Expressionismus", "Malerei", "Fotografie"]
         );
         assert!(art("Stadt aus Licht. Eine Romanze in Jazz").is_empty());
+        assert_eq!(
+            art("Impressionisten, eine Medieninstallation und Street Photography"),
+            [
+                "Impressionismus",
+                "Medieninstallation",
+                "Street Photography"
+            ]
+        );
         let music = |t| printed(SchemaType::MusicEvent, t);
         assert_eq!(music("Jazzclub: Post-Punk aus Köln"), ["Jazz", "Post-Punk"]);
         assert!(music("Im Punkt an der Hausecke, mit Rock und Hemd").is_empty());

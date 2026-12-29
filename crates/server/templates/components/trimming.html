@@ -1,0 +1,6 @@
+<details class="under trim" id="genres"><summary>Genre falsch?</summary><form method="post" action="{{ action }}">
+{% if !genres.is_empty() %}<p class="p">Tippe an, was nicht passt.</p><div class="flex">{% for g in genres %}<button class="hp-btn" name="weg" value="{{ g }}" aria-label="{{ g }} passt nicht">{{ g }} <span aria-hidden="true">×</span></button>{% endfor %}</div>{% endif %}
+</form><form class="flex" method="post" action="{{ action }}"><label class="hp-field"><span class="hp-sr">Genre</span><input name="dazu" list="genre-names" maxlength="40" autocomplete="off" placeholder="Anderes Genre" required></label><button class="hp-btn">Dazu</button><datalist id="genre-names">{% for n in self.names() %}<option value="{{ n }}">{% endfor %}</datalist></form>
+{% if !of.is_empty() %}<p class="hint">Hier geht es nur um dieses Event. Das Genre kommt von {% for (id, name) in of %}{% if !loop.first %}, {% endif %}<a href="/kuenstler/{{ id }}#genres">{{ name }}</a>{% endfor %}. Dort geändert, gilt es überall.</p>{% endif %}
+{% if by_hand %}<form method="post" action="{{ action }}"><p class="hint">Von Hand gewählt, das gilt vor allem anderen.</p><button class="hp-btn" name="zurueck" value="1">Zurücksetzen</button></form>{% endif %}
+</details>

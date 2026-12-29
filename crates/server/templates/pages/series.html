@@ -1,8 +1,12 @@
 {% extends "layout.html" %}
 {% import "components/macros.html" as ui %}
+{% macro strands(list) %}<div class="signs">{% for r in list %}<article class="sign{% if r.s.follows %} mine{% endif %}" data-face="{{ r.face }}" style="{{ r.style }}"><div>{{ r.motif|safe }}<h3 style="--word:{{ r.word }}"><a class="whole" href="/ort/{{ r.s.path }}">{{ r.s.words }}</a></h3>{% if !r.s.next.is_empty() %}<p>{{ r.s.next }}</p>{% endif %}<small>{{ r.s.venue }}</small>{% call ui::heart("ort", r.s.path, r.s.follows, r.s.words) %}</div></article>{% endfor %}</div>{% endmacro %}
 {% block main %}
 <div class="scene"><h1 class="m">Reihen</h1>
 {% if curator %}<nav class="tools start" aria-label="Hinzufügen">{% call ui::tool("/orte/neu", "neu", "Link hinzufügen") %}</nav>{% endif %}
-<p class="p" style="margin:12px 0 16px">Reihen, Podcasts und Veranstalter*innen haben keinen festen Ort. Folgst du ihnen, siehst du ihre Events, wo immer sie sind.</p>
-{% if rows.is_empty() %}<p class="lead">Noch keine.</p>{% else %}<div class="signs">{% for r in rows %}{% call ui::sign(r) %}{% endfor %}</div>{% endif %}</div>
+<p class="p" style="margin:12px 0 16px">Was immer wiederkommt. Folgst du einer Reihe, siehst du ihre Termine, ohne dem ganzen Ort zu folgen.</p>
+{% if !followed.is_empty() %}<h2>Du folgst {{ followed.len() }}</h2>{% call strands(followed) %}{% endif %}
+{% if !soon.is_empty() %}<h2>Bald in deiner Nähe</h2>{% call strands(soon) %}{% endif %}
+{% if !rows.is_empty() %}<h2>An wechselnden Orten</h2><p class="p" style="margin-bottom:12px">Podcasts und Veranstalter*innen ohne festen Ort.</p><div class="signs">{% for r in rows %}{% call ui::sign(r) %}{% endfor %}</div>{% endif %}
+{% if followed.is_empty() && soon.is_empty() && rows.is_empty() %}<p class="lead">Noch keine. Sobald ein Ort dreimal etwas mit demselben Namen ankündigt, steht es hier.</p>{% endif %}</div>
 {% endblock %}

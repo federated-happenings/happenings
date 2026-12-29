@@ -35,6 +35,8 @@ pub struct Portrait {
     /// How the search goes, or why it found nothing.
     pub state: String,
     pub running: bool,
+    /// Nobody has asked, but it is their turn soon.
+    pub soon: bool,
 }
 
 pub async fn portrait(app: &App, id: i64) -> Result<Portrait> {
@@ -78,6 +80,7 @@ pub async fn portrait(app: &App, id: i64) -> Result<Portrait> {
         done: p.state == "done",
         open: p.state == "open",
         running: p.asked && p.next_at <= now,
+        soon: p.state == "waiting" && !p.asked && p.note.is_empty() && app.model().is_some(),
         about: p.about,
         state,
     })

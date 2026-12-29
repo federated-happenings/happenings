@@ -1,41 +1,30 @@
 //! "Szene": whom one can follow, and the links it all comes from. The places are in `venues`.
 
-use super::venues::{state, Row};
+use super::venues::state;
 use super::{html, Page};
 use crate::auth::{Curator, Me};
 use crate::error::Result;
-use crate::present::{Person, Presenter, World};
+use crate::present::{Person, World};
 use crate::{labels, App};
 use askama::Template;
 use axum::extract::State;
 use axum::response::Html;
 use happenings_store::Role;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 /// Artists with a date whom the person does not follow, at most.
 const SOON: usize = 40;
 
 /// Venues, artists and series there are, and for curators links and suggestions.
 pub async fn counts(app: &App, person: &Person) -> Result<HashMap<&'static str, usize>> {
-    let channels = app.store.channels().await?;
-    let roams = |id: &str| channels.iter().any(|c| c.venue_id == id && c.rules.roams);
-    let venues = app.store.venues().await?;
-    let mine = |v: &&happenings_store::Venue| {
-        v.profile_id.is_none() || v.profile_id == Some(person.profile.id)
-    };
-    // A museum counts as its houses.
-    let wholes: HashSet<&String> = venues.iter().filter_map(|v| v.part_of.as_ref()).collect();
-    let series = venues.iter().filter(|v| roams(&v.id)).count();
-    let all = venues.iter().filter(mine);
-    let places = all.filter(|v| !wholes.contains(&v.id) && !roams(&v.id));
+    let (places, series, own) = app.store.how_many().await?;
     let mut out = HashMap::from([
-        ("orte", places.count()),
+        ("orte", places as usize),
         ("kuenstler", person.follows.artists.len()),
-        ("reihen", series),
+        ("reihen", series as usize + person.follows.series.len()),
     ]);
     if person.profile.role >= Role::Curator {
-        let own = channels.iter().filter(|c| c.is_own()).count();
-        out.insert("links", own + app.store.touring().await?.len());
+        out.insert("links", own as usize + app.store.touring().await?.len());
         out.insert("vorschlaege", app.store.suggestions(None).await?.len());
     }
     Ok(out)
@@ -101,42 +90,6 @@ pub async fn artists(State(app): State<App>, Me(me): Me) -> Result<Html<String>>
         page: Page::scene(&app, "Künstler*innen", "kuenstler", &person).await?,
         followed: followed.collect(),
         soon,
-    })
-}
-
-#[derive(Template)]
-#[template(path = "pages/series.html")]
-struct SeriesPage {
-    page: Page,
-    rows: Vec<Row>,
-    curator: bool,
-}
-
-pub async fn series(State(app): State<App>, Me(me): Me) -> Result<Html<String>> {
-    let world = World::load(&app, Some(me.id)).await?;
-    let person = Person::load(&app, me).await?;
-    let channels = app.store.channels().await?;
-    let show = Presenter {
-        world: &world,
-        person: &person,
-        tz: app.config.tz,
-        host: None,
-    };
-    let roams = |id: &str| channels.iter().any(|c| c.venue_id == id && c.rules.roams);
-    let mut rows: Vec<Row> = world
-        .venues
-        .values()
-        .filter(|v| roams(&v.id))
-        .map(|v| Row::of(&app, &show, &channels, v))
-        .collect();
-    rows.sort_by(|a, b| {
-        let key = |r: &Row| (!r.follows, r.venue.name.to_lowercase());
-        key(a).cmp(&key(b))
-    });
-    html(&SeriesPage {
-        page: Page::scene(&app, "Reihen", "reihen", &person).await?,
-        rows,
-        curator: person.profile.role >= Role::Curator,
     })
 }
 

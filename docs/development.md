@@ -29,6 +29,9 @@ crates/server/src
   publish.rs           what we say, and telling an index
   share.rs             which link is handed on
   style.rs             a website's colours, typeface and logo
+  looks.rs             fetches them once for venues nobody reads (ADR 0052)
+  backups.rs           daily copies of the database on another disk (ADR 0058)
+  elsewhere.rs         encrypted copies for a cloud, another computer or a download (ADR 0058)
   schedule.rs          when to read, and what happens with what was found
   musicbrainz.rs       who an artist is, for genres and links (ADR 0026)
   profile.rs           who an artist is, from pages on the web (ADR 0034)
@@ -42,6 +45,8 @@ crates/server/src
   picture.rs           photos and pictures of programmes, made small and turned into text (ADR 0028)
   whereabouts.rs       address, region and country of venues, their ids and hours on the map
   opening.rs           when a museum is open, in words
+  pages/weekend.rs     a plan around what is settled; its rules are in core/src/weekend.rs (ADR 0056)
+  pages/kin.rs         artists like another one who play soon; its rules are in core/src/kin.rs (ADR 0057)
   tests/               one file per topic, for what goes the whole way
   labels.rs            German words, pictograms, dates
 crates/server/templates

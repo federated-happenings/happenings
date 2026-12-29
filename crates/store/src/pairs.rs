@@ -262,6 +262,7 @@ impl Store {
             "UPDATE OR IGNORE seen SET event_id = ?1 WHERE event_id = ?2",
             "UPDATE OR IGNORE saw SET event_id = ?1 WHERE event_id = ?2",
             "UPDATE OR IGNORE event_look SET event_id = ?1 WHERE event_id = ?2",
+            "UPDATE OR IGNORE event_genres SET event_id = ?1 WHERE event_id = ?2",
             "UPDATE dedupe_decision SET event_id = ?1 WHERE event_id = ?2",
             "INSERT OR IGNORE INTO pair (a, b, state, reason, note, decided_by, tries, next_at)
                 SELECT min(?1, other), max(?1, other), state, reason, note, decided_by, tries, next_at

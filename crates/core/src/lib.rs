@@ -12,6 +12,7 @@ pub mod genre;
 pub mod geo;
 pub mod hours;
 pub mod houses;
+pub mod kin;
 pub mod learning;
 pub mod look;
 pub mod matching;
@@ -20,5 +21,6 @@ pub mod motif;
 pub mod repeats;
 pub mod scoring;
 pub mod similar;
+pub mod weekend;
 
 pub use model::*;

@@ -1,0 +1,15 @@
+# Together with docker-compose.yml or docker-compose.release.yml: a folder on another disk for
+# daily copies of the database. Switch them on in the app, see docs/deployment.md.
+#   HAPPENINGS_BACKUP=/mnt/backup/happenings   in .env
+
+services:
+  happenings:
+    environment:
+      HAPPENINGS_BACKUP_DIR: /backup
+    volumes:
+      - type: bind
+        source: ${HAPPENINGS_BACKUP:?folder on the other disk}
+        target: /backup
+        bind:
+          # Without the disk the container starts all the same, and the app says what is missing.
+          create_host_path: true

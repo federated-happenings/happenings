@@ -108,3 +108,19 @@ async fn confirming_an_address_keeps_an_old_device_signed_in() {
     assert!(old.post("/mail/brief", "").await.body.contains("bestätigt"));
     assert_eq!(old.open("/konto").await.status, StatusCode::OK);
 }
+
+#[tokio::test]
+async fn a_session_for_an_old_cookie_is_not_a_fresh_one() {
+    let app = app(|c| c.admin_token = Some(LONG.into())).await;
+    let mut me = Browser::new(&app);
+    me.post("/login", &format!("token={LONG}")).await;
+    let owner = app.store.owner().await.unwrap().unwrap();
+    let start = format!("/app/{}", crate::auth::app_key(&owner.secret));
+    let mut old = Browser::new(&app);
+    assert_eq!(old.open(&start).await.location, "/");
+    assert_eq!(old.open("/konto").await.status, StatusCode::OK);
+    let refused = old.post("/sicherung/schluessel", "").await;
+    assert!(!refused.body.contains("AGE-SECRET"));
+    let given = me.post("/sicherung/schluessel", "").await;
+    assert!(given.body.contains("AGE-SECRET"));
+}

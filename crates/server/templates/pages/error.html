@@ -1,5 +1,5 @@
 {% extends "layout.html" %}
 {% block main %}
 <h1 class="m">{{ title }}</h1><p class="lead" style="margin-bottom:16px">{{ text }}</p>
-<div class="flex"><a class="hp-btn" data-main href="/">Zur Wand</a><a class="hp-btn" href="/" data-back>Zurück</a></div>
+<div class="flex">{% if login %}<a class="hp-btn" data-main href="/login">Neu anmelden</a>{% else %}<a class="hp-btn" data-main href="/">Zur Wand</a>{% endif %}<a class="hp-btn" href="/" data-back>Zurück</a></div>
 {% endblock %}

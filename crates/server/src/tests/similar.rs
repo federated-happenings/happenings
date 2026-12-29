@@ -239,3 +239,46 @@ async fn while_the_model_is_away_the_last_comparison_counts() {
     compared(&app).await.unwrap();
     assert!(score(&app, "Neu Rad").await > 4.0);
 }
+
+#[tokio::test]
+async fn venues_with_a_similar_programme_are_suggested() {
+    let url = small_model(Arc::new(Mutex::new(Seen::default()))).await;
+    let app = app(|c| {
+        c.embedding_url = Some(url);
+        c.embedding_model = Some("klein".into());
+    })
+    .await;
+    started(&app).await;
+    // Two venues for each theme, under titles that have nothing in common.
+    for (n, theme) in THEMES.iter().enumerate() {
+        for side in ["a", "b"] {
+            let venue = happenings_store::Venue {
+                id: format!("{side}-{n}"),
+                name: format!("Haus {side}{n}"),
+                ..Default::default()
+            };
+            app.store.save_venue(&venue).await.unwrap();
+            let url = "https://haus.example";
+            let c = app.store.add_channel(&venue.id, url, "web", 72);
+            let c = c.await.unwrap();
+            for day in 1..5 {
+                let title = format!("Abend {side}{n}{day}");
+                let mut e = EventCandidate::new(title, Utc::now() + Duration::days(day));
+                e.description = Some(format!("{theme}, zum {day}. Mal"));
+                app.store.observe(c, &venue.id, &e).await.unwrap();
+            }
+        }
+    }
+    post(&app, "/ort/a-3/folgen", "on=1").await;
+    let words = "Das Programm ähnelt dem von Haus a3.";
+    assert!(!open(&app, "/orte").await.body.contains(words));
+    compared(&app).await.unwrap();
+    let page = open(&app, "/orte").await.body;
+    assert_eq!(page.matches(words).count(), 1, "{page}");
+    let (before, _) = page.split_once(words).unwrap();
+    assert!(before
+        .rsplit("<article")
+        .next()
+        .unwrap()
+        .contains("/ort/b-3"));
+}

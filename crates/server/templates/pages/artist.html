@@ -5,10 +5,13 @@
 <div class="tools">{% call ui::follow("kuenstler", id, follows) %}{% if let Some(u) = url %}<a href="{{ u }}" rel="noopener noreferrer">{% call ui::icon(crate::labels::sign("website")) %}Website</a>{% endif %}<a href="#abo">{% call ui::icon(crate::labels::sign("kalender")) %}Abonnieren</a>{% if curator && !portrait.done && !portrait.open && !portrait.running %}<form method="post" action="/kuenstler/{{ id }}/recherche"><button data-wait="Moment">{% call ui::icon(crate::labels::sign("suche")) %}Im Netz suchen</button></form>{% endif %}</div>
 {% if !links.is_empty() || !entry.links.is_empty() %}<p class="links">{% for (u, name) in links %}<a href="{{ u }}" rel="noopener noreferrer">{{ name }}</a> {% endfor %}{% for (u, name) in entry.links %}<a href="{{ u }}" rel="noopener noreferrer">{{ name }}</a> {% endfor %}</p>{% endif %}
 {% include "components/portrait.html" %}
+{% if by_evenings %}<p class="hint" style="margin-top:8px">Genres nach den Events hier, auf deren Programm {{ name }} steht.</p>{% endif %}
+{% if let Some(g) = trimming %}{{ g }}{% endif %}
 {% if !follows %}<p class="p" style="margin-top:12px">Wenn du folgst, hängen auch Termine bis 40 km Entfernung an deiner Wand.</p>{% endif %}
 <h2>Termine</h2>
 {% if tickets.is_empty() %}<p class="p">Gerade nichts angekündigt.</p>{% else %}{% call ui::wall(tickets) %}{% endif %}
 {% if !rest.is_empty() %}<div style="height:16px"></div>{% call ui::lines(rest) %}{% endif %}
+{% if !kin.is_empty() %}<h2 id="aehnlich">Ähnlich und bald in deiner Nähe</h2><div class="bill kin">{% for k in kin %}<div><div><a href="/kuenstler/{{ k.id }}"><b>{{ k.name }}</b></a><small>{{ k.why }}</small><small><a href="/event/{{ k.event }}">{% call ui::icon(crate::labels::sign("kalender")) %}{{ k.when }}</a></small></div>{% call ui::heart("kuenstler", k.id, k.follows, k.name) %}</div>{% endfor %}</div>{% endif %}
 {% if !elsewhere.dates.is_empty() %}<div class="narrow"><h2>Anderswo</h2><div class="tight">{% for (day, place) in elsewhere.dates %}<div class="row"><div><b>{{ place }}</b><small>{{ day }}</small></div></div>{% endfor %}</div></div>{% endif %}
 <div class="narrow"><h2 id="abo">Im Kalender abonnieren</h2>{% call ui::copy("Kalender-Feed", feed) %}
 {% if let Some(u) = entry.href %}<p class="hint" style="margin-top:16px">Genres und Links von <a href="{{ u }}" rel="noopener noreferrer">MusicBrainz</a>, Genres unter CC BY-NC-SA 3.0.</p>{% endif %}

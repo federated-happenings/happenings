@@ -182,7 +182,6 @@ pub async fn who(
 /// What MusicBrainz says about an artist, for their page.
 #[derive(Default)]
 pub struct Entry {
-    pub genres: String,
     /// (address, name)
     pub links: Vec<(String, String)>,
     /// The entry itself, once it is clear which one.
@@ -203,7 +202,6 @@ pub async fn entry(app: &App, id: i64, own_links: &str) -> Result<Entry> {
     let own: Vec<String> = own_links.lines().map(link_name).collect();
     let links = m.links.lines().map(|l| (l.to_owned(), link_name(l)));
     Ok(Entry {
-        genres: m.genres.lines().collect::<Vec<_>>().join(", "),
         links: links.filter(|(_, name)| !own.contains(name)).collect(),
         why: match m.how.as_str() {
             "link" => "Erkannt an einem Link auf der Eventseite oder im Profil.",

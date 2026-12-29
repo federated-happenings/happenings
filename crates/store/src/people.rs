@@ -2,6 +2,7 @@
 
 use crate::{DbType, EventRow, Result, Store};
 use chrono::{DateTime, NaiveDate, Utc};
+use happenings_core::choice::plain;
 use happenings_core::repeats::names;
 use happenings_core::scoring::Weights;
 use happenings_core::Answer;
@@ -193,6 +194,21 @@ impl From<ProfileRow> for Profile {
 pub struct Follows {
     pub venues: HashSet<String>,
     pub artists: HashSet<i64>,
+    pub series: Vec<FollowedSeries>,
+}
+
+/// What titles of one venue or organiser share (`core/src/repeats.rs`), followed by one person.
+#[derive(Debug, Clone, FromRow)]
+pub struct FollowedSeries {
+    pub id: i64,
+    pub venue_id: String,
+    pub words: String,
+}
+
+impl FollowedSeries {
+    pub fn has(&self, e: &EventRow) -> bool {
+        e.belongs_to(&self.venue_id) && names(&e.title, &self.words)
+    }
 }
 
 #[derive(Debug, Clone, FromRow)]
@@ -335,7 +351,50 @@ impl Store {
                 _ => {}
             }
         }
+        f.series = sqlx::query_as(
+            "SELECT id, venue_id, words FROM follow_series WHERE profile_id = ? ORDER BY plain",
+        )
+        .bind(profile)
+        .fetch_all(&self.db)
+        .await?;
         Ok(f)
+    }
+
+    /// Following and hiding the same words at one venue exclude each other: the last word counts.
+    pub async fn follow_series(
+        &self,
+        profile: i64,
+        venue: &str,
+        words: &str,
+        on: bool,
+    ) -> Result<()> {
+        if !on {
+            sqlx::query(
+                "DELETE FROM follow_series WHERE profile_id = ? AND venue_id = ? AND plain = ?",
+            )
+            .bind(profile)
+            .bind(venue)
+            .bind(plain(words))
+            .execute(&self.db)
+            .await?;
+            return Ok(());
+        }
+        sqlx::query(
+            "INSERT INTO follow_series (profile_id, venue_id, words, plain) VALUES (?, ?, ?, ?)
+             ON CONFLICT DO NOTHING",
+        )
+        .bind(profile)
+        .bind(venue)
+        .bind(words)
+        .bind(plain(words))
+        .execute(&self.db)
+        .await?;
+        for m in self.mutes(profile).await? {
+            if m.venue_id.as_deref() == Some(venue) && plain(&m.words) == plain(words) {
+                self.unmute(profile, m.id).await?;
+            }
+        }
+        Ok(())
     }
 
     pub async fn set_follow(&self, profile: i64, kind: &str, id: &str, on: bool) -> Result<()> {
@@ -375,6 +434,9 @@ impl Store {
         .bind(Utc::now())
         .execute(&self.db)
         .await?;
+        if let Some(venue) = venue {
+            self.follow_series(profile, venue, words, false).await?;
+        }
         Ok(())
     }
 

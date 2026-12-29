@@ -3,7 +3,7 @@
 //! Looks for a postcode with a city behind it and a street with a number before it, the way
 //! addresses are printed in Germany, Austria and Switzerland.
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Address {
     /// Street and number.
     pub street: String,

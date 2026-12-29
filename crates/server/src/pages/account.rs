@@ -14,6 +14,7 @@ use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::{Form, Json};
 use base64::prelude::{Engine, BASE64_URL_SAFE_NO_PAD as B64};
+use happenings_core::choice::plain;
 use happenings_core::Answer;
 use happenings_store::{City, Settings, Taken, Venue};
 use serde::{Deserialize, Serialize};
@@ -132,8 +133,10 @@ pub struct EmailForm {
 pub async fn email(
     State(app): State<App>,
     Me(me): Me,
+    key: Key,
     Form(f): Form<EmailForm>,
 ) -> Result<Redirect> {
+    join::may_add_way_in(&app, &me, &key).await?;
     if app.mailer.is_none() {
         return Err(AppError::NotFound);
     }
@@ -209,10 +212,16 @@ pub async fn ask_new(State(app): State<App>, Me(me): Me) -> Result<Json<serde_js
 pub async fn add_passkey(
     State(app): State<App>,
     Me(me): Me,
-    Key(key): Key,
+    key: Key,
     headers: HeaderMap,
     Json(said): Json<Said>,
 ) -> Result<Response> {
+    match join::may_add_way_in(&app, &me, &key).await {
+        Err(AppError::SignInAgain) => {
+            return Ok(no("Melde dich kurz ab und wieder an, dann geht es."))
+        }
+        other => other?,
+    }
     let at = place(&app)?;
     if app.store.passkeys(me.id).await?.len() >= MAX_PASSKEYS {
         return Ok(no(
@@ -233,8 +242,8 @@ pub async fn add_passkey(
     }
     let next = Json(json!({"to": "/konto?gespeichert=1#anmelden"}));
     // This device came in by a personal link, and that has just ended.
-    if key == me.secret {
-        let cookie = auth::sign_in(&app, me.id, &headers).await?;
+    if key.0 == me.secret {
+        let cookie = auth::exchange(&app, me.id, &headers).await?;
         return Ok((cookie, next).into_response());
     }
     Ok(next.into_response())
@@ -320,11 +329,14 @@ struct Luggage {
     answers: Vec<Taken>,
     weights: HashMap<String, f64>,
     #[serde(default)]
-    hidden: Vec<TakenMute>,
+    hidden: Vec<TakenWords>,
+    #[serde(default)]
+    series: Vec<TakenWords>,
 }
 
 #[derive(Serialize, Deserialize)]
-struct TakenMute {
+/// Something hidden, or a series they follow.
+struct TakenWords {
     words: String,
     /// `None`: everywhere.
     venue: Option<TakenVenue>,
@@ -359,15 +371,19 @@ pub async fn export(State(app): State<App>, Me(me): Me) -> Result<Response> {
     }
     artists.sort();
     let venues = app.store.venues_for(Some(me.id)).await?;
-    let hidden = app.store.mutes(me.id).await?.into_iter().map(|m| {
-        let at = |id| venues.iter().find(|v| v.id == id).map(TakenVenue::from);
-        TakenMute {
-            venue: m.venue_id.and_then(at),
-            words: m.words,
-        }
+    let at = |id: String| venues.iter().find(|v| v.id == id).map(TakenVenue::from);
+    let hidden = app.store.mutes(me.id).await?.into_iter();
+    let hidden = hidden.map(|m| TakenWords {
+        venue: m.venue_id.and_then(at),
+        words: m.words,
+    });
+    let series = follows.series.iter().map(|s| TakenWords {
+        venue: at(s.venue_id.clone()),
+        words: s.words.clone(),
     });
     let luggage = Luggage {
         hidden: hidden.collect(),
+        series: series.collect(),
         format: FORMAT.into(),
         version: 1,
         venues: venues
@@ -513,9 +529,16 @@ pub async fn import(
             app.store.mute(me.id, at, m.words.trim()).await?;
         }
     }
+    for s in l.series.iter().take(500) {
+        let venue = s.venue.as_ref().and_then(|t| same_venue(&known, t));
+        let words = s.words.trim();
+        if let (Some(v), 3..=120) = (venue, plain(words).chars().count()) {
+            app.store.follow_series(me.id, &v.id, words, true).await?;
+        }
+    }
     for (key, value) in l.weights.into_iter().take(500) {
-        // The numbers of people are others here.
-        if key.starts_with("friend:") {
+        // The numbers of people and series are others here.
+        if key.starts_with("friend:") || key.starts_with("series:") {
             continue;
         }
         if key.len() <= 80 && [0.0, 1.0, 2.0].contains(&value) {

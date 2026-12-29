@@ -2,18 +2,20 @@
 //!
 //! `happenings` starts the server. `happenings venue test <address>` reads an address once and
 //! prints what it finds without saving. `happenings index` is an index
-//! node. `happenings health` is the container's health check.
+//! node. `happenings backup` writes a copy of the database to its output. `happenings health` is the container's health check.
 
 mod agent;
 mod area;
 mod assets;
 mod auth;
+mod backups;
 mod community;
 mod config;
 mod demo;
 mod desk;
 mod door;
 mod doubles;
+mod elsewhere;
 mod error;
 mod genres;
 mod geocode;
@@ -22,6 +24,7 @@ mod invites;
 mod labels;
 mod lend;
 mod listens;
+mod looks;
 mod musicbrainz;
 mod network;
 mod opening;
@@ -42,6 +45,7 @@ mod research;
 mod schedule;
 mod scout;
 mod search;
+mod series;
 mod share;
 mod similar;
 mod style;
@@ -59,6 +63,7 @@ use happenings_output_activitypub::ActivityPub;
 use happenings_output_imip::Mailer;
 use happenings_store::Store;
 use std::sync::Arc;
+use tracing_subscriber::fmt::writer::BoxMakeWriter;
 use tracing_subscriber::EnvFilter;
 
 /// Shared by all requests and jobs. Cheap to clone.
@@ -93,8 +98,13 @@ pub struct Inner {
     pub plugins_shown: std::sync::Mutex<std::collections::HashMap<String, plugins::Shown>>,
     /// Questions of plugins for the model, the soonest event first.
     pub wishes: std::sync::Mutex<Vec<plugins::Wish>>,
+    /// Only one copy of the database at a time.
+    pub backing_up: tokio::sync::Mutex<()>,
+    /// One copy at a time on its way to a cloud.
+    pub uploading: Arc<tokio::sync::Mutex<()>>,
     /// Which events are alike.
     pub similar: similar::Desk,
+    pub series: series::Shelf,
     /// Only one delivery to the index at a time.
     pub publishing: tokio::sync::Mutex<()>,
     /// When the map was asked last.
@@ -144,7 +154,10 @@ impl App {
             annotating: tokio::sync::Mutex::new(()),
             plugins_shown: Default::default(),
             wishes: Default::default(),
+            backing_up: Default::default(),
+            uploading: Default::default(),
             similar: Default::default(),
+            series: Default::default(),
             publishing: tokio::sync::Mutex::new(()),
             geocoding: Default::default(),
         })))
@@ -165,24 +178,45 @@ async fn main() -> anyhow::Result<()> {
     let _ = dotenvy::dotenv();
     let filter =
         EnvFilter::try_from_env("HAPPENINGS_LOG").unwrap_or_else(|_| EnvFilter::new("info"));
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    // There the output is the copy itself.
+    let writer = match args.as_slice() {
+        ["backup"] => BoxMakeWriter::new(std::io::stderr),
+        _ => BoxMakeWriter::new(std::io::stdout),
+    };
     tracing_subscriber::fmt()
         .with_env_filter(filter)
+        .with_writer(writer)
         .with_ansi(std::io::IsTerminal::is_terminal(&std::io::stdout()))
         .init();
 
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let config = Config::from_env()?;
     match args.as_slice() {
         [] | ["serve"] => serve(config).await,
         ["index"] => serve_index(config).await,
         ["venue", "test", url] => test_venue(config, url).await,
         ["doubles", "test"] => test_doubles(config).await,
+        ["backup"] => backup(&config).await,
         ["health"] => health(&config).await,
         _ => bail!(
-            "usage: happenings [serve | index | venue test <address> | doubles test | health]"
+            "usage: happenings [serve | index | venue test <address> | doubles test | backup | health]"
         ),
     }
+}
+
+/// For whoever keeps it on another machine, see docs/deployment.md.
+async fn backup(config: &Config) -> anyhow::Result<()> {
+    let mut out = std::io::stdout().lock();
+    if std::io::IsTerminal::is_terminal(&out) {
+        bail!("the copy goes to the output, so send it somewhere: happenings backup > copy.db");
+    }
+    let path = config.data_dir.join("happenings.db");
+    let bytes = happenings_store::hand_out(&path, &mut out)
+        .await
+        .with_context(|| format!("no copy of {}", path.display()))?;
+    tracing::info!("copied {bytes} bytes");
+    Ok(())
 }
 
 async fn serve(config: Config) -> anyhow::Result<()> {

@@ -16,20 +16,62 @@ const NEAR: f64 = 2.5;
 const CLOSE: f64 = 4.0;
 /// How many of the closest count, so that one theme of a town does not drown the rest.
 const MOST: usize = 24;
+/// Venues with fewer different texts have no programme to speak of.
+const PROGRAMME: usize = 3;
+/// Fewer venues say nothing about what is usual among them.
+pub const LEAST_VENUES: usize = 8;
+/// As [`NEAR`] and [`CLOSE`], for whole programmes. There are far fewer of them, so the few that
+/// stand out do so less.
+const VENUE_NEAR: f64 = 1.5;
+const VENUE_CLOSE: f64 = 3.0;
 /// So many answers it takes until half of what they say counts.
 const DOUBT: f64 = 1.0;
 /// Below this yes and no cancel each other out.
 const UNDECIDED: f64 = 0.12;
 
 /// For each vector the numbers of those alike, the closest first, and how much they count:
-/// above 0, and 1 is the most. All vectors need the same length.
-pub fn alike(mut vectors: Vec<Vec<f32>>) -> Vec<Vec<(usize, f64)>> {
-    let n = vectors.len();
-    let mut found = vec![Vec::new(); n];
-    if n < LEAST {
+/// above 0, and 1 is the most. `vectors` are [`centered`].
+pub fn alike(vectors: &[Vec<f32>]) -> Vec<Vec<(usize, f64)>> {
+    match vectors.len() < LEAST {
+        true => vec![Vec::new(); vectors.len()],
+        false => stand_out(vectors, NEAR, CLOSE),
+    }
+}
+
+/// The same for venues. `programmes` are the numbers of the texts of each. What counts is what a
+/// programme is like on the whole, so one evening in common is not enough.
+pub fn programmes_alike(vectors: &[Vec<f32>], programmes: &[Vec<usize>]) -> Vec<Vec<(usize, f64)>> {
+    let mut found = vec![Vec::new(); programmes.len()];
+    let known: Vec<usize> = (0..programmes.len())
+        .filter(|p| programmes[*p].len() >= PROGRAMME)
+        .collect();
+    if vectors.len() < LEAST || known.len() < LEAST_VENUES {
         return found;
     }
-    center(&mut vectors);
+    let middle = |p: &usize| {
+        let mut sum = vec![0.0; vectors[0].len()];
+        for text in &programmes[*p] {
+            sum.iter_mut()
+                .zip(&vectors[*text])
+                .for_each(|(s, x)| *s += x);
+        }
+        unit(&mut sum);
+        sum
+    };
+    let middles: Vec<Vec<f32>> = known.iter().map(middle).collect();
+    for (at, near) in stand_out(&middles, VENUE_NEAR, VENUE_CLOSE)
+        .into_iter()
+        .enumerate()
+    {
+        found[known[at]] = near.into_iter().map(|(b, much)| (known[b], much)).collect();
+    }
+    found
+}
+
+/// Who is closer to whom than pairs usually are, by so many standard deviations.
+fn stand_out(vectors: &[Vec<f32>], near: f64, close_by: f64) -> Vec<Vec<(usize, f64)>> {
+    let n = vectors.len();
+    let mut found = vec![Vec::new(); n];
     let pairs = || (0..n).flat_map(|a| (a + 1..n).map(move |b| (a, b)));
     let close: Vec<f32> = pairs()
         .map(|(a, b)| dot(&vectors[a], &vectors[b]))
@@ -46,9 +88,10 @@ pub fn alike(mut vectors: Vec<Vec<f32>>) -> Vec<Vec<(usize, f64)>> {
     }
     for ((a, b), c) in pairs().zip(&close) {
         let above = (f64::from(*c) - mean) / deviation;
-        if above >= NEAR {
+        // Pointing away from each other is not alike, however far apart all others are.
+        if above >= near && *c > 0.0 {
             // Barely alike is half, not nothing.
-            let much = 0.5 + 0.5 * ((above - NEAR) / (CLOSE - NEAR)).min(1.0);
+            let much = 0.5 + 0.5 * ((above - near) / (close_by - near)).min(1.0);
             found[a].push((b, much));
             found[b].push((a, much));
         }
@@ -60,8 +103,11 @@ pub fn alike(mut vectors: Vec<Vec<f32>>) -> Vec<Vec<(usize, f64)>> {
     found
 }
 
-/// Takes away what all have in common, and gives each the length 1.
-fn center(vectors: &mut [Vec<f32>]) {
+/// Takes away what all have in common, and gives each the length 1. All need the same length.
+pub fn centered(mut vectors: Vec<Vec<f32>>) -> Vec<Vec<f32>> {
+    if vectors.is_empty() {
+        return vectors;
+    }
     for v in vectors.iter_mut() {
         unit(v);
     }
@@ -77,6 +123,7 @@ fn center(vectors: &mut [Vec<f32>]) {
         }
         unit(v);
     }
+    vectors
 }
 
 fn unit(v: &mut [f32]) {
@@ -170,7 +217,7 @@ mod tests {
 
     #[test]
     fn those_of_one_theme_find_each_other() {
-        let found = alike(town());
+        let found = alike(&centered(town()));
         for (n, near) in found.iter().enumerate() {
             let mut theirs: Vec<_> = near.iter().map(|x| x.0).collect();
             theirs.sort();
@@ -182,11 +229,37 @@ mod tests {
 
     #[test]
     fn too_few_or_all_the_same_say_nothing() {
+        let alike = |v| alike(&centered(v));
         let few = town().into_iter().take(LEAST - 1).collect();
         assert!(alike(few).iter().all(Vec::is_empty));
         assert!(alike(vec![vec![1.0, 2.0]; 40]).iter().all(Vec::is_empty));
         assert!(alike(vec![vec![0.0, 0.0]; 40]).iter().all(Vec::is_empty));
         assert!(alike(Vec::new()).is_empty());
+    }
+
+    #[test]
+    fn venues_are_alike_by_their_whole_programme() {
+        // Two venues share each theme; the last two show a bit of everything.
+        let mut programmes: Vec<Vec<usize>> = (0..10)
+            .flat_map(|theme| {
+                [
+                    vec![theme * 4, theme * 4 + 1],
+                    vec![theme * 4 + 2, theme * 4 + 3],
+                ]
+            })
+            .map(|two| [two.clone(), vec![two[0] / 4 * 4]].concat())
+            .collect();
+        programmes.push((0..40).step_by(4).collect());
+        programmes.push(vec![0, 1]);
+        let found = programmes_alike(&centered(town()), &programmes);
+        for (n, near) in found.iter().take(20).enumerate() {
+            let theirs: Vec<_> = near.iter().map(|x| x.0).collect();
+            assert_eq!(theirs, [n ^ 1], "{n}");
+        }
+        assert!(found[20].is_empty() && found[21].is_empty());
+        // A handful of venues has no usual.
+        let few = programmes_alike(&centered(town()), &programmes[..LEAST_VENUES - 1]);
+        assert!(few.iter().all(Vec::is_empty));
     }
 
     #[test]

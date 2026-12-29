@@ -55,7 +55,9 @@ H.wire(document,{tear:M.tear,answer:function(t,value){
     var before=t.dataset.answer||"open",undo=function(){send(id,size,before).then(function(){swap(location.href)})};
     if(r.toast)toast(r.toast,undo);
     if(deck&&value!=="open")return swap("/entdecken").then(function(){history.replaceState(history.state,"","/entdecken");var n=document.querySelector("[data-next] .hp-ticket");M.arrive(n);return n});
-    var n=element(r.html),side=t.classList.contains("hp-swipe")&&t.dataset.side;t.replaceWith(n);if(value!=="open")M.stamp(n,side);if(side&&value==="yes")M.count();return n;
+    var n=element(r.html),side=t.classList.contains("hp-swipe")&&t.dataset.side;t.replaceWith(n);if(value!=="open")M.stamp(n,side);if(side&&value==="yes")M.count();
+    /* The plan has a new gap, or one less. */
+    if(document.querySelector("[data-plan]"))setTimeout(function(){swap(location.href)},900);return n;
   }).catch(function(e){var b=deck&&t.closest(".disc")&&document.querySelector(".disc-about");if(b)b.style.visibility="";toast("Das hat nicht geklappt. Bist du online?");throw e});
 }});
 H.pull(document);

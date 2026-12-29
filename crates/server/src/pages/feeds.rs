@@ -7,11 +7,13 @@ use axum::extract::{Path, State};
 use axum::http::header;
 use axum::response::{IntoResponse, Response};
 use chrono::{Duration, Utc};
+use happenings_core::choice::plain;
+use happenings_core::repeats::names;
 use happenings_core::{Answer, SchemaType};
 use happenings_output_ical::{calendar, Item};
 use happenings_store::{EventRow, Profile};
 
-/// `what` is `me`, `ort/<id>`, `kuenstler/<id>` or `art/<schema type>`.
+/// `what` is `me`, `ort/<id>`, `ort/<id>/reihe/<words>`, `kuenstler/<id>` or `art/<schema type>`.
 pub fn address(app: &App, p: &Profile, what: &str) -> String {
     format!(
         "{}/feeds/{}/{what}.ics",
@@ -161,8 +163,20 @@ pub async fn venue(
     let id = stem(&file)?;
     let v = app.store.venue(id).await?.ok_or(AppError::NotFound)?;
     feed(&app, &p, &v.name, Vec::new(), |e| {
-        let here = e.venue_id == id || e.organisers.iter().any(|(o, _)| o == id);
-        here.then_some(false)
+        e.belongs_to(id).then_some(false)
+    })
+    .await
+}
+
+pub async fn series(
+    State(app): State<App>,
+    Path((key, venue, file)): Path<(String, String, String)>,
+) -> Result<Response> {
+    let p = person(&app, &key).await?;
+    let words = plain(stem(&file)?);
+    let name = super::series::name(&app, p.id, &venue, &words).await?;
+    feed(&app, &p, &name, Vec::new(), |e| {
+        (e.belongs_to(&venue) && names(&e.title, &words)).then_some(false)
     })
     .await
 }

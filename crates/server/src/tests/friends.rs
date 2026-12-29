@@ -5,7 +5,7 @@ use happenings_core::EventCandidate;
 use happenings_store::Venue;
 
 /// Anna runs the instance, Ben is a member. Both have finished the first start.
-async fn two(app: &App) -> (Browser<'_>, Browser<'_>, i64, i64) {
+pub(super) async fn two(app: &App) -> (Browser<'_>, Browser<'_>, i64, i64) {
     let mut anna = Browser::new(app);
     anna.post("/login", "token=geheim").await;
     anna.post("/start", "section=kalender").await;
@@ -19,7 +19,7 @@ async fn two(app: &App) -> (Browser<'_>, Browser<'_>, i64, i64) {
 }
 
 /// The link of somebody, as it stands on their page.
-async fn link(who: &mut Browser<'_>) -> String {
+pub(super) async fn link(who: &mut Browser<'_>) -> String {
     let page = who.open("/freunde").await.body;
     let start = page.find("/freunde/").unwrap();
     let mut links = page[start..].split('"').filter(|p| p.contains("/freunde/"));

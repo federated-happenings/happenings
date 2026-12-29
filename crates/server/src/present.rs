@@ -18,7 +18,7 @@ use happenings_core::look::{self, Face};
 use happenings_core::motif::Piece;
 use happenings_core::scoring::{self, Cause, Reason, Signals, Weights};
 use happenings_core::{Answer, Sale, SchemaType};
-use happenings_store::{City, EventRow, Follows, Mute, Profile, Result, Venue};
+use happenings_store::{City, EventRow, FollowedSeries, Follows, Mute, Profile, Result, Venue};
 use std::collections::{HashMap, HashSet};
 
 /// Followed artists may play further away than the everyday radius.
@@ -230,6 +230,7 @@ impl Person {
             Answer::Open => {
                 let artists = &self.follows.artists;
                 e.artists.iter().any(|a| artists.contains(&a.id))
+                    || self.series(e).is_some()
                     || e.kind() == SchemaType::Festival
                         && (follows(&e.venue_id) || e.organisers.iter().any(|(id, _)| follows(id)))
             }
@@ -330,6 +331,7 @@ impl Person {
                 .filter(|a| !self.follows.artists.contains(&a.id))
                 .filter_map(|a| Some((a.id, a.name.clone(), self.ears.hear(a)?)))
                 .collect(),
+            series_followed: self.series(e).map(|s| (s.id, s.words.clone())),
             organisers_followed: e
                 .organisers
                 .iter()
@@ -358,7 +360,12 @@ impl Person {
         scoring::score(&self.reasons(e, venue))
     }
 
-    /// An artist or an organiser. Not a venue: that is always at the same distance.
+    /// The series this event belongs to, if they follow it.
+    pub fn series(&self, e: &EventRow) -> Option<&FollowedSeries> {
+        self.follows.series.iter().find(|s| s.has(e))
+    }
+
+    /// An artist, a series or an organiser. Not a venue: that is always at the same distance.
     fn follows_somebody(&self, e: &EventRow, venue: Option<&Venue>) -> bool {
         let whole = venue.and_then(|v| v.part_of.as_ref());
         let organisers = e.organisers.iter().map(|o| &o.0);
@@ -368,6 +375,7 @@ impl Person {
             || e.artists
                 .iter()
                 .any(|a| self.follows.artists.contains(&a.id))
+            || self.series(e).is_some()
     }
 
     /// Within the radius, or somebody they follow not too far away. Unknown distance counts as
@@ -976,7 +984,7 @@ impl Presenter<'_> {
     pub fn line(&self, e: &EventRow) -> Line {
         let known = |c: &Cause| match c {
             Cause::FollowsArtist(_) | Cause::SawArtist(_) | Cause::Hears(_) => self.host.is_none(),
-            Cause::FollowsVenue(_) => true,
+            Cause::FollowsVenue(_) | Cause::FollowsSeries(_) => true,
             _ => false,
         };
         let reasons = self.person.reasons(e, self.world.place(e));
@@ -986,7 +994,9 @@ impl Presenter<'_> {
             why: why.map(|r| match &r.cause {
                 Cause::SawArtist(name) => format!("Du hast {name} schon gesehen"),
                 Cause::Hears(name) => format!("Du hörst viel {name}"),
-                Cause::FollowsArtist(name) | Cause::FollowsVenue(name) => {
+                Cause::FollowsArtist(name)
+                | Cause::FollowsVenue(name)
+                | Cause::FollowsSeries(name) => {
                     format!("Du folgst {name}")
                 }
                 other => labels::cause(other),

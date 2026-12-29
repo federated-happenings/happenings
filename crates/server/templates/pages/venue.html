@@ -20,6 +20,8 @@
 <p class="p" style="margin-bottom:12px">Oft hilft die Adresse der Programmseite statt der Startseite, oder ein Link namens „Kalender abonnieren“ oder „iCal“. Sonst wartet der Ort auf einen <a href="/agenten">Agenten</a> oder eine Instanz, die hilft.</p>
 <div class="flex"><form class="inline" method="post" action="/ort/{{ venue.id }}/lesen"><button class="hp-btn">Nochmal lesen</button></form>{% if told_by.is_empty() %}<form class="inline" method="post" action="/ort/{{ venue.id }}/entfernen?neu=1"><button class="hp-btn">Entfernen und andere Adresse nehmen</button></form>{% endif %}</div>{% endif %}
 </div>
+{% if !usual.is_empty() || (curator && !unfit.is_empty()) %}<section id="genres" style="margin-top:16px"><h2>Was hier läuft</h2><nav class="hp-togs wrap" aria-label="Nach Genre">{% for (name, n) in usual %}<a class="hp-tog" href="/suche?q={{ name|urlencode }}">{{ name }} <small>{{ n }} %</small></a>{% endfor %}</nav><p class="hint" style="margin-top:8px">Aus {{ evenings }} Events mit bekanntem Genre, auch vergangenen. Neuere zählen mehr.</p>
+{% if curator %}<details class="under trim" id="genre-falsch"><summary>Genre falsch?</summary><form method="post" action="/ort/{{ venue.id }}/genres"><p class="p">Tippe an, was nicht passt. Es zählt dann für {{ venue.name }} nicht mehr, auch nicht aus neuen Events.</p><div class="flex">{% for (name, _n) in usual %}<button class="hp-btn" name="weg" value="{{ name }}" aria-label="{{ name }} passt nicht">{{ name }} <span aria-hidden="true">×</span></button>{% endfor %}</div>{% if !unfit.is_empty() %}<p class="hint">Passt hier nicht:</p><div class="flex">{% for name in unfit %}<button class="hp-btn" name="dazu" value="{{ name }}">{{ name }} wieder zählen</button>{% endfor %}</div>{% endif %}</form></details>{% endif %}</section>{% endif %}
 <div class="split"><div>
 {% if !houses.is_empty() %}<h2 id="haeuser">Häuser</h2><div class="signs">{% for r in houses %}{% call ui::sign(r) %}{% endfor %}</div>{% endif %}
 <h2>Termine</h2>
@@ -27,8 +29,8 @@
 </div>
 <div class="side">
 {% if !often.is_empty() || !hidden.is_empty() %}<h2 id="wiederholt">Kommt immer wieder</h2>
-<p class="p" style="margin-bottom:12px">Was du hier ausblendest, hängt nicht mehr an deiner Wand. Alle anderen sehen es weiter.</p>
-<div class="tight">{% for m in hidden %}{% call ui::hidden(m, false) %}{% endfor %}{% for (words, n) in often %}<div class="row"><div><b>{{ words }}</b><small>{{ n }} Events</small></div><form class="inline" method="post" action="/ausblenden"><input type="hidden" name="venue" value="{{ venue.id }}"><input type="hidden" name="words" value="{{ words }}"><button class="hp-btn">Ausblenden</button></form></div>{% endfor %}</div>{% endif %}
+<p class="p" style="margin-bottom:12px">Folg einer Reihe statt dem ganzen Ort. Was du ausblendest, hängt nicht mehr an deiner Wand. Alle anderen sehen es weiter.</p>
+<div class="tight">{% for m in hidden %}{% call ui::hidden(m, false) %}{% endfor %}{% for o in often %}<div class="row"><div>{% if o.path.is_empty() %}<b>{{ o.words }}</b>{% else %}<a href="/ort/{{ o.path }}"><b>{{ o.words }}</b></a>{% endif %}<small>{{ crate::labels::count(o.events.clone(), "Event", "Events") }}{% if !o.genres.is_empty() %}, {{ o.genres }}{% endif %}</small></div><div class="flex">{% if !o.follows %}<form class="inline" method="post" action="/ausblenden"><input type="hidden" name="venue" value="{{ venue.id }}"><input type="hidden" name="words" value="{{ o.words }}"><button class="hp-btn">Ausblenden</button></form>{% endif %}{% if !o.path.is_empty() %}{% call ui::heart("ort", o.path, o.follows, o.words) %}{% endif %}</div></div>{% endfor %}</div>{% endif %}
 {% for s in summaries %}{% call ui::summary(s, "angekündigten Events") %}{% endfor %}
 <h2 id="abo">Im Kalender abonnieren</h2>{% call ui::copy("Kalender-Feed", feed) %}
 {% if curator %}

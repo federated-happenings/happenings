@@ -2,13 +2,14 @@
 
 use super::events::{WeightForm, Why};
 use super::mutes::{self, Hidden};
+use super::slip::Slip;
 use super::{feeds, html, return_path, slug, wall, Page};
 use crate::auth::Me;
 use crate::community::{self, Community};
 use crate::error::{AppError, Result};
 use crate::listens::Service;
 use crate::plugins::{self, Summary};
-use crate::present::{Line, Person, Poster, Presenter, Ticket, World, CITY_RADIUS_KM};
+use crate::present::{Line, Person, Presenter, Ticket, World, CITY_RADIUS_KM};
 use crate::{geocode, labels, listens, network, whereabouts, App};
 use askama::Template;
 use axum::extract::{Path, Query, State};
@@ -18,23 +19,9 @@ use axum::Form;
 use chrono::{NaiveDate, Utc};
 use happenings_core::learning::{About, Opinion};
 use happenings_core::scoring::SIMILAR;
-use happenings_core::{geo, Answer};
+use happenings_core::Answer;
 use happenings_store::{City, EventRow, Profile, Role, Settings, Venue};
 use serde::Deserialize;
-
-struct Slip {
-    p: Poster,
-    title: String,
-    maybe: bool,
-    ticket: Option<bool>,
-    /// "mit Jana und Tom"
-    company: Option<String>,
-    /// When tickets go on sale.
-    sale: Option<String>,
-    /// Between this and the one before: walk and overlap.
-    walk: Option<String>,
-    clash: Option<String>,
-}
 
 struct Been {
     event: i64,
@@ -110,19 +97,7 @@ pub async fn going(State(app): State<App>, Me(me): Me) -> Result<Html<String>> {
             days.push((day, Vec::new()));
             before = None;
         }
-        let gap = before.filter(|b| !b.all_day && !e.all_day && !b.is_run());
-        let slip = Slip {
-            walk: gap.and_then(|b| walk(world.place(b)?, world.place(e)?)),
-            clash: gap.and_then(|b| overlap((b.end_date? - e.start_date).num_minutes())),
-            title: p.first(4),
-            company: Some(person.company(e.id))
-                .filter(|c| !c.is_empty())
-                .map(|c| format!("mit {}", labels::together(&c))),
-            ticket: person.ticket(e).filter(|bought| *bought || !p.cancelled),
-            sale: person.sale(e, now).map(|s| labels::sale(s, now, tz)),
-            maybe: p.answer == "maybe",
-            p,
-        };
+        let slip = Slip::new(&show, e, before, now);
         if e.is_run() {
             running.push((e.end_date, slip));
             continue;
@@ -154,30 +129,6 @@ pub async fn going(State(app): State<App>, Me(me): Me) -> Result<Html<String>> {
         invite_to: person.profile.settings.invite_to.clone(),
         mail: app.mailer.is_some(),
     })
-}
-
-fn walk(a: &Venue, b: &Venue) -> Option<String> {
-    let km = geo::distance_km(a.point()?, b.point()?);
-    (0.05..6.0).contains(&km).then(|| {
-        labels::count(
-            geo::walking_minutes(km) as usize,
-            "Minute zu Fuß",
-            "Minuten zu Fuß",
-        )
-    })
-}
-
-fn overlap(minutes: i64) -> Option<String> {
-    match minutes {
-        ..=0 => None,
-        1..=59 => Some(format!("Überschneidet sich um {minutes} Minuten")),
-        _ if minutes % 60 == 0 => Some(format!("Überschneidet sich um {} Std.", minutes / 60)),
-        _ => Some(format!(
-            "Überschneidet sich um {} Std. {} Min.",
-            minutes / 60,
-            minutes % 60
-        )),
-    }
 }
 
 /// Something they mostly say yes or no to.
@@ -397,6 +348,7 @@ async fn standing(app: &App, person: &Person, key: &str) -> Result<String> {
         },
         "konto" => person.profile.name.clone(),
         "betreiben" => network::name(app).await?,
+        "sicherung" => super::backup::about(app).await?,
         "mitglieder" => {
             let n = app.store.profiles().await?.len();
             labels::count(n, "Person", "Personen")

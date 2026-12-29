@@ -5,15 +5,18 @@ mod agents;
 mod app;
 mod artists;
 mod back;
+mod backup;
 mod circles;
 mod doubles;
 mod entry;
 mod events;
 pub mod feeds;
 mod friends;
+mod genres;
 mod houses;
 mod jobs;
-mod join;
+pub(crate) mod join;
+mod kin;
 mod me;
 mod members;
 mod museums;
@@ -24,12 +27,15 @@ mod plugins;
 mod profiles;
 mod recipes;
 mod scene;
+pub mod series;
 mod similar;
+mod slip;
 mod suggest;
 mod tips;
 pub mod venues;
 mod wall;
 mod websearch;
+mod weekend;
 
 use crate::error::Result;
 use crate::present::Person;
@@ -62,6 +68,9 @@ pub fn router(app: App) -> Router {
         )
         .route("/event/{id}/loeschen", post(entry::delete))
         .route("/event/{id}", get(events::show))
+        .route("/event/{id}/genres", post(genres::event))
+        .route("/kuenstler/{id}/genres", post(genres::artist))
+        .route("/ort/{id}/genres", post(genres::venue))
         .route("/event/{id}/antwort", post(events::answer))
         .route("/museen", get(museums::list))
         .route("/event/{id}/gesehen", post(museums::seen))
@@ -97,6 +106,7 @@ pub fn router(app: App) -> Router {
         .route("/kuenstler/{id}/folgen", post(events::follow_artist))
         .route("/kuenstler/{id}/aussehen", post(events::dress_artist))
         .route("/dabei", get(me::going))
+        .route("/wochenende", get(weekend::show))
         .route("/einstellungen", get(me::settings))
         .route(
             "/einstellungen/{section}",
@@ -146,7 +156,7 @@ pub fn router(app: App) -> Router {
         .route("/mitglieder/{id}/rolle", post(members::set_role))
         .route("/orte", get(venues::list))
         .route("/kuenstler", get(scene::artists))
-        .route("/reihen", get(scene::series))
+        .route("/reihen", get(series::list))
         .route("/links", get(scene::links))
         .route("/orte/neu", get(venues::new).post(venues::create))
         .route("/orte/nicht-fuer-mich", post(tips::refuse))
@@ -155,6 +165,8 @@ pub fn router(app: App) -> Router {
         .route("/orte/vorschlaege/{id}/ablehnen", post(suggest::decline))
         .route("/ort/{id}", get(venues::show))
         .route("/ort/{id}/folgen", post(venues::follow))
+        .route("/ort/{id}/reihe/{words}", get(series::show))
+        .route("/ort/{id}/reihe/{words}/folgen", post(series::follow))
         .route("/ort/{id}/aussehen", post(venues::look))
         .route("/ort/{id}/zeichen.png", get(venues::mark))
         .route("/ort/{id}/lesen", post(venues::read_now))
@@ -174,6 +186,16 @@ pub fn router(app: App) -> Router {
         .route("/doppelt", post(doubles::decide))
         .route("/event/{id}/trennen", post(doubles::separate))
         .route("/betreiben", get(operate::show))
+        .route("/sicherung", get(backup::show).post(backup::choose))
+        .route("/sicherung/jetzt", post(backup::now))
+        .route("/sicherung/schluessel", post(backup::new_key))
+        .route("/sicherung/laden", get(backup::download))
+        .route("/sicherung/cloud", post(backup::connect))
+        .route("/sicherung/cloud/jetzt", post(backup::upload))
+        .route("/sicherung/cloud/trennen", post(backup::disconnect))
+        .route("/sicherung/link", post(backup::new_link))
+        .route("/sicherung/link/aus", post(backup::no_link))
+        .route("/sicherung/abholen/{token}", get(backup::fetch))
         .route("/betreiben/angaben", post(operate::save))
         .route("/betreiben/lastfm", post(operate::lastfm))
         .route("/quellen", get(operate::sources))
@@ -216,6 +238,7 @@ pub fn router(app: App) -> Router {
         .route(crate::network::RECORDS, get(network::records))
         .route("/feeds/{key}/{file}", get(feeds::me))
         .route("/feeds/{key}/ort/{file}", get(feeds::venue))
+        .route("/feeds/{key}/ort/{venue}/reihe/{file}", get(feeds::series))
         .route("/feeds/{key}/kuenstler/{file}", get(feeds::artist))
         .route("/feeds/{key}/art/{file}", get(feeds::kind))
         .route("/static/{*path}", get(assets::serve))
@@ -256,8 +279,9 @@ const YOURS: [(&str, &str, &str); 6] = [
 ];
 
 /// The same for whoever runs the instance.
-const INSTANCE: [(&str, &str, &str); 6] = [
+const INSTANCE: [(&str, &str, &str); 7] = [
     ("betreiben", "/betreiben", "Instanz"),
+    ("sicherung", "/sicherung", "Sicherung"),
     ("mitglieder", "/mitglieder", "Mitglieder"),
     ("quellen", "/quellen", "Bilder, Doppelte"),
     ("agenten", "/agenten", "Sprachmodell"),

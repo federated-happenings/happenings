@@ -11,6 +11,8 @@ pub enum AppError {
     Forbidden,
     /// No profile yet or no longer valid.
     Login,
+    /// Signed in, but too long ago for this.
+    SignInAgain,
     /// Something the person can fix, in their words.
     Invalid(String),
     Internal(anyhow::Error),
@@ -30,16 +32,26 @@ struct ErrorPage {
     page: Page,
     title: &'static str,
     text: String,
+    login: bool,
 }
 
 impl IntoResponse for AppError {
     fn into_response(self) -> Response {
+        let login = matches!(self, AppError::SignInAgain);
         let (status, title, text) = match self {
             AppError::Login => return Redirect::to("/login").into_response(),
             AppError::NotFound => (
                 StatusCode::NOT_FOUND,
                 "Abgehängt",
                 "Diese Seite gibt es nicht oder nicht mehr.".to_owned(),
+            ),
+            AppError::SignInAgain => (
+                StatusCode::FORBIDDEN,
+                "Melde dich kurz neu an",
+                format!(
+                    "Das geht nur in den ersten {} Minuten nach dem Anmelden. So kann es niemand ändern, der dein Gerät offen findet.",
+                    crate::auth::FRESH_MINUTES
+                ),
             ),
             AppError::Forbidden => (
                 StatusCode::FORBIDDEN,
@@ -65,6 +77,7 @@ impl IntoResponse for AppError {
             page: Page::bare(title),
             title,
             text,
+            login,
         };
         (status, Html(page.render().unwrap_or_default())).into_response()
     }

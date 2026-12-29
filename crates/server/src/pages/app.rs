@@ -103,7 +103,7 @@ pub async fn enter(
         if me.is_ok_and(|Me(m)| m.id == p.id) {
             return Ok(Redirect::to("/").into_response());
         }
-        let cookie = auth::sign_in(&app, p.id, &headers).await?;
+        let cookie = auth::sign_in_app(&app, p.id, &headers, &key).await?;
         return Ok((cookie, Redirect::to("/")).into_response());
     }
     // Somebody whose cookie is still a personal link.
@@ -117,7 +117,7 @@ pub async fn enter(
     };
     match linked {
         Some(p) => {
-            let cookie = auth::sign_in(&app, p.id, &headers).await?;
+            let cookie = auth::exchange(&app, p.id, &headers).await?;
             Ok((cookie, Redirect::to("/")).into_response())
         }
         // Still signed in although this key is gone.

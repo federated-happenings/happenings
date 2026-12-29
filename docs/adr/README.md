@@ -53,6 +53,10 @@
 | [0049](0049-activitypub-in-a-module.md) | ActivityPub, spoken by the index, in a module of its own | accepted |
 | [0050](0050-friends.md) | Friends: two have to agree before a yes is seen | accepted |
 | [0051](0051-circles.md) | Circles: private events with a few more eyes | accepted |
+| [0052](0052-a-first-look.md) | Many venues: a first look for all, reading only on request | accepted |
+| [0053](0053-what-people-and-places-are-known-for.md) | What artists and venues are known for grows with every evening | accepted |
+| [0054](0054-following-a-series.md) | A series can be followed by its words | accepted |
+| [0055](0055-genres-by-hand.md) | A person has the last word about genres | accepted |
 | [0059](0059-the-door-counts-wrong-keys.md) | The door counts wrong keys | accepted |
 
 New ADR: copy the shape of an existing one, take the next number, open a pull request.
