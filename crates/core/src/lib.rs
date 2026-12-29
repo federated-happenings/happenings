@@ -8,6 +8,7 @@ pub mod affinity;
 pub mod billing;
 pub mod choice;
 pub mod classify;
+pub mod fit;
 pub mod genre;
 pub mod geo;
 pub mod hours;

@@ -452,7 +452,8 @@ struct WallPage {
     running: Vec<Line>,
     /// What plugins make of their answers, for a glance.
     summaries: Vec<Summary>,
-    trouble: Vec<(String, String)>,
+    /// Venue, its name and what is wrong.
+    trouble: Vec<(String, String, &'static str)>,
     /// For admins: no copy of the database for days.
     unsaved: bool,
     /// Address and number of the rows not shown.
@@ -681,7 +682,7 @@ pub async fn wall(
             .channels()
             .await?
             .into_iter()
-            .filter(|c| c.enabled && c.last_error.is_some())
+            .filter(|c| c.enabled && (c.last_error.is_some() || c.doubt.is_some()))
             .map(|c| {
                 (
                     c.venue_id.clone(),
@@ -689,6 +690,10 @@ pub async fn wall(
                         .venue(&c.venue_id)
                         .map(|v| v.name.clone())
                         .unwrap_or_default(),
+                    match c.doubt {
+                        Some(_) => "wartet auf deine Antwort",
+                        None => "lässt sich gerade nicht lesen",
+                    },
                 )
             })
             .collect()

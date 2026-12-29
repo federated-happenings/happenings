@@ -90,6 +90,10 @@ pub struct Channel {
     /// It became an organiser on the road, or a house, and was not read since. Its events are
     /// still where they were.
     pub unsorted: bool,
+    /// Why nothing of its first reading was kept: it waits for a person (ADR 0063).
+    pub doubt: Option<String>,
+    /// Somebody said that all of it belongs to this venue.
+    pub trusted: bool,
     #[sqlx(flatten)]
     pub rules: Rules,
 }
@@ -142,6 +146,8 @@ pub enum RunResult {
         message: String,
         raw_hash: String,
     },
+    /// It lists the events of many places, and nothing of it was kept.
+    Doubtful(String),
     /// Somebody else reads it for us. Only a problem while there is nothing yet.
     Asked(String),
 }
@@ -505,7 +511,8 @@ impl Store {
     pub async fn set_rules(&self, id: i64, r: &Rules) -> Result<()> {
         sqlx::query(
             "UPDATE channel SET unsorted = (unsorted != (roams != ?4)), only_with = ?1, cities = ?2,
-                hint = ?3, roams = ?4, pictures = ?5, raw_hash = NULL WHERE id = ?6",
+                hint = ?3, roams = ?4, pictures = ?5, raw_hash = NULL,
+                doubt = NULL WHERE id = ?6",
         )
         .bind(&r.only_with)
         .bind(&r.cities)
@@ -558,6 +565,24 @@ impl Store {
         Ok(())
     }
 
+    /// Somebody said that all of its events belong to this venue.
+    pub async fn trust(&self, channel: i64) -> Result<()> {
+        sqlx::query("UPDATE channel SET trusted = 1, doubt = NULL, raw_hash = NULL WHERE id = ?")
+            .bind(channel)
+            .execute(&self.db)
+            .await?;
+        Ok(())
+    }
+
+    /// Forgets a link that was the wrong one, unless it brought events already.
+    pub async fn drop_doubtful(&self, channel: i64) -> Result<()> {
+        sqlx::query("DELETE FROM channel WHERE id = ? AND doubt IS NOT NULL")
+            .bind(channel)
+            .execute(&self.db)
+            .await?;
+        Ok(())
+    }
+
     pub async fn set_share(&self, id: i64, share: bool) -> Result<()> {
         sqlx::query("UPDATE channel SET share = ? WHERE id = ?")
             .bind(share)
@@ -583,6 +608,7 @@ impl Store {
                 };
                 c.enabled
                     && c.is_own()
+                    && c.doubt.is_none()
                     && c.last_run.is_none_or(|t| now - t >= Duration::hours(wait))
             })
             .collect())
@@ -636,6 +662,7 @@ impl Store {
                 pages,
             } => sqlx::query(
                 "UPDATE channel SET last_run = ?, last_success = ?, last_error = NULL,
+                        doubt = NULL,
                         extractor = ?, raw_hash = ?, feed_url = ?, pages = ? WHERE id = ?",
             )
             .bind(now)
@@ -657,6 +684,12 @@ impl Store {
             .bind(now)
             .bind(message)
             .bind(raw_hash)
+            .bind(id),
+            RunResult::Doubtful(message) => sqlx::query(
+                "UPDATE channel SET last_run = ?, last_error = NULL, doubt = ? WHERE id = ?",
+            )
+            .bind(now)
+            .bind(message)
             .bind(id),
             RunResult::Asked(message) => sqlx::query(
                 "UPDATE channel SET last_run = ?, last_error = CASE WHEN last_success IS NULL THEN ? END WHERE id = ?",

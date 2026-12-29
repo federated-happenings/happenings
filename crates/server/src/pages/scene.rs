@@ -153,7 +153,10 @@ pub async fn links(State(app): State<App>, Curator(me): Curator) -> Result<Html<
         if houses.is_empty() {
             houses.push(venue);
         }
-        let (mut said, trouble) = standing(c.last_error.as_ref(), c.last_success);
+        let (mut said, trouble) = match &c.doubt {
+            Some(_) => ("Wartet auf deine Antwort".into(), true),
+            None => standing(c.last_error.as_ref(), c.last_success),
+        };
         let reading = !state(&app, std::slice::from_ref(c), &venue.id).is_empty() && !trouble;
         if reading {
             said = "Wird gerade gelesen".into();

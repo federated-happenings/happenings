@@ -37,7 +37,7 @@
 {% elif list %}{% call ui::days(lines) %}
 {% else if calendar.is_none() %}{% call ui::wall(tickets) %}{% endif %}
 {% if let Some(c) = calendar %}{{ c }}{% endif %}
-{% if !trouble.is_empty() %}<div style="margin-top:32px">{% for (id, name) in trouble %}<p class="strip"><span>{{ name }} lässt sich gerade nicht lesen</span><a href="/ort/{{ id }}#quelle">Ansehen</a></p>{% endfor %}</div>{% endif %}
+{% if !trouble.is_empty() %}<div style="margin-top:32px">{% for (id, name, what) in trouble %}<p class="strip"><span>{{ name }} {{ what }}</span><a href="/ort/{{ id }}#quelle">Ansehen</a></p>{% endfor %}</div>{% endif %}
 {% if !trips.is_empty() %}<h2 id="reise">Lohnt die Reise</h2><div class="tight">{% for (id, head, at, why) in trips %}<a class="row" href="/event/{{ id }}"><div><b>{{ head }}</b><small>{{ at }}. {{ why }}</small></div></a>{% endfor %}</div>{% endif %}
 {% if !rest.is_empty() %}<h2>Außerdem</h2>{% call ui::days(rest) %}{% endif %}
 {% if let Some((href, n)) = more %}<p style="margin-top:12px"><a class="hp-btn" href="{{ href }}" data-swap data-more>Mehr zeigen, noch {{ n }}</a></p>{% endif %}

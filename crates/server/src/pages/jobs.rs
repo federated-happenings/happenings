@@ -93,6 +93,7 @@ pub async fn show(State(app): State<App>, Curator(me): Curator) -> Result<Html<S
         let step = reading.get(&c.id);
         let asked = ReadError::Asked.to_string();
         let problem = c.last_error.as_ref().filter(|e| **e != asked);
+        let problem = problem.or(c.doubt.as_ref());
         let new = c.last_run.is_none();
         if step.is_none() && (!c.enabled || !c.is_own() || (!new && problem.is_none())) {
             continue;
@@ -112,7 +113,9 @@ pub async fn show(State(app): State<App>, Curator(me): Curator) -> Result<Html<S
             }
             (None, Some(problem)) if !new => {
                 row.state = problem.clone();
-                row.again = Some(format!("/ort/{}/lesen", venue.id));
+                // Reading it again answers no question.
+                let again = c.doubt.is_none();
+                row.again = again.then(|| format!("/ort/{}/lesen", venue.id));
                 broken.push(row);
             }
             _ => queued.push(row),

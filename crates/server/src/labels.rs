@@ -1,6 +1,7 @@
 //! German words and pictograms for things the core only knows by their schema.org name.
 
 use crate::progress::Step;
+use crate::recognise::Doubt;
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use chrono_tz::Tz;
 use happenings_core::affinity::Tie;
@@ -434,4 +435,24 @@ pub fn sign(key: &str) -> &'static str {
         "betreiben" => "M3 3h18v8H3ZM3 13h18v8H3ZM6 6v2h2V6ZM6 16v2h2v-2ZM11 6v2h7V6ZM11 16v2h7v-2Z",
         _ => "",
     }
+}
+/// Why a link is probably the wrong one, and what to take instead.
+pub fn doubt(d: &Doubt) -> &'static str {
+    match d {
+        Doubt::Listing => "Hier stehen Events vieler Orte, wie in einem Stadtkalender oder Ticketshop. Nimm lieber die eigene Website des Ortes, den du meinst.",
+        Doubt::Event(_) => "Das ist die Seite eines einzelnen Events. Trag es ein, oder nimm die Seite mit dem ganzen Programm.",
+        Doubt::About => "Das ist eine Seite über einen Ort, nicht seine eigene. Nimm die Website des Ortes.",
+        Doubt::Other => "Das sieht nach einem Artikel, einem Shop oder etwas anderem ohne Programm aus.",
+    }
+}
+
+/// "Hier stehen Events an 14 Orten, zum Beispiel A, B und C."
+pub fn many_places(places: &[String]) -> String {
+    let some: Vec<&str> = places.iter().take(3).map(String::as_str).collect();
+    let (last, first) = some.split_last().unwrap_or((&"", &[]));
+    let n = places.len();
+    format!(
+        "Hier stehen Events an {n} Orten, zum Beispiel {} und {last}.",
+        first.join(", ")
+    )
 }
