@@ -197,25 +197,153 @@ const TREE: &[Entry] = &[
     ("Salsa", "Latin", &[]),
     ("Cumbia", "Latin", &[]),
     ("Bossa Nova", "Latin", &["samba"]),
-    ("Malerei", "", &["gemälde", "painting"]),
-    ("Aquarell", "Malerei", &[]),
+    // Art has two sides: how it is made, and which style or time it belongs to. An exhibition
+    // may have one of each.
+    ("Malerei", "", &["gemälde", "painting", "ölmalerei"]),
+    ("Aquarell", "Malerei", &["aquarellmalerei", "watercolour"]),
     ("Zeichnung", "", &["drawing", "zeichnungen"]),
+    ("Illustration", "Zeichnung", &["illustrationen"]),
+    ("Comic", "Zeichnung", &["comics", "graphic novel", "manga"]),
     ("Fotografie", "", &["photographie", "photography", "foto"]),
+    (
+        "Street Photography",
+        "Fotografie",
+        &["streetfotografie", "street-fotografie", "straßenfotografie"],
+    ),
+    (
+        "Dokumentarfotografie",
+        "Fotografie",
+        &[
+            "documentary photography",
+            "fotojournalismus",
+            "reportagefotografie",
+        ],
+    ),
+    (
+        "Porträtfotografie",
+        "Fotografie",
+        &["portraitfotografie", "portrait photography"],
+    ),
+    (
+        "Landschaftsfotografie",
+        "Fotografie",
+        &["landscape photography", "naturfotografie"],
+    ),
+    ("Architekturfotografie", "Fotografie", &[]),
+    ("Modefotografie", "Fotografie", &["fashion photography"]),
     (
         "Skulptur",
         "",
         &["skulpturen", "sculpture", "bildhauerei", "plastik"],
     ),
-    ("Keramik", "Skulptur", &["ceramics"]),
-    ("Druckgrafik", "", &["druckgraphik", "grafik", "siebdruck"]),
+    ("Keramik", "Skulptur", &["ceramics", "porzellan"]),
+    ("Glaskunst", "Skulptur", &[]),
+    (
+        "Druckgrafik",
+        "",
+        &["druckgraphik", "grafik", "siebdruck", "printmaking"],
+    ),
     ("Holzschnitt", "Druckgrafik", &[]),
-    ("Lithografie", "Druckgrafik", &[]),
+    ("Lithografie", "Druckgrafik", &["lithographie"]),
+    ("Radierung", "Druckgrafik", &["radierungen", "kupferstich"]),
+    ("Plakatkunst", "Druckgrafik", &[]),
+    ("Collage", "", &["collagen", "assemblage"]),
+    (
+        "Installation",
+        "",
+        &[
+            "installationen",
+            "installationskunst",
+            "rauminstallation",
+            "installation art",
+        ],
+    ),
+    (
+        "Lichtkunst",
+        "Installation",
+        &["lichtinstallation", "light art"],
+    ),
+    (
+        "Klangkunst",
+        "Installation",
+        &["klanginstallation", "sound art"],
+    ),
     (
         "Medienkunst",
         "",
-        &["neue medien", "digitale kunst", "digital art"],
+        &[
+            "neue medien",
+            "digitale kunst",
+            "digital art",
+            "new media art",
+        ],
     ),
-    ("Videokunst", "Medienkunst", &["video art"]),
+    (
+        "Medieninstallation",
+        "Medienkunst",
+        &["multimedia-installation", "interaktive installation"],
+    ),
+    (
+        "Videokunst",
+        "Medienkunst",
+        &["video art", "videoinstallation"],
+    ),
+    ("Performance", "", &["performancekunst", "performance art"]),
+    ("Textilkunst", "", &["textile art"]),
+    ("Architektur", "", &["architecture"]),
+    ("Design", "", &["produktdesign", "grafikdesign"]),
+    ("Alte Meister", "", &["old masters"]),
+    ("Renaissance", "Alte Meister", &[]),
+    ("Barockkunst", "Alte Meister", &["barockmalerei"]),
+    ("Kunst des 19. Jahrhunderts", "", &[]),
+    ("Romantische Malerei", "Kunst des 19. Jahrhunderts", &[]),
+    (
+        "Impressionismus",
+        "Kunst des 19. Jahrhunderts",
+        &[
+            "impressionism",
+            "impressionisten",
+            "postimpressionismus",
+            "spätimpressionismus",
+        ],
+    ),
+    (
+        "Klassische Moderne",
+        "",
+        &["moderne kunst", "modern art", "moderne"],
+    ),
+    ("Jugendstil", "Klassische Moderne", &["art nouveau"]),
+    (
+        "Expressionismus",
+        "Klassische Moderne",
+        &["expressionism", "expressionisten"],
+    ),
+    ("Kubismus", "Klassische Moderne", &["cubism"]),
+    ("Dada", "Klassische Moderne", &["dadaismus"]),
+    ("Surrealismus", "Klassische Moderne", &["surrealism"]),
+    ("Neue Sachlichkeit", "Klassische Moderne", &[]),
+    ("Bauhaus", "Klassische Moderne", &[]),
+    (
+        "Zeitgenössische Kunst",
+        "",
+        &["gegenwartskunst", "contemporary art", "kunst der gegenwart"],
+    ),
+    (
+        "Abstrakte Kunst",
+        "",
+        &["abstrakte malerei", "abstraktion", "abstract art"],
+    ),
+    ("Pop-Art", "Zeitgenössische Kunst", &[]),
+    ("Op-Art", "Zeitgenössische Kunst", &[]),
+    ("Minimal Art", "Zeitgenössische Kunst", &["minimalismus"]),
+    ("Konzeptkunst", "Zeitgenössische Kunst", &["conceptual art"]),
+    ("Fluxus", "Zeitgenössische Kunst", &[]),
+    ("Land Art", "Zeitgenössische Kunst", &["landart"]),
+    (
+        "Street-Art",
+        "Zeitgenössische Kunst",
+        &["graffiti", "urban art"],
+    ),
     ("Kabarett", "", &["musikkabarett"]),
     ("Comedy", "", &["stand-up", "stand-up comedy", "standup"]),
     ("Improtheater", "Comedy", &["impro", "theatersport"]),
@@ -296,9 +424,23 @@ pub fn suits(name: &str, kind: SchemaType) -> bool {
     let name = known(name).unwrap_or(name);
     let top = above(name).last().copied().unwrap_or(name);
     let theirs: &[SchemaType] = match top {
-        "Malerei" | "Zeichnung" | "Fotografie" | "Skulptur" | "Druckgrafik" | "Medienkunst" => {
-            &[ExhibitionEvent]
-        }
+        "Performance" => &[ExhibitionEvent, TheaterEvent, Festival],
+        "Malerei"
+        | "Zeichnung"
+        | "Fotografie"
+        | "Skulptur"
+        | "Druckgrafik"
+        | "Collage"
+        | "Installation"
+        | "Medienkunst"
+        | "Textilkunst"
+        | "Architektur"
+        | "Design"
+        | "Alte Meister"
+        | "Kunst des 19. Jahrhunderts"
+        | "Klassische Moderne"
+        | "Zeitgenössische Kunst"
+        | "Abstrakte Kunst" => &[ExhibitionEvent],
         "Musiktheater" => &[TheaterEvent, MusicEvent, Festival],
         "Kabarett" | "Comedy" | "Tanztheater" | "Figurentheater" | "Poetry Slam" => {
             &[TheaterEvent, ComedyEvent, LiteraryEvent, Festival]
@@ -307,6 +449,15 @@ pub fn suits(name: &str, kind: SchemaType) -> bool {
         _ => &[MusicEvent, DanceEvent, Festival],
     };
     kind == Event || theirs.contains(&kind)
+}
+
+/// The same word means something else in a museum than in a club.
+pub fn at(name: &str, kind: SchemaType) -> &str {
+    match (kind, key(name).as_str()) {
+        (SchemaType::ExhibitionEvent, "barock") => "Barockkunst",
+        (SchemaType::ExhibitionEvent, "minimal") => "Minimal Art",
+        _ => name,
+    }
 }
 
 /// One evening, for what is usual somewhere.
@@ -528,6 +679,11 @@ mod tests {
     fn a_genre_has_to_suit_the_evening() {
         use SchemaType::*;
         assert!(suits("Dub Techno", DanceEvent) && suits("Gamelan", MusicEvent));
+        for g in ["Impressionismus", "Medieninstallation", "Streetfotografie"] {
+            assert!(suits(g, ExhibitionEvent) && !suits(g, MusicEvent), "{g}");
+        }
+        assert!(suits(at("Barock", ExhibitionEvent), ExhibitionEvent));
+        assert_eq!(at("Barock", MusicEvent), "Barock");
         assert!(!suits("Keramik", MusicEvent) && suits("Keramik", ExhibitionEvent));
         assert!(!suits("Punk", LiteraryEvent) && suits("Punk", Event));
         assert!(suits("Oper", TheaterEvent) && !suits("Oper", ScreeningEvent));

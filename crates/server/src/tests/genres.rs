@@ -243,6 +243,37 @@ async fn an_exhibition_counts_as_long_as_it_is_on() {
 }
 
 #[tokio::test]
+async fn painters_bring_their_style() {
+    let app = app(|_| {}).await;
+    started(&app).await;
+    evening(&app, "Offen", "", &[], 1).await;
+    let url = "https://halle.example/";
+    let channel = app.store.add_channel("halle", url, "web", 72);
+    let show = EventCandidate {
+        schema_type: SchemaType::ExhibitionEvent,
+        performers: vec!["Berthe Blau".into()],
+        end_date: Some(Utc::now() + Duration::days(30)),
+        ..EventCandidate::new("Licht am Fluss", Utc::now() + Duration::days(2))
+    };
+    let channel = channel.await.unwrap();
+    app.store.observe(channel, "halle", &show).await.unwrap();
+    let p = ArtistProfile {
+        artist_id: app.store.artist_named("Berthe Blau").await.unwrap(),
+        state: "done".into(),
+        what: "Malerin".into(),
+        fields: "Impressionisten\nBarock\nFlüsse".into(),
+        next_at: Utc::now() + Duration::days(9),
+        ..ArtistProfile::default()
+    };
+    app.store.save_profile(&p).await.unwrap();
+    let all = app.store.upcoming(Utc::now()).await.unwrap();
+    let id = all.iter().find(|e| e.title == "Licht am Fluss").unwrap().id;
+    let page = open(&app, &format!("/event/{id}")).await.body;
+    let list = "<ul><li>Impressionismus</li><li>Barockkunst</li></ul>";
+    assert!(page.contains(list), "{page}");
+}
+
+#[tokio::test]
 async fn an_organiser_is_known_for_evenings_elsewhere() {
     let app = app(|_| {}).await;
     started(&app).await;

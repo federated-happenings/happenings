@@ -101,8 +101,8 @@ pub fn inherited(
         let own: Vec<String> = own
             .into_iter()
             .flatten()
+            .map(|g| genre::at(g, kind).to_owned())
             .filter(|g| genre::suits(g, kind))
-            .cloned()
             .collect();
         if !own.is_empty() {
             lists.push(own);
@@ -127,9 +127,9 @@ fn own(page: Option<&str>, kind: SchemaType, title: &str, text: Option<&str>) ->
 
 /// The genres an evening names itself, without those that only say what kind of evening it is.
 pub fn own_genres(e: &EveningRow) -> Vec<String> {
-    let mut own = lines(&last_words(e));
-    own.retain(|g| tells(g));
-    own
+    let kind = e.schema_type.0;
+    let own = lines(&last_words(e)).into_iter().filter(|g| tells(g));
+    own.map(|g| genre::at(&g, kind).to_owned()).collect()
 }
 
 /// What to keep of an event that is forgotten.

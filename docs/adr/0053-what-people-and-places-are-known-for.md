@@ -15,6 +15,8 @@ Many events name people and no genre. Whoever opens the page of an artist wants 
 
 **An event's genres** are its own, or else those of everybody on stage: what several share comes first, then the order of the bill, at most four. Painting does not get into a concert, nor punk into a reading. The event's page names the source for each person. "Konzert" is no genre.
 
+**Art has two sides.** The tree has techniques (street photography is photography, a media installation is media art) and styles by their time (cubism is classical modernism). An exhibition can have one of each, so a museum may be known for painting and for impressionism. "Barock" means painting in a museum and music in a concert.
+
 **A series helps its own dates.** What titles of one venue or organiser share makes a series, from three dates on. If at least two of them name genres themselves, or one while the title is always the same, those most of them agree on are given to dates that have neither genres nor known artists. "Konzert" is not a series. The venue's page shows the genres beside what comes again and again.
 
 **A venue's genres** are worked out from all its public evenings, past and coming, from three on. Evenings count half after a year and a half, a long run counts as the root of its length, and a genre passed on from artists counts 0.7 of one that is printed. An exhibition is as new as its last day, so what is on now counts in full, however long it has been on. Organisers without a place of their own are counted by their evenings elsewhere. Small parts are added to what they belong to in the tree. The venue's page shows the result and how many evenings it stands on. Suggestions of venues compare these evenings as well.
