@@ -171,6 +171,7 @@ pub fn router(app: App) -> Router {
         .route("/ort/{id}/zeichen.png", get(venues::mark))
         .route("/ort/{id}/lesen", post(venues::read_now))
         .route("/ort/{id}/quelle/{channel}", post(venues::rules))
+        .route("/ort/{id}/quelle/{channel}/antwort", post(venues::answer))
         .route("/ort/{id}/angaben", post(venues::save))
         .route("/ort/{id}/haeuser", get(houses::show).post(houses::add))
         .route(

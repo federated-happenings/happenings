@@ -11,6 +11,7 @@ crates/output-*        calendars, invitations, the Fediverse
 crates/outlet          what an index and a module for another network ask of each other
 crates/server/src
   recipes.rs           asks the model for a recipe and tries it out
+  recognise.rs         what a link is, and whether it fits (ADR 0039, 0063)
   reader.rs            web address → candidates (recipe, feed, page, event pages)
   agent.rs             the built-in agent: opens pages, asks the model
   area.rs              how far somebody looks around, from the city to the continent

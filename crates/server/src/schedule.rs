@@ -3,12 +3,13 @@
 use crate::progress::{Claim, Step};
 use crate::reader::ReadError;
 use crate::{
-    agent, backups, demo, doubles, houses, invites, lend, listens, looks, musicbrainz, network,
-    plugins, preview, profile, publish, recipes, reminders, research, scout, series, similar,
-    taste, tour, whereabouts, App,
+    agent, backups, demo, doubles, houses, invites, labels, lend, listens, looks, musicbrainz,
+    network, plugins, preview, profile, publish, recipes, reminders, research, scout, series,
+    similar, taste, tour, whereabouts, App,
 };
 use chrono::{DateTime, Utc};
-use happenings_core::EventCandidate;
+use happenings_core::houses::House;
+use happenings_core::{choice, fit, EventCandidate};
 use happenings_store::{Channel, Outcome, RunResult};
 use std::time::Duration;
 
@@ -20,6 +21,8 @@ pub struct Tally {
     pub changed: usize,
     /// Where the first event says it is, as printed there.
     pub place: Option<String>,
+    /// Nothing was kept, because it may not belong here (ADR 0063).
+    pub held: bool,
 }
 
 pub fn start(app: App) {
@@ -470,6 +473,26 @@ fn place(candidates: &[EventCandidate], result: &RunResult) -> Option<String> {
     (calendar || all.all(|p| p == first)).then(|| first.clone())
 }
 
+/// The first reading of a link shows whether it is what somebody took it for. Later ones are not
+/// asked: a festival in other places is no reason to stop. Nor are recipes, which somebody checked.
+async fn doubt(
+    app: &App,
+    channel: &Channel,
+    houses: &[House],
+    candidates: &[EventCandidate],
+    result: &RunResult,
+) -> anyhow::Result<Option<String>> {
+    let checked = matches!(result, RunResult::Read { extractor, .. } if extractor == "recipe");
+    let first = channel.kind == "web" && channel.last_success.is_none();
+    if !first || channel.trusted || channel.rules.roams || !houses.is_empty() || checked {
+        return Ok(None);
+    }
+    let others = app.store.venues().await?.into_iter();
+    let others = others.filter(|v| v.id != channel.venue_id);
+    let known = others.map(|v| choice::plain(&v.name)).collect();
+    Ok(fit::many_places(candidates, &known).map(|places| labels::many_places(&places)))
+}
+
 /// Hands what was found to matching, whoever found it.
 pub async fn settle(
     app: &App,
@@ -488,6 +511,15 @@ pub async fn settle(
         true => Vec::new(),
         false => app.store.houses(&channel.venue_id).await?,
     };
+    if let Some(doubt) = doubt(app, channel, &houses, &candidates, result).await? {
+        tracing::info!("{}: {doubt}", channel.url);
+        let held = RunResult::Doubtful(doubt);
+        app.store.finish_run(channel.id, &held).await?;
+        tally.held = true;
+        // The first of many places is not where this one is.
+        tally.place = None;
+        return Ok(tally);
+    }
     let mut placed = Vec::new();
     for c in candidates {
         placed.push(match channel.rules.roams {

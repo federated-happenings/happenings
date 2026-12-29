@@ -3,7 +3,7 @@
 
 use crate::pages::slug;
 use crate::style;
-use crate::{labels, publish, schedule, App};
+use crate::{labels, publish, recognise, schedule, App};
 use chrono::{DateTime, NaiveDate, Utc};
 use happenings_core::{classify, web_url, EventCandidate, EventStatus, Sale, SchemaType};
 use happenings_extract_llm::when;
@@ -60,13 +60,15 @@ pub async fn venues(app: &App) -> Result<Vec<VenueCard>> {
         }
         // One working source is enough.
         let stuck = own.iter().all(|c| c.last_error.is_some());
+        let doubt = own.iter().find_map(|c| c.doubt.clone());
         out.push(VenueCard {
             url: own.first().map(|c| c.url.clone()).or(v.url),
             needs_reading: stuck,
             problem: own
                 .iter()
                 .find_map(|c| c.last_error.clone())
-                .filter(|_| stuck),
+                .filter(|_| stuck)
+                .or(doubt.map(|d| format!("{d} A person has to say what this is."))),
             last_read: own.iter().filter_map(|c| c.last_success).max(),
             upcoming_events: events.iter().filter(|e| e.venue_id == v.id).count(),
             id: v.id,
@@ -173,6 +175,12 @@ pub async fn submit(app: &App, p: Parcel) -> Result<Thanks> {
                 .ok_or_else(|| invalid("channel disappeared"))?
         }
     };
+
+    if channel.doubt.is_some() {
+        return Err(invalid(
+            "this link may belong to many venues; a person has to say what it is first",
+        ));
+    }
 
     let now = Utc::now();
     let mut thanks = Thanks::default();
@@ -285,6 +293,11 @@ pub async fn add_venue(app: &App, n: NewVenue) -> Result<VenueCard> {
     let name = line(&n.name, 80).ok_or_else(|| invalid("name is missing"))?;
     let url = crate::reader::parse_address(&n.url)
         .map_err(|_| invalid("url: the address of the programme page is missing"))?;
+    if recognise::is_profile(&url) || recognise::by_address(&url).is_some() {
+        return Err(invalid(
+            "url: this is a profile, a ticket shop or a page about the venue; give the venue's own website",
+        ));
+    }
     let base = slug(&name);
     let mut id = base.clone();
     let mut i = 2;

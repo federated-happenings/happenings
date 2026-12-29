@@ -51,6 +51,8 @@ pub enum ReadError {
     Robots,
     #[error("Die Seite behält sich das automatische Auswerten vor")]
     Reserved,
+    #[error("Das ist eine Datei, keine Website")]
+    File,
     #[error("Die Seite ist zu groß")]
     TooLarge,
     #[error("Kein Kalender-Feed und keine Event-Daten gefunden")]
@@ -132,6 +134,21 @@ impl Document {
             .trim_start_matches('\u{feff}')
             .trim_start()
             .starts_with("BEGIN:VCALENDAR")
+    }
+
+    /// A PDF, a picture or an archive, by its first bytes.
+    fn is_file(&self) -> bool {
+        let first: String = self.body.chars().take(12).collect();
+        [
+            "%PDF-",
+            "GIF8",
+            "RIFF",
+            "PK\u{3}\u{4}",
+            "\u{fffd}PNG",
+            "\u{fffd}\u{fffd}",
+        ]
+        .iter()
+        .any(|start| first.starts_with(start))
     }
 }
 
@@ -286,7 +303,8 @@ impl Reader {
     /// The page behind an address somebody typed, if we may read it.
     pub async fn site(&self, address: &str) -> Result<Site> {
         // Start pages can be too large to read or say nothing, while the programme is fine.
-        let (_, url) = self.programme(parse_address(address)?);
+        let (recipe, url) = self.programme(parse_address(address)?);
+        let recipe = recipe.is_some();
         if !self.allow_private && is_private_url(&url) {
             return Err(ReadError::Private);
         }
@@ -299,8 +317,16 @@ impl Reader {
         if page.reserved && !feed {
             return Err(ReadError::Reserved);
         }
+        if page.is_file() {
+            return Err(ReadError::File);
+        }
+        let about = About::of(&page);
         Ok(Site {
-            name: About::of(&page).name.filter(|_| !feed),
+            leads: ![&about.feeds, &about.lists, &about.event_pages]
+                .iter()
+                .all(|l| l.is_empty()),
+            recipe,
+            name: about.name.filter(|_| !feed),
             url: page.url,
             body: page.body,
             feed,
@@ -545,6 +571,10 @@ pub struct Site {
     pub name: Option<String>,
     /// A calendar rather than a page.
     pub feed: bool,
+    /// It links to a feed, to data or to pages of events.
+    pub leads: bool,
+    /// Somebody has worked out how to read it.
+    pub recipe: bool,
 }
 
 /// What a page says about itself and where it leads.

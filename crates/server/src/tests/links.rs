@@ -178,8 +178,9 @@ async fn a_profile_is_named_without_opening_it() {
     )
     .await
     .body;
-    assert_eq!(chosen(&page), ["person"]);
-    assert!(page.contains(r#"value="Moiré""#));
+    // A profile is nothing else, so there is nothing to choose.
+    assert!(page.contains(r#"<input type="hidden" name="art" value="person">"#));
+    assert!(chosen(&page).is_empty() && page.contains(r#"value="Moiré""#));
     // Nobody knows: a person types the name.
     let page = open(&app, "/orte/neu?url=https://niemand.bandcamp.com/")
         .await

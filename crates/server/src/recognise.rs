@@ -7,6 +7,8 @@
 use crate::reader::{self, Result};
 use crate::{agent, houses, musicbrainz, profile, App};
 use happenings_core::address::Address;
+use happenings_core::choice::plain;
+use happenings_core::{fit, EventCandidate};
 use happenings_extract_llm::{kind, Page};
 use scraper::{Html, Selector};
 use serde_json::Value;
@@ -72,8 +74,75 @@ pub enum What {
     Artist,
 }
 
+/// Why a link is probably not what somebody wants to add (ADR 0063).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Doubt {
+    /// A calendar or a ticket shop with the events of many places.
+    Listing,
+    /// The page of one event, with its name if we know it.
+    Event(String),
+    /// A map or an encyclopedia: about a place, not by it.
+    About,
+    /// An article, a product, a company: no programme.
+    Other,
+}
+
+/// Shops and calendars for everybody's events. Some places have a page there, so that a person
+/// may add one all the same.
+const LISTINGS: [&str; 24] = [
+    "eventim.de",
+    "eventim-light.com",
+    "ticketmaster.de",
+    "ticketmaster.com",
+    "reservix.de",
+    "adticket.de",
+    "koelnticket.de",
+    "westticket.de",
+    "muenchenticket.de",
+    "eventbrite.de",
+    "eventbrite.com",
+    "rausgegangen.de",
+    "eventfrog.de",
+    "livegigs.de",
+    "kulturkurier.de",
+    "ra.co",
+    "residentadvisor.net",
+    "dice.fm",
+    "bandsintown.com",
+    "songkick.com",
+    "meetup.com",
+    "allevents.in",
+    "ticketswap.de",
+    "ticketswap.com",
+];
+const ABOUT: [&str; 9] = [
+    "wikipedia.org",
+    "wikidata.org",
+    "openstreetmap.org",
+    "maps.google.com",
+    "maps.app.goo.gl",
+    "maps.apple.com",
+    "tripadvisor.de",
+    "tripadvisor.com",
+    "yelp.de",
+];
+/// What a page without a programme says it is.
+const NO_PROGRAMME: [&str; 7] = [
+    "Article",
+    "NewsArticle",
+    "ReportageNewsArticle",
+    "BlogPosting",
+    "Recipe",
+    "Product",
+    "JobPosting",
+];
+
 #[derive(Debug, Default)]
 pub struct Seen {
+    /// Show this first. Adding it takes a second thought.
+    pub doubt: Option<Doubt>,
+    /// No dates, and no way to them.
+    pub dateless: bool,
     /// `None`: nobody knows, so a person says it.
     pub what: Option<What>,
     pub name: String,
@@ -94,6 +163,37 @@ pub fn is_profile(url: &Url) -> bool {
     on(url, &STAGES) || on(url, &profile::PLACES)
 }
 
+/// What the address alone gives away, without opening it.
+pub fn by_address(url: &Url) -> Option<Doubt> {
+    let google = url.host_str().is_some_and(|h| h.contains("google."));
+    if on(url, &LISTINGS) {
+        Some(Doubt::Listing)
+    } else if on(url, &ABOUT) || (google && url.path().starts_with("/maps")) {
+        Some(Doubt::About)
+    } else {
+        None
+    }
+}
+
+/// What the page declares. Whoever says it is a place is one, whatever else is there.
+fn by_page(page: &Page, types: &[String], events: &[EventCandidate]) -> Option<Doubt> {
+    if fit::many_places(events, &HashSet::new()).is_some() {
+        return Some(Doubt::Listing);
+    }
+    if page.url.path().trim_matches('/').is_empty() {
+        return None;
+    }
+    if let Some(title) = events.first().map(|e| plain(&e.title)) {
+        // One evening or several of the same, and the page is called like it.
+        let same = events.iter().all(|e| plain(&e.title) == title);
+        let mut headings = page.titles.iter().map(|(h, _)| plain(h));
+        let named = headings.any(|h| !h.is_empty() && (h.contains(&title) || title.contains(&h)));
+        return (same && named).then(|| Doubt::Event(events[0].title.clone()));
+    }
+    let other = types.iter().any(|t| NO_PROGRAMME.contains(&t.as_str()));
+    other.then_some(Doubt::Other)
+}
+
 pub async fn look(app: &App, address: &str) -> Result<Seen> {
     let url = reader::parse_address(address)?;
     if is_profile(&url) {
@@ -102,6 +202,12 @@ pub async fn look(app: &App, address: &str) -> Result<Seen> {
         return Ok(Seen {
             what: (on(&url, &STAGES) || name.is_some()).then_some(What::Artist),
             name: name.unwrap_or_default(),
+            ..Seen::default()
+        });
+    }
+    if let Some(doubt) = by_address(&url) {
+        return Ok(Seen {
+            doubt: Some(doubt),
             ..Seen::default()
         });
     }
@@ -136,6 +242,14 @@ pub async fn look(app: &App, address: &str) -> Result<Seen> {
     let tours = cities.len() >= ON_THE_ROAD;
     let page = Page::of(site.url.clone(), &site.body);
     let place = has(&PLACES);
+    // Many cities may be a tour, and a recipe knows its page.
+    if !place && !tours && !site.recipe {
+        seen.doubt = by_page(&page, &types, &events);
+        if seen.doubt.is_some() {
+            return Ok(seen);
+        }
+    }
+    seen.dateless = !site.recipe && !site.leads && events.is_empty() && !page.dated();
     // Both take their time, and a person waits.
     let (answer, (home, mut found)) = tokio::join!(
         async {
@@ -158,8 +272,17 @@ pub async fn look(app: &App, address: &str) -> Result<Seen> {
             kind::Kind::Venue => Some(What::Place),
             kind::Kind::Organiser => Some(What::OnTheRoad),
             kind::Kind::Artist => Some(What::Artist),
-            kind::Kind::Unknown => None,
+            _ => None,
         };
+        seen.doubt = match kind {
+            kind::Kind::Listing => Some(Doubt::Listing),
+            kind::Kind::Event => Some(Doubt::Event(name.clone().unwrap_or_default())),
+            kind::Kind::Other => Some(Doubt::Other),
+            _ => None,
+        };
+        if seen.doubt.is_some() {
+            return Ok(seen);
+        }
         if seen.name.is_empty() {
             seen.name = name.unwrap_or_default();
         }
@@ -277,5 +400,10 @@ mod tests {
         let on = |s: &str| is_profile(&Url::parse(s).unwrap());
         assert!(on("https://moire.bandcamp.com/") && on("https://www.instagram.com/x"));
         assert!(!on("https://x.com.example/") && !on("https://hof12.example"));
+        let doubt = |s: &str| by_address(&Url::parse(s).unwrap());
+        assert_eq!(doubt("https://www.eventim.de/city/x"), Some(Doubt::Listing));
+        assert_eq!(doubt("https://de.wikipedia.org/wiki/X"), Some(Doubt::About));
+        assert_eq!(doubt("https://www.google.de/maps/x"), Some(Doubt::About));
+        assert_eq!(doubt("https://infra.co/maps/"), None);
     }
 }

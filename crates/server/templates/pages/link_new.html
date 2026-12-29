@@ -7,19 +7,22 @@
 <form class="ask" method="get" action="/orte/neu">{% if let Some(w) = wish %}<input type="hidden" name="vorschlag" value="{{ w }}">{% endif %}<label class="hp-field">Link<input name="url" type="text" inputmode="url" autocapitalize="off" autocorrect="off" value="{{ url }}" placeholder="hof12.de/programm" required{% if found.is_none() %} autofocus{% endif %}></label><button class="hp-btn"{% if found.is_none() %} data-main{% endif %} data-wait="Wird angesehen">Ansehen</button></form>
 {% if let Some(f) = found %}{% if !f.says.is_empty() %}<h2>{% if f.name.is_empty() %}{{ url }}{% else %}{{ f.name }}{% endif %}</h2>
 <p class="p" id="ist" style="margin-bottom:12px">{{ f.says }}</p>{% endif %}
-<form class="stack-form" method="post" action="/orte/neu"><input type="hidden" name="url" value="{{ url }}">{% if let Some(w) = wish %}<input type="hidden" name="vorschlag" value="{{ w }}">{% endif %}
+{% if f.doubt %}<p class="hint" style="margin-bottom:12px">Es ist noch nichts angelegt.</p>
+{% if f.event %}<div class="flex" style="margin-bottom:16px"><a class="hp-btn" data-main href="/neu?url={{ url|urlencode_strict }}">Event hinzufügen</a>{% if let Some(home) = f.home %}<a class="hp-btn" href="/orte/neu?url={{ home|urlencode_strict }}">Startseite ansehen</a>{% endif %}</div>{% endif %}
+<details class="under" style="padding-inline:0"><summary>Trotzdem hinzufügen</summary>{% else if f.dateless %}<p class="hint" style="margin-bottom:12px">Wir sehen hier keine Termine und keinen Link dorthin. Hat die Website eine Seite mit dem Programm, nimm lieber die.</p>{% endif %}
+<form class="stack-form" method="post" action="/orte/neu">{% if f.doubt %}<input type="hidden" name="trotzdem" value="1">{% endif %}<input type="hidden" name="url" value="{{ url }}">{% if let Some(w) = wish %}<input type="hidden" name="vorschlag" value="{{ w }}">{% endif %}
 {% if f.kind.is_empty() %}{% call kinds(f) %}{% endif %}
 {% if f.name.is_empty() %}<label class="hp-field">Name<input name="name" maxlength="120" required></label>{% endif %}
 {% if f.kind == "haeuser" %}<label class="hp-field">Haus, Straße, Stadt, eins pro Zeile<textarea name="haeuser" rows="4">{{ f.houses }}</textarea></label><p class="hint">Adressen von der Website. Steht bei einem Event kein Haus, fragen wir nach, statt zu raten.</p>{% endif %}
-{% if f.profile %}<p class="hint">Profile verlinken wir, lesen sie aber nicht. Termine kommen von den Orten, die wir kennen.</p>{% endif %}
+{% if f.profile %}<input type="hidden" name="art" value="person"><p class="hint">Profile verlinken wir, lesen sie aber nicht. Termine kommen von den Orten, die wir kennen. Gehört es einem Ort oder einer Reihe, nimm oben deren eigene Website.</p>{% endif %}
 <details class="under" style="padding-inline:0"{% if f.open || f.rules.any() %} open{% endif %}><summary>Ändern</summary><div class="gap">
-{% if !f.kind.is_empty() %}{% call kinds(f) %}{% endif %}
+{% if !f.kind.is_empty() && !f.profile %}{% call kinds(f) %}{% endif %}
 {% if !f.name.is_empty() %}<label class="hp-field">Name<input name="name" value="{{ f.name }}" maxlength="120"></label>{% endif %}
 <label class="hp-field">Stadt<input name="city" value="{{ f.city }}" placeholder="Leer lassen, dann suchen wir im Impressum"></label>
 <label class="check"><input type="checkbox" name="mark" value="1"{% if f.mark %} checked{% endif %}><span>Logo auf die Plakate drucken<small>Von der Website, einfarbig in der Schriftfarbe. Es bleibt auf dieser Instanz.</small></span></label>
 {% call ui::rules(f.rules) %}</div></details>
-<div><button class="hp-btn" data-main data-wait="Wird angelegt">Hinzufügen und folgen</button></div></form>
-<p class="p" style="margin-top:16px">Nur ein Event von dieser Seite? <a href="/neu?url={{ url|urlencode_strict }}">Event hinzufügen</a></p>
+<div><button class="hp-btn"{% if !f.doubt %} data-main{% endif %} data-wait="Wird angelegt">Hinzufügen und folgen</button></div></form>{% if f.doubt %}</details>{% else %}
+<p class="p" style="margin-top:16px">Nur ein Event von dieser Seite? <a href="/neu?url={{ url|urlencode_strict }}">Event hinzufügen</a></p>{% endif %}
 {% else %}<p class="hint" style="margin-top:8px">Museum, Club, Reihe oder Künstler*in: Wir sehen nach, was es ist, und du bestätigst es. Am besten die Seite mit dem Programm.</p>
 <p class="p" style="margin-top:16px">Kein Link? <a href="/kuenstler/neu">Künstler*in nur mit Namen hinzufügen</a></p>{% endif %}
 </div>

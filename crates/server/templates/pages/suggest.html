@@ -1,6 +1,7 @@
 {% extends "layout.html" %}
 {% block main %}
 <div class="narrow"><h1 class="m">Ort vorschlagen</h1>
+{% if !problem.is_empty() %}<p class="strip" role="alert"><span>{{ problem }}</span></p>{% endif %}
 <form class="stack-form" method="post" action="/orte/vorschlagen"><label class="hp-field">Website<input name="url" type="text" inputmode="url" autocapitalize="off" autocorrect="off" value="{{ url }}" placeholder="hof12.de/programm" required></label>
 <label class="hp-field">Warum? (freiwillig)<input name="note" maxlength="300"></label>
 <p class="hint">Jemand, der die Orte hier pflegt, sieht sich das an. Klappt es, folgst du dem Ort automatisch.</p>
