@@ -59,5 +59,6 @@
 | [0055](0055-genres-by-hand.md) | A person has the last word about genres | accepted |
 | [0061](0061-how-many-go.md) | How many go: a number for everybody, names only for friends | accepted |
 | [0062](0062-names-only-both-ways.md) | Names only between two who both share | accepted, changes 0050 and 0051 |
+| [0063](0063-links-that-do-not-fit.md) | Links that do not fit are held before they do harm | accepted |
 
 New ADR: copy the shape of an existing one, take the next number, open a pull request.
