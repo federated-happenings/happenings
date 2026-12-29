@@ -1,8 +1,8 @@
 //! Who is asking? (ADR 0014)
 //!
 //! Every person has a profile. Whoever signs in gets a cookie with a random token for this
-//! device; the database only knows its digest (ADR 0021). Personal links put the profile's
-//! secret into the same cookie. Without an admin token the instance is private by network,
+//! device; the database only knows its digest (ADR 0021). Personal links do the same; older ones
+//! put the profile's secret into the cookie. Without an admin token the instance is private by network,
 //! and everyone is the owner.
 
 use crate::error::{AppError, Result};
@@ -43,7 +43,7 @@ impl FromRequestParts<App> for Me {
     async fn from_request_parts(parts: &mut Parts, app: &App) -> Result<Self> {
         if let Some(key) = cookie(&parts.headers) {
             let known = match app.store.profile_by_session(&digest(&key)).await? {
-                None => app.store.profile_by_secret(&key).await?,
+                None => by_link(app, &key).await?,
                 p => p,
             };
             if let Some(p) = known {
@@ -61,6 +61,20 @@ impl FromRequestParts<App> for Me {
         }
         Err(AppError::Login)
     }
+}
+
+/// Whose personal link this is. It ends when its person has a way in of their own.
+pub async fn by_link(app: &App, secret: &str) -> Result<Option<Profile>> {
+    let Some(p) = app.store.profile_by_secret(secret).await? else {
+        return Ok(None);
+    };
+    let counts = p.is_owner || !has_way_in(app, &p).await?;
+    Ok(counts.then_some(p))
+}
+
+/// Can this person sign in on a new device by themselves?
+pub async fn has_way_in(app: &App, p: &Profile) -> Result<bool> {
+    Ok(p.is_owner || p.email.is_some() || !app.store.passkeys(p.id).await?.is_empty())
 }
 
 async fn at_least(role: Role, parts: &mut Parts, app: &App) -> Result<Profile> {

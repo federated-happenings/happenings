@@ -15,6 +15,7 @@ crates/server/src
   agent.rs             the built-in agent: opens pages, asks the model
   area.rs              how far somebody looks around, from the city to the continent
   auth.rs              who is asking: sessions, roles, cookies
+  door.rs              counts wrong keys
   community.rs         who may join, limits (ADR 0021)
   passkey.rs           checks passkeys
   plugins.rs           installs plugins and shows them the events (ADR 0023)

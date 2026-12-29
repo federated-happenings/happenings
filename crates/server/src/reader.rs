@@ -707,7 +707,7 @@ fn is_private_url(url: &Url) -> bool {
     }
 }
 
-fn is_private(ip: IpAddr) -> bool {
+pub fn is_private(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(v4) => {
             let o = v4.octets();
