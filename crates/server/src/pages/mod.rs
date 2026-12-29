@@ -24,6 +24,7 @@ mod plugins;
 mod profiles;
 mod recipes;
 mod scene;
+pub mod series;
 mod similar;
 mod suggest;
 mod tips;
@@ -146,7 +147,7 @@ pub fn router(app: App) -> Router {
         .route("/mitglieder/{id}/rolle", post(members::set_role))
         .route("/orte", get(venues::list))
         .route("/kuenstler", get(scene::artists))
-        .route("/reihen", get(scene::series))
+        .route("/reihen", get(series::list))
         .route("/links", get(scene::links))
         .route("/orte/neu", get(venues::new).post(venues::create))
         .route("/orte/nicht-fuer-mich", post(tips::refuse))
@@ -155,6 +156,8 @@ pub fn router(app: App) -> Router {
         .route("/orte/vorschlaege/{id}/ablehnen", post(suggest::decline))
         .route("/ort/{id}", get(venues::show))
         .route("/ort/{id}/folgen", post(venues::follow))
+        .route("/ort/{id}/reihe/{words}", get(series::show))
+        .route("/ort/{id}/reihe/{words}/folgen", post(series::follow))
         .route("/ort/{id}/aussehen", post(venues::look))
         .route("/ort/{id}/zeichen.png", get(venues::mark))
         .route("/ort/{id}/lesen", post(venues::read_now))
@@ -216,6 +219,7 @@ pub fn router(app: App) -> Router {
         .route(crate::network::RECORDS, get(network::records))
         .route("/feeds/{key}/{file}", get(feeds::me))
         .route("/feeds/{key}/ort/{file}", get(feeds::venue))
+        .route("/feeds/{key}/ort/{venue}/reihe/{file}", get(feeds::series))
         .route("/feeds/{key}/kuenstler/{file}", get(feeds::artist))
         .route("/feeds/{key}/art/{file}", get(feeds::kind))
         .route("/static/{*path}", get(assets::serve))

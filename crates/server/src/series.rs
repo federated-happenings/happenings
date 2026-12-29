@@ -53,6 +53,20 @@ fn words(repeats: &Repeats, title: &str) -> Option<String> {
 }
 
 impl Series {
+    /// The series this title belongs to: whose it is, its words and how many dates we know.
+    pub fn named<'a>(
+        &self,
+        houses: impl IntoIterator<Item = &'a str>,
+        title: &str,
+    ) -> Option<(&'a str, String, usize)> {
+        houses.into_iter().find_map(|id| {
+            let repeats = &self.0.get(id)?.repeats;
+            let words = words(repeats, title)?;
+            let dates = repeats.series(title).1;
+            Some((id, words, dates))
+        })
+    }
+
     fn of(evenings: &[EveningRow]) -> Series {
         let mut whose: HashMap<&str, Vec<&EveningRow>> = HashMap::new();
         for e in evenings {

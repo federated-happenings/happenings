@@ -1,6 +1,7 @@
 //! The wall, the list, discovering one by one, and search.
 
 use super::back::Back;
+use super::series::Strand;
 use super::{html, slug, Page};
 use crate::area::Area;
 use crate::auth::Me;
@@ -995,6 +996,7 @@ struct SearchPage {
     page: Page,
     q: String,
     artists: Vec<(i64, String)>,
+    series: Vec<Strand>,
     venues: Vec<Venue>,
     lines: Vec<Line>,
     found: String,
@@ -1087,6 +1089,12 @@ pub async fn search(
     let found = lines.len() + hits.count();
     artists.truncate(ROWS);
     venues.truncate(ROWS);
+    let mut series = match q.is_empty() {
+        true => Vec::new(),
+        false => Strand::all(&app, &show),
+    };
+    series.retain(|s| hit(&[&s.words]));
+    series.truncate(ROWS);
     html(&SearchPage {
         page: Page::new("Suche", "suche", &person),
         found: if found > lines.len() {
@@ -1117,6 +1125,7 @@ pub async fn search(
         },
         q: s.q.trim().to_owned(),
         artists,
+        series,
         venues,
         lines,
     })

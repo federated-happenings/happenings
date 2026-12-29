@@ -1,0 +1,14 @@
+{% extends "layout.html" %}
+{% import "components/macros.html" as ui %}
+{% block main %}
+<header class="masthead" style="--word:{{ page.word() }}">{{ motif|safe }}<h1>{{ name }}</h1><p>{% if !rhythm.is_empty() %}{{ rhythm }}, {% endif %}{{ venue.1 }}</p></header>
+<div class="tools">{% call ui::follow("ort", path, follows) %}<a href="/ort/{{ venue.0 }}">{% call ui::icon(crate::labels::sign("ort")) %}{{ venue.1 }}</a><a href="#abo">{% call ui::icon(crate::labels::sign("kalender")) %}Abonnieren</a></div>
+{% if !follows %}<p class="p" style="margin-top:12px">{% if follows_venue %}Du folgst schon {{ venue.1 }}. Folgst du auch der Reihe, hängt sie weiter oben.{% else %}Wenn du folgst, hängt die Reihe weiter oben an deiner Wand, ohne den Rest von {{ venue.1 }}.{% endif %}</p>{% endif %}
+{% if !genres.is_empty() %}<nav class="hp-togs wrap" style="margin-top:16px" aria-label="Genres">{% for g in genres %}<a class="hp-tog" href="/suche?q={{ g|urlencode }}">{{ g }}</a>{% endfor %}</nav>{% endif %}
+<h2>Termine</h2>
+{% if tickets.is_empty() %}<p class="p">Gerade nichts angekündigt.{% if follows %} Du siehst es, sobald ein Termin da ist.{% endif %}</p>{% else %}{% call ui::wall(tickets) %}{% endif %}
+{% if !rest.is_empty() %}<div style="height:16px"></div>{% call ui::lines(rest) %}{% endif %}
+{% if !acts.is_empty() %}<h2>Wer dabei ist und war</h2>{% call ui::acts(acts, true) %}{% endif %}
+<div class="narrow">{% if !past.is_empty() %}<h2>Zuletzt</h2><div class="tight">{% for e in past %}<div class="row"><div>{% if let Some(id) = e.event %}<a class="whole" href="/event/{{ id }}"><b>{{ e.title }}</b></a>{% else %}<b>{{ e.title }}</b>{% endif %}<small>{{ e.day }}</small></div></div>{% endfor %}</div>{% endif %}
+<h2 id="abo">Im Kalender abonnieren</h2>{% call ui::copy("Kalender-Feed", feed) %}</div>
+{% endblock %}

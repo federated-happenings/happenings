@@ -2,6 +2,7 @@
 
 use super::events::FollowForm;
 use super::mutes::{self, Hidden};
+use super::series;
 use super::tips::{self, Tip, Tips};
 use super::{artists, feeds, html, return_path, slug, Page};
 use crate::auth::{Curator, Me};
@@ -22,6 +23,7 @@ use axum::http::{header, HeaderMap};
 use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::Form;
 use chrono::Utc;
+use happenings_core::choice::plain;
 use happenings_core::genre;
 use happenings_core::geo::{distance_km, Point};
 use happenings_core::look::{self, Face};
@@ -63,7 +65,7 @@ impl Row {
             .world
             .events
             .iter()
-            .filter(|e| e.venue_id == v.id || e.organisers.iter().any(|(o, _)| *o == v.id))
+            .filter(|e| e.belongs_to(&v.id))
             .filter(|e| !e.cancelled());
         let n = here.clone().count();
         let next = here.clone().find(|e| follows && !e.is_run());
@@ -458,8 +460,8 @@ struct VenuePage {
     homeless: bool,
     /// Only some of its events are wanted.
     filtered: bool,
-    /// What comes again and again: words, how often, genres.
-    often: Vec<(String, usize, String)>,
+    /// What comes again and again.
+    often: Vec<Again>,
     hidden: Vec<Hidden>,
     /// Too far for the wall at home, and in none of their other cities.
     far: bool,
@@ -476,6 +478,16 @@ struct VenuePage {
     note: String,
     /// Read, and still no events: offer ways on.
     fruitless: bool,
+}
+
+/// A series on the page of its venue.
+struct Again {
+    words: String,
+    events: usize,
+    genres: String,
+    /// See [`series::path`]. Empty if it only says what it is: "Konzert" is no series.
+    path: String,
+    follows: bool,
 }
 
 impl VenuePage {
@@ -500,11 +512,7 @@ pub async fn show(
         tz: app.config.tz,
         host: None,
     };
-    let events: Vec<&EventRow> = world
-        .events
-        .iter()
-        .filter(|e| e.venue_id == id || e.organisers.iter().any(|(o, _)| *o == id))
-        .collect();
+    let events: Vec<&EventRow> = world.events.iter().filter(|e| e.belongs_to(&id)).collect();
     let events_empty = events.is_empty();
     let peers = app.store.peers().await?;
     let mut channels: Vec<ChannelView> = Vec::new();
@@ -608,14 +616,31 @@ pub async fn show(
     }
     let heard = taste::heard_at(&app, &id, Utc::now()).await?;
     let usual = genre::usual(&heard);
-    let often = mutes::often(&events, &person).into_iter();
+    let followed = person.follows.series.iter();
+    let followed = followed.filter(|s| s.venue_id == id).map(|s| {
+        let coming = events.iter().filter(|e| s.has(e)).count();
+        (s.words.clone(), coming, true)
+    });
+    let mut often: Vec<(String, usize, bool)> = followed.collect();
+    for (words, n) in mutes::often(&events, &person) {
+        if !often.iter().any(|o| plain(&o.0) == plain(&words)) {
+            often.push((words, n, false));
+        }
+    }
     let often = often
-        .map(|(words, n)| {
+        .into_iter()
+        .map(|(words, events, follows)| {
             let same = heard.iter().filter(|h| repeats::names(&h.title, &words));
-            let known = same.filter(|h| !h.genres.is_empty());
-            let lists: Vec<_> = known.map(|h| h.genres.clone()).collect();
-            let genres = genre::together(&lists, true, 3).join(", ");
-            (words, n, genres)
+            Again {
+                genres: series::genres(same).join(", "),
+                path: match genre::kind(&words) {
+                    Some(_) => String::new(),
+                    None => series::path(&id, &words),
+                },
+                words,
+                events,
+                follows,
+            }
         })
         .collect();
     html(&VenuePage {

@@ -137,7 +137,9 @@ fn ended(words: String) -> String {
 pub fn cause(c: &Cause) -> String {
     match c {
         Cause::FollowsArtist(name) => ended(format!("Du folgst {name}")),
-        Cause::FollowsVenue(name) => ended(format!("Du folgst {name}")),
+        Cause::FollowsVenue(name) | Cause::FollowsSeries(name) => {
+            ended(format!("Du folgst {name}"))
+        }
         Cause::SawArtist(name) => format!("Du hast {name} schon gesehen."),
         Cause::FriendGoes(name) => format!("{name} geht hin."),
         Cause::Hears(name) => format!("Du hörst viel {name}."),
@@ -324,6 +326,19 @@ pub fn ago(t: DateTime<Utc>) -> String {
 
 pub fn count(n: usize, one: &str, many: &str) -> String {
     format!("{n} {}", if n == 1 { one } else { many })
+}
+
+pub fn weekday(d: chrono::Weekday) -> &'static str {
+    let names = [
+        "Montag",
+        "Dienstag",
+        "Mittwoch",
+        "Donnerstag",
+        "Freitag",
+        "Samstag",
+        "Sonntag",
+    ];
+    names[d.num_days_from_monday() as usize]
 }
 
 /// "1 Person", "3 Personen".

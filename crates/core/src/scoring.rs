@@ -13,6 +13,8 @@ use std::collections::HashMap;
 pub enum Cause {
     FollowsArtist(String),
     FollowsVenue(String),
+    /// An evening that comes again and again.
+    FollowsSeries(String),
     /// Saw them on stage before.
     SawArtist(String),
     /// A friend goes there and lets them know.
@@ -49,6 +51,8 @@ pub struct Signals {
     /// Organisers the person follows, by the id and name of their entry among the venues.
     pub organisers_followed: Vec<(String, String)>,
     pub artists_followed: Vec<(i64, String)>,
+    /// The series it belongs to, if the person follows it.
+    pub series_followed: Option<(i64, String)>,
     /// Seen on stage, but not followed.
     pub artists_seen: Vec<(i64, String)>,
     /// Whom they listen to, but do not follow, and how much: 1 is the most.
@@ -127,6 +131,14 @@ pub fn reasons(s: &Signals, weights: &Weights) -> Vec<Reason> {
             format!("venue:{id}"),
             24.0,
             Cause::FollowsVenue(name.clone()),
+        );
+    }
+    if let Some((id, name)) = &s.series_followed {
+        // Chosen among all evenings of a venue, so it says more than following the venue.
+        add(
+            format!("series:{id}"),
+            34.0,
+            Cause::FollowsSeries(name.clone()),
         );
     }
     let mut answers: Vec<_> = s.answers.iter().collect();

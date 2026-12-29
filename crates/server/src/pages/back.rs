@@ -1,6 +1,7 @@
 //! The back of a poster in Discover: everything that helps to decide, without opening the event.
 
 use super::events::{told, Facts};
+use super::series::Strand;
 use crate::error::Result;
 use crate::labels;
 use crate::present::{Line, Presenter, World};
@@ -45,6 +46,8 @@ pub struct Back {
     pub follows_venue: bool,
     pub map: Option<String>,
     pub organisers: Vec<(String, String)>,
+    /// The series it belongs to.
+    pub series: Option<Strand>,
     /// The museum this house belongs to.
     pub whole: Option<(String, String)>,
     /// Houses to choose from, and whether we know which one it is.
@@ -157,6 +160,7 @@ impl Back {
             // The middle of a city is nowhere to go to.
             map: labels::route(&venue).filter(|_| e.spot().is_none()),
             organisers,
+            series: Strand::of(app, show, e),
             whole: whole.into_iter().next(),
             houses,
             housed: venue.part_of.is_some() || !e.houses.is_empty(),

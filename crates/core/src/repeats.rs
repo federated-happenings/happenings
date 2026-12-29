@@ -2,7 +2,8 @@
 //! which words to hide if somebody has seen enough of it.
 
 use crate::choice::plain;
-use std::collections::{HashMap, HashSet};
+use chrono::{Datelike, NaiveDate, Weekday};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 /// Longer runs of words are a title, not a series.
 const LONGEST: usize = 6;
@@ -124,9 +125,77 @@ pub fn names(title: &str, words: &str) -> bool {
     !words.is_empty() && format!(" {} ", plain(title)).contains(&format!(" {words} "))
 }
 
+/// These words as this title prints them.
+pub fn printed(title: &str, words: &str) -> Option<String> {
+    let words = plain(words);
+    let run = runs(title).into_iter().find(|r| r.1 == words);
+    run.map(|r| r.0)
+}
+
+/// How often something comes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Every {
+    Week,
+    SecondWeek,
+    Month,
+}
+
+/// The usual weekday of these days and how often they come, each only if nearly all of them agree.
+pub fn rhythm(days: &[NaiveDate]) -> (Option<Weekday>, Option<Every>) {
+    let days: BTreeSet<NaiveDate> = days.iter().copied().collect();
+    if days.len() < 3 {
+        return (None, None);
+    }
+    let nearly_all = |n: usize, of: usize| n * 4 >= of * 3;
+    let on = |w: Weekday| days.iter().filter(|d| d.weekday() == w).count();
+    let week = days.iter().map(|d| d.weekday()).max_by_key(|w| on(*w));
+    let week = week.filter(|w| nearly_all(on(*w), days.len()));
+    let gaps = days.iter().zip(days.iter().skip(1));
+    let gaps: Vec<i64> = gaps.map(|(a, b)| (*b - *a).num_days()).collect();
+    let every = [
+        (Every::Week, 6..=8),
+        (Every::SecondWeek, 13..=15),
+        (Every::Month, 26..=36),
+    ];
+    let every = every.into_iter().find(|(_, about)| {
+        let fits = gaps.iter().filter(|g| about.contains(*g)).count();
+        nearly_all(fits, gaps.len())
+    });
+    (week, every.map(|e| e.0))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_series_has_a_rhythm_if_its_dates_agree() {
+        let days =
+            |all: &[&str]| -> Vec<NaiveDate> { all.iter().map(|d| d.parse().unwrap()).collect() };
+        let weekly = days(&[
+            "2027-01-07",
+            "2027-01-14",
+            "2027-01-21",
+            "2027-01-28",
+            "2027-02-05",
+        ]);
+        assert_eq!(rhythm(&weekly), (Some(Weekday::Thu), Some(Every::Week)));
+        let monthly = days(&["2027-01-07", "2027-02-04", "2027-03-04"]);
+        assert_eq!(rhythm(&monthly), (Some(Weekday::Thu), Some(Every::Month)));
+        let any = days(&["2027-01-07", "2027-01-09", "2027-03-01"]);
+        assert_eq!(rhythm(&any), (None, None));
+        assert_eq!(rhythm(&weekly[..2]), (None, None));
+    }
+
+    #[test]
+    fn words_are_shown_as_the_title_prints_them() {
+        let title = "Heute: KellerKlang #12 mit Ada";
+        assert_eq!(
+            printed(title, "kellerklang").as_deref(),
+            Some("KellerKlang")
+        );
+        assert_eq!(printed(title, "Ada mit"), None);
+    }
 
     const HOUSE: [&str; 8] = [
         "Kinderschminken mit Lena",
