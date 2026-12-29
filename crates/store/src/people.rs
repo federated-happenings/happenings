@@ -44,8 +44,11 @@ pub struct Settings {
     pub city: String,
     pub state: String,
     pub country: String,
-    /// Others on this instance see their name and may ask to be friends.
+    /// Others on this instance find them by their whole name and may ask to be friends.
     pub findable: bool,
+    /// Their yes counts for how many go, without their name (ADR 0061). `None`: it does, and
+    /// they have not said yet that they know.
+    pub counted: Option<bool>,
     /// What they want notifications about, on all their devices.
     pub push: PushAbout,
 }
@@ -137,6 +140,7 @@ impl Default for Settings {
             state: String::new(),
             country: String::new(),
             findable: false,
+            counted: None,
             push: PushAbout::default(),
         }
     }

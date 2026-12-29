@@ -63,6 +63,7 @@ lettre = { version = "0.11", default-features = false, features = ["builder", "s
 mail-parser = "0.10"
 rand_core = { version = "0.6", features = ["getrandom"] }
 regex = "1"
+qrcodegen = "1.8"
 reqwest = { version = "0.12", default-features = false, features = ["charset", "gzip", "json", "rustls-tls", "stream"] }
 ring = "0.17"
 resvg = { version = "0.45", default-features = false }

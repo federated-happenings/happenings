@@ -1,8 +1,7 @@
 {% extends "layout.html" %}
 {% block main %}
 <div class="narrow"><h1 class="m">{{ name }}</h1>
-<p class="lead" style="margin-bottom:16px">Frag an, dann siehst du, wohin {{ name }} geht, sobald {{ name }} zustimmt.</p>
+<p class="lead" style="margin-bottom:16px">Stimmt {{ name }} zu, seht ihr gegenseitig, wohin ihr geht. Vorher sieht niemand etwas.</p>
 <form class="stack-form" method="post" action="/freunde/{{ key }}">
-{% if shows %}<p class="hint">{{ name }} darf schon sehen, wohin du gehst.</p>{% else %}<label class="check"><input type="checkbox" name="zeigen" value="1"><span>{{ name }} darf auch sehen, wohin ich gehe</span></label>{% endif %}
 <div><button class="hp-btn" data-main>Anfragen</button></div></form></div>
 {% endblock %}

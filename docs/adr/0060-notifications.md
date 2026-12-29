@@ -16,7 +16,7 @@ Reminders reach people by mail, and many instances at home send none. Then someb
 
 **Off until a person switches it on, on each device.** They choose what about: sales, cancelled or moved events they want to go to, friends who go. Closing exhibitions and new dates of those they follow can be added.
 
-**Who may see something may hear it, nobody else.** Friends and circles are asked in the same place as for the wall (ADR 0050, 0051), at the moment of sending. A yes is told ten minutes later at the earliest, so that it can be taken back or kept to oneself first, and no longer than a day. What was shown on a phone cannot be taken back.
+**Who may see something may hear it, nobody else.** Friends and circles are asked in the same place as for the wall (ADR 0050, 0051, 0062), at the moment of sending. A yes is told ten minutes later at the earliest, so that it can be taken back or kept to oneself first, and no longer than a day. What was shown on a phone cannot be taken back.
 
 **A device goes with its session.** Signing out, here or from another device, ends notifications there. So does somebody else signing in.
 

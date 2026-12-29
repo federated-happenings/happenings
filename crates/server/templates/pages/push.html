@@ -14,7 +14,7 @@
 <form class="stack-form" method="post" action="/mitteilungen" data-auto>
 <label class="check"><input type="checkbox" name="sales"{% if about.sales %} checked{% endif %}><span>Vorverkauf<small>Bis zu zwei Tage vorher und noch einmal kurz bevor es losgeht</small></span></label>
 <label class="check"><input type="checkbox" name="changes"{% if about.changes %} checked{% endif %}><span>Absagen und neue Termine<small>Bei allem, wo du Ja oder Vielleicht gesagt oder eine Karte hast</small></span></label>
-<label class="check"><input type="checkbox" name="friends"{% if about.friends %} checked{% endif %}><span>Freund*innen gehen hin<small>Nur von Leuten, die dir ihre Zusagen zeigen</small></span></label>
+<label class="check"><input type="checkbox" name="friends"{% if about.friends %} checked{% endif %}><span>Freund*innen gehen hin<small>Nur von Leuten, mit denen du Zusagen teilst</small></span></label>
 <label class="check"><input type="checkbox" name="more"{% if about.more %} checked{% endif %}><span>Letzte Tage und neue Auftritte<small>Eine Ausstellung schließt, oder wem du folgst, tritt in der Nähe auf</small></span></label>
 <div data-save><button class="hp-btn" data-main>Speichern</button></div></form></section>
 {% if !devices.is_empty() %}<section class="set" id="geraete"><header><h2>Geräte</h2><p>Wer sich abmeldet, bekommt dort nichts mehr.</p></header>

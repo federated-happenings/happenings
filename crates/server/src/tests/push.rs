@@ -167,9 +167,9 @@ async fn a_friend_goes_and_only_friends_hear_it() {
         |t: &DateTime<Utc>| (10..20).contains(&chrono::Timelike::hour(&t.with_timezone(&tz)));
     let later = (1..23).map(hour).find(awake).unwrap();
     assert!(due(&app, b, later).await.is_empty(), "not friends");
-    app.store.want(b, a, true).await.unwrap();
+    app.store.befriend(b, a).await.unwrap();
     assert!(due(&app, b, later).await.is_empty(), "only asked");
-    app.store.show_to(a, b, true).await.unwrap();
+    app.store.befriend(a, b).await.unwrap();
     let all = due(&app, b, later).await;
     assert_eq!(all.len(), 1);
     assert_eq!(all[0].title, "Anna geht hin");

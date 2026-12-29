@@ -59,19 +59,23 @@ async fn a_friend_sees_a_yes_only_after_a_yes() {
     }
 
     // Nobody can answer for her.
-    ben.post("/freunde", &format!("id={a}&was=zeigen")).await;
+    ben.post("/freunde", &format!("id={a}&was=teilen")).await;
     assert!(!ben.open(&event).await.body.contains(hers));
 
     let wall = anna.open("/").await.body;
-    assert!(wall.contains("Ben möchte sehen, wohin du gehst"));
-    anna.post("/freunde", &format!("id={b}&was=zeigen")).await;
+    assert!(wall.contains("Ben möchte Zusagen mit dir teilen"));
+    // Neither does Anna see him before she agrees.
+    ben.post(&format!("{event}/antwort"), "answer=yes").await;
+    assert!(!anna.open(&event).await.body.contains("Ben geht hin"));
+    ben.post(&format!("{event}/antwort"), "answer=open").await;
+    anna.post("/freunde", &format!("id={b}&was=teilen")).await;
     for path in ["/", "/dabei", &event, "/?ansicht=liste"] {
         assert!(ben.open(path).await.body.contains(hers), "{path}");
     }
-    // That Ben goes stays his own business.
+    // It goes both ways.
     ben.post(&format!("{event}/antwort"), "answer=yes").await;
     assert!(ben.open("/dabei").await.body.contains("mit Anna"));
-    assert!(!anna.open(&event).await.body.contains("Ben geht hin"));
+    assert!(anna.open(&event).await.body.contains("Ben geht hin"));
 
     // One event stays with her.
     let page = anna.open(&event).await.body;
@@ -82,12 +86,12 @@ async fn a_friend_sees_a_yes_only_after_a_yes() {
     anna.post(&format!("{event}/fuer-mich"), "on=0").await;
     assert!(ben.open(&event).await.body.contains(hers));
 
-    // Taken back, and Ben is not told.
-    anna.post("/freunde", &format!("id={b}&was=nicht-zeigen"))
-        .await;
+    // Ended for both, and Ben is not told.
+    anna.post("/freunde", &format!("id={b}&was=nein")).await;
+    assert!(!anna.open(&event).await.body.contains("Ben geht hin"));
     assert!(!ben.open(&event).await.body.contains(hers));
     assert!(ben.open("/freunde").await.body.contains("Angefragt"));
-    assert!(!anna.open("/").await.body.contains("möchte sehen"));
+    assert!(!anna.open("/").await.body.contains("möchte Zusagen"));
 }
 
 #[tokio::test]
@@ -95,25 +99,82 @@ async fn nobody_is_found_who_does_not_want_to() {
     let app = app(|c| c.admin_token = Some("geheim".into())).await;
     let (mut anna, mut ben, a, b) = two(&app).await;
     assert!(!ben.open("/freunde").await.body.contains("Anna"));
-    let ask = format!("id={a}&was=folgen");
+    let ask = format!("id={a}&was=teilen");
     let answer = ben.post("/freunde", &ask).await;
     assert_eq!(answer.status, StatusCode::NOT_FOUND);
-    let offer = ben.post("/freunde", &format!("id={a}&was=zeigen")).await;
-    assert_eq!(offer.status, StatusCode::NOT_FOUND);
     let wrong = ben.open("/freunde/0123456789ab").await;
     assert_eq!(wrong.status, StatusCode::NOT_FOUND);
 
+    let hidden = ben.post("/freunde/suchen", "wen=Anna").await;
+    assert_eq!(hidden.status, StatusCode::UNPROCESSABLE_ENTITY);
     anna.post("/freunde/findbar", "findbar=1").await;
-    assert!(ben.open("/freunde").await.body.contains("Anna"));
-    ben.post("/freunde", &ask).await;
+    // No list and no numbers, only the whole name.
+    assert!(!ben.open("/freunde").await.body.contains("Anna"));
+    let answer = ben.post("/freunde", &ask).await;
+    assert_eq!(answer.status, StatusCode::NOT_FOUND);
+    let part = ben.post("/freunde/suchen", "wen=Ann").await;
+    assert_eq!(part.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let to = ben.post("/freunde/suchen", "wen=+anna").await.location;
+    assert!(ben.open(&to).await.body.contains("Anfragen"));
+    ben.post(&to, "").await;
     assert!(app.store.friends(a).await.unwrap()[0].asks());
 
-    // Asking can come with an offer.
+    // Asking somebody who has asked is a yes.
     let to = link(&mut ben).await;
-    anna.post(&to, "zeigen=1").await;
-    let his = &app.store.friends(b).await.unwrap()[0];
-    assert!(his.i_see() && his.asks(), "{his:?}");
+    anna.post(&to, "").await;
+    assert!(app.store.friends(b).await.unwrap()[0].together());
     // Her own link leads home.
     let to = link(&mut anna).await;
     assert_eq!(anna.open(&to).await.location, "/freunde");
+}
+
+#[tokio::test]
+async fn a_number_without_names() {
+    let app = app(|c| c.admin_token = Some("geheim".into())).await;
+    let (mut anna, mut ben, a, b) = two(&app).await;
+    let id = concert(&app).await;
+    let event = format!("/event/{id}");
+    let hint = "Dein Ja zählt ohne Namen mit";
+    assert!(anna.open("/").await.body.contains(hint));
+    anna.post("/freunde/mitzaehlen", "wand=1&zaehlen=1").await;
+    assert!(!anna.open("/").await.body.contains(hint));
+
+    let mut others = Vec::new();
+    for i in 0..6 {
+        let made = app.store.create_profile(&format!("Gast{i}"), false).await;
+        others.push(made.unwrap().id);
+    }
+    let answer = |who: i64, a: Answer| app.store.answer(who, id, a, "web");
+    for (i, who) in others.iter().enumerate() {
+        let said = if i < 3 { Answer::Yes } else { Answer::No };
+        answer(*who, said).await.unwrap();
+    }
+    answer(b, Answer::Yes).await.unwrap();
+    let day = |d| chrono::NaiveDate::from_ymd_opt(2027, 1, d).unwrap();
+    assert!(!anna.open(&event).await.body.contains("gehen hin"));
+    app.store.count_heads(day(1)).await.unwrap();
+    for path in ["/", &event, "/?ansicht=liste"] {
+        let page = anna.open(path).await.body;
+        assert!(page.contains("4 gehen hin"), "{path}");
+        assert!(!page.contains("Gast") && !page.contains("Ben"), "{path}");
+    }
+    // Ben is one of them and reads about the others.
+    let page = ben.open(&event).await.body;
+    assert!(page.contains("3 gehen hin") && page.contains("ohne Namen mit"));
+
+    app.store.befriend(b, a).await.unwrap();
+    app.store.befriend(a, b).await.unwrap();
+    let page = anna.open(&event).await.body;
+    assert!(page.contains("4 gehen hin") && page.contains("Jemand von deinen Leuten geht hin"));
+    assert!(!page.contains("Ben geht hin") && !page.contains("weitere"));
+    let page = anna.open("/dabei").await.body;
+    assert!(page.contains("Ben geht hin"), "here friends have names");
+
+    ben.post("/freunde/mitzaehlen", "").await;
+    assert!(!ben.open("/").await.body.contains(hint));
+    app.store.show_to(b, a, false).await.unwrap();
+    assert!(anna.open(&event).await.body.contains("3 gehen hin"));
+    // The switch is about the number. Keeping an event to oneself needs nobody who would see it.
+    assert!(!ben.open(&event).await.body.contains("Für mich behalten"));
+    assert!(anna.open(&event).await.body.contains("Für mich behalten"));
 }

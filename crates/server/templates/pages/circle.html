@@ -6,7 +6,7 @@
 <div class="gap">{% if lines.is_empty() %}<p class="p">Noch nichts geplant.</p>{% else %}{% call ui::days(lines) %}{% endif %}
 <div><a class="hp-btn" data-main href="/neu?kreis={{ c.id }}">Event eintragen</a></div></div></section>
 <section class="set" id="zusagen"><header><h2>Deine Zusagen</h2></header>
-<form method="post" action="/kreise/{{ c.id }}" data-auto><input type="hidden" name="was" value="zeigen"><label class="check"><input type="checkbox" name="an" value="1"{% if c.i_show %} checked{% endif %}><span>Der Kreis sieht, wohin ich sonst gehe, auch wer später dazukommt</span></label>
+<form method="post" action="/kreise/{{ c.id }}" data-auto><input type="hidden" name="was" value="zeigen"><label class="check"><input type="checkbox" name="an" value="1"{% if c.i_show %} checked{% endif %}><span>Zusagen teilen: Wer das hier auch einschaltet, sieht, wohin ich sonst gehe, und ich sehe es umgekehrt. Das gilt auch für alle, die später dazukommen.</span></label>
 <div data-save><button class="hp-btn">Speichern</button></div></form></section>
 {% if leads %}<section class="set" id="link"><header><h2>Einladen</h2><p>Wer hier ein Konto hat und den Link öffnet, kann beitreten. Ein neuer Link macht den alten ungültig.</p></header>
 <div>{% call ui::copy("Link in den Kreis", link) %}<form method="post" action="/kreise/{{ c.id }}" style="margin-top:12px"><button class="hp-btn" name="was" value="neuer-link">Neuer Link</button></form></div></section>{% endif %}

@@ -230,7 +230,7 @@ pub async fn show(
             && !e.cancelled()
             && !person.company(e.id).is_empty()
     });
-    let friends = show.by_day(friends);
+    let friends = show.with_friends(friends);
     let entries = days.iter().flat_map(|d| &d.entries);
     let paper = entries
         .map(|e| match e {
