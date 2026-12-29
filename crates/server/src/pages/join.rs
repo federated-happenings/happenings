@@ -428,6 +428,8 @@ struct AboutPage {
     model: bool,
     shares: bool,
     geocoder: String,
+    /// Where encrypted copies of the database go.
+    cloud: Option<String>,
 }
 
 pub async fn about(State(app): State<App>) -> Result<Html<String>> {
@@ -443,5 +445,6 @@ pub async fn about(State(app): State<App>) -> Result<Html<String>> {
             .ok()
             .and_then(|u| u.host_str().map(str::to_owned))
             .unwrap_or_default(),
+        cloud: crate::elsewhere::status(&app).await?.cloud.map(|c| c.host),
     })
 }

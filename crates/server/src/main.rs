@@ -14,6 +14,7 @@ mod config;
 mod demo;
 mod desk;
 mod doubles;
+mod elsewhere;
 mod error;
 mod genres;
 mod geocode;
@@ -95,6 +96,8 @@ pub struct Inner {
     pub wishes: std::sync::Mutex<Vec<plugins::Wish>>,
     /// Only one copy of the database at a time.
     pub backing_up: tokio::sync::Mutex<()>,
+    /// One copy at a time on its way to a cloud.
+    pub uploading: Arc<tokio::sync::Mutex<()>>,
     /// Which events are alike.
     pub similar: similar::Desk,
     pub series: series::Shelf,
@@ -146,6 +149,7 @@ impl App {
             plugins_shown: Default::default(),
             wishes: Default::default(),
             backing_up: Default::default(),
+            uploading: Default::default(),
             similar: Default::default(),
             series: Default::default(),
             publishing: tokio::sync::Mutex::new(()),

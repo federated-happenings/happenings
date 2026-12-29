@@ -741,7 +741,7 @@ pub fn parse_address(s: &str) -> Result<Url> {
         .ok_or(ReadError::Address)
 }
 
-fn is_private_url(url: &Url) -> bool {
+pub(crate) fn is_private_url(url: &Url) -> bool {
     match url.host() {
         Some(url::Host::Ipv4(ip)) => is_private(ip.into()),
         Some(url::Host::Ipv6(ip)) => is_private(ip.into()),
@@ -775,7 +775,7 @@ fn is_private(ip: IpAddr) -> bool {
 }
 
 /// Resolves names, but only to addresses on the public internet.
-struct PublicOnly;
+pub(crate) struct PublicOnly;
 
 impl Resolve for PublicOnly {
     fn resolve(&self, name: Name) -> Resolving {
