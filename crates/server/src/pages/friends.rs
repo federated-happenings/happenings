@@ -27,6 +27,7 @@ struct FriendsPage {
     others: Vec<(i64, String)>,
     circles: Vec<Circle>,
     findable: bool,
+    counted: bool,
     link: String,
 }
 
@@ -56,6 +57,7 @@ pub async fn show(State(app): State<App>, Me(me): Me) -> Result<Html<String>> {
         refused,
         others,
         findable: person.profile.settings.findable,
+        counted: person.profile.settings.counted != Some(false),
         link,
     })
 }
@@ -172,8 +174,18 @@ pub async fn ask(
     Ok(Redirect::to("/freunde"))
 }
 
-/// Who would see a yes to this event, and whether it is kept from them. `None`: nobody could.
-pub async fn watched(app: &App, me: i64, e: &EventRow) -> Result<Option<(String, bool)>> {
+/// What a yes to an event tells others.
+pub struct Watched {
+    /// Who sees it with a name. May be empty.
+    pub who: String,
+    /// It counts for how many go.
+    pub counted: bool,
+    /// They keep this event to themselves, so none of that happens.
+    pub kept: bool,
+}
+
+/// `None`: nobody would learn anything.
+pub async fn watched(app: &App, me: &Profile, e: &EventRow) -> Result<Option<Watched>> {
     if e.cancelled() || e.ends() < chrono::Utc::now() {
         return Ok(None);
     }
@@ -182,19 +194,52 @@ pub async fn watched(app: &App, me: i64, e: &EventRow) -> Result<Option<(String,
         (true, Some(name)) => vec![circle(name)],
         (true, None) => Vec::new(),
         (false, _) => {
-            let friends = app.store.friends(me).await?.into_iter();
-            let circles = app.store.circles(me).await?.into_iter();
+            let friends = app.store.friends(me.id).await?.into_iter();
+            let circles = app.store.circles(me.id).await?.into_iter();
             let friends = friends.filter(Friend::sees_me).map(|f| f.name);
             let circles = circles.filter(|c| c.i_show).map(|c| circle(&c.name));
             friends.chain(circles).collect()
         }
     };
-    if names.is_empty() {
+    let counted = !e.private() && me.settings.counted != Some(false) && several(app).await?;
+    if names.is_empty() && !counted {
         return Ok(None);
     }
-    let kept = app.store.discreet(me).await?.contains(&e.id);
+    let kept = app.store.discreet(me.id).await?.contains(&e.id);
     let names: Vec<&str> = names.iter().map(String::as_str).collect();
-    Ok(Some((labels::together(&names), kept)))
+    Ok(Some(Watched {
+        who: labels::together(&names),
+        counted,
+        kept,
+    }))
+}
+
+/// Is anybody else here who could be counted?
+pub async fn several(app: &App) -> Result<bool> {
+    Ok(app.store.profiles().await?.len() > 1)
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct CountForm {
+    zaehlen: Option<String>,
+    /// Pressed on the wall.
+    wand: Option<String>,
+}
+
+/// Whether their yes counts for how many go (ADR 0061).
+pub async fn count(
+    State(app): State<App>,
+    Me(mut me): Me,
+    Form(f): Form<CountForm>,
+) -> Result<Redirect> {
+    me.settings.counted = Some(f.zaehlen.is_some());
+    app.store.save_settings(me.id, &me.settings).await?;
+    let to = match f.wand {
+        Some(_) => "/",
+        None => "/freunde#mitzaehlen",
+    };
+    Ok(Redirect::to(to))
 }
 
 #[derive(Deserialize)]

@@ -2,6 +2,7 @@
 {% import "components/macros.html" as ui %}
 {% block main %}
 {% if !asks.is_empty() %}<p class="strip"><span>{% if asks.len() == 1 %}{{ asks[0] }} möchte{% else %}{{ asks.len() }} Leute möchten{% endif %} sehen, wohin du gehst</span><a href="/freunde">Ansehen</a></p>{% endif %}
+{% if counts %}<form class="strip" method="post" action="/freunde/mitzaehlen"><input type="hidden" name="wand" value="1"><span>Neu: Am Event steht, wie viele von hier hingehen. Dein Ja zählt ohne Namen mit.</span><span class="flex"><button name="zaehlen" value="1">In Ordnung</button><button>Nicht mitzählen</button></span></form>{% endif %}
 {% for (id, title, when) in invited %}<p class="strip"><span>{{ title }}: {{ when }}</span><a href="/event/{{ id }}">Antworten</a></p>{% endfor %}
 {% for (id, title, when) in sales %}<p class="strip"><span>{{ title }}: {{ when }}</span><a href="/event/{{ id }}#vorverkauf">Ansehen</a></p>{% endfor %}
 {% for (id, title, when) in closing %}<p class="strip"><span>{{ title }}: {{ when }}</span><a href="/event/{{ id }}">Ansehen</a></p>{% endfor %}

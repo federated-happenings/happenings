@@ -46,6 +46,9 @@ pub struct Settings {
     pub country: String,
     /// Others on this instance see their name and may ask to be friends.
     pub findable: bool,
+    /// Their yes counts for how many go, without their name (ADR 0061). `None`: it does, and
+    /// they have not said yet that they know.
+    pub counted: Option<bool>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -113,6 +116,7 @@ impl Default for Settings {
             state: String::new(),
             country: String::new(),
             findable: false,
+            counted: None,
         }
     }
 }

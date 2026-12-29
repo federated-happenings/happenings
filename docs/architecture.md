@@ -77,7 +77,9 @@ Besides invitations there are reminders (`reminders.rs`): two weeks before an ex
 | `seen` | event_id, liked, seen_at: exhibitions |
 | `saw` | event_id, artist_id: whom somebody saw on stage |
 | `friend` | profile_id looks, friend_id is shown: wants, allowed (ADR 0050) |
-| `discreet` | event_id: whatever one person answers there, friends do not see it |
+| `discreet` | event_id: whatever one person answers there, friends do not see it and it is not counted |
+| `headcount` | who was counted last night for how many go; only sums leave the store (ADR 0061) |
+| `headcount_state` | since when answers count, day of the last count |
 | `circle` | name, profile_id: who looks after it, code of its link (ADR 0051) |
 | `circle_member` | circle_id, profile_id, shows: the others see where this person goes |
 | `peer` | actor_id, kind (friend, instance), trust, muted |

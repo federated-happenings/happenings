@@ -85,6 +85,7 @@ pub fn router(app: App) -> Router {
         )
         .route("/freunde", get(friends::show).post(friends::change))
         .route("/freunde/findbar", post(friends::findable))
+        .route("/freunde/mitzaehlen", post(friends::count))
         .route("/freunde/{key}", get(friends::meet).post(friends::ask))
         .route("/event/{id}/ticket", post(events::ticket))
         .route("/event/{id}/ausblenden", post(mutes::hide))

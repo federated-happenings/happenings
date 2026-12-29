@@ -160,6 +160,8 @@ pub struct Person {
     ears: Ears,
     /// Event → friends who go there: id and name.
     company: HashMap<i64, Vec<(i64, String)>>,
+    /// Event → how many more go there, without names.
+    crowds: HashMap<i64, i64>,
 }
 
 impl Person {
@@ -172,6 +174,7 @@ impl Person {
         }
         Ok(Person {
             company,
+            crowds: app.store.crowds(id, Utc::now()).await?,
             follows: app.store.follows(id).await?,
             answers: app.store.answers(id).await?,
             weights: app.store.weights(id).await?,
@@ -196,6 +199,14 @@ impl Person {
     pub fn company(&self, event: i64) -> Vec<&str> {
         let there = self.company.get(&event).into_iter().flatten();
         there.map(|f| f.1.as_str()).collect()
+    }
+
+    /// "Jana und 6 weitere", "7 gehen hin". `None` if there is nothing to say.
+    pub fn who_goes(&self, e: &EventRow) -> Option<String> {
+        let names = self.company(e.id);
+        let more = self.crowds.get(&e.id).filter(|_| !e.cancelled());
+        let more = more.copied().unwrap_or(0) as usize;
+        (names.len() + more > 0).then(|| labels::crowd(&names, more))
     }
 
     /// The same person in another city, by its name in an address: one of theirs, or any where
@@ -948,13 +959,15 @@ impl Presenter<'_> {
         let venue = self.world.place(e);
         let mut p = Poster::new(e, venue, self.person, self.tz, self.host);
         p.badges = self.world.badges.get(&e.id).cloned().unwrap_or_default();
-        let company = self.person.company(e.id);
-        if !company.is_empty() {
+        if let Some(text) = self.person.who_goes(e) {
             // Before what plugins say: a sheet has room for one line.
             let badge = Badge {
                 icon: labels::sign("freunde").into(),
-                text: labels::company(&company),
-                by: "Deine Leute".into(),
+                text,
+                by: match self.person.company(e.id).is_empty() {
+                    true => "Leute auf dieser Instanz".into(),
+                    false => "Deine Leute".into(),
+                },
             };
             p.badges.insert(0, badge);
         }

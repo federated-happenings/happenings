@@ -2,6 +2,7 @@
 
 use super::artists::Elsewhere;
 use super::back::Back;
+use super::friends::Watched;
 use super::genres::Trimming;
 use super::kin::Kin;
 use super::museums::Seen;
@@ -129,11 +130,10 @@ struct EventPage {
     genres: Vec<String>,
     /// Who plays, what else is on that day and at that place.
     back: Back,
-    /// "Jana und Tom gehen hin", or empty.
+    /// "Jana und 6 weitere gehen hin", or empty.
     company: String,
-    /// Who sees their yes to this event, if anybody could: names, and whether they keep it to
-    /// themselves.
-    watched: Option<(String, bool)>,
+    /// What others learn of their yes to this event, if anything.
+    watched: Option<Watched>,
     /// How many sources tell of it.
     merged: usize,
     /// Entered by this person, so they may change it.
@@ -522,11 +522,11 @@ pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
         text,
         genres,
         trimming,
-        company: Some(person.company(id))
-            .filter(|c| !c.is_empty())
-            .map(|c| labels::company(&c))
-            .unwrap_or_default(),
-        watched: super::friends::watched(&app, me.id, &event).await?,
+        company: match person.who_goes(&event) {
+            Some(t) if t.ends_with(" weitere") => format!("{t} gehen hin"),
+            other => other.unwrap_or_default(),
+        },
+        watched: super::friends::watched(&app, &person.profile, &event).await?,
         merged,
         mine: app.store.is_theirs(&event, me.id).await?,
         sales: event

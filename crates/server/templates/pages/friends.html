@@ -21,5 +21,8 @@
 <div class="gap">{% if !others.is_empty() %}<div class="tight">{% for (id, name) in others %}<div class="row"><div><b>{{ name }}</b></div>{% call act(id, "folgen", "Anfragen", name, false) %}</div>{% endfor %}</div>{% endif %}
 <form method="post" action="/freunde/findbar" data-auto><label class="check"><input type="checkbox" name="findbar" value="1"{% if findable %} checked{% endif %}><span>Andere hier dürfen meinen Namen finden und mich anfragen</span></label>
 <div data-save><button class="hp-btn">Speichern</button></div></form></div></section>
+<section class="set" id="mitzaehlen"><header><h2>Wie viele hingehen</h2><p>Am Event steht für alle hier, wie viele hingehen, ohne Namen. Die Zahl erscheint erst, wenn sich daraus nicht erraten lässt, wer es ist. Gezählt wird einmal pro Nacht. Private Events, Kreise und was du für dich behältst, zählen nie.</p></header>
+<form method="post" action="/freunde/mitzaehlen" data-auto><label class="check"><input type="checkbox" name="zaehlen" value="1"{% if counted %} checked{% endif %}><span>Mein Ja zählt mit</span></label>
+<div data-save><button class="hp-btn">Speichern</button></div></form></section>
 </div>
 {% endblock %}

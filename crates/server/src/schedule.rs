@@ -289,6 +289,16 @@ pub fn start(app: App) {
             tokio::time::sleep(rest).await;
         }
     });
+    let counting = app.clone();
+    tokio::spawn(async move {
+        loop {
+            let today = Utc::now().with_timezone(&counting.config.tz).date_naive();
+            if let Err(e) = counting.store.count_heads(today).await {
+                tracing::error!("counting who goes: {e:#}");
+            }
+            tokio::time::sleep(Duration::from_secs(60)).await;
+        }
+    });
     let helping = app.clone();
     tokio::spawn(async move {
         loop {

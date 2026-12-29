@@ -362,6 +362,17 @@ pub fn company(names: &[&str]) -> String {
     format!("{} {verb} hin", together(names))
 }
 
+/// The same with others nobody names: "Jana und 6 weitere", "7 gehen hin". Short, because a
+/// small sheet has no room for more.
+pub fn crowd(names: &[&str], more: usize) -> String {
+    match (names, more) {
+        (_, 0) => company(names),
+        ([], n) => format!("{n} gehen hin"),
+        ([one], n) => format!("{one} und {n} weitere"),
+        ([a, b, rest @ ..], n) => format!("{a}, {b} und {} weitere", rest.len() + n),
+    }
+}
+
 /// "Lotte Fluss, Rasterfeld und 3 weitere"
 pub fn people(names: &[String], most: usize) -> String {
     let more = names.len().saturating_sub(most);

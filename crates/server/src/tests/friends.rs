@@ -117,3 +117,51 @@ async fn nobody_is_found_who_does_not_want_to() {
     let to = link(&mut anna).await;
     assert_eq!(anna.open(&to).await.location, "/freunde");
 }
+
+#[tokio::test]
+async fn a_number_without_names() {
+    let app = app(|c| c.admin_token = Some("geheim".into())).await;
+    let (mut anna, mut ben, a, b) = two(&app).await;
+    let id = concert(&app).await;
+    let event = format!("/event/{id}");
+    let hint = "Dein Ja zählt ohne Namen mit";
+    assert!(anna.open("/").await.body.contains(hint));
+    anna.post("/freunde/mitzaehlen", "wand=1&zaehlen=1").await;
+    assert!(!anna.open("/").await.body.contains(hint));
+
+    let mut others = Vec::new();
+    for i in 0..6 {
+        let made = app.store.create_profile(&format!("Gast{i}"), false).await;
+        others.push(made.unwrap().id);
+    }
+    let answer = |who: i64, a: Answer| app.store.answer(who, id, a, "web");
+    for (i, who) in others.iter().enumerate() {
+        let said = if i < 3 { Answer::Yes } else { Answer::No };
+        answer(*who, said).await.unwrap();
+    }
+    answer(b, Answer::Yes).await.unwrap();
+    let day = |d| chrono::NaiveDate::from_ymd_opt(2027, 1, d).unwrap();
+    assert!(!anna.open(&event).await.body.contains("gehen hin"));
+    app.store.count_heads(day(1)).await.unwrap();
+    for path in ["/", &event, "/?ansicht=liste"] {
+        let page = anna.open(path).await.body;
+        assert!(page.contains("4 gehen hin"), "{path}");
+        assert!(!page.contains("Gast") && !page.contains("Ben"), "{path}");
+    }
+    // Ben is one of them and reads about the others.
+    let page = ben.open(&event).await.body;
+    assert!(page.contains("3 gehen hin") && page.contains("ohne Namen mit"));
+
+    app.store.show_to(b, a, true).await.unwrap();
+    app.store.want(a, b, true).await.unwrap();
+    let page = anna.open(&event).await.body;
+    assert!(page.contains("Ben und 3 weitere gehen hin"));
+
+    ben.post("/freunde/mitzaehlen", "").await;
+    assert!(!ben.open("/").await.body.contains(hint));
+    app.store.show_to(b, a, false).await.unwrap();
+    assert!(anna.open(&event).await.body.contains("3 gehen hin"));
+    // The switch is about the number. Keeping an event to oneself needs nobody who would see it.
+    assert!(!ben.open(&event).await.body.contains("Für mich behalten"));
+    assert!(anna.open(&event).await.body.contains("Für mich behalten"));
+}
