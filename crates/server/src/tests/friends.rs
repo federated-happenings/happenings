@@ -155,7 +155,10 @@ async fn a_number_without_names() {
     app.store.show_to(b, a, true).await.unwrap();
     app.store.want(a, b, true).await.unwrap();
     let page = anna.open(&event).await.body;
-    assert!(page.contains("Ben und 3 weitere gehen hin"));
+    assert!(page.contains("4 gehen hin") && page.contains("Jemand von deinen Leuten geht hin"));
+    assert!(!page.contains("Ben geht hin") && !page.contains("weitere"));
+    let page = anna.open("/dabei").await.body;
+    assert!(page.contains("Ben geht hin"), "here friends have names");
 
     ben.post("/freunde/mitzaehlen", "").await;
     assert!(!ben.open("/").await.body.contains(hint));

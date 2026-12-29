@@ -130,7 +130,7 @@ struct EventPage {
     genres: Vec<String>,
     /// Who plays, what else is on that day and at that place.
     back: Back,
-    /// "Jana und 6 weitere gehen hin", or empty.
+    /// "7 gehen hin", "Jana geht hin", or empty.
     company: String,
     /// What others learn of their yes to this event, if anything.
     watched: Option<Watched>,
@@ -304,14 +304,15 @@ pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
         host: None,
     };
     let venue = world.place(&event).cloned().unwrap_or_default();
-    let reasons = person
-        .reasons(&event, Some(&venue))
-        .into_iter()
-        .map(|r| {
-            let text = labels::cause(&r.cause);
-            Why::new(&person, &r.key, text)
-        })
-        .collect();
+    let mut reasons: Vec<Why> = Vec::new();
+    for r in person.reasons(&event, Some(&venue)) {
+        let text = person.because(&event, &r);
+        // Several friends without names read the same: then none can be turned down here.
+        match reasons.iter_mut().find(|w| w.text == text) {
+            Some(same) => same.key.clear(),
+            None => reasons.push(Why::new(&person, &r.key, text)),
+        }
+    }
     let mut sources: Vec<Source> = app
         .store
         .observations(id)
@@ -522,10 +523,7 @@ pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
         text,
         genres,
         trimming,
-        company: match person.who_goes(&event) {
-            Some(t) if t.ends_with(" weitere") => format!("{t} gehen hin"),
-            other => other.unwrap_or_default(),
-        },
+        company: person.who_goes(&event).unwrap_or_default(),
         watched: super::friends::watched(&app, &person.profile, &event).await?,
         merged,
         mine: app.store.is_theirs(&event, me.id).await?,

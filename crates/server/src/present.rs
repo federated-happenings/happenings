@@ -201,12 +201,29 @@ impl Person {
         there.map(|f| f.1.as_str()).collect()
     }
 
-    /// "Jana und 6 weitere", "7 gehen hin". `None` if there is nothing to say.
+    /// How many others go, friends among them. `None` if that would tell who (ADR 0061).
+    fn crowd(&self, e: &EventRow) -> Option<usize> {
+        let more = self.crowds.get(&e.id).filter(|_| !e.cancelled())?;
+        Some(self.company(e.id).len() + *more as usize)
+    }
+
+    /// "7 gehen hin", and without a number "Jana geht hin". `None` if there is nothing to say.
     pub fn who_goes(&self, e: &EventRow) -> Option<String> {
         let names = self.company(e.id);
-        let more = self.crowds.get(&e.id).filter(|_| !e.cancelled());
-        let more = more.copied().unwrap_or(0) as usize;
-        (names.len() + more > 0).then(|| labels::crowd(&names, more))
+        match self.crowd(e) {
+            Some(n) => Some(format!("{n} gehen hin")),
+            None => (!names.is_empty()).then(|| labels::company(&names)),
+        }
+    }
+
+    /// Why an event is here, in words. Next to a number friends have no names either.
+    pub fn because(&self, e: &EventRow, r: &Reason) -> String {
+        match r.cause {
+            Cause::FriendGoes(_) if self.crowd(e).is_some() => {
+                "Jemand von deinen Leuten geht hin.".into()
+            }
+            _ => labels::cause(&r.cause),
+        }
     }
 
     /// The same person in another city, by its name in an address: one of theirs, or any where
@@ -964,7 +981,7 @@ impl Presenter<'_> {
             let badge = Badge {
                 icon: labels::sign("freunde").into(),
                 text,
-                by: match self.person.company(e.id).is_empty() {
+                by: match self.person.crowd(e).is_some() {
                     true => "Leute auf dieser Instanz".into(),
                     false => "Deine Leute".into(),
                 },
@@ -1026,6 +1043,23 @@ impl Presenter<'_> {
             line
         };
         events.into_iter().map(line).collect()
+    }
+
+    /// Where friends go, day by day. Here they have names, whatever the sheet says.
+    pub fn with_friends<'e>(&self, events: impl IntoIterator<Item = &'e EventRow>) -> Vec<Line> {
+        let (named, events): (Vec<_>, Vec<_>) = events
+            .into_iter()
+            .map(|e| (labels::company(&self.person.company(e.id)), e))
+            .unzip();
+        let mut lines = self.by_day(events);
+        for (line, names) in lines.iter_mut().zip(named) {
+            let icon = labels::sign("freunde");
+            if let Some(b) = line.p.badges.iter_mut().find(|b| b.icon == icon) {
+                b.text = names;
+                b.by = "Deine Leute".into();
+            }
+        }
+        lines
     }
 
     /// The same in order of their days, with a heading for each.
@@ -1132,7 +1166,7 @@ impl Presenter<'_> {
             .filter_map(|e| {
                 let reasons = person.reasons(e, self.world.place(e));
                 let why = reasons.first()?;
-                (scoring::score(&reasons) >= WORTH_IT).then(|| (e, labels::cause(&why.cause)))
+                (scoring::score(&reasons) >= WORTH_IT).then(|| (e, self.person.because(e, why)))
             })
             .take(3)
             .collect()

@@ -166,11 +166,12 @@ impl Back {
             housed: venue.part_of.is_some() || !e.houses.is_empty(),
             same_day,
             there,
-            reasons: person
-                .reasons(e, Some(&venue))
-                .iter()
-                .map(|r| labels::cause(&r.cause))
-                .collect(),
+            reasons: {
+                let all = person.reasons(e, Some(&venue));
+                let mut all: Vec<_> = all.iter().map(|r| person.because(e, r)).collect();
+                all.dedup();
+                all
+            },
             tickets: e.ticket_url.clone(),
             website: e.url.clone(),
             source: read.map(|o| {

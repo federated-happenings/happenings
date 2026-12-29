@@ -113,7 +113,7 @@ pub async fn going(State(app): State<App>, Me(me): Me) -> Result<Html<String>> {
         let undecided = !matches!(person.answer(e.id), Answer::Yes | Answer::Maybe);
         undecided && !e.cancelled() && !person.company(e.id).is_empty()
     });
-    let friends = show.by_day(friends.take(FRIENDS_GO));
+    let friends = show.with_friends(friends.take(FRIENDS_GO));
     let social = !app.store.friends(person.profile.id).await?.is_empty();
     let first = days.first().and_then(|(_, s)| s.first());
     let paper = first.or(running.first()).and_then(|s| s.p.paper());

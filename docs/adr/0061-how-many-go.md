@@ -10,7 +10,7 @@ It helps to know that others go. So far only friends and circles learn it, by na
 
 ## Decision
 
-**A number, never a name.** At an event stands "7 gehen hin", or "Jana und 6 weitere" for those who see Jana. The person who reads it is not in the number. Only people with an account on the instance see it: not feeds, shared links, pictures, the API, plugins or an index.
+**A number, never a name.** At an event stands "7 gehen hin", friends among them. Names of friends and circles are listed under *Dabei* and in the weekend plan. Where no number can be shown, the sheet and the page of the event name friends as before. The person who reads it is not in the number. Only people with an account on the instance see it: not feeds, shared links, pictures, the API, plugins or an index.
 
 **What counts.** A yes to an event that is not over. Never a maybe, a private event or one for a circle. Never an event somebody keeps to themselves: that button is now there for everybody, also for those without friends.
 
@@ -20,7 +20,7 @@ It helps to know that others go. So far only friends and circles learn it, by na
 
 **Nobody can be worked out.** For each person who looks, the number is shown only if
 
-1. at least three go whom they cannot know by name. "Three in all" would not do: "Jana und 2 weitere" leaves two, and with oneself among them, one.
+1. at least three go whom they cannot know by name. "Three in all" would not do: whoever knows that Jana goes subtracts her and is left with two.
 2. at least three others are around who are not counted. Where everybody goes, a number is a list of names. Around is who answered anything in the last 90 days, so that forgotten accounts do not help.
 
 Whoever lets somebody see where they go never counts towards the three, whether that person follows them or not. Else one could follow and unfollow to get below the limit.
