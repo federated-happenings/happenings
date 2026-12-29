@@ -7,14 +7,14 @@
 use crate::taste::Genres;
 use crate::{labels, App};
 use chrono::{DateTime, Utc};
-use happenings_core::similar::{alike, LEAST};
+use happenings_core::similar::{alike, centered, programmes_alike, LEAST};
 use happenings_core::SchemaType;
 use happenings_store::EventRow;
 use reqwest::redirect::Policy;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
@@ -80,6 +80,10 @@ pub struct Alike {
     near: Vec<Vec<(usize, f64)>>,
     /// Hashes of all texts in order, to see whether anything has changed.
     from: Vec<String>,
+    /// The texts of each venue.
+    programmes: BTreeMap<String, Vec<usize>>,
+    /// Venues with a similar programme, by the id of the venue.
+    venues: HashMap<String, Vec<(String, f64)>>,
 }
 
 impl Alike {
@@ -90,6 +94,11 @@ impl Alike {
     /// The text itself and those alike, with how much they are.
     pub fn around(&self, text: usize) -> impl Iterator<Item = (usize, f64)> + '_ {
         std::iter::once((text, 1.0)).chain(self.near[text].iter().copied())
+    }
+
+    /// Venues whose programme is like that of this one, with how much it is.
+    pub fn venues(&self, id: &str) -> &[(String, f64)] {
+        self.venues.get(id).map(Vec::as_slice).unwrap_or_default()
     }
 }
 
@@ -306,6 +315,7 @@ async fn read(app: &App, setup: Setup, now: DateTime<Utc>) -> Result<()> {
     let events = events.map_err(anyhow::Error::from)?;
     let genres = Genres::load(app).await.map_err(anyhow::Error::from)?;
     let mut of: HashMap<i64, String> = HashMap::new();
+    let mut at: HashMap<i64, String> = HashMap::new();
     let mut texts: Vec<(String, String)> = Vec::new();
     let mut seen = HashSet::new();
     for e in &events {
@@ -319,6 +329,7 @@ async fn read(app: &App, setup: Setup, now: DateTime<Utc>) -> Result<()> {
             texts.push((hash.clone(), text));
         }
         of.insert(e.id, hash);
+        at.insert(e.id, e.venue_id.clone());
     }
     let mut known = app.store.embeddings().await.map_err(anyhow::Error::from)?;
     let new: Vec<_> = {
@@ -334,7 +345,7 @@ async fn read(app: &App, setup: Setup, now: DateTime<Utc>) -> Result<()> {
     let tidied = app.store.keep_embeddings(&seen).await;
     tidied.map_err(anyhow::Error::from)?;
     known.retain(|hash, _| seen.contains(hash));
-    compare(app, of, known).await?;
+    compare(app, of, at, known).await?;
     failed
 }
 
@@ -392,6 +403,7 @@ async fn one(model: &Model, text: &str) -> Result<Vec<f32>> {
 async fn compare(
     app: &App,
     of: HashMap<i64, String>,
+    at: HashMap<i64, String>,
     mut known: HashMap<String, Vec<f32>>,
 ) -> Result<()> {
     // A model that was replaced under the same name may give more or fewer numbers.
@@ -406,19 +418,43 @@ async fn compare(
     from.sort();
     let number = |(event, hash): (i64, String)| Some((event, from.binary_search(&hash).ok()?));
     let texts: HashMap<i64, usize> = of.into_iter().filter_map(number).collect();
-    let old = app.similar.alike();
-    if old.from == from {
-        if old.texts != texts {
-            let near = old.near.clone();
-            app.similar.set_alike(Alike { texts, near, from });
+    let mut programmes: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+    for (event, text) in &texts {
+        if let Some(venue) = at.get(event) {
+            programmes.entry(venue.clone()).or_default().push(*text);
         }
+    }
+    for all in programmes.values_mut() {
+        all.sort_unstable();
+        all.dedup();
+    }
+    let old = app.similar.alike();
+    if old.from == from && old.texts == texts && old.programmes == programmes {
         return Ok(());
     }
-    let vectors = from.iter().filter_map(|h| known.remove(h)).collect();
-    let near = tokio::task::spawn_blocking(move || alike(vectors)).await;
-    let near = near.map_err(anyhow::Error::from)?;
+    let vectors: Vec<Vec<f32>> = from.iter().filter_map(|h| known.remove(h)).collect();
+    // Each with each takes a while, and only new texts change what came out.
+    let before = (old.from == from).then(|| old.near.clone());
+    let numbers: Vec<Vec<usize>> = programmes.values().cloned().collect();
+    let compared = tokio::task::spawn_blocking(move || {
+        let vectors = centered(vectors);
+        let near = before.unwrap_or_else(|| alike(&vectors));
+        (near, programmes_alike(&vectors, &numbers))
+    });
+    let (near, like) = compared.await.map_err(anyhow::Error::from)?;
+    let ids: Vec<&String> = programmes.keys().collect();
+    let named = |all: Vec<(usize, f64)>| all.into_iter().map(|(n, much)| (ids[n].clone(), much));
+    let venues = ids.iter().zip(like).filter(|(_, all)| !all.is_empty());
+    let venues = venues.map(|(id, all)| ((*id).clone(), named(all).collect()));
+    let venues = venues.collect();
     tracing::info!("compared the texts of {} events", texts.len());
-    app.similar.set_alike(Alike { texts, near, from });
+    app.similar.set_alike(Alike {
+        texts,
+        near,
+        from,
+        programmes,
+        venues,
+    });
     Ok(())
 }
 

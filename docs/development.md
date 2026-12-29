@@ -28,6 +28,7 @@ crates/server/src
   publish.rs           what we say, and telling an index
   share.rs             which link is handed on
   style.rs             a website's colours, typeface and logo
+  looks.rs             fetches them once for venues nobody reads (ADR 0052)
   schedule.rs          when to read, and what happens with what was found
   musicbrainz.rs       who an artist is, for genres and links (ADR 0026)
   profile.rs           who an artist is, from pages on the web (ADR 0034)

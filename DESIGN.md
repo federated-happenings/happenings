@@ -340,6 +340,8 @@ Houses of one museum hang below its name, with a line that says how many there a
 
 A suggested venue has the same sign. Instead of the next event it says why it is suggested, then the evening that speaks for it, and has its two answers below: *Folgen* or *Hinzufügen*, and *Nichts für mich*.
 
+With more than a dozen venues the page begins with a search and the biggest cities as chips. It shows 24 at a time, those where something is on first, and a button says how many are left. Venues whose programme is worth reading hang above them as suggestions with *Programm lesen*.
+
 ### Masthead
 
 The page of a venue or an artist begins with the name as large as on a poster, on shapes thrown from the name. Below it the tools as a row of icons: *Folgen*, *Website*, *Route*, *Abonnieren*.

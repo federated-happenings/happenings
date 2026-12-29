@@ -119,7 +119,10 @@ pub async fn find(app: &App, id: &str) -> anyhow::Result<()> {
     }
     if let Some(there) = &v.osm_id {
         match geocode::entry(app, there).await {
-            Some(Some(p)) => app.store.set_hours(id, p.hours.as_deref()).await?,
+            Some(Some(p)) => {
+                app.store.set_hours(id, p.hours.as_deref()).await?;
+                w.url = p.website.filter(|_| v.part_of.is_none());
+            }
             // Somebody has drawn the house anew.
             Some(None) => {
                 app.store.forget_identity(id).await?;
@@ -166,7 +169,7 @@ pub async fn find(app: &App, id: &str) -> anyhow::Result<()> {
         if address.is_empty() && itself {
             w.address = p.street;
             w.address_source = "OpenStreetMap".into();
-            w.url = p.website;
+            w.url = p.website.clone();
         }
         if w.city.is_empty() {
             w.city = p.city;
@@ -174,6 +177,8 @@ pub async fn find(app: &App, id: &str) -> anyhow::Result<()> {
         (w.region, w.state, w.country) = (p.region, p.state, p.country);
         w.at = Some(p.at);
         if itself && p.is_house && !is_whole {
+            // The website of a house is that of its venue.
+            w.url = w.url.or(p.website).filter(|_| v.part_of.is_none());
             (w.osm_id, w.wikidata_id, hours) = (p.osm_id, p.wikidata_id, p.hours);
         }
     } else if let Some(at) = v.point() {
@@ -223,6 +228,7 @@ pub async fn find(app: &App, id: &str) -> anyhow::Result<()> {
             found = the_only(houses);
         }
         if let Some(p) = found {
+            w.url = w.url.or(p.website).filter(|_| v.part_of.is_none());
             (w.osm_id, w.wikidata_id, hours) = (p.osm_id, p.wikidata_id, p.hours);
         }
     }

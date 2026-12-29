@@ -3,8 +3,9 @@
 use crate::progress::{Claim, Step};
 use crate::reader::ReadError;
 use crate::{
-    agent, demo, doubles, houses, invites, lend, listens, musicbrainz, network, plugins, preview,
-    profile, publish, recipes, reminders, research, scout, similar, taste, tour, whereabouts, App,
+    agent, demo, doubles, houses, invites, lend, listens, looks, musicbrainz, network, plugins,
+    preview, profile, publish, recipes, reminders, research, scout, similar, taste, tour,
+    whereabouts, App,
 };
 use chrono::{DateTime, Utc};
 use happenings_core::EventCandidate;
@@ -132,6 +133,19 @@ pub fn start(app: App) {
                 Ok(rest) => rest,
                 Err(e) => {
                     tracing::error!("addresses: {e:#}");
+                    Duration::from_secs(60)
+                }
+            };
+            tokio::time::sleep(rest).await;
+        }
+    });
+    let dressing = app.clone();
+    tokio::spawn(async move {
+        loop {
+            let rest = match looks::next(&dressing).await {
+                Ok(rest) => rest,
+                Err(e) => {
+                    tracing::error!("looks: {e:#}");
                     Duration::from_secs(60)
                 }
             };
@@ -431,6 +445,15 @@ pub async fn read(
     Ok(Ok(tally))
 }
 
+/// Where a venue is, by its events. A calendar writes name and address. Elsewhere it may be one of
+/// many rooms, so that counts only if all say the same.
+fn place(candidates: &[EventCandidate], result: &RunResult) -> Option<String> {
+    let mut all = candidates.iter().filter_map(|c| c.venue_name.as_ref());
+    let first = all.next()?;
+    let calendar = matches!(result, RunResult::Read { extractor, .. } if extractor == "ical");
+    (calendar || all.all(|p| p == first)).then(|| first.clone())
+}
+
 /// Hands what was found to matching, whoever found it.
 pub async fn settle(
     app: &App,
@@ -440,7 +463,7 @@ pub async fn settle(
 ) -> anyhow::Result<Tally> {
     let mut tally = Tally {
         found: candidates.len(),
-        place: candidates.iter().find_map(|c| c.venue_name.clone()),
+        place: place(&candidates, result),
         ..Tally::default()
     };
     // Reading may take minutes with a model at home; only matching has to be alone.

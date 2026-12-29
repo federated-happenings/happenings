@@ -83,6 +83,9 @@ impl Store {
             // The container is read-only apart from the data and has no /tmp. Large changes, such
             // as migrations, need a scratch file otherwise and fail.
             .pragma("temp_store", "MEMORY")
+            // Lists of thousands of venues come from another thread. Bigger portions save a third
+            // of the waiting.
+            .row_buffer_size(1000)
             .busy_timeout(std::time::Duration::from_secs(10));
         let db = SqlitePoolOptions::new()
             .max_connections(4)

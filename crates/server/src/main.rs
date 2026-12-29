@@ -21,6 +21,7 @@ mod invites;
 mod labels;
 mod lend;
 mod listens;
+mod looks;
 mod musicbrainz;
 mod network;
 mod opening;
