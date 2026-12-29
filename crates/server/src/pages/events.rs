@@ -14,6 +14,7 @@ use crate::plugins::{self, Band};
 use crate::present::{Line, Person, Presenter, Size, Ticket, World};
 use crate::preview::Art;
 use crate::share::{self, Share};
+use crate::taste::{self, Teller, Trade};
 use crate::App;
 use askama::Template;
 use axum::extract::{Path, Query, State};
@@ -185,13 +186,30 @@ pub struct Told {
     /// As its page names them, or as the text says in plain words.
     pub genres: Vec<String>,
     source: Option<Source>,
+    /// Who among the artists brought the genres, if the event names none.
+    pub from: Vec<(i64, Teller)>,
 }
 
 pub async fn told(app: &App, event: &EventRow) -> Result<Told> {
+    let mut told = own_words(app, event).await?;
+    if taste::bare(&told.genres) && !event.artists.is_empty() {
+        let ids: Vec<i64> = event.artists.iter().map(|a| a.id).collect();
+        let known = Trade::known(app, Some(&ids)).await?;
+        let (genres, who) = taste::inherited(event.kind(), ids, &known);
+        if !genres.is_empty() {
+            told.genres = genres;
+            told.from = who.into_iter().map(|a| (a, known[&a].from)).collect();
+        }
+    }
+    Ok(told)
+}
+
+async fn own_words(app: &App, event: &EventRow) -> Result<Told> {
     let mut told = Told {
         text: event.description.clone(),
         genres: Vec::new(),
         source: None,
+        from: Vec::new(),
     };
     let plain = |text: &Option<String>| {
         let text = text.as_deref().unwrap_or_default();
@@ -304,26 +322,36 @@ pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
     let merged = sources.len();
     let Told {
         text,
-        mut genres,
+        genres,
         source,
+        from,
     } = told(&app, &event).await?;
     sources.extend(source);
-    if genres.is_empty() {
-        for a in &event.artists {
-            let known = app.store.artist_match(a.id).await?;
-            let Some(m) = known.filter(|m| !m.genres.is_empty()) else {
-                continue;
-            };
-            genres = m.genres.lines().map(str::to_owned).collect();
-            sources.push(Source {
-                name: "MusicBrainz".into(),
-                href: m.mbid.as_deref().map(super::artists::address_of),
-                how: format!("Genre von {}", a.name),
-                when: labels::ago(m.changed_at),
-                apart: None,
-            });
-            break;
-        }
+    for a in &event.artists {
+        let Some((_, from)) = from.iter().find(|f| f.0 == a.id) else {
+            continue;
+        };
+        let (name, href, read) = match from {
+            Teller::MusicBrainz => {
+                let m = app.store.artist_match(a.id).await?.unwrap_or_default();
+                let href = m.mbid.as_deref().map(super::artists::address_of);
+                ("MusicBrainz".to_owned(), href, Some(m.changed_at))
+            }
+            Teller::Web => {
+                let p = app.store.artist_profile(a.id).await?.unwrap_or_default();
+                let page = p.sources.lines().next().map(str::to_owned);
+                let name = page.as_deref().map(super::artists::link_name);
+                (name.unwrap_or_default(), page, Some(p.changed_at))
+            }
+            Teller::Evenings => ("Andere Events hier".to_owned(), None, None),
+        };
+        sources.push(Source {
+            name,
+            href,
+            how: format!("Genre von {}", a.name),
+            when: read.map(labels::ago).unwrap_or_default(),
+            apart: None,
+        });
     }
     let mut twins: Vec<&EventRow> = world
         .events
@@ -673,6 +701,8 @@ struct ArtistPage {
     portrait: super::profiles::Portrait,
     /// What they do, in a few words.
     trade: String,
+    /// Its genres come from the pages of their evenings here.
+    by_evenings: bool,
     sample: Option<Ticket>,
     look: Look,
 }
@@ -701,6 +731,8 @@ pub async fn artist(
         .collect();
     let elsewhere = super::artists::elsewhere(&app, id, &dates).await?;
     let mut entry = super::artists::entry(&app, id, &artist.links).await?;
+    // Whoever is looked at is next in line, within the budget.
+    app.store.wonder(id, chrono::Utc::now()).await?;
     let portrait = super::profiles::portrait(&app, id).await?;
     if portrait.done {
         let own: Vec<String> = artist
@@ -714,9 +746,16 @@ pub async fn artist(
             }
         }
     }
-    let trade = match entry.genres.is_empty() && portrait.done {
-        true => portrait.what.clone(),
-        false => entry.genres.clone(),
+    let known = Trade::known(&app, Some(&[id])).await?.remove(&id);
+    let genres = known.as_ref().map(|t| t.genres.join(", "));
+    let from = known.as_ref().map(|t| t.from);
+    let what = Some(&portrait.what).filter(|w| portrait.done && !w.is_empty());
+    let trade = match (what, genres) {
+        // Its fields say the same and more.
+        (Some(what), Some(_)) if from == Some(Teller::Web) => what.clone(),
+        (Some(what), Some(g)) if !what.contains(':') => format!("{what}: {g}"),
+        (Some(what), _) => what.clone(),
+        (None, genres) => genres.unwrap_or_default(),
     };
     let (tickets, rest) = show.wall(dates.iter().collect());
     let sample = world
@@ -756,6 +795,7 @@ pub async fn artist(
         entry,
         portrait,
         trade,
+        by_evenings: from == Some(Teller::Evenings),
         links: artist
             .links
             .lines()

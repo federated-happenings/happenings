@@ -53,5 +53,6 @@
 | [0049](0049-activitypub-in-a-module.md) | ActivityPub, spoken by the index, in a module of its own | accepted |
 | [0050](0050-friends.md) | Friends: two have to agree before a yes is seen | accepted |
 | [0051](0051-circles.md) | Circles: private events with a few more eyes | accepted |
+| [0053](0053-what-people-and-places-are-known-for.md) | What artists and venues are known for grows with every evening | accepted |
 
 New ADR: copy the shape of an existing one, take the next number, open a pull request.

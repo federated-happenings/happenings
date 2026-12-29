@@ -4,7 +4,7 @@ use crate::progress::{Claim, Step};
 use crate::reader::ReadError;
 use crate::{
     agent, demo, doubles, houses, invites, lend, listens, musicbrainz, network, plugins, preview,
-    profile, publish, recipes, reminders, research, scout, similar, tour, whereabouts, App,
+    profile, publish, recipes, reminders, research, scout, similar, taste, tour, whereabouts, App,
 };
 use chrono::{DateTime, Utc};
 use happenings_core::EventCandidate;
@@ -205,7 +205,13 @@ pub fn start(app: App) {
     let tidying = app.clone();
     tokio::spawn(async move {
         loop {
-            if let Err(e) = tidying.store.tidy(Utc::now()).await {
+            let now = Utc::now();
+            let done = match tidying.store.retire(now, taste::last_words).await {
+                Ok(()) => tidying.store.tidy(now).await,
+                // Rather keep everything than forget what was not written down.
+                e => e,
+            };
+            if let Err(e) = done {
                 tracing::error!("tidy: {e}");
             }
             tokio::time::sleep(Duration::from_secs(24 * 3600)).await;

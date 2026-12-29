@@ -1,6 +1,6 @@
 //! Which entry at MusicBrainz an artist is (ADR 0026).
 
-use crate::{Result, Store};
+use crate::{Result, Store, StoreError};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
@@ -47,6 +47,20 @@ pub struct Clues {
     pub genres: Vec<String>,
 }
 
+/// Genres of an artist, by who says so, each one per line.
+#[derive(Debug, Clone, Default)]
+pub struct Known {
+    /// At MusicBrainz.
+    pub listed: String,
+    /// Genres, techniques and subjects on pages about them.
+    pub fields: String,
+    /// What the pages of their own evenings here said, one entry per evening.
+    pub evenings: Vec<String>,
+}
+
+/// So many people on a bill still share what the evening is.
+const FEW: i64 = 3;
+
 /// Of an artist `a`: plays music here soon.
 pub(crate) const PLAYING: &str = "FROM event_artist ea JOIN event e ON e.id = ea.event_id
     WHERE ea.artist_id = a.id AND (e.start_date >= ?1 OR e.end_date >= ?1)
@@ -55,17 +69,57 @@ pub(crate) const PLAYING: &str = "FROM event_artist ea JOIN event e ON e.id = ea
 pub(crate) const MUSIC: &str = "e.schema_type IN ('MusicEvent', 'DanceEvent', 'Festival')";
 
 impl Store {
-    /// Genres of the artists we know, one per line.
-    pub async fn artist_genres(&self) -> Result<HashMap<i64, String>> {
-        let rows: Vec<(i64, String)> = sqlx::query_as(
-            "SELECT artist_id, genres FROM artist_match WHERE state = 'done' AND genres != ''",
-        )
-        .fetch_all(&self.db)
-        .await?;
-        Ok(rows.into_iter().collect())
+    /// What is known about genres of these artists, or of all.
+    pub async fn artist_genres(&self, of: Option<&[i64]>) -> Result<HashMap<i64, Known>> {
+        let of = of.map(serde_json::to_string).transpose()?;
+        let these = "(?1 IS NULL OR artist_id IN (SELECT value FROM json_each(?1)))";
+        let rows = |sql: String| {
+            let of = of.clone();
+            async move {
+                let rows: Vec<(i64, String)> =
+                    sqlx::query_as(&sql).bind(of).fetch_all(&self.db).await?;
+                Ok::<_, StoreError>(rows)
+            }
+        };
+        let mut all: HashMap<i64, Known> = HashMap::new();
+        for (artist, genres) in rows(format!(
+            "SELECT artist_id, genres FROM artist_match
+             WHERE state = 'done' AND genres != '' AND {these}"
+        ))
+        .await?
+        {
+            all.entry(artist).or_default().listed = genres;
+        }
+        for (artist, fields) in rows(format!(
+            "SELECT artist_id, fields FROM artist_profile
+             WHERE state = 'done' AND fields != '' AND {these}"
+        ))
+        .await?
+        {
+            all.entry(artist).or_default().fields = fields;
+        }
+        // What a festival or a long bill is says little about each of them.
+        for (artist, genres) in rows(format!(
+            "SELECT ea.artist_id, r.genres FROM research r
+                JOIN event e ON e.id = r.event_id AND e.visibility != 'private'
+                    AND e.status != 'cancelled' AND e.schema_type != 'Festival'
+                JOIN event_artist ea ON ea.event_id = e.id
+             WHERE r.state = 'done' AND r.genres != '' AND {these}
+                AND (SELECT count(*) FROM event_artist x WHERE x.event_id = e.id) <= {FEW}
+             UNION ALL
+             SELECT pa.artist_id, p.genres FROM past_evening p
+                JOIN past_act pa ON pa.evening_id = p.id
+             WHERE p.genres != '' AND p.schema_type != 'Festival' AND {these}
+                AND (SELECT count(*) FROM past_act x WHERE x.evening_id = p.id) <= {FEW}"
+        ))
+        .await?
+        {
+            all.entry(artist).or_default().evenings.push(genres);
+        }
+        Ok(all)
     }
 
-    /// Artists to look up: who is followed first, then who plays soonest. An open question is
+    /// Artists to look up: whom somebody looks at, who is followed, then who plays soonest. An open question is
     /// looked at again when an event's page has told us more.
     pub async fn due_matches(&self, now: DateTime<Utc>) -> Result<Vec<i64>> {
         let sql = format!(
@@ -74,14 +128,16 @@ impl Store {
                     EXISTS (SELECT 1 FROM follow f WHERE f.target_type = 'artist'
                         AND f.target_id = CAST(a.id AS TEXT)) AS followed,
                     (SELECT min(e.start_date) {PLAYING} AND {MUSIC}) AS soon,
-                    EXISTS (SELECT 1 {PLAYING} AND NOT {MUSIC}) AS other
+                    EXISTS (SELECT 1 {PLAYING} AND NOT {MUSIC}) AS other,
+                    EXISTS (SELECT 1 FROM artist_profile p WHERE p.artist_id = a.id
+                        AND p.state = 'waiting') AS wanted
                 FROM artist a LEFT JOIN artist_match m ON m.artist_id = a.id
                 WHERE m.artist_id IS NULL OR (m.next_at <= ?1 AND NOT (m.state = 'none' AND m.how = 'person'))
                     OR (m.state = 'open' AND EXISTS (SELECT 1 FROM event_artist ea
                         JOIN research r ON r.event_id = ea.event_id
                         WHERE ea.artist_id = a.id AND r.state = 'done' AND r.changed_at > m.changed_at))
-             ) WHERE soon IS NOT NULL OR (followed AND NOT other)
-             ORDER BY followed DESC, soon IS NULL, soon, id LIMIT 50"
+             ) WHERE soon IS NOT NULL OR ((followed OR wanted) AND NOT other)
+             ORDER BY wanted DESC, followed DESC, soon IS NULL, soon, id LIMIT 50"
         );
         Ok(sqlx::query_scalar(&sql)
             .bind(now)

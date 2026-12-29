@@ -4,6 +4,7 @@ use super::events::{told, Facts};
 use crate::error::Result;
 use crate::labels;
 use crate::present::{Line, Presenter, World};
+use crate::taste::Trade;
 use crate::App;
 use chrono::{DateTime, NaiveDate, Utc};
 use happenings_core::houses::House;
@@ -85,13 +86,14 @@ impl Back {
 
         let people = person.artists(e);
         let crowd = people.len() > PEOPLE;
+        let ids: Vec<i64> = people.iter().map(|p| p.0).collect();
+        let trades = Trade::known(app, Some(&ids)).await?;
         let mut acts = Vec::new();
         for (id, name, follows) in people {
             let mut about = Vec::new();
             if !crowd {
-                let known = app.store.artist_match(id).await?;
-                let genres = known.map(|m| m.genres.lines().collect::<Vec<_>>().join(", "));
-                about.extend(genres.filter(|g| !g.is_empty() && *g != told.genres.join(", ")));
+                let known = trades.get(&id).filter(|t| t.genres != told.genres);
+                about.extend(known.map(|t| t.genres.join(", ")));
                 if person.saw.iter().any(|s| s.1 == id) {
                     about.push("Schon gesehen".into());
                 }

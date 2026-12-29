@@ -15,7 +15,7 @@ use crate::progress::Claim;
 use crate::reader::parse_address;
 use crate::recognise::{self, Seen, What};
 use crate::style::{self, Style};
-use crate::{houses, labels, network, schedule, whereabouts, App};
+use crate::{houses, labels, network, schedule, taste, whereabouts, App};
 use askama::Template;
 use axum::extract::{Path, Query, State};
 use axum::http::{header, HeaderMap};
@@ -279,6 +279,10 @@ struct VenuePage {
     wider: String,
     follows: bool,
     lines: Vec<Line>,
+    /// What is usual here: genre, how many of a hundred.
+    usual: Vec<(String, u32)>,
+    /// So many evenings say so.
+    evenings: usize,
     /// What plugins say about all of them together.
     summaries: Vec<Summary>,
     curator: bool,
@@ -448,7 +452,14 @@ pub async fn show(
             l.at_home();
         }
     }
+    let usual = taste::usual(&app, &id, Utc::now()).await?;
     html(&VenuePage {
+        evenings: usual.evenings,
+        usual: usual
+            .genres
+            .into_iter()
+            .map(|(g, part)| (g, (part * 100.0).round() as u32))
+            .collect(),
         page: Page::new(venue.name.clone(), "szene", &person)
             .of(
                 &person,
