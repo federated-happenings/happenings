@@ -15,6 +15,7 @@ mod genres;
 mod houses;
 mod jobs;
 mod join;
+mod kin;
 mod me;
 mod members;
 mod museums;
