@@ -9,8 +9,8 @@ use crate::error::Result;
 use crate::labels::{self, count};
 use crate::plugins::{self, in_address, Hints, Summary};
 use crate::present::{
-    is_free, lies_in, Calendar, Line, Person, Pile, Presenter, Size, Stack, Ticket, World,
-    NEAR_DAYS,
+    is_free, lies_in, same, Bar, Calendar, Line, Person, Pile, Poster, Presenter, Row, Size, Stack,
+    Ticket, World, NEAR_DAYS, SHEETS,
 };
 use crate::reminders;
 use crate::taste::Genres;
@@ -24,7 +24,7 @@ use happenings_core::genre;
 use happenings_core::{weekend, Answer, SchemaType, Stock};
 use happenings_store::{City, EventRow, Venue};
 use serde::Deserialize;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// Everything that narrows the wall lives in the address: it can be shared, bookmarked and
 /// works without JavaScript.
@@ -50,8 +50,12 @@ pub struct Filter {
 const ROWS: usize = 60;
 /// Events in the calendar at first. A day is never cut in two.
 const SLIPS: usize = 400;
-/// Where friends go, above the wall. The rest is under "Dabei".
-const FRIENDS_GO: usize = 3;
+/// Sheets of one day on the wall. The rest is one tap away.
+const PER_DAY: usize = 4;
+/// Sheets of what is new or where friends go, if it is on a later day.
+const LATER: usize = 4;
+/// What is on for a while. The rest is folded.
+const BARS: usize = 6;
 
 impl Filter {
     fn has(&self, s: Stock) -> bool {
@@ -429,8 +433,8 @@ struct WallPage {
     sales: Vec<(i64, String, String)>,
     /// Exhibitions they want to see and that close soon: event, its title, when.
     closing: Vec<(i64, String, String)>,
-    /// Where they were last, to ask how it was: event, who or what, when.
-    was: Option<(i64, String, String)>,
+    /// Where they were last, to ask how it was: its poster, who or what, when.
+    was: Option<(Poster, String, String)>,
     /// Events for their circles they have not answered: event, title, circle and day.
     invited: Vec<(i64, String, String)>,
     /// Who wants to see where they go.
@@ -445,19 +449,18 @@ struct WallPage {
     nothing: bool,
     wall_href: String,
     list_href: String,
-    when: Vec<Chip>,
     what: Vec<Chip>,
+    /// What is chosen, on the one key a phone has for all of it.
+    chosen: String,
     hints: Vec<HintMenu>,
     clear: Option<String>,
     stack: Stack,
-    /// Where friends go next. These events are not on the wall as well.
-    friends: Vec<Line>,
-    /// There are more of them, maybe further away.
-    more_friends: bool,
-    tickets: Vec<Ticket>,
+    /// The sheets, day by day, then where friends go and what is new on later days.
+    board: Vec<Row>,
     lines: Vec<Line>,
     rest: Vec<Line>,
-    running: Vec<Line>,
+    running: Vec<Bar>,
+    still_running: Vec<Line>,
     /// What plugins make of their answers, for a glance.
     summaries: Vec<Summary>,
     /// Venue, its name and what is wrong.
@@ -563,11 +566,11 @@ pub async fn wall(
             });
             let weekday = labels::WEEKDAYS[d.weekday().num_days_from_monday() as usize];
             // Many events must not push the wall off the screen.
-            let height = if on_day.len() > 7 {
-                (98 / on_day.len() as u32).max(3)
-            } else {
-                14
+            let height = match on_day.len() as u32 {
+                n if n > 7 => (50 / n).max(2),
+                _ => 7,
             };
+            let friday = weekend::friday(today);
             Pile {
                 href: if filter.calendar() {
                     format!("#t-{d}")
@@ -585,7 +588,9 @@ pub async fn wall(
                     d.month(),
                     count(on_day.len(), "Event", "Events")
                 ),
-                current: filter.tag == Some(d),
+                current: filter.tag == Some(d)
+                    || (!filter.wann.is_empty() && filter.day_fits(d, today)),
+                weekend: d >= friday && d <= friday + Days::new(2),
                 slips: on_day
                     .iter()
                     .map(|e| match person.answer(e.id) {
@@ -637,50 +642,64 @@ pub async fn wall(
     });
     // Whoever filters or looks at another city is after something else.
     let plain = !filter.any() && !filter.list() && !filter.calendar() && city.is_none();
-    let with_friends = |e: &EventRow| !e.cancelled() && !person.company(e.id).is_empty();
-    let mut friends = Vec::new();
-    if plain {
-        friends.extend(fits.iter().copied().filter(|e| with_friends(e)));
-        friends.sort_by_key(|e| e.start_date);
-        friends.truncate(FRIENDS_GO);
-        fits.retain(|e| friends.iter().all(|f| f.id != e.id));
-    }
-    let theirs = world.events.iter().filter(|e| with_friends(e));
-    let theirs = theirs.filter(|e| person.answer(e.id) == Answer::Open);
-    let more_friends = !friends.is_empty() && theirs.count() > friends.len();
-    let friends = show.with_friends(friends);
-    let (tickets, mut rest) = if filter.list() || filter.calendar() {
-        (Vec::new(), Vec::new())
-    } else {
+    let mut board = Vec::new();
+    let mut rest: Vec<&EventRow> = Vec::new();
+    if !filter.list() && !filter.calendar() {
         let (off, on): (Vec<&EventRow>, Vec<&EventRow>) = fits.iter().partition(|e| e.cancelled());
         let fresh = show.fresh();
-        let (mut tickets, mut rest) = show.wall(show.news_first(show.ranked(on), &fresh));
-        for t in &mut tickets {
-            t.p.fresh = fresh.contains(&t.p.id);
+        let one_day = filter.tag.is_some() || filter.wann == "heute";
+        let (days, left) = show.days(on, if one_day { SHEETS } else { PER_DAY });
+        rest = left;
+        // A series that hangs already is no news with its next date.
+        let mut hung: HashSet<_> = days.iter().flat_map(|d| &d.1).map(|e| same(e)).collect();
+        let again = rest.iter().filter(|e| !hung.insert(same(e)));
+        let again: HashSet<i64> = again.map(|e| e.id).collect();
+        for (d, events) in days {
+            let more = rest.iter().filter(|e| day(e) == d).count();
+            board.push(Row {
+                name: labels::day(d),
+                today: d == today,
+                more: (more > 0 && !one_day).then(|| {
+                    let href = filter.with(|f| {
+                        f.tag = Some(d);
+                        f.wann.clear();
+                    });
+                    (href, format!("noch {more}"))
+                }),
+                tickets: show.sheets(&events, &fresh),
+            });
+        }
+        let mut later = |name: &str, more, wanted: &dyn Fn(&EventRow) -> bool| {
+            let (some, others): (Vec<_>, Vec<_>) = std::mem::take(&mut rest)
+                .into_iter()
+                .partition(|e| wanted(e));
+            let mut some = show.ranked(some);
+            let left = some.split_off(LATER.min(some.len()));
+            rest = [others, left].concat();
+            if !some.is_empty() {
+                some.sort_by_key(|e| e.start_date);
+                board.push(Row {
+                    name: name.into(),
+                    today: false,
+                    more,
+                    tickets: show.sheets(&some, &fresh),
+                });
+            }
+        };
+        if plain {
+            let more = Some(("/dabei#freunde".to_owned(), "Alle".to_owned()));
+            later("Da gehen deine Leute hin", more, &|e| {
+                !person.company(e.id).is_empty()
+            });
+        }
+        if !one_day {
+            later("Neu gefunden", None, &|e| {
+                fresh.contains(&e.id) && !again.contains(&e.id)
+            });
         }
         rest.extend(off);
-        (tickets, rest)
-    };
+    }
     rest.sort_by_key(|e| e.start_date);
-
-    let when = [
-        ("", "Alles", "Alles"),
-        ("heute", "Heute", "Heute"),
-        ("wochenende", "Wochenende", "Dieses Wochenende"),
-        ("naechstes", "Nächstes WE", "Nächstes Wochenende"),
-    ]
-    .into_iter()
-    .map(|(key, label, long)| Chip {
-        href: filter.with(|f| {
-            f.wann = key.into();
-            f.tag = None;
-        }),
-        label: label.into(),
-        long: long.into(),
-        on: filter.tag.is_none() && filter.wann == key,
-        dot: "",
-    })
-    .collect();
     let mut what: Vec<Chip> = Stock::ALL
         .into_iter()
         .map(|s| Chip {
@@ -698,6 +717,19 @@ pub async fn wall(
         on: filter.frei.is_some(),
         dot: "",
     });
+
+    let mut chosen: Vec<&str> = what.iter().filter(|c| c.on).map(|c| &*c.label).collect();
+    chosen.extend(
+        menus
+            .iter()
+            .filter(|m| m.all.on || !m.chosen.is_empty())
+            .map(|m| &*m.title),
+    );
+    let chosen = match chosen[..] {
+        [] => String::new(),
+        [_] | [_, _] => chosen.join(", "),
+        _ => format!("{} Filter", chosen.len()),
+    };
 
     let trouble = if person.profile.role >= happenings_store::Role::Curator {
         app.store
@@ -797,8 +829,13 @@ pub async fn wall(
         false => Vec::new(),
     };
     let was = person.how_was_it(&been, now).map(|e| {
-        let head = show.poster(e).first(2);
-        (e.id, head, labels::date(e.start_date, tz))
+        let p = show.poster(e);
+        let who = p.first(2);
+        let at = match day(e) == today - Days::new(1) {
+            true => format!("gestern, {}", p.venue),
+            false => format!("{}, {}", labels::date(e.start_date, tz), p.venue),
+        };
+        (p, who, at)
     });
     let trips = if city.is_some() || filter.any() || filter.calendar() {
         Vec::new()
@@ -833,12 +870,18 @@ pub async fn wall(
         true => plugins::about_person(&app, person.profile.id, 3).await?,
         false => Vec::new(),
     };
+    let mut running = show.bars(runs.clone());
+    // The same order as the bars.
+    runs.sort_by_key(|e| e.ends());
+    running.truncate(BARS);
+    let still_running = show.lines(runs.into_iter().skip(BARS).take(ROWS));
     let page = WallPage {
         summaries,
         page: Page::new("Aktuell", "aktuell", &person).lit(
             &person,
-            tickets
+            board
                 .first()
+                .and_then(|r| r.tickets.first())
                 .map(|t| &t.p)
                 .or(lines.first().map(|l| &l.p))
                 .and_then(|p| p.paper()),
@@ -899,11 +942,10 @@ pub async fn wall(
         nothing: if filter.calendar() {
             none_fits
         } else {
-            tickets.is_empty() && lines.is_empty() && friends.is_empty()
+            board.is_empty() && lines.is_empty()
         },
         list_href: filter.with(|f| f.ansicht = "liste".into()),
-        // The stack shows the days of a trip, "today" says nothing there.
-        when: if trip.is_some() { Vec::new() } else { when },
+        chosen,
         what,
         hints: menus,
         clear: filter.any().then(|| {
@@ -915,13 +957,12 @@ pub async fn wall(
             .href()
         }),
         stack: Stack { piles },
-        friends,
-        more_friends,
-        tickets,
+        board,
         lines,
         rest,
         more,
-        running: show.lines(runs.into_iter().take(ROWS)),
+        running,
+        still_running,
         trouble,
         unsaved: person.profile.role >= happenings_store::Role::Admin
             && crate::backups::late(&app, now).await?,

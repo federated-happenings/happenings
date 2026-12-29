@@ -58,8 +58,8 @@ async fn a_series_has_a_page_and_can_be_followed() {
     assert_eq!((series.len(), &*series[0].words), (1, "Übergang Nord"));
     let list = open(&app, "/reihen").await.body;
     assert!(list.contains("Du folgst 1") && !list.contains("Bald in deiner"));
-    // The best sheet on the wall says why.
-    let wall = open(&app, "/").await.body;
+    // The large sheet in Discover says why.
+    let wall = open(&app, "/entdecken").await.body;
     assert!(wall.contains("Du folgst Übergang Nord."), "{wall}");
     let id = series[0].id;
     let events = app.store.upcoming(Utc::now()).await.unwrap();

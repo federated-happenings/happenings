@@ -120,13 +120,11 @@ button{font:inherit;color:inherit;border:0;border-radius:0;background:none;paddi
 /* Ticket: one event, one sheet of A-series paper.
    --gp and --gi are the guest's paper and ink; without them the category paper is used. */
 .hp-ticket{container-type:inline-size;position:relative;display:flex;flex-direction:column;min-width:0;aspect-ratio:1/1.414}
-.hp-ticket[data-size=a5]{aspect-ratio:1.414/1}
 [data-stock]{--st:var(--paper);--si:var(--ink)}
 [data-stock=loud]{--st:var(--stock-loud);--si:var(--on-stock)}
 [data-stock=watch]{--st:var(--stock-watch);--si:var(--on-stock)}
 [data-stock=join]{--st:var(--stock-join);--si:var(--on-stock)}
 .hp-sheet{--pad:10px;--cap:32cqi;--date:18cqi;flex:1;min-height:0;padding:var(--pad);display:flex;flex-direction:column;background:var(--gp,var(--st));color:var(--gi,var(--si));overflow:hidden}
-[data-size=a5] .hp-sheet{--cap:20cqi;--date:12.5cqi}
 [data-size=a4] .hp-sheet{--pad:14px}
 /* Shapes behind the text, pale enough to read on */
 .hp-sheet{isolation:isolate}
@@ -139,7 +137,6 @@ button{font:inherit;color:inherit;border:0;border-radius:0;background:none;paddi
 .hp-mark{display:block;height:calc(20px*var(--ms,1));aspect-ratio:var(--mr,auto);width:auto;max-width:60cqi;flex:none}
 span.hp-mark{background:currentColor;-webkit-mask:var(--mark) 0 0/contain no-repeat;mask:var(--mark) 0 0/contain no-repeat}
 .hp-head:has(.hp-mark){align-items:flex-start}
-[data-size=a5] .hp-mark{height:calc(24px*var(--ms,1));max-width:40cqi}
 [data-size=a4] .hp-head{font-size:var(--body);line-height:1.3}[data-size=a4] .hp-head .hp-pic{width:22px;height:22px}[data-size=a4] .hp-head .hp-mark{height:calc(36px*var(--ms,1));max-width:55cqi}
 /* The headline is the picture: the title, or the people. --w1, --w2 … say how wide it is on one
    line, on two and so on, in units of its size. The largest size that fits the free room wins. */
@@ -149,7 +146,6 @@ span.hp-mark{background:currentColor;-webkit-mask:var(--mark) 0 0/contain no-rep
 .hp-fit span{display:block}
 /* Below it, small: the title if the people lead, or who else is there. */
 .hp-sub{font-size:var(--small);line-height:1.25;font-weight:700;margin:2px 0 8px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;flex:none}
-[data-size=a5] .hp-sub{font-size:var(--body);-webkit-line-clamp:1}
 [data-size=a4] .hp-sub{font-size:18px;margin-bottom:10px;-webkit-line-clamp:3}
 .hp-why{font-size:var(--body);line-height:1.3;margin-bottom:14px;font-weight:400}
 /* A word of a plugin, with its pictogram. One line: what does not fit is left out whole */
@@ -187,12 +183,11 @@ span.hp-mark{background:currentColor;-webkit-mask:var(--mark) 0 0/contain no-rep
 .hp-stubs:has(.hp-pull,.hp-torn,.hp-hang) .hp-stub{--row:linear-gradient(#000 0 0) 0 100%/100% calc(100% - 5px) no-repeat,radial-gradient(circle at 50% .5px,var(--punch)) var(--at,0) 0/var(--p,var(--pitch)) 6px repeat-x;-webkit-mask:var(--row);mask:var(--row)}
 /* All three answer a pointer alike, see app.css. Orange means yours, so it appears with the decision. */
 .hp-stub[value=yes]:active,.hp-stub[value=yes].hp-pull,.hp-stub[value=yes].hp-torn{background:var(--tear);color:var(--on-tear)}
-[data-size=a4] .hp-stub,[data-size=a5] .hp-stub{touch-action:none}
+[data-size=a4] .hp-stub{touch-action:none}
 [data-answer=yes] .hp-gap b{background:var(--tear);color:var(--on-tear);padding:.2em .35em}
 .hp-stub[value=maybe]{flex:1.35 1 0}
 .hp-stub:focus-visible{outline:3px solid currentColor;outline-offset:-7px}
 [data-size=a4] .hp-stubs{height:52px}[data-size=a4] .hp-stub{font-size:23px}
-[data-size=a5] .hp-stub{font-size:23px}
 .hp-gap{flex:1;display:flex;justify-content:space-between;align-items:center;padding:0 2px;font-weight:600;font-size:var(--body)}
 .hp-gap b{font-family:var(--font-narrow);font-weight:800;font-size:23px;line-height:1}
 .hp-back{min-height:44px;font-size:var(--small);font-weight:600;text-decoration:underline;text-underline-offset:3px}
@@ -221,14 +216,39 @@ span.hp-mark{background:currentColor;-webkit-mask:var(--mark) 0 0/contain no-rep
 .hp-link:focus-visible{outline:0}
 .hp-link:focus-visible::after{outline:3px solid currentColor;outline-offset:-6px}
 
-/* Wall: sheets fold into each other, two A6 = one A5, two A5 = one A4 */
+/* Wall: every sheet has the same size, so it closes without holes whatever hangs there. */
 .hp-wall-box{container-type:inline-size}
-.hp-wall{--cols:2;--g:var(--fold);--w:calc((100cqi - (var(--cols) - 1)*var(--g))/var(--cols));display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));grid-auto-rows:calc(var(--w)*1.414);grid-auto-flow:dense;gap:var(--g)}
-.hp-wall>.hp-ticket{aspect-ratio:auto}
-.hp-wall>[data-size=a4]{grid-column:span 2;grid-row:span 2}
-.hp-wall>[data-size=a5]{grid-column:span 2}
-@container (min-width:640px){.hp-wall{--cols:4}}
-@container (min-width:900px){.hp-wall{--cols:6}}
+.hp-wall{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--fold)}
+@container (min-width:640px){.hp-wall{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@container (min-width:900px){.hp-wall{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@container (min-width:1560px){.hp-wall{grid-template-columns:repeat(5,minmax(0,1fr))}}
+/* The same day by day. On a phone each day is a row to swipe: its heading stays while the sheets
+   pass below it. The row reaches to both edges of the page and has room for shadow and label. */
+.hp-reel{--head:46px;display:flex;gap:var(--fold);overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x proximity;scroll-padding-left:var(--edge);scrollbar-width:none;margin:0 calc(-1*var(--edge));padding:var(--head) var(--edge) 22px}
+.hp-cell{display:contents}
+.hp-cell>.hp-ticket{flex:none;width:min(250px,66vw);scroll-snap-align:start}
+.hp-cell>h2{position:sticky;left:0;z-index:1;flex:none;width:0;height:0;margin:calc(-1*var(--head) + 4px) calc(-1*var(--fold)) 0 0;font-size:32px;line-height:.85;white-space:nowrap;font-feature-settings:"tnum"}
+.hp-cell>h2 :is(small,a){margin-left:4px;font:600 var(--small)/1.2 var(--font-text);letter-spacing:0;color:var(--ink-2)}.hp-cell>h2 a{padding:14px 8px;text-underline-offset:3px}
+.hp-board .hp-stub{font-size:18px}
+/* Wide: one grid over all days. A day begins with its heading above its first sheet, so there is
+   never a gap before the next. */
+@media(min-width:760px){
+.hp-board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px var(--fold);align-items:end}.hp-row,.hp-reel{display:contents}
+.hp-cell{display:block;min-width:0}.hp-cell>.hp-ticket{width:auto}
+.hp-cell>h2{position:static;width:auto;height:auto;margin:0 0 18px;font-size:44px}
+}
+@media(min-width:1100px){.hp-board{--small:15px;grid-template-columns:repeat(4,minmax(0,1fr))}[data-text=s] .hp-board{--small:13px}[data-text=l] .hp-board{--small:16px}.hp-board .hp-stubs{height:52px}.hp-board .hp-stub{font-size:20px}}
+@media(min-width:1800px){.hp-board{grid-template-columns:repeat(5,minmax(0,1fr))}}
+/* Who goes there: a label stuck on the sheet. */
+.hp-who{position:absolute;z-index:2;top:-9px;left:8px;max-width:calc(100% - 16px);display:flex;align-items:center;gap:5px;padding:4px 8px 3px 6px;background:var(--paste);color:var(--on-paste);border-radius:2px;font:800 16px/1 var(--font-narrow);box-shadow:var(--lift);pointer-events:none}
+.hp-who .hp-pic{width:15px;height:15px}.hp-who>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hp-ticket:has(.hp-who) .hp-head{padding-top:8px}[data-answer=no] .hp-who{display:none}
+/* How was it: the rest of the evening's ticket, to tear once more. */
+.hp-ask .hp-sheet{justify-content:center;gap:6px}.hp-ask h2{margin:0;font-family:var(--font-guest);font-weight:var(--fw);font-size:min(44px,17px/var(--cw));line-height:.95}.hp-ask p{font-weight:600;line-height:1.35}
+.hp-ask .hp-stub.hp-stub{flex:1 1 0;font-size:min(18px,7.4cqi)}.hp-ask .hp-stub:last-child{flex-grow:1.4}
+@media(max-width:759px){.hp-ask{aspect-ratio:auto;margin:4px 0 20px}.hp-ask .hp-sheet{padding:14px}.hp-ask .hp-stub.hp-stub{font-size:20px}}
+/* It fills what is left of the last row, or lies flat below it. */
+@media(min-width:760px){.hp-ask{order:1;grid-column:span 2;aspect-ratio:auto;align-self:stretch;min-height:170px;margin-top:56px}.hp-ask h2{font-size:min(64px,25px/var(--cw))}.hp-ask .hp-stub.hp-stub{font-size:20px}}
 
 /* Timetable: the same event as a strip */
 .hp-lines{display:grid;gap:2px}

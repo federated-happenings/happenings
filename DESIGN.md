@@ -9,7 +9,7 @@ happenings is a wall of posters. Events are pasted up, news is pasted over, and 
 ## Principles
 
 1. **What, then when, then the rest.** The headline is the picture and fills the sheet: the people at concerts and club nights, otherwise the title (see Who comes first). The date is second and always sits at the foot. Time follows the date at about half its size. Category, distance and price are small.
-2. **Size says how well it fits you.** Sheets are A-series paper. The best match is A4, good matches are A5, the rest is A6. Two A6 make one A5, two A5 make one A4, so the wall always closes without holes. Every A4 sheet says in one sentence why it is big. Only fit decides the size, never the quality of a venue's design.
+2. **One size for all.** Every sheet on a wall has the same size, so no event shouts over another and the wall always closes without holes. How well something fits you decides the order within a day, not the size. Only where one event is alone on the page, in Discover and on its own page, it hangs as A4, in Discover with one sentence why. The quality of a venue's design decides neither.
 3. **Orange is yours.** `tear` appears with your decision: while you tear the Yes stub, on the word *Dabei* at an event, in the stack and in the calendar. Pointing at a stub is not a decision: it fills *Ja*, *Vielleicht* and *Nein* alike with the ink of the poster. Before that every stub is glass in the colour of its poster, so the events stay the loudest thing on the wall.
 4. **Paste over, never erase.** A cancelled event or a new date gets a strip in `paste`. The old date stays readable below it. The interface does what the data model does: annotate, never overwrite.
 5. **The wall is ours, the posters are theirs.** Venues, organizers and artists bring their own colours, mark and motif. Format, type, the place of the date and the stubs never change. See Guests.
@@ -41,8 +41,7 @@ One typeface, Bricolage Grotesque, in two cuts. **Narrow shouts, wide speaks.** 
 Titles come from other people's websites, so they can be anything. The server measures each headline in its typeface and sends how wide it is on one line (`--w1`), on two (`--w2`) and so on, up to twelve. The stylesheet knows the free room between head and date and takes the largest size that fits it. A headline never touches the date.
 
 - Words longer than 14 letters may be hyphenated by the browser. Names are never hyphenated.
-- A title longer than 60 characters never goes on A6. Use A5 or the timetable.
-- The longest title above 40 letters gets the A5 sheet.
+- A long title gets smaller, never a larger sheet.
 - For a run write "bis 14.2." in place of the date and leave out the time.
 
 ### Who comes first
@@ -52,7 +51,7 @@ Every club has a "Clubnight". What differs are the people, so they are the headl
 - If the title names one of them already ("Lotte Fluss + Band"), it stays the headline. The others follow small: "mit Rasterfeld".
 - At a workshop, a reading or a festival the title stays the headline, too.
 - Whoever you follow comes first, then the order of the venue.
-- A4 shows eight names, A5 six in a row with commas, A6 three. The rest is a number: "Clubnight, 2 mehr".
+- A4 shows eight names, A6 three. The rest is a number: "Clubnight, 2 mehr".
 - Lists do the same: people, then kind, title and venue.
 - On an artist's own page the title leads. Who plays is clear there.
 
@@ -79,7 +78,7 @@ Between hand and screen: **glass, not rubber.** It does not bend. It holds, a cr
 | Move | When | How |
 | --- | --- | --- |
 | Break | you tap a stub | a bright crack runs from hole to hole in five steps, 90ms, then it is off with a few splinters and flies: a yes to "Dabei" in the menu, a no drops |
-| Pull | you drag a stub on A4 or A5 | it holds still for 28px while the crack follows the finger, then breaks off with a short vibration and leaves with the speed of the finger; too short, it is back at once |
+| Pull | you drag a stub on A4 | it holds still for 28px while the crack follows the finger, then breaks off with a short vibration and leaves with the speed of the finger; too short, it is back at once |
 | Stamp | an answer is in | the word hits the sheet, 120ms |
 | Hang | you answer maybe | the stub tears and stops at 7 degrees |
 | Pile | you answer in Discover | the rest of the sheet leaves, whichever side is up (yes up, maybe aside, no down); the next one is there already and moves up by the thickness of the pile |
@@ -122,7 +121,7 @@ A wall of real posters looks coherent because format, glue and tear strip are th
 - **Precedence.** Colours: chosen for the event, then after its own poster (ADR 0031), then after the picture of an exhibition (ADR 0035), then artist, then venue, then house poster. The mark is always the venue's, because it says where to go. A curator gives an event its own colours and face on the event's page; it starts with what the sheet wears already and holds for this event only. It travels with the event, but never replaces what was chosen on the receiving instance.
 - **Our motifs.** Every sheet, also a house poster, carries abstract shapes behind its text: after the original poster if a model has seen it, else made from the names. They fill the sheet and are cropped at its edges. Shades take at most 16% of the ink, the second colour is paled until the ink reaches 4.5:1. No gradients, outlines or pictures, no animation. Never from an image AI.
 - **Quieter when smaller.** Sheets carry a motif, the timetable and the calendar only the colours. Pictures by the organizer, if they ever come, are for A4.
-- **Mark.** One colour, printed in the guest's ink, 36px high on A4 (24px below a motif), 24px on A5, 20px on A6, times `--ms` so that square marks are as present as long ones. It is a mask, never a picture: no boxes, no second colour.
+- **Mark.** One colour, printed in the guest's ink, 36px high on A4 (24px below a motif), 20px on A6, times `--ms` so that square marks are as present as long ones. It is a mask, never a picture: no boxes, no second colour.
 - **The organizer's motif.** Shown whole or cropped at the edges only. No text of ours on it, no tint, no animation.
 - **Type.** The title may speak in one of five faces, the one closest to the guest's own: narrow (ours, Bricolage), wide (Archivo), serif (DM Serif Display), mono (JetBrains Mono), round (Fredoka). Set `data-face`; the server measures it, so titles keep fitting. Dates, times and facts stay in ours, so the wall can be read at a glance.
 - **Where it comes from.** Colours, face and mark are read from the guest's website as a proposal. Only colours that are used on the page count, not those of cookie banners, mouse-overs or unused components; a black and white site stays black and white. Marks of sponsors and partners are left out. If a site has several marks of its own, such as a written name and a symbol, the likeliest is proposed and all are offered. Whoever runs the instance can change them.
@@ -145,24 +144,26 @@ The navigation has solid icons on the same grid (`labels::sign`), 20px, always w
 
 ## Plugins
 
-A plugin gets a **band**: one strip of `paper` with the plugin's name first. It may use `paper`, `ink`, `ink-2` and both text styles. It may not use `tear`, `paste` or the stock colours, change a sheet's size or its guest look, or add a perforation.
+A plugin gets a **band**: one strip of `paper` with the plugin's name first. It may use `paper`, `ink`, `ink-2` and both text styles. It may not use `tear`, `paste` or the stock colours, change a sheet's guest look, or add a perforation.
 
-On a sheet and in a row a plugin gets a **badge**: a pictogram and a word or two, small, in the ink of the sheet, above the date. There is always a word. The first one belongs to friends who go there: "7 gehen hin" (ADR 0061), or while there is no number yet "Jana und Tom gehen hin" (ADR 0050). Of plugins there are two per event at most, in one line, and a second one that does not fit is left out (ADR 0048).
+On a sheet and in a row a plugin gets a **badge**: a pictogram and a word or two, small, in the ink of the sheet, above the date. There is always a word. Friends who go there come first: "7 gehen hin" (ADR 0061), or while there is no number yet "Jana und Tom gehen hin" (ADR 0050). On a small sheet they are no badge but a **label** in `paste`, stuck over the upper edge: "Jana und Tom". Of plugins there are two per event at most, in one line, and a second one that does not fit is left out (ADR 0048).
 
 A plugin's **summary** is a sheet of `paper` with a title, up to five tags as links, each with its number and a bar in `ink`, and the plugin's name at the foot. We draw it, the plugin only gives title and sentence (ADR 0045). It stands beside a list or below the wall, never between posters.
 
 ## Finding your way
 
 - **The wall is for what is still open.** Whatever got a yes or a maybe is under *Dabei* and leaves wall and list with the next visit. The calendar keeps it, because there the question is what lies around it.
-- **New first.** The wall starts with what was found in the last three days, marked *Neu*, then come the next two weeks, then the rest, the best match first in each. If more than half of all events are new, nothing is. A venue gets two sheets at most while others have something.
-- **Friends come before the posters.** Where friends go stands as up to three rows with their names between the head of the wall and the first sheet, the next day first. The rest is under *Dabei*. With a filter, in the list, the calendar and another city it is left out.
-- **After an evening one question.** *Wie war’s?* stands as a strip above the wall for a week, for the last evening only, with *Gut*, *Nicht so* and *War nicht da*. Later it can be said under *Dabei* and on the event's page. Nobody is asked twice.
-- **One event, one place per view.** Below the wall is only what is not on it, and what stands above it has no sheet. Someone who wants everything by date switches to the list or the calendar.
+- **By day.** The wall goes from day to day, each with its heading. A day has up to four sheets: where friends go first, then the best match, a venue two at most while others have something. What else there is on that day is behind *noch 3* beside the heading. After sixteen sheets no further day is begun, and beyond two weeks only while fewer than four hang. On a phone each day is a row to swipe and its heading stays; on a desktop all days share one grid and the heading stands above the first sheet of its day.
+- **Then what is new.** What was found in the last three days is marked *Neu*. If it is on a day without a sheet for it, it hangs after the days under *Neu gefunden*. If more than half of all events are new, nothing is. Discover still deals the new ones first.
+- **Friends are on the posters.** Their names are on the label of the sheet. What did not get a sheet on its day follows under *Da gehen deine Leute hin*, four at most; the rest is under *Dabei*. With a filter, in the list, the calendar and another city that row is left out.
+- **After an evening one question.** *Wie war’s?* is the rest of its ticket, in the colours of the evening, with three stubs: *Gut*, *Nicht so* and *War nicht da*. It hangs on the wall for a week, for the last evening only. Later it can be said under *Dabei* and on the event's page. Nobody is asked twice.
+- **What is on for a while is a bar** under *Läuft länger*, the one that closes first at the top. The longer it stays, the longer the bar.
+- **One event, one place per view.** Below the wall is only what is not on it. Someone who wants everything by date switches to the list or the calendar.
 - **By date means by day.** A list in order of time has a heading per day, which stays in view, and its rows say only the time.
 - **Do not repeat the page.** On a venue's page the rows leave out its name and distance. Beside a sheet the tiles for beginning and price only appear with something the sheet does not say.
 - **Tools are folded.** What only curators need (*Aussehen*, *Quelle*, *Angaben*) are closed rows under *Verwalten*. A link into one opens it, and one with a problem is open already.
 - **Fill the width.** On a desktop short rows stand in columns, and what belongs to a page (calendar address, tools) stands beside its list.
-- **When and what combine.** Days and kinds of evening are separate filters. The kind filters carry their paper colour, so they are also the key to the stack.
+- **When and what combine.** The stack is the choice of days: a tap shows only that day, another one all of them. Below Friday to Sunday stands the way to the plan of the weekend. The kind filters carry their paper colour, so they are also the key to the stack. On a phone view and filters share one key that says what is chosen.
 - **What plugins say is a filter, too.** Each plugin with a note about something here gets a key of its own after the kinds, with its name. With tags it opens a menu, each tag with the number of events it would leave; without tags it is a simple toggle. Tags of one plugin add up, different plugins have to agree. On a desktop the menu lies above the wall, on a phone it opens in place. It stays open while you choose.
 - **Back means back:** to the page you came from, at the same scroll position, and the link names it. To take back an answer the words are "Ändern" on the ticket and "Rückgängig" in the message.
 
@@ -208,7 +209,7 @@ The mark is the Litfaßsäule: the place where posters are pasted up, pasted ove
 | --- | --- | --- |
 | `cut` | `2px` | Between the days of the calendar. |
 | `fold` | `12px` | Gap between sheets on the wall. |
-| `pad` | `10px` | Inside an A6 or A5 sheet. |
+| `pad` | `10px` | Inside an A6 sheet. |
 | `pad-a4` | `12px` | Inside an A4 sheet, a band or a field. |
 | `edge` | `16px` | Page margin on a phone. |
 | `block` | `24px` | Between sections. |
@@ -229,11 +230,11 @@ The turning Litfaßsäule. Put the plain mark inline with an empty `<g class="tu
 
 ### Ticket
 
-One event as a sheet of A-series paper. Send title, date, time, category, venue, distance, price and a size of `a4`, `a5` or `a6`.
+One event as a sheet of A-series paper. Send title, date, time, category, venue, distance, price and a size of `a4` or `a6`.
 
 - Head: venue as mark or name, and the pictogram. Middle: title. Foot: date and time, then category, distance and price.
-- Use A4 once per phone screen, for the best match, and always with a reason.
-- On a wall put sheets in `hp-wall`. It folds to 2, 4 or 6 columns by its own width.
+- Use A4 only where one event is alone, see One size for all.
+- On a wall put sheets in `hp-wall`: 2, 3, 4 or 5 columns by its own width. By day use `hp-board` with a `hp-row` per day: a row to swipe below 760px, then 3, 4 or 5 columns.
 - The headline is the title or the people, see Who comes first. Below it, small, whatever of the two is left.
 - Order on the wall: see Finding your way. Offer the timetable below it for order by date.
 
@@ -282,7 +283,7 @@ The same event as a strip, ordered by date.
 The next two weeks as piles of paper, one slip per event in its category colour.
 
 - Your own events are orange, taller, and lie at the bottom of the pile.
-- Each day links to that day in the timetable. Give the link a name with day and count.
+- On the wall each day shows only that day, in the calendar it leads there. Give the link a name with day and count.
 - On the page of a single day use one pile per hour.
 - Guest colours do not appear here: this is about kinds of events.
 

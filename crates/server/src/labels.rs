@@ -106,6 +106,12 @@ pub fn closes(last: NaiveDate, now: DateTime<Utc>, tz: Tz) -> String {
     }
 }
 
+/// "Mi 30.12."
+pub fn day(day: NaiveDate) -> String {
+    let weekday = WEEKDAYS[day.weekday().num_days_from_monday() as usize];
+    format!("{weekday} {}", day.format("%-d.%-m."))
+}
+
 /// How far away a day is.
 pub fn until(day: NaiveDate, today: NaiveDate) -> String {
     match (day - today).num_days() {

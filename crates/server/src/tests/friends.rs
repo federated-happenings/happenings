@@ -55,7 +55,8 @@ async fn a_friend_sees_a_yes_only_after_a_yes() {
     ben.post(&to, "").await;
     assert!(ben.open("/freunde").await.body.contains("Angefragt"));
     for path in ["/", "/dabei", &event, "/?ansicht=liste"] {
-        assert!(!ben.open(path).await.body.contains(hers), "{path}");
+        let page = ben.open(path).await.body;
+        assert!(!page.contains(hers) && !page.contains("hp-who"), "{path}");
     }
 
     // Nobody can answer for her.
@@ -69,9 +70,11 @@ async fn a_friend_sees_a_yes_only_after_a_yes() {
     assert!(!anna.open(&event).await.body.contains("Ben geht hin"));
     ben.post(&format!("{event}/antwort"), "answer=open").await;
     anna.post("/freunde", &format!("id={b}&was=teilen")).await;
-    for path in ["/", "/dabei", &event, "/?ansicht=liste"] {
+    for path in ["/dabei", &event, "/?ansicht=liste"] {
         assert!(ben.open(path).await.body.contains(hers), "{path}");
     }
+    let label = r#"<span>Anna<span class="hp-sr"> geht hin</span>"#;
+    assert!(ben.open("/").await.body.contains(label));
     // It goes both ways.
     ben.post(&format!("{event}/antwort"), "answer=yes").await;
     assert!(ben.open("/dabei").await.body.contains("mit Anna"));
@@ -95,70 +98,49 @@ async fn a_friend_sees_a_yes_only_after_a_yes() {
 }
 
 #[tokio::test]
-async fn the_wall_begins_with_where_friends_go() {
+async fn friends_are_named_on_the_sheets_they_go_to() {
     let app = app(|c| c.admin_token = Some("geheim".into())).await;
     let (mut anna, mut ben, a, b) = two(&app).await;
     concert(&app).await;
-    let titles = ["Amsel", "Drossel", "Fink", "Star", "Meise"];
     let c = app.store.channels().await.unwrap()[0].id;
-    for (i, title) in titles.iter().enumerate() {
-        let e = EventCandidate::new(*title, Utc::now() + Duration::days(4 + i as i64));
+    let titles = ["Amsel", "Drossel", "Fink", "Star", "Meise", "Specht"];
+    for title in titles {
+        let e = EventCandidate::new(title, Utc::now() + Duration::days(4));
         app.store.observe(c, "hof", &e).await.unwrap();
     }
+    let late = EventCandidate::new("Eule", Utc::now() + Duration::days(40));
+    app.store.observe(c, "hof", &late).await.unwrap();
     let all = app.store.upcoming(Utc::now()).await.unwrap();
     let id = |title: &str| all.iter().find(|e| e.title == title).unwrap().id;
     let head = "Da gehen deine Leute hin";
-    for title in ["Star", "Amsel"] {
+    for title in ["Specht", "Eule"] {
         let yes = format!("/event/{}/antwort", id(title));
         anna.post(&yes, "answer=yes").await;
     }
-    assert!(!ben.open("/").await.body.contains(head));
+    let named = |page: &str| page.matches("hp-who").count();
+    assert_eq!(named(&ben.open("/").await.body), 0);
     app.store.befriend(b, a).await.unwrap();
-    assert!(!ben.open("/").await.body.contains(head), "only both ways");
+    assert_eq!(named(&ben.open("/").await.body), 0, "only both ways");
     app.store.befriend(a, b).await.unwrap();
 
     let page = ben.open("/").await.body;
-    let (theirs, wall) = page
-        .split_once(head)
-        .unwrap()
-        .1
-        .split_once("</section>")
-        .unwrap();
-    let at = |title| theirs.find(title).unwrap();
-    assert!(at("Amsel") < at("Star") && theirs.contains("Anna geht hin"));
-    assert!(!theirs.contains("Fink") && wall.contains("Fink"));
-    assert!(!wall.contains("Amsel"), "each event has one place");
-    assert!(!theirs.contains("Alle ansehen"));
+    assert!(page.contains(r#"<span>Anna<span class="hp-sr"> geht hin</span>"#));
+    let (days, later) = page.split_once(head).unwrap();
+    // One day has room for four, and where friends go comes first.
+    assert_eq!((named(days), named(later)), (1, 1));
+    let first = titles.iter().filter_map(|t| days.find(&format!("Ja: {t}")));
+    assert_eq!(first.min(), days.find("Ja: Specht"));
+    assert!(days.contains("noch 2") && !days.contains("Ja: Eule"));
+    assert_eq!(later.matches("Ja: Eule").count(), 1, "one event, one place");
     // Whoever looks for something finds it where it always was.
     for path in ["/?wann=naechstes", "/?ansicht=liste", "/?ansicht=kalender"] {
         assert!(!ben.open(path).await.body.contains(head), "{path}");
     }
 
-    // Three are enough, and what Ben has answered is no news.
-    for title in ["Drossel", "Meise"] {
-        let yes = format!("/event/{}/antwort", id(title));
-        anna.post(&yes, "answer=yes").await;
-    }
-    let page = ben.open("/").await.body;
-    let (theirs, wall) = page
-        .split_once(head)
-        .unwrap()
-        .1
-        .split_once("</section>")
-        .unwrap();
-    assert!(theirs.contains("Alle ansehen") && !theirs.contains("Meise"));
-    assert!(wall.contains("Meise"));
-    ben.post(&format!("/event/{}/antwort", id("Amsel")), "answer=no")
-        .await;
-    let page = ben.open("/").await.body;
-    let theirs = page
-        .split_once(head)
-        .unwrap()
-        .1
-        .split_once("</section>")
-        .unwrap()
-        .0;
-    assert!(!theirs.contains("Amsel") && theirs.contains("Meise"));
+    // What Ben has answered is no news.
+    let no = format!("/event/{}/antwort", id("Eule"));
+    ben.post(&no, "answer=no").await;
+    assert!(!ben.open("/").await.body.contains(head));
 }
 
 #[tokio::test]
