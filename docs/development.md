@@ -43,6 +43,7 @@ crates/server/src
   whereabouts.rs       address, region and country of venues, their ids and hours on the map
   opening.rs           when a museum is open, in words
   pages/weekend.rs     a plan around what is settled; its rules are in core/src/weekend.rs (ADR 0056)
+  pages/kin.rs         artists like another one who play soon; its rules are in core/src/kin.rs (ADR 0057)
   tests/               one file per topic, for what goes the whole way
   labels.rs            German words, pictograms, dates
 crates/server/templates

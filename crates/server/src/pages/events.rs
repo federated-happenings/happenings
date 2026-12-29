@@ -3,6 +3,7 @@
 use super::artists::Elsewhere;
 use super::back::Back;
 use super::genres::Trimming;
+use super::kin::Kin;
 use super::museums::Seen;
 use super::mutes::{self, Hidden};
 use super::venues::Look;
@@ -757,6 +758,8 @@ struct ArtistPage {
     trade: String,
     /// For curators only.
     trimming: Option<Trimming>,
+    /// Who is like them and plays soon within reach.
+    kin: Vec<Kin>,
     /// Its genres come from the pages of their evenings here.
     by_evenings: bool,
     sample: Option<Ticket>,
@@ -802,14 +805,16 @@ pub async fn artist(
             }
         }
     }
-    let known = Trade::known(&app, Some(&[id])).await?.remove(&id);
-    let genres = known.as_ref().map(|t| t.genres.join(", "));
-    let from = known.as_ref().map(|t| t.from);
+    let trades = Trade::known(&app, None).await?;
+    let kin = super::kin::near(&app, &show, id, &trades, chrono::Utc::now()).await?;
+    let known = trades.get(&id);
+    let genres = known.map(|t| t.genres.join(", "));
+    let from = known.map(|t| t.from);
     let by_hand = app.store.artist_genres(Some(&[id])).await?;
     let by_hand = by_hand.get(&id).is_some_and(|k| k.by_hand.is_some());
     let trimming = Trimming {
         action: format!("/kuenstler/{id}/genres"),
-        genres: known.as_ref().map(|t| t.genres.clone()).unwrap_or_default(),
+        genres: known.map(|t| t.genres.clone()).unwrap_or_default(),
         by_hand,
         of: Vec::new(),
     };
@@ -864,6 +869,7 @@ pub async fn artist(
         entry,
         portrait,
         trade,
+        kin,
         trimming: (person.profile.role >= Role::Curator).then_some(trimming),
         by_evenings: from == Some(Teller::Evenings),
         links: artist
