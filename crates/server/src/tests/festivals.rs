@@ -147,6 +147,74 @@ async fn whom_you_saw_counts_not_everybody() {
 }
 
 #[tokio::test]
+async fn how_it_was_is_asked_once_and_counts() {
+    let app = app(|_| {}).await;
+    let me = started(&app).await;
+    let c = meadow(&app).await;
+    let night = |title: &str, days, who: &str| EventCandidate {
+        schema_type: SchemaType::MusicEvent,
+        performers: vec![who.into()],
+        ..EventCandidate::new(title, Utc::now() + Duration::days(days))
+    };
+    let all = [
+        night("Altes Konzert", -30, "Trafo Süd"),
+        night("Vorgestern", -2, "Ada Umspann"),
+        night("Gestern", -1, "Trafo Süd"),
+        night("Bald", 5, "Ada Umspann"),
+        night("Demnächst", 6, "Trafo Süd"),
+    ];
+    for e in &all {
+        app.store.observe(c, "wiese", e).await.unwrap();
+    }
+    let ask = "Wie war’s?";
+    assert!(!open(&app, "/").await.body.contains(ask), "nowhere yet");
+    for id in 1..=3 {
+        post(&app, &format!("/event/{id}/antwort"), "answer=yes").await;
+    }
+    let strip = |body: String| {
+        let part = body
+            .split_once(ask)
+            .map(|p| p.1.split("</form>").next().unwrap().to_owned());
+        part.unwrap_or_default()
+    };
+    // The last one first, and what is long ago is not asked about.
+    assert!(strip(open(&app, "/").await.body).contains("Trafo Süd"));
+    post(&app, "/event/3/gesehen", "value=nicht").await;
+    assert!(strip(open(&app, "/").await.body).contains("Ada Umspann"));
+    post(&app, "/event/2/gesehen", "value=gefallen").await;
+    assert_eq!(strip(open(&app, "/").await.body), "");
+    let seen = app.store.seen(me).await.unwrap();
+    assert_eq!((seen[&2], seen[&3]), (Some(true), Some(false)));
+
+    let good = open(&app, "/event/4").await.body;
+    assert!(good.contains("Ein Abend mit Ada Umspann hat dir gefallen."));
+    // Once yes, long ago, and once not so good, which is stronger than nothing.
+    post(&app, "/event/1/antwort", "answer=open").await;
+    let bad = open(&app, "/event/5").await.body;
+    assert!(bad.contains("Ein Abend mit Trafo Süd war nicht so gut."));
+    let ids = app.store.event(3).await.unwrap().unwrap();
+    let trafo = ids.artists[0].id;
+    post(&app, "/event/3/erlebt", &format!("artist={trafo}")).await;
+    let bad = open(&app, "/event/5").await.body;
+    assert!(
+        !bad.contains("schon gesehen."),
+        "no praise for a bad evening"
+    );
+
+    // It is no exhibition.
+    let museum = open(&app, "/museen?zeig=gesehen").await.body;
+    assert!(!museum.contains("Vorgestern"));
+    // Not there after all: neither a yes nor an opinion is left.
+    let page = open(&app, "/event/3").await.body;
+    assert!(page.contains(ask) && page.contains("War nicht da"));
+    post(&app, "/event/3/gesehen", "value=nicht-da").await;
+    assert!(!app.store.seen(me).await.unwrap().contains_key(&3));
+    let been = open(&app, "/dabei").await.body;
+    assert!(been.contains("Vorgestern") && !been.contains("Gestern</b>"));
+    assert!(open(&app, "/event/3").await.body.contains("Ich war da"));
+}
+
+#[tokio::test]
 async fn rounds_by_hand_and_from_agents() {
     let app = app(|_| {}).await;
     started(&app).await;

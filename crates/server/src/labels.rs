@@ -146,13 +146,14 @@ pub fn cause(c: &Cause) -> String {
         Cause::Hears(name) => format!("Du hörst viel {name}."),
         Cause::LikedHere(name) => format!("Bei {name} hat dir schon eine Ausstellung gefallen."),
         Cause::Answers(o) => answers(o),
-        Cause::Similar(e) => {
-            format!(
-                "Ähnlich wie „{}“, da hast du {} gesagt.",
-                e.title,
-                said(e.answer)
-            )
-        }
+        Cause::Similar(e) => match e.liked {
+            Some(true) => format!("Ähnlich wie „{}“, und das hat dir gefallen.", e.title),
+            Some(false) => format!("Ähnlich wie „{}“, und das war nicht so gut.", e.title),
+            None => {
+                let said = said(e.answer);
+                format!("Ähnlich wie „{}“, da hast du {said} gesagt.", e.title)
+            }
+        },
         Cause::Near(1) => "Zu Fuß ist es eine Minute.".into(),
         Cause::Near(m) => format!("Zu Fuß sind es {m} Minuten."),
         Cause::Far => "Liegt außerhalb deines Umkreises. Es hängt hier, weil du folgst.".into(),
@@ -178,10 +179,17 @@ pub fn about(a: &About) -> String {
 /// "Du sagst eher Ja zu: Techno (4 von 5)."
 fn answers(o: &Opinion) -> String {
     let (word, n) = match o.lean() > 0.0 {
-        true => ("Ja", o.yes),
-        false => ("Nein", o.no),
+        // Whoever went had said yes.
+        true => ("Ja", o.yes + o.good),
+        false => ("Nein", o.no + o.bad),
     };
     let name = about(&o.about);
+    if let (About::Artist(_), 1, 1) = (&o.about, o.of, o.good + o.bad) {
+        return match o.good {
+            0 => format!("Ein Abend mit {name} war nicht so gut."),
+            _ => format!("Ein Abend mit {name} hat dir gefallen."),
+        };
+    }
     if let (About::Artist(_), 1) = (&o.about, o.of) {
         return match n {
             0 => format!("Zu {name} hast du schon Vielleicht gesagt."),
@@ -193,21 +201,34 @@ fn answers(o: &Opinion) -> String {
         true => format!(" ({n} von {})", o.of),
         false => String::new(),
     };
+    // They did not say no to those evenings, they were there.
+    if word == "Nein" && o.bad > 0 {
+        return match &o.about {
+            About::Venue(_) => format!("Bei {name} war es eher nichts für dich{often}."),
+            _ => format!("Eher nichts für dich: {name}{often}."),
+        };
+    }
     match &o.about {
         About::Venue(_) => format!("Bei {name} sagst du eher {word}{often}."),
         _ => format!("Du sagst eher {word} zu: {name}{often}."),
     }
 }
 
-/// How somebody answered so far: "4-mal Ja, einmal Nein".
+/// How somebody answered so far: "4-mal Ja, einmal Nein, einmal gut".
 pub fn counted(o: &Opinion) -> String {
     let times = |n: usize, word: &str| match n {
         0 => None,
         1 => Some(format!("einmal {word}")),
         n => Some(format!("{n}-mal {word}")),
     };
-    let maybe = o.of - o.yes - o.no;
-    let all = [(o.yes, "Ja"), (maybe, "Vielleicht"), (o.no, "Nein")];
+    let maybe = o.of - o.yes - o.no - o.good - o.bad;
+    let all = [
+        (o.good, "gut"),
+        (o.yes, "Ja"),
+        (maybe, "Vielleicht"),
+        (o.no, "Nein"),
+        (o.bad, "nicht so gut"),
+    ];
     let all: Vec<_> = all.iter().filter_map(|(n, w)| times(*n, w)).collect();
     let all = all.join(", ");
     match all.strip_prefix('e') {

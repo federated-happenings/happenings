@@ -19,7 +19,7 @@ One Rust service in Docker: source plugins deliver event candidates, a matching 
 5. **Entities:** artists get MusicBrainz IDs, venues OSM or Wikidata IDs.
 6. **Enrichment:** plugins attach annotations in their own namespace (e.g. `sdg`).
 7. **Scoring:** explainable features (artist affinity, genre, followed venue, distance, friends who go there, past answers) plus similarity to events you answered, by a local embedding model (`similar.rs`, [ADR 0046](adr/0046-similar-events.md)).
-   Past answers count per kind of event, genre, venue and artist (`core/src/learning.rs`): yes and no strongly, maybe weakly, old ones less. People see what was learned under *Einstellungen, Dein Geschmack* and can turn each point up or down.
+   Past answers count per kind of event, genre, venue and artist (`core/src/learning.rs`): yes and no strongly, maybe weakly, old ones less. How an evening was counts more than the yes to it. People see what was learned under *Einstellungen, Dein Geschmack* and can turn each point up or down.
    Venues to follow are suggested the same way, by what is on there ([ADR 0033](adr/0033-suggested-venues.md)) and by how alike whole programmes are. Venues known from a tour get one look for their colours and logo (`looks.rs`); their programme is only read when a curator asks for it ([ADR 0052](adr/0052-a-first-look.md)). The first reading of a new link is held if its events are at many places, until a person says what it is ([ADR 0063](adr/0063-links-that-do-not-fit.md)).
 8. **Outputs:** home page, iCal feeds, invitations via iMIP, accounts in the Fediverse through an index.
 9. **Configuration:** `.env` plus TOML for the instance, settings in the database for each person. The owner signs in with the admin token, others with a personal link ([ADR 0014](adr/0014-profiles-by-link.md)). Shared instances can switch on accounts with roles, passkeys and links by mail ([ADR 0021](adr/0021-accounts-same-program.md)).
@@ -78,7 +78,7 @@ Notifications (`push.rs`, [ADR 0060](adr/0060-notifications.md)) reach phones an
 | `push_device` | profile_id, cookie (digest), endpoint, p256dh, auth, device, failing_since: a browser that shows notifications. Goes with its session |
 | `counted_on` | event_id, start_date, all_day, cancelled: an event as somebody with such a browser last knew it |
 | `purchase` | event_id, bought_at: has a ticket |
-| `seen` | event_id, liked, seen_at: exhibitions |
+| `seen` | event_id, liked, seen_at: exhibitions, and evenings they said something about ([ADR 0064](adr/0064-how-was-it.md)) |
 | `saw` | event_id, artist_id: whom somebody saw on stage |
 | `friend` | profile_id looks, friend_id is shown: wants, allowed (ADR 0050). Names show only if both rows of a pair are allowed (ADR 0062) |
 | `discreet` | event_id: whatever one person answers there, friends do not see it and it is not counted |

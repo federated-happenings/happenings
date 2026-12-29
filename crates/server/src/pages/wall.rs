@@ -429,6 +429,8 @@ struct WallPage {
     sales: Vec<(i64, String, String)>,
     /// Exhibitions they want to see and that close soon: event, its title, when.
     closing: Vec<(i64, String, String)>,
+    /// Where they were last, to ask how it was: event, who or what, when.
+    was: Option<(i64, String, String)>,
     /// Events for their circles they have not answered: event, title, circle and day.
     invited: Vec<(i64, String, String)>,
     /// Who wants to see where they go.
@@ -790,6 +792,14 @@ pub async fn wall(
         .take(3)
         .map(|(last, e)| (e.id, e.title.clone(), labels::closes(last, now, tz)))
         .collect();
+    let been = match person.profile.settings.remind {
+        true => app.store.been(person.profile.id, now).await?,
+        false => Vec::new(),
+    };
+    let was = person.how_was_it(&been, now).map(|e| {
+        let head = show.poster(e).first(2);
+        (e.id, head, labels::date(e.start_date, tz))
+    });
     let trips = if city.is_some() || filter.any() || filter.calendar() {
         Vec::new()
     } else {
@@ -854,6 +864,7 @@ pub async fn wall(
         trips,
         sales,
         closing,
+        was,
         invited: world
             .events
             .iter()

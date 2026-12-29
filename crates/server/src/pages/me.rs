@@ -29,6 +29,8 @@ struct Been {
     when: String,
     /// Several played, and we do not know yet whom they saw.
     ask: bool,
+    /// How it was, if they said so.
+    liked: Option<bool>,
 }
 
 /// So many events of friends are listed.
@@ -80,6 +82,7 @@ pub async fn going(State(app): State<App>, Me(me): Me) -> Result<Html<String>> {
                 title: e.title.clone(),
                 when: labels::date(e.start_date, tz),
                 ask: e.artists.len() > 1 && !known,
+                liked: person.seen.get(&e.id).copied().flatten(),
             }
         })
         .collect();

@@ -430,8 +430,9 @@ impl Store {
         Ok(sqlx::query_as(
             "SELECT e.title, e.start_date, v.name AS venue, f.answer,
                 EXISTS (SELECT 1 FROM purchase p
-                    WHERE p.event_id = e.id AND p.profile_id = f.profile_id) AS bought FROM feedback f
+                    WHERE p.event_id = e.id AND p.profile_id = f.profile_id) AS bought, s.liked FROM feedback f
              JOIN event e ON e.id = f.event_id JOIN venue v ON v.id = e.venue_id
+             LEFT JOIN seen s ON s.event_id = f.event_id AND s.profile_id = f.profile_id
              WHERE f.profile_id = ? ORDER BY e.start_date",
         )
         .bind(profile)
@@ -482,6 +483,9 @@ pub struct Taken {
     pub answer: String,
     #[serde(default)]
     pub bought: bool,
+    /// How it was, if they said so.
+    #[serde(default)]
+    pub liked: Option<bool>,
 }
 
 #[cfg(test)]

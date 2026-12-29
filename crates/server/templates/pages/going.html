@@ -14,7 +14,7 @@
 {% if !friends.is_empty() %}<h2 id="freunde">Da gehen deine Leute hin</h2>{% call ui::days(friends) %}{% endif %}
 </div><div class="side">
 {% if !social %}<h2>Zusammen hingehen</h2><p class="p" style="margin-bottom:12px">Zeig Freund*innen, wohin du gehst, und sieh, wo sie sind. Ohne dein Ja sieht das niemand.</p><p><a class="hp-btn" href="/freunde">Leute und Kreise</a></p>{% endif %}
-{% if !been.is_empty() %}<h2>Da warst du</h2><div class="tight">{% for b in been %}<a class="row" href="/event/{{ b.event }}{% if b.ask %}#gesehen{% endif %}"><div><b>{{ b.title }}</b><small>{{ b.when }}{% if b.ask %}. Wen hast du gesehen?{% endif %}</small></div></a>{% endfor %}</div>{% endif %}
+{% if !been.is_empty() %}<h2>Da warst du</h2><div class="tight">{% for b in been %}<div class="row"><div><a href="/event/{{ b.event }}{% if b.ask %}#gesehen{% endif %}"><b>{{ b.title }}</b></a><small>{{ b.when }}{% if b.ask %} Wen hast du gesehen?{% endif %}</small></div>{% call ui::rate(b.event, b.title, b.liked) %}</div>{% endfor %}</div>{% endif %}
 {% for s in summaries %}{% call ui::summary(s, "Events mit deinem Ja") %}{% endfor %}
 <h2>In deinem Kalender</h2>
 {% if mail && !invite_to.is_empty() %}<p class="p" style="margin-bottom:12px">Einladungen gehen an {{ invite_to }}. Antworten aus dem Kalender kommen hier an. <a href="/einstellungen/kalender">Ändern</a></p>{% else %}<p class="p" style="margin-bottom:12px">Abonniere diese Adresse in deinem Kalender, dann steht dort alles, wo du dabei bist.</p>{% endif %}

@@ -331,7 +331,7 @@ pub async fn list(
 
 #[derive(Debug, Deserialize)]
 pub struct SeenForm {
-    /// `ja`, `gefallen`, `nicht` or `weg`
+    /// `ja`, `gefallen`, `nicht`, `weg` or `nicht-da`
     value: String,
 }
 
@@ -348,10 +348,14 @@ pub async fn seen(
         "ja" => Some(None),
         "gefallen" => Some(Some(true)),
         "nicht" => Some(Some(false)),
-        "weg" => None,
+        "weg" | "nicht-da" => None,
         _ => return Err(AppError::NotFound),
     };
     app.store.set_seen(me.id, id, liked).await?;
+    if f.value == "nicht-da" {
+        // Their yes would go on saying that they went.
+        app.store.answer(me.id, id, Answer::Open, "web").await?;
+    }
     let back = return_path(&headers, &format!("/event/{id}"));
     Ok(Redirect::to(&match back.starts_with("/museen") {
         true => format!("{back}#a-{id}"),
