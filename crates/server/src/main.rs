@@ -2,7 +2,7 @@
 //!
 //! `happenings` starts the server. `happenings venue test <address>` reads an address once and
 //! prints what it finds without saving. `happenings index` is an index
-//! node. `happenings health` is the container's health check.
+//! node. `happenings backup` writes a copy of the database to its output. `happenings health` is the container's health check.
 
 mod agent;
 mod area;
@@ -60,6 +60,7 @@ use happenings_output_activitypub::ActivityPub;
 use happenings_output_imip::Mailer;
 use happenings_store::Store;
 use std::sync::Arc;
+use tracing_subscriber::fmt::writer::BoxMakeWriter;
 use tracing_subscriber::EnvFilter;
 
 /// Shared by all requests and jobs. Cheap to clone.
@@ -163,24 +164,45 @@ async fn main() -> anyhow::Result<()> {
     let _ = dotenvy::dotenv();
     let filter =
         EnvFilter::try_from_env("HAPPENINGS_LOG").unwrap_or_else(|_| EnvFilter::new("info"));
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    // There the output is the copy itself.
+    let writer = match args.as_slice() {
+        ["backup"] => BoxMakeWriter::new(std::io::stderr),
+        _ => BoxMakeWriter::new(std::io::stdout),
+    };
     tracing_subscriber::fmt()
         .with_env_filter(filter)
+        .with_writer(writer)
         .with_ansi(std::io::IsTerminal::is_terminal(&std::io::stdout()))
         .init();
 
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let config = Config::from_env()?;
     match args.as_slice() {
         [] | ["serve"] => serve(config).await,
         ["index"] => serve_index(config).await,
         ["venue", "test", url] => test_venue(config, url).await,
         ["doubles", "test"] => test_doubles(config).await,
+        ["backup"] => backup(&config).await,
         ["health"] => health(&config).await,
         _ => bail!(
-            "usage: happenings [serve | index | venue test <address> | doubles test | health]"
+            "usage: happenings [serve | index | venue test <address> | doubles test | backup | health]"
         ),
     }
+}
+
+/// For whoever keeps it on another machine, see docs/deployment.md.
+async fn backup(config: &Config) -> anyhow::Result<()> {
+    let mut out = std::io::stdout().lock();
+    if std::io::IsTerminal::is_terminal(&out) {
+        bail!("the copy goes to the output, so send it somewhere: happenings backup > copy.db");
+    }
+    let path = config.data_dir.join("happenings.db");
+    let bytes = happenings_store::hand_out(&path, &mut out)
+        .await
+        .with_context(|| format!("no copy of {}", path.display()))?;
+    tracing::info!("copied {bytes} bytes");
+    Ok(())
 }
 
 async fn serve(config: Config) -> anyhow::Result<()> {

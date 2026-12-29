@@ -2,10 +2,12 @@
 //!
 //! Migrations cannot be taken back, and updates may come at night without anybody watching.
 //! Without a copy nothing is migrated.
+//!
+//! And a copy for somewhere else, whenever somebody asks for one ([`hand_out`]).
 
 use crate::{Result, StoreError};
 use sqlx::migrate::Migrator;
-use sqlx::sqlite::SqliteConnectOptions;
+use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
 use sqlx::{ConnectOptions, Connection, SqlitePool};
 use std::fs;
 use std::io;
@@ -15,6 +17,9 @@ use std::path::{Path, PathBuf};
 const KEPT: usize = 3;
 const FOLDER: &str = "backups";
 const UNFINISHED: &str = "unfinished.part";
+/// Begins the name of a copy that is only passing through.
+const PASSING: &str = "passing-";
+const LEFT_BEHIND: std::time::Duration = std::time::Duration::from_secs(24 * 3600);
 
 /// Runs what is pending, after copying a database that already has something in it.
 pub(crate) async fn migrate(db: &SqlitePool, path: &Path, migrator: &Migrator) -> Result<()> {
@@ -112,6 +117,46 @@ async fn write(db: &SqlitePool, path: &Path, target: &Path) -> io::Result<()> {
     }
 }
 
+/// Writes a whole and checked copy of the database at `path` to `out`, while the program may be
+/// running. Nothing stays behind, and nothing is written if the copy is not sound.
+pub async fn hand_out(path: &Path, out: &mut impl io::Write) -> io::Result<u64> {
+    let db = SqlitePoolOptions::new()
+        .max_connections(1)
+        .connect_with(
+            SqliteConnectOptions::new()
+                .filename(path)
+                .busy_timeout(std::time::Duration::from_secs(30)),
+        )
+        .await
+        .map_err(io::Error::other)?;
+    let folder = path.with_file_name(FOLDER);
+    fs::create_dir_all(&folder)?;
+    sweep(&folder);
+    let passing = folder.join(format!("{PASSING}{}.part", std::process::id()));
+    let written = write(&db, path, &passing).await;
+    db.close().await;
+    let sent = written.and_then(|()| {
+        let sent = io::copy(&mut fs::File::open(&passing)?, out)?;
+        out.flush()?;
+        Ok(sent)
+    });
+    let _ = fs::remove_file(&passing);
+    sent
+}
+
+/// Copies that were interrupted, by a power cut or an impatient person.
+fn sweep(folder: &Path) {
+    let old = |f: &fs::DirEntry| {
+        let name = f.file_name();
+        let age = f.metadata().and_then(|m| m.modified()).ok()?.elapsed().ok();
+        Some(name.to_str()?.starts_with(PASSING) && age? > LEFT_BEHIND)
+    };
+    let all = fs::read_dir(folder).into_iter().flatten().flatten();
+    for f in all.filter(|f| old(f) == Some(true)) {
+        remove(&f.path());
+    }
+}
+
 /// Only what this module wrote; copies an admin puts here under other names stay.
 fn copies(folder: &Path) -> Vec<(PathBuf, i64)> {
     let schema = |name: &str| {
@@ -149,7 +194,6 @@ fn remove(copy: &Path) {
 mod tests {
     use super::*;
     use sqlx::migrate::{Migration, MigrationType};
-    use sqlx::sqlite::SqlitePoolOptions;
 
     struct Folder(PathBuf);
 
@@ -290,6 +334,30 @@ mod tests {
         }
         assert_eq!(folder.schemas(), [2, 3, 4]);
         assert!(folder.backups().join("mine.db").exists());
+    }
+
+    #[tokio::test]
+    async fn a_copy_is_handed_out_while_the_database_is_open() {
+        let folder = Folder::new("hand-out");
+        folder.start(&[NOTE]).await.unwrap();
+        let open = open(&folder.database()).await;
+        let mut out = Vec::new();
+        let sent = hand_out(&folder.database(), &mut out).await.unwrap();
+        assert_eq!(sent, out.len() as u64);
+        let elsewhere = folder.0.join("elsewhere.db");
+        fs::write(&elsewhere, out).unwrap();
+        assert_eq!(notes(&elsewhere).await, 1);
+        open.close().await;
+        let left = fs::read_dir(folder.backups()).unwrap().count();
+        assert_eq!(left, 0, "nothing stays behind");
+    }
+
+    #[tokio::test]
+    async fn no_database_no_copy() {
+        let folder = Folder::new("nothing");
+        let mut out = Vec::new();
+        assert!(hand_out(&folder.database(), &mut out).await.is_err());
+        assert!(out.is_empty() && !folder.database().exists());
     }
 
     #[cfg(unix)]

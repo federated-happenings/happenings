@@ -57,7 +57,5 @@ You keep data about people now. */ueber* shows your imprint, your rules and a te
 Our Caddyfile writes no access log. Keep backups short: a deleted account lives on in old ones. That includes the last three copies the program makes itself [before an update](deployment.md#copies-before-an-update), in `backups/` beside the database. They can be deleted at any time.
 
 ```sh
-docker compose stop happenings
-docker run --rm -v community_instance:/data -v "$PWD":/backup alpine cp /data/happenings.db /backup/
-docker compose start happenings
+docker compose exec -T happenings happenings backup > happenings.db   # while it runs
 ```

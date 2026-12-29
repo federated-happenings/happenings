@@ -76,9 +76,7 @@ Shared events link to the index, not to your instance, see [index-node.md](index
 ## Backup, update, remove
 
 ```sh
-docker compose stop
-docker run --rm -v happenings_data:/data -v "$PWD":/backup alpine cp /data/happenings.db /backup/
-docker compose start
+docker compose exec -T happenings happenings backup > happenings.db   # a copy, without stopping
 
 git pull && docker compose up -d --build   # migrations run by themselves
 docker compose down -v                     # removes everything, including the database
@@ -89,6 +87,39 @@ docker compose down -v                     # removes everything, including the d
 When a new version has to change the database, it first writes a copy to `backups/` in the data volume, for example `happenings-20261227T145239Z-schema-26.db`. That also covers updates that come by themselves at night. Without a copy nothing is changed: if there is no space for one, the program stops and its log says why.
 
 Starts that change nothing make no copy. The last three stay, older ones are deleted once an update went well. They hold everything the database holds, and have the same file permissions. They are on the same disk, so they help against a bad update, not against a broken disk: keep making copies elsewhere.
+
+### Copies on another machine
+
+`happenings backup` writes a whole, checked copy of the running database to its output. So it goes wherever a pipe goes, and the server needs no address or password of the other machine.
+
+The other machine fetches it. [scripts/fetch-backup.sh](../scripts/fetch-backup.sh) does that over SSH, checks what arrived and keeps the last 14:
+
+```sh
+scripts/fetch-backup.sh home-server happenings-docker ~/happenings-backup
+#                       SSH name    folder with the compose file there, target here
+```
+
+Once a day on a Mac, also after it slept (`~/Library/LaunchAgents/org.happenings.backup.plist`, with full paths, then `launchctl bootstrap gui/$(id -u) <file>`):
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>org.happenings.backup</string>
+  <key>ProgramArguments</key><array>
+    <string>/bin/sh</string><string>/Users/me/fetch-backup.sh</string>
+    <string>home-server</string><string>happenings-docker</string><string>/Users/me/happenings-backup</string>
+  </array>
+  <key>StartCalendarInterval</key><dict><key>Hour</key><integer>12</integer></dict>
+  <key>StandardErrorPath</key><string>/Users/me/happenings-backup.log</string>
+</dict></plist>
+```
+
+On Linux a line in `crontab -e` does the same: `0 12 * * * sh /home/me/fetch-backup.sh home-server happenings-docker /home/me/happenings-backup`.
+
+For a second disk in the server itself, let cron run `docker compose exec -T happenings happenings backup > /mnt/disk/happenings.db` there.
+
+A copy holds everything: mail addresses, answers, keys of services. Deleted accounts live on in old ones. Keep it on an encrypted disk, and encrypt it before it goes to somebody else's cloud. To go back to one, put it in place of the database as described below for copies before an update.
 
 **Going back** loses everything since the copy, and needs the version from before the update, because the new one would update the copy again. With the release image:
 
