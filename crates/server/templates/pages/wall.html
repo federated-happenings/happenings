@@ -6,7 +6,7 @@
 {% for (id, title, when) in invited %}<p class="strip"><span>{{ title }}: {{ when }}</span><a href="/event/{{ id }}">Antworten</a></p>{% endfor %}
 {% for (id, title, when) in sales %}<p class="strip"><span>{{ title }}: {{ when }}</span><a href="/event/{{ id }}#vorverkauf">Ansehen</a></p>{% endfor %}
 {% for (id, title, when) in closing %}<p class="strip"><span>{{ title }}: {{ when }}</span><a href="/event/{{ id }}">Ansehen</a></p>{% endfor %}
-{% if unsaved %}<p class="strip"><span>Seit Tagen gibt es keine Kopie der Datenbank</span><a href="/sicherung">Ansehen</a></p>{% endif %}
+{% if unsaved %}<p class="strip"><span>Seit Tagen fehlt eine neue Kopie der Datenbank</span><a href="/sicherung">Ansehen</a></p>{% endif %}
 {% if let Some(place) = lost %}<p class="strip"><span>„{{ place }}“ steht nicht auf der Karte. Deshalb können Events fehlen.</span><a href="/einstellungen/wand">Ändern</a></p>{% endif %}
 <div class="hero">
   <div class="top"><details class="where"><summary aria-label="{{ heading }}, Gebiet oder Stadt wählen"><h1>{{ heading }}</h1></summary>

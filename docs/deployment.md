@@ -130,11 +130,27 @@ docker compose up -d
 
 Switching on makes the first copy at once, or says why it cannot. It refuses a folder on the disk of the database. If the disk is missing later, nothing is written, the page says so, and after two days admins see it on their wall. Connect the disk, mount it and restart the container.
 
-### Copies on another machine
+### Encrypted copies elsewhere
 
-A disk beside the server does not help after a fire or a theft. `happenings backup` writes such a copy to its output, so it goes wherever a pipe goes. [scripts/fetch-backup.sh](../scripts/fetch-backup.sh) runs on the other machine, fetches it over SSH, checks what arrived and keeps the last 14: `scripts/fetch-backup.sh home-server happenings-docker ~/happenings-backup`.
+A disk beside the server does not help after a fire or a theft. Settings > *Sicherung* also sends copies out of the house, encrypted with [age](https://age-encryption.org). Make a key there first and keep it in a password manager: it is shown once, and without it the copies are worthless. Then there are three ways:
 
-Copies hold everything: mail addresses, answers, keys of services. Deleted accounts live on in old ones. Keep them on an encrypted disk, and encrypt them before they go to somebody else's cloud. Going back to one works as above, with the file from there.
+- **Cloud**: a folder with WebDAV, for example in Nextcloud. Once a day, the last 14 stay. Use an app password. The address needs https and must be public, or set `HAPPENINGS_ALLOW_PRIVATE_ADDRESSES=true` for one at home.
+- **Link**: another computer fetches a fresh copy with `curl -fOJ <link>`, for example every night from cron. It has to delete old ones itself. A new link ends the old one.
+- **Download**: a copy of now.
+
+To open one, put the key into a file and use the `age` tool (`brew install age`, `apt install age`):
+
+```sh
+age -d -i key.txt -o happenings.db happenings-20270101T030000123Z.db.age
+```
+
+Going back to it works as above.
+
+### Copies over SSH
+
+`happenings backup` writes such a copy to its output, so it goes wherever a pipe goes. [scripts/fetch-backup.sh](../scripts/fetch-backup.sh) runs on the other machine, fetches it over SSH, checks what arrived and keeps the last 14: `scripts/fetch-backup.sh home-server happenings-docker ~/happenings-backup`.
+
+Copies hold everything: mail addresses, answers, keys of services. Deleted accounts live on in old ones. These are not encrypted: keep them on an encrypted disk. Going back to one works as above, with the file from there.
 
 ### Without building: the release image
 

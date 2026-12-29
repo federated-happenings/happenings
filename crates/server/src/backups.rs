@@ -1,8 +1,8 @@
 //! Copies of the database on another disk, once a day (ADR 0058).
 //!
-//! Where that disk is says whoever installs the program. The app says whether and how many.
+//! The other ways out of the house are in [`elsewhere`]. Where that disk is says whoever installs the program. The app says whether and how many.
 
-use crate::App;
+use crate::{elsewhere, App};
 use chrono::{DateTime, NaiveTime, Utc};
 use happenings_store::KeptCopy;
 use std::path::{Path, PathBuf};
@@ -97,10 +97,11 @@ pub async fn status(app: &App) -> Result<Status> {
     })
 }
 
-/// It is on, and there has been no good copy for days.
+/// A disk or a cloud is on, and there has been no good copy there for days.
 pub async fn late(app: &App, now: DateTime<Utc>) -> Result<bool> {
-    let on = keep(app).await?.is_some();
-    Ok(on && last(app).await?.is_none_or(|l| now - l > LATE))
+    let old = |last: Option<DateTime<Utc>>| last.is_none_or(|l| now - l > LATE);
+    let disk = keep(app).await?.is_some() && old(last(app).await?);
+    Ok(disk || elsewhere::connected(app).await? && old(elsewhere::last(app).await?))
 }
 
 /// Turns it on, off or to another number. Turning it on makes the first copy, so that whoever
@@ -176,7 +177,7 @@ fn separate(folder: &Path, data: &Path) -> Result<()> {
 }
 
 /// Is there no copy of today yet?
-fn due(last: Option<DateTime<Utc>>, now: DateTime<Utc>, tz: chrono_tz::Tz) -> bool {
+pub fn due(last: Option<DateTime<Utc>>, now: DateTime<Utc>, tz: chrono_tz::Tz) -> bool {
     let local = now.with_timezone(&tz);
     let morning = NaiveTime::from_hms_opt(HOUR, 0, 0).unwrap_or_default();
     let day = |t: DateTime<Utc>| t.with_timezone(&tz).date_naive();
@@ -193,10 +194,13 @@ fn due(last: Option<DateTime<Utc>>, now: DateTime<Utc>, tz: chrono_tz::Tz) -> bo
 /// One look whether it is time.
 pub async fn next(app: &App) -> Result<Duration> {
     let rest = Duration::from_secs(600);
+    let mut disk = Ok(());
     if keep(app).await?.is_some() && due(last(app).await?, Utc::now(), app.config.tz) {
-        run(app).await?;
+        disk = run(app).await;
     }
-    Ok(rest)
+    // A missing disk must not keep a copy from the cloud.
+    elsewhere::next(app).await?;
+    disk.map(|()| rest)
 }
 
 #[cfg(test)]
