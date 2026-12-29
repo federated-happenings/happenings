@@ -7,9 +7,10 @@
 {% if !kinds.is_empty() %}<div class="tiles" role="group" aria-label="Nach Art">{% for (k, stock, icon) in kinds %}<a data-stock="{{ stock }}" href="/suche?q={{ k|urlencode }}"><svg class="hp-pic" viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="{{ icon }}"/></svg>{{ k }}</a>{% endfor %}</div>{% endif %}
 {% if !genres.is_empty() %}<h2>Genres</h2><nav class="hp-togs" aria-label="Nach Genre">{% for (name, n) in genres %}<a class="hp-tog" href="/suche?q={{ name|urlencode }}">{{ name }} <small>{{ n }}</small></a>{% endfor %}</nav>{% endif %}
 {% if !artists.is_empty() %}<h2>Künstler*innen</h2><div class="bill">{% for (id, name) in artists %}<div><a href="/kuenstler/{{ id }}"><b>{{ name }}</b></a></div>{% endfor %}</div>{% endif %}
+{% if !series.is_empty() %}<h2>Reihen</h2><div class="bill">{% for s in series %}<div><a href="/ort/{{ s.path }}"><b>{{ s.words }}</b><small>{{ s.venue }}</small></a>{% call ui::heart("ort", s.path, s.follows, s.words) %}</div>{% endfor %}</div>{% endif %}
 {% if !venues.is_empty() %}<h2>Orte</h2><div class="bill">{% for v in venues %}<div><a href="/ort/{{ v.id }}"><b>{{ v.name }}</b><small>{{ v.city }}</small></a></div>{% endfor %}</div>{% endif %}
 {% if !lines.is_empty() %}<h2>{{ found }}</h2>{% call ui::lines(lines) %}{% endif %}
-{% if !q.is_empty() && artists.is_empty() && venues.is_empty() && lines.is_empty() %}<p class="lead" style="margin-top:24px">Nichts gefunden. Kennst du die Website dazu? <a href="/orte/neu">Ort hinzufügen</a></p>{% endif %}
+{% if !q.is_empty() && artists.is_empty() && series.is_empty() && venues.is_empty() && lines.is_empty() %}<p class="lead" style="margin-top:24px">Nichts gefunden. Kennst du die Website dazu? <a href="/orte/neu">Ort hinzufügen</a></p>{% endif %}
 {% if !q.is_empty() && artists.is_empty() %}<p class="p" style="margin-top:24px"><a href="/kuenstler/neu?name={{ q|urlencode }}">„{{ q }}“ als Künstler*in folgen</a></p>{% endif %}
 </div></div>
 {% endblock %}

@@ -205,7 +205,7 @@ async fn dates_of_a_series_help_each_other() {
     assert!(!page.contains("<li>Jazz"));
     let page = open(&app, "/ort/halle").await.body;
     assert!(
-        page.contains("<b>Kellerklang</b><small>4 Events, Jazz"),
+        page.contains("<b>Kellerklang</b></a><small>4 Events, Jazz"),
         "{page}"
     );
     assert!(page.contains("Aus 4 Events"));

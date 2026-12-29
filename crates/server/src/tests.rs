@@ -35,6 +35,7 @@ mod posters;
 mod profiles;
 mod recipes;
 mod reminders;
+mod series;
 mod similar;
 mod sources;
 mod tickets;

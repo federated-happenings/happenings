@@ -96,6 +96,11 @@ pub enum Wears<'a> {
 }
 
 impl EventRow {
+    /// Is it at this venue, or organised by it?
+    pub fn belongs_to(&self, venue: &str) -> bool {
+        self.venue_id == venue || self.organisers.iter().any(|(o, _)| o == venue)
+    }
+
     /// Made after its own poster, unless somebody wants another motif. The colours stay then.
     pub fn print(&self) -> Option<&Print> {
         self.print.as_ref().filter(|_| self.motif.is_none())

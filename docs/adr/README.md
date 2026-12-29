@@ -55,5 +55,6 @@
 | [0051](0051-circles.md) | Circles: private events with a few more eyes | accepted |
 | [0052](0052-a-first-look.md) | Many venues: a first look for all, reading only on request | accepted |
 | [0053](0053-what-people-and-places-are-known-for.md) | What artists and venues are known for grows with every evening | accepted |
+| [0054](0054-following-a-series.md) | A series can be followed by its words | accepted |
 
 New ADR: copy the shape of an existing one, take the next number, open a pull request.

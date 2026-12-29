@@ -1,5 +1,5 @@
 //! What somebody would be sorry to miss: an exhibition they want to see is about to close,
-//! tickets go on sale, or an artist they follow has a new date nearby. The wall shows it, the
+//! tickets go on sale, or an artist or a series they follow has a new date nearby. The wall shows it, the
 //! calendar feed has a day for it, and one mail a day at most says so.
 
 use crate::community::{invite_to, Community};
@@ -9,6 +9,7 @@ use chrono::{DateTime, Duration, NaiveDate, Timelike, Utc};
 use chrono_tz::Tz;
 use happenings_core::{Answer, SchemaType};
 use happenings_store::{EventRow, Profile};
+use std::collections::HashSet;
 
 /// Two weekends are left.
 const BEFORE_THE_END: i64 = 14;
@@ -55,6 +56,7 @@ pub struct Reminder {
 /// Everything there is to say to them now, whether they know it already or not.
 fn all(world: &World, person: &Person, tz: Tz, now: DateTime<Utc>) -> Vec<Reminder> {
     let mut out = Vec::new();
+    let mut series = HashSet::new();
     for e in &world.events {
         let place = world.place(e);
         let at = place.map(|v| v.name.as_str()).unwrap_or_default();
@@ -72,19 +74,25 @@ fn all(world: &World, person: &Person, tz: Tz, now: DateTime<Utc>) -> Vec<Remind
                 add(format!("sale:{}", s.start.timestamp()), text);
             }
         }
-        let follows = e
+        let artist = e
             .artists
             .iter()
-            .find(|a| person.follows.artists.contains(&a.id));
-        if let Some(a) = follows {
+            .find(|a| person.follows.artists.contains(&a.id))
+            .map(|a| ("artist", &a.name));
+        // Of a series only the next date: often a whole season is announced at once.
+        let evening = person
+            .series(e)
+            .filter(|s| e.start_date > now && !e.cancelled() && series.insert(s.id))
+            .map(|s| ("series", &s.words));
+        if let Some((what, name)) = artist.or(evening) {
             let news = e.created_at > now - Duration::days(NEWS_DAYS) && e.start_date > now;
             let open = person.answer(e.id) == Answer::Open && !person.hides(e) && !e.cancelled();
             if news && open && person.in_reach(e, place) {
                 let day = labels::date(e.start_date, tz);
                 let city = place.map(|v| v.city.as_str()).filter(|c| !c.is_empty());
                 let city = city.map(|c| format!(", {c}")).unwrap_or_default();
-                let text = format!("Neuer Termin von {}: {day}, {at}{city}.", a.name);
-                add("artist".into(), text);
+                let text = format!("Neuer Termin von {}: {day}, {at}{city}.", name);
+                add(what.into(), text);
             }
         }
     }
