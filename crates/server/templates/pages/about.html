@@ -21,6 +21,7 @@
 {% if shares %}<li>Orte und Veranstaltungen werden mit anderen Instanzen geteilt. Nichts davon ist über dich.</li>{% endif %}
 {% if model %}<li>Ein Sprachmodell liest öffentliche Webseiten von Orten. Von dir erfährt es nichts.</li>{% endif %}
 <li>Mitteilungen, wenn du sie einschaltest, gehen verschlüsselt über den Dienst deines Browsers, zum Beispiel von Google, Apple oder Mozilla. Er kann sie nicht lesen, sieht aber, dass diese Instanz deinem Gerät etwas schickt und wann.</li>
+{% if let Some(host) = cloud %}<li>Sicherungskopien der ganzen Datenbank liegen bei {{ host }}. Sie sind verschlüsselt, dort kann sie niemand lesen.</li>{% endif %}
 <li>Dein Kalender-Feed hat eine geheime Adresse. Wem du sie gibst, sieht, wo du dabei bist.</li></ul>
 <h3>Cookies</h3><p class="p">Eins, damit du angemeldet bleibst. Ohne geht es nicht, deshalb fragen wir nicht danach.</p>
 <h3>Wie lange</h3><p class="p">Bis du dein Konto löschst. Dann ist alles sofort weg, in Sicherungskopien der Instanz erst, wenn neuere sie ersetzen. Geräte, die du 400 Tage nicht benutzt, werden abgemeldet. Links aus Mails gelten 15 Minuten.</p>

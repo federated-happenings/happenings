@@ -61,21 +61,24 @@ pub struct Suggestion {
 impl Store {
     // Devices
 
+    /// `since`: when this person last proved who they are.
     pub async fn open_session(
         &self,
         profile: i64,
         digest: &str,
         app: &str,
         device: &str,
+        since: DateTime<Utc>,
     ) -> Result<()> {
         sqlx::query(
             "INSERT INTO session (digest, app, profile_id, device, created_at, seen_at)
-             VALUES (?, ?, ?, ?, ?5, ?5)",
+             VALUES (?, ?, ?, ?, ?, ?)",
         )
         .bind(digest)
         .bind(app)
         .bind(profile)
         .bind(device)
+        .bind(since)
         .bind(Utc::now())
         .execute(&self.db)
         .await?;
@@ -112,6 +115,16 @@ impl Store {
             digest,
         )
         .await
+    }
+
+    /// When whoever has this cookie, or an app that was installed with it, proved who they are.
+    pub async fn session_since(&self, digest: &str) -> Result<Option<DateTime<Utc>>> {
+        Ok(
+            sqlx::query_scalar("SELECT created_at FROM session WHERE digest = ?1 OR app = ?1")
+                .bind(digest)
+                .fetch_optional(&self.db)
+                .await?,
+        )
     }
 
     pub async fn sessions(&self, profile: i64) -> Result<Vec<Session>> {
@@ -507,7 +520,9 @@ mod tests {
         assert!(s.set_email(owner.id, Some("a@b.example")).await.unwrap());
         assert!(!s.set_email(jana.id, Some("a@b.example")).await.unwrap());
 
-        s.open_session(jana.id, "d", "a", "Telefon").await.unwrap();
+        s.open_session(jana.id, "d", "a", "Telefon", Utc::now())
+            .await
+            .unwrap();
         let who = s.profile_by_session("d").await.unwrap().unwrap();
         assert_eq!(who.id, jana.id);
         s.close_all_sessions(jana.id).await.unwrap();

@@ -1,7 +1,7 @@
 //! For admins: who is here, who may join, who answers for the instance (ADR 0021).
 
 use super::{html, join, Page};
-use crate::auth::Admin;
+use crate::auth::{self, Admin, Key};
 use crate::community::{Community, Signup};
 use crate::error::{AppError, Result};
 use crate::present::Person;
@@ -136,9 +136,14 @@ pub async fn set_role(
     State(app): State<App>,
     _: Admin,
     Path(id): Path<i64>,
+    key: Key,
     Form(f): Form<RoleForm>,
 ) -> Result<Redirect> {
-    app.store.set_role(id, Role::from(f.role)).await?;
+    let role = Role::from(f.role);
+    if role == Role::Admin {
+        auth::fresh(&app, &key).await?;
+    }
+    app.store.set_role(id, role).await?;
     Ok(Redirect::to("/mitglieder#menschen"))
 }
 
@@ -151,16 +156,19 @@ pub struct InviteForm {
 pub async fn invite(
     State(app): State<App>,
     _: Admin,
+    key: Key,
     Form(f): Form<InviteForm>,
 ) -> Result<Redirect> {
+    let role = Role::from(f.role);
+    if role == Role::Admin {
+        auth::fresh(&app, &key).await?;
+    }
     if Community::load(&app).await?.door(&app) == Signup::Closed {
         return Err(AppError::Invalid(
             "Beitreten ist gerade aus. Erlaube es zuerst mit Einladung.".into(),
         ));
     }
-    app.store
-        .add_invite(Role::from(f.role), f.uses.clamp(1, 200), 14)
-        .await?;
+    app.store.add_invite(role, f.uses.clamp(1, 200), 14).await?;
     Ok(Redirect::to("/mitglieder#einladen"))
 }
 

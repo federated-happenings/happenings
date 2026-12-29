@@ -1,4 +1,5 @@
 {% extends "layout.html" %}
+{% import "components/macros.html" as ui %}
 {% block main %}
 <div class="area"><h1 class="m">Sicherung</h1>
 {% if saved %}<p class="strip" role="status">Gespeichert</p>{% endif %}
@@ -10,5 +11,27 @@
 {% if s.keep.is_some() || !copies.is_empty() %}<section class="set"><header><h2>Kopien</h2><p>Darin steht alles, auch Mailadressen, Schlüssel und gelöschte Konten. Verwahr die Platte gut.</p></header>
 <div>{% if copies.is_empty() %}<p class="p">Noch keine.</p>{% else %}<div class="tight">{% for (when, size) in copies %}<div class="row"><div><b>{{ when }}</b></div><small>{{ size }}</small></div>{% endfor %}</div>{% if more > 0 %}<p class="hint">und {{ more }} ältere</p>{% endif %}{% endif %}
 {% if s.keep.is_some() %}<form method="post" action="/sicherung/jetzt" style="margin-top:12px"><button class="hp-btn" data-wait="Wird kopiert">Jetzt sichern</button></form>{% endif %}</div></section>{% endif %}</div>
+<section class="set" id="schluessel"><header><h2>Schlüssel</h2><p>Was das Haus verlässt, verschlüsseln wir. Lesen kann es nur, wer den Schlüssel hat.</p></header>
+<div>{% if !fresh %}<p class="p">Schlüssel, Cloud und Link lassen sich nur in den ersten {{ minutes }} Minuten nach dem Anmelden einrichten.</p><div style="margin:12px 0"><a class="hp-btn" href="/login">Neu anmelden</a></div>{% endif %}
+{% if let Some(key) = new_key %}{% call ui::copy("Dein Schlüssel", key) %}<p class="p" style="margin-top:12px"><b>Speicher ihn jetzt, am besten im Passwortmanager.</b> Wir zeigen ihn nur dieses eine Mal und behalten ihn nicht. Ohne ihn sind die Kopien wertlos.</p>
+{% else if out.key %}<p class="p">Du hast einen{% if let Some(at) = key_since %}, gemacht {{ at }}{% endif %}. Verloren? Dann mach einen neuen. Ältere Kopien gehen weiter nur mit dem alten auf, und der Link zum Abholen endet.</p>{% if fresh %}<form method="post" action="/sicherung/schluessel" style="margin-top:12px"><input type="hidden" name="neu" value="1"><button class="hp-btn">Neuer Schlüssel</button></form>{% endif %}
+{% else %}<p class="p">Damit kannst du Kopien in eine Cloud legen, von einem anderen Computer abholen lassen oder herunterladen.</p>{% if fresh %}<form method="post" action="/sicherung/schluessel" style="margin-top:12px"><button class="hp-btn">Schlüssel machen</button></form>{% endif %}{% endif %}</div></section>
+{% if out.key %}<section class="set" id="cloud"><header><h2>In der Cloud</h2><p>Jeden Tag eine Kopie zu Nextcloud oder einem anderen Speicher mit WebDAV. Die letzten {{ kept }} bleiben.</p></header>
+<div>{% if let Some(c) = out.cloud %}{% if let Some(t) = c.trouble %}<p class="strip"><span>{{ t }}</span></p>{% endif %}
+<div class="tight"><div class="row"><div><b>{{ c.host }}</b></div><small>{% if c.busy %}Wird hochgeladen{% else if let Some(at) = sent %}{{ at }}{% else %}Noch keine Kopie{% endif %}</small></div></div>
+<div class="flex"><form method="post" action="/sicherung/cloud/jetzt"><button class="hp-btn"{% if c.busy %} disabled{% endif %}>Jetzt hochladen</button></form><form method="post" action="/sicherung/cloud/trennen"><button class="hp-btn">Trennen</button></form></div>
+<p class="hint">Nach dem Trennen bleibt dort liegen, was schon da ist.</p>
+{% else if !fresh %}<p class="p">Noch keine verbunden.</p>
+{% else %}<form class="stack-form" method="post" action="/sicherung/cloud"><label class="hp-field">Adresse des Ordners<input name="url" type="url" required maxlength="500" placeholder="https://cloud.example.org/remote.php/dav/files/name/Happenings"></label>
+<label class="hp-field">Name<input name="user" required maxlength="200" autocomplete="off"></label>
+<label class="hp-field">Passwort<input name="password" type="password" required maxlength="500" autocomplete="new-password"></label>
+<div><button class="hp-btn" data-wait="Wird geprüft">Verbinden</button></div></form>
+<p class="hint">Bei Nextcloud steht die Adresse unter Dateien, Einstellungen, WebDAV. Nimm ein eigenes App-Passwort, nicht dein normales.</p>{% endif %}</div></section>
+<section class="set" id="abholen"><header><h2>Auf einem anderen Computer</h2><p>Ein geheimer Link, über den er sich jederzeit eine frische Kopie holt.</p></header>
+<div>{% if let Some(link) = new_link %}{% call ui::copy("Link zum Abholen", link) %}<p class="p" style="margin-top:12px"><b>Kopier ihn jetzt, wir zeigen ihn nur einmal.</b> Auf dem anderen Computer reicht jeden Tag dieser Befehl:</p><p class="p"><code style="overflow-wrap:anywhere">curl -fOJ {{ link }}</code></p>
+{% else if out.link %}<p class="p">{% if let Some(at) = fetched %}Zuletzt abgeholt: {{ at }}{% else %}Noch nicht abgeholt.{% endif %}</p>{% endif %}
+<div class="flex" style="margin-top:12px">{% if fresh %}<form method="post" action="/sicherung/link"><button class="hp-btn">{% if out.link %}Neuer Link{% else %}Link machen{% endif %}</button></form>{% else if !out.link %}<p class="p">Noch kein Link.</p>{% endif %}{% if out.link %}<form method="post" action="/sicherung/link/aus"><button class="hp-btn">Abschalten</button></form>{% endif %}</div></div></section>
+<section class="set" id="laden"><header><h2>Herunterladen</h2><p>Eine Kopie von jetzt, zum Beispiel vor einem Umzug.</p></header>
+<div><a class="hp-btn" href="/sicherung/laden" download>Herunterladen</a><p class="hint"><a href="https://github.com/federated-happenings/happenings/blob/main/docs/deployment.md#encrypted-copies-elsewhere" rel="noopener noreferrer">So öffnest du eine Kopie</a> (Englisch)</p></div></section>{% endif %}
 </div>
 {% endblock %}

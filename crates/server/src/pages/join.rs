@@ -1,7 +1,7 @@
 //! The door: signing in, joining, links by mail, and who runs this place (ADR 0021).
 
 use super::{html, Page};
-use crate::auth::{self, Me};
+use crate::auth::{self, Key, Me};
 use crate::community::{mail_address, Community, Signup};
 use crate::error::{AppError, Result};
 use crate::passkey::Place;
@@ -92,6 +92,15 @@ pub async fn enter(State(app): State<App>, Path(secret): Path<String>) -> Result
 /// Can this person sign in on a new device by themselves?
 pub async fn has_way_in(app: &App, p: &happenings_store::Profile) -> Result<bool> {
     Ok(p.is_owner || p.email.is_some() || !app.store.passkeys(p.id).await?.is_empty())
+}
+
+/// Another way in outlives this device, so an admin has to have signed in just now. Whoever has
+/// none yet cannot do that.
+pub async fn may_add_way_in(app: &App, p: &happenings_store::Profile, key: &Key) -> Result<()> {
+    if p.role == happenings_store::Role::Admin && has_way_in(app, p).await? {
+        auth::fresh(app, key).await?;
+    }
+    Ok(())
 }
 
 // Something to tell, with one thing to do next.
@@ -428,6 +437,8 @@ struct AboutPage {
     model: bool,
     shares: bool,
     geocoder: String,
+    /// Where encrypted copies of the database go.
+    cloud: Option<String>,
 }
 
 pub async fn about(State(app): State<App>) -> Result<Html<String>> {
@@ -443,5 +454,6 @@ pub async fn about(State(app): State<App>) -> Result<Html<String>> {
             .ok()
             .and_then(|u| u.host_str().map(str::to_owned))
             .unwrap_or_default(),
+        cloud: crate::elsewhere::status(&app).await?.cloud.map(|c| c.host),
     })
 }
