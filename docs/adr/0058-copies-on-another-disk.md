@@ -19,6 +19,8 @@ Copies made before an update lie beside the database. When the disk breaks, both
 
 **What leaves the house is encrypted, for a key only the admin has.** The app makes an [age](https://age-encryption.org) key, shows the secret half once and keeps the public one. So a cloud, a link that got around or a copy of the settings opens nothing. The standard tool decrypts, nobody needs Happenings for it. A password would have to be kept on the server, because it copies at night. There is no way out for a lost key, and the page says so. The copy on the disk stays plain, so that going back is easy.
 
+**Setting up a way out takes a fresh sign-in.** A new key, a cloud and a link need a session that began at most ten minutes ago, and so does what would get around it: an admin adding another way to sign in or making somebody an admin. An installed app counts from when its browser signed in. A new key ends the link, and the page says when the key was made. Without `HAPPENINGS_ADMIN_TOKEN` everybody is the owner and nothing is asked.
+
 **Three ways out, on the same page:**
 
 - *A cloud with WebDAV*, once a day, the last 14 stay. WebDAV because Nextcloud and many storage boxes speak it, so there is no module per vendor. Only files we put there ourselves are deleted. It needs https and a public address, unless the installer allowed private ones. Redirects are not followed, because the password would go along.
@@ -27,7 +29,7 @@ Copies made before an update lie beside the database. When the disk breaks, both
 
 ## Consequences
 
-- An admin can take the whole database along, by making a new key and downloading a copy. Whoever takes over an admin's account can do so too, including addresses and keys that no page shows. Before this, that took access to the server.
+- An admin can take the whole database along, by making a new key and downloading a copy. A device left signed in is not enough, but whoever can sign in as an admin can do so too, including addresses and keys that no page shows. Before this, that took access to the server.
 - The password for the cloud lies in the database. An app password that can be revoked is better than the one of the account.
 - For a moment an encrypted copy needs room beside the database, about twice its size.
 - `happenings backup` and `scripts/fetch-backup.sh` stay for whoever prefers SSH.

@@ -2,7 +2,7 @@
 
 use super::me::Saved;
 use super::{html, Page};
-use crate::auth::Admin;
+use crate::auth::{self, Admin, Key};
 use crate::backups::{self, BackupError, Status, CHOICES};
 use crate::elsewhere::{self, ElsewhereError};
 use crate::error::{AppError, Result};
@@ -54,6 +54,10 @@ struct BackupPage {
     more: usize,
     saved: bool,
     out: elsewhere::Status,
+    /// Signed in just now, so everything here can be changed.
+    fresh: bool,
+    minutes: i64,
+    key_since: Option<String>,
     /// When the cloud got its last copy and when another computer did.
     sent: Option<String>,
     fetched: Option<String>,
@@ -74,12 +78,20 @@ fn size(bytes: u64) -> String {
 pub async fn show(
     State(app): State<App>,
     Admin(me): Admin,
+    key: Key,
     Query(q): Query<Saved>,
 ) -> Result<Html<String>> {
-    page(&app, me, q.gespeichert.is_some(), None).await
+    let fresh = auth::is_fresh(&app, &key).await?;
+    page(&app, me, fresh, q.gespeichert.is_some(), None).await
 }
 
-async fn page(app: &App, me: Profile, saved: bool, once: Option<Once>) -> Result<Html<String>> {
+async fn page(
+    app: &App,
+    me: Profile,
+    fresh: bool,
+    saved: bool,
+    once: Option<Once>,
+) -> Result<Html<String>> {
     let person = Person::load(app, me).await?;
     let s = backups::status(app).await?;
     let out = elsewhere::status(app).await?;
@@ -100,6 +112,9 @@ async fn page(app: &App, me: Profile, saved: bool, once: Option<Once>) -> Result
         sent: out.cloud.as_ref().and_then(|c| c.last).map(when),
         fetched: out.fetched.map(when),
         kept: elsewhere::KEPT,
+        fresh,
+        minutes: auth::FRESH_MINUTES,
+        key_since: out.key_since.map(when),
         out,
         new_key,
         new_link,
@@ -164,15 +179,17 @@ pub struct KeyForm {
 pub async fn new_key(
     State(app): State<App>,
     Admin(me): Admin,
+    device: Key,
     Form(f): Form<KeyForm>,
 ) -> Result<Response> {
+    auth::fresh(&app, &device).await?;
     let known = elsewhere::status(&app).await?.key;
     // Loading the answer again must not replace a key somebody has just written down.
     if known && f.neu.is_none() {
         return Ok(Redirect::to("/sicherung").into_response());
     }
     let key = elsewhere::new_key(&app).await.map_err(told_elsewhere)?;
-    let page = page(&app, me, false, Some(Once::Key(key))).await?;
+    let page = page(&app, me, true, false, Some(Once::Key(key))).await?;
     Ok(([(header::CACHE_CONTROL, "no-store")], page).into_response())
 }
 
@@ -187,8 +204,10 @@ pub struct CloudForm {
 pub async fn connect(
     State(app): State<App>,
     _: Admin,
+    device: Key,
     Form(f): Form<CloudForm>,
 ) -> Result<Redirect> {
+    auth::fresh(&app, &device).await?;
     elsewhere::connect(&app, &f.url, f.user.trim(), &f.password)
         .await
         .map_err(told_elsewhere)?;
@@ -206,9 +225,10 @@ pub async fn disconnect(State(app): State<App>, _: Admin) -> Result<Redirect> {
 }
 
 /// The link is in this answer only.
-pub async fn new_link(State(app): State<App>, Admin(me): Admin) -> Result<Response> {
+pub async fn new_link(State(app): State<App>, Admin(me): Admin, device: Key) -> Result<Response> {
+    auth::fresh(&app, &device).await?;
     let link = elsewhere::new_link(&app).await.map_err(told_elsewhere)?;
-    let page = page(&app, me, false, Some(Once::Link(link))).await?;
+    let page = page(&app, me, true, false, Some(Once::Link(link))).await?;
     Ok(([(header::CACHE_CONTROL, "no-store")], page).into_response())
 }
 

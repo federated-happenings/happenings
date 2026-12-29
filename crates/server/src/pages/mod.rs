@@ -15,7 +15,7 @@ mod friends;
 mod genres;
 mod houses;
 mod jobs;
-mod join;
+pub(crate) mod join;
 mod kin;
 mod me;
 mod members;

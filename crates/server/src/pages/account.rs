@@ -133,8 +133,10 @@ pub struct EmailForm {
 pub async fn email(
     State(app): State<App>,
     Me(me): Me,
+    key: Key,
     Form(f): Form<EmailForm>,
 ) -> Result<Redirect> {
+    join::may_add_way_in(&app, &me, &key).await?;
     if app.mailer.is_none() {
         return Err(AppError::NotFound);
     }
@@ -210,9 +212,16 @@ pub async fn ask_new(State(app): State<App>, Me(me): Me) -> Result<Json<serde_js
 pub async fn add_passkey(
     State(app): State<App>,
     Me(me): Me,
+    key: Key,
     headers: HeaderMap,
     Json(said): Json<Said>,
 ) -> Result<Response> {
+    match join::may_add_way_in(&app, &me, &key).await {
+        Err(AppError::SignInAgain) => {
+            return Ok(no("Melde dich kurz ab und wieder an, dann geht es."))
+        }
+        other => other?,
+    }
     let at = place(&app)?;
     if app.store.passkeys(me.id).await?.len() >= MAX_PASSKEYS {
         return Ok(no(

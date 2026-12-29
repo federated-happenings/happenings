@@ -23,6 +23,8 @@ use url::Url;
 
 /// The public half of the key.
 const KEY: &str = "backup_key";
+/// When it was made.
+const KEY_SINCE: &str = "backup_key_since";
 const URL: &str = "backup_cloud_url";
 const USER: &str = "backup_cloud_user";
 const PASSWORD: &str = "backup_cloud_password";
@@ -62,6 +64,8 @@ pub enum ElsewhereError {
     NoWebDav,
     #[error("Die Cloud ist voll")]
     CloudFull,
+    #[error("Die Cloud hat das Hochladen abgebrochen. Vielleicht ist sie voll")]
+    Broken,
     #[error("In der Cloud kam nur ein Teil der Kopie an")]
     Partial,
     #[error("Die Cloud antwortet mit einem Fehler ({0})")]
@@ -95,6 +99,7 @@ async fn write(app: &App, all: &[(&str, &str)]) -> Result<()> {
 /// For the page about it.
 pub struct Status {
     pub key: bool,
+    pub key_since: Option<DateTime<Utc>>,
     pub cloud: Option<Cloud>,
     /// Whether another computer may fetch copies.
     pub link: bool,
@@ -125,6 +130,7 @@ pub async fn status(app: &App) -> Result<Status> {
     };
     Ok(Status {
         key: read(app, KEY).await?.is_some(),
+        key_since: time(app, KEY_SINCE).await?,
         cloud,
         link: read(app, LINK).await?.is_some(),
         fetched: time(app, FETCHED).await?,
@@ -142,9 +148,12 @@ pub async fn last(app: &App) -> Result<Option<DateTime<Utc>>, happenings_store::
 }
 
 /// Makes a key and returns the half that opens copies. It is not kept, so nobody sees it again.
+/// The link of the time before ends with the old key.
 pub async fn new_key(app: &App) -> Result<String> {
     let key = Identity::generate();
-    write(app, &[(KEY, &key.to_public().to_string())]).await?;
+    let (public, now) = (key.to_public().to_string(), Utc::now().to_rfc3339());
+    no_link(app).await?;
+    write(app, &[(KEY, &public), (KEY_SINCE, &now)]).await?;
     tracing::info!("copies of the database are encrypted for a new key from now on");
     Ok(key.to_string().expose_secret().to_owned())
 }
@@ -355,6 +364,8 @@ impl Folder {
         let sent = match self.send(put).await {
             Ok(r) if r.status().is_success() => self.whole(url.clone(), bytes).await,
             Ok(r) => Err(refused(r.status())),
+            // Some hang up in the middle instead of saying why.
+            Err(_) if self.check().await.is_ok() => Err(ElsewhereError::Broken),
             Err(e) => Err(e),
         };
         if sent.is_err() {

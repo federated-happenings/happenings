@@ -23,6 +23,27 @@ pub struct Me(pub Profile);
 /// The person, if they look after venues here.
 pub struct Curator(pub Profile);
 
+/// How long after signing in the most far-reaching settings can be changed.
+pub const FRESH_MINUTES: i64 = 10;
+
+/// Whether this device signed in just now. A device left open somewhere has not.
+pub async fn is_fresh(app: &App, key: &Key) -> Result<bool> {
+    // Without an admin token everyone is the owner anyway.
+    if app.config.admin_token.is_none() {
+        return Ok(true);
+    }
+    let since = app.store.session_since(&digest(&key.0)).await?;
+    let age = since.map(|s| chrono::Utc::now() - s);
+    Ok(age.is_some_and(|a| a <= chrono::Duration::minutes(FRESH_MINUTES)))
+}
+
+pub async fn fresh(app: &App, key: &Key) -> Result<()> {
+    match is_fresh(app, key).await? {
+        true => Ok(()),
+        false => Err(AppError::SignInAgain),
+    }
+}
+
 /// The person, if they run this instance.
 pub struct Admin(pub Profile);
 
@@ -116,6 +137,27 @@ pub async fn sign_in(
     profile: i64,
     headers: &HeaderMap,
 ) -> Result<[(header::HeaderName, String); 1]> {
+    open_device(app, profile, headers, chrono::Utc::now()).await
+}
+
+/// Signs an installed app in with what the browser gave it. That proves nothing new, so it
+/// counts from when the browser signed in.
+pub async fn sign_in_app(
+    app: &App,
+    profile: i64,
+    headers: &HeaderMap,
+    app_key: &str,
+) -> Result<[(header::HeaderName, String); 1]> {
+    let since = app.store.session_since(&digest(app_key)).await?;
+    open_device(app, profile, headers, since.unwrap_or_default()).await
+}
+
+async fn open_device(
+    app: &App,
+    profile: i64,
+    headers: &HeaderMap,
+    since: chrono::DateTime<chrono::Utc>,
+) -> Result<[(header::HeaderName, String); 1]> {
     let key = token()?;
     app.store
         .open_session(
@@ -123,6 +165,7 @@ pub async fn sign_in(
             &digest(&key),
             &digest(&app_key(&key)),
             &device(headers),
+            since,
         )
         .await?;
     Ok(set_cookie(app, &key))

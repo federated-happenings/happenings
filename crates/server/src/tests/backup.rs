@@ -147,11 +147,12 @@ impl Cloud {
         };
         match method.as_str() {
             "PROPFIND" => StatusCode::MULTI_STATUS,
-            "PUT" if self.full.load(std::sync::atomic::Ordering::Relaxed) => {
-                StatusCode::INSUFFICIENT_STORAGE
-            }
             "PUT" => {
+                // Answering before everything is here would break the line now and then.
                 let body = axum::body::to_bytes(r.into_body(), usize::MAX).await;
+                if self.full.load(std::sync::atomic::Ordering::Relaxed) {
+                    return StatusCode::INSUFFICIENT_STORAGE;
+                }
                 let mut files = self.files.lock().unwrap();
                 files.insert(name.to_owned(), body.unwrap().to_vec());
                 StatusCode::CREATED
@@ -375,4 +376,101 @@ async fn another_computer_fetches_with_the_link() {
     assert_eq!(bytes(&app, &second).await.0, StatusCode::NOT_FOUND);
     let empty = bytes(&app, "/sicherung/abholen/x").await;
     assert_eq!(empty.0, StatusCode::NOT_FOUND);
+}
+
+/// A device of this person that signed in an hour ago.
+async fn old_device(app: &App, profile: i64) -> Browser<'_> {
+    use crate::auth::{app_key, digest};
+    let key = format!("old-{profile}");
+    let since = Utc::now() - Duration::hours(1);
+    app.store
+        .open_session(profile, &digest(&key), &digest(&app_key(&key)), "", since)
+        .await
+        .unwrap();
+    let mut device = Browser::new(app);
+    device.cookie = format!("happenings={key}");
+    device
+}
+
+#[tokio::test]
+async fn a_way_out_takes_a_fresh_sign_in() {
+    let own = Disk::new("fresh");
+    let mut config = Config::for_tests();
+    config.admin_token = Some("geheim".into());
+    config.public_url = "https://wand.example".into();
+    config.data_dir.clone_from(&own.0);
+    let store = Store::open(&own.0.join("happenings.db")).await.unwrap();
+    let app = App::new(config, store).unwrap();
+    let (mut anna, _, owner, ben) = friends::two(&app).await;
+    let page = anna.post("/sicherung/schluessel", "").await.body;
+    assert!(page.contains("AGE-SECRET-KEY-"));
+    let link = anna.post("/sicherung/link", "").await.body;
+    assert!(link.contains("/sicherung/abholen/"));
+
+    let mut old = old_device(&app, owner).await;
+    let start = crate::auth::app_key(old.cookie.split_once('=').unwrap().1);
+    // An app installed with this device proves nothing new.
+    let mut installed = Browser::new(&app);
+    installed.open(&format!("/app/{start}")).await;
+    assert!(installed.open("/konto").await.body.contains("Anna"));
+    let known = app.store.instance("backup_key").await.unwrap();
+    for device in [&mut old, &mut installed] {
+        for (path, form) in [
+            ("/sicherung/schluessel", "neu=1"),
+            ("/sicherung/link", ""),
+            (
+                "/sicherung/cloud",
+                "url=https://cloud.example.org&user=a&password=b",
+            ),
+            ("/mitglieder/einladung", "role=admin&uses=1"),
+            (&format!("/mitglieder/{ben}/rolle"), "role=admin"),
+        ] {
+            let answered = device.post(path, form).await;
+            assert_eq!(answered.status, StatusCode::FORBIDDEN, "{path}");
+            assert!(answered.body.contains("Melde dich kurz neu an"));
+        }
+        let page = device.open("/sicherung").await.body;
+        assert!(page.contains("Neu anmelden") && !page.contains("Neuer Schlüssel"));
+    }
+    assert_eq!(app.store.instance("backup_key").await.unwrap(), known);
+    assert!(!app
+        .store
+        .instance("backup_link")
+        .await
+        .unwrap()
+        .unwrap()
+        .is_empty());
+    // Still possible: what lets less out, and less powerful roles.
+    let path = format!("/mitglieder/{ben}/rolle");
+    let role = old.post(&path, "role=curator").await;
+    assert_ne!(role.status, StatusCode::FORBIDDEN);
+
+    old.post("/login", "token=geheim").await;
+    let page = old.post("/sicherung/schluessel", "neu=1").await.body;
+    assert!(page.contains("AGE-SECRET-KEY-") && page.contains("Link machen"));
+    assert_ne!(app.store.instance("backup_key").await.unwrap(), known);
+    let link = app.store.instance("backup_link").await.unwrap();
+    assert_eq!(link.as_deref(), Some(""), "it ends with the old key");
+}
+
+#[tokio::test]
+async fn another_way_in_takes_a_fresh_sign_in_for_admins() {
+    let own = Disk::new("way-in");
+    let mut config = Config::for_tests();
+    config.admin_token = Some("geheim".into());
+    config.public_url = "https://wand.example".into();
+    config.data_dir.clone_from(&own.0);
+    let store = Store::open(&own.0.join("happenings.db")).await.unwrap();
+    let app = App::new(config, store).unwrap();
+    let (_, ben, owner, other) = friends::two(&app).await;
+    let anna = old_device(&app, owner).await;
+    let all = app.store.profiles().await.unwrap();
+    let person = |id| all.iter().find(|p| p.id == id).unwrap().clone();
+    let key = |b: &Browser| crate::auth::Key(b.cookie.split_once('=').unwrap().1.to_owned());
+    let admin = person(owner);
+    let refused = pages::join::may_add_way_in(&app, &admin, &key(&anna)).await;
+    assert!(matches!(refused, Err(crate::error::AppError::SignInAgain)));
+    let member = person(other);
+    let allowed = pages::join::may_add_way_in(&app, &member, &key(&ben)).await;
+    assert!(allowed.is_ok());
 }
