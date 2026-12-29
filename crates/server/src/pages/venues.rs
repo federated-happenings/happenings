@@ -439,6 +439,8 @@ struct VenuePage {
     usual: Vec<(String, u32)>,
     /// So many evenings say so.
     evenings: usize,
+    /// Genres somebody took away here.
+    unfit: Vec<String>,
     /// What plugins say about all of them together.
     summaries: Vec<Summary>,
     curator: bool,
@@ -645,6 +647,12 @@ pub async fn show(
         .collect();
     html(&VenuePage {
         evenings: usual.evenings,
+        unfit: app
+            .store
+            .unfit_genres()
+            .await?
+            .remove(&id)
+            .unwrap_or_default(),
         usual: usual
             .genres
             .into_iter()

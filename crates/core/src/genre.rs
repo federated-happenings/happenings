@@ -571,6 +571,11 @@ pub fn together(lists: &[Vec<String>], half: bool, most: usize) -> Vec<String> {
     counted.into_iter().take(most).map(|c| c.1).collect()
 }
 
+/// All names in the tree, for whoever has to choose.
+pub fn names() -> impl Iterator<Item = &'static str> {
+    TREE.iter().map(|e| e.0)
+}
+
 /// Is `name` this genre, or a part of it?
 pub fn within(name: &str, genre: &str) -> bool {
     let wanted = key(genre);

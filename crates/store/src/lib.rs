@@ -12,6 +12,7 @@ mod evenings;
 mod events;
 mod exchange;
 mod friends;
+mod genres;
 mod houses;
 mod matches;
 mod network;

@@ -82,7 +82,7 @@ async fn evenings_teach_about_artists_but_not_in_a_circle() {
     assert!(!page.contains("<li>Konzert"), "{page}");
     // Emil only played with Dora, on an evening that says nothing itself.
     let page = open(&app, &format!("/event/{third}")).await.body;
-    assert!(!page.contains("Post-Punk"));
+    assert!(!page.contains("<li>Post-Punk"));
     let page = open(&app, &format!("/kuenstler/{}", who[0])).await.body;
     assert!(page.contains("Post-Punk") && page.contains("Genres nach den Events hier"));
 }
@@ -327,4 +327,106 @@ async fn an_organiser_is_known_for_evenings_elsewhere() {
         .await
         .unwrap();
     assert_eq!(app.store.evenings(Some("reihe")).await.unwrap().len(), 3);
+}
+
+#[tokio::test]
+async fn a_person_has_the_last_word_about_genres() {
+    let app = app(|_| {}).await;
+    started(&app).await;
+    let (id, who) = evening(&app, "Nacht", "", &["Ada"], 3).await;
+    let (other, _) = evening(&app, "Noch eine", "", &["Ada"], 4).await;
+    at_musicbrainz(&app, who[0], "techno\ndub techno").await;
+    let page = |path: String| {
+        let app = app.clone();
+        async move { open(&app, &path).await.body }
+    };
+    let event = format!("/event/{id}");
+    let to = post(&app, &format!("{event}/genres"), "weg=Techno").await;
+    assert_eq!(to.location, format!("{event}#genres"));
+    let body = page(event.clone()).await;
+    assert!(body.contains("<ul><li>Dub Techno</li></ul>"), "{body}");
+    assert!(body.contains("Zurücksetzen") && !body.contains("Genre von Ada"));
+    // The other evening is as before, and Ada is not known for what one evening says.
+    let body = page(format!("/event/{other}")).await;
+    assert!(body.contains("<li>Techno</li>") && body.contains("Dort geändert"));
+
+    // Said of the artist, it holds for all her evenings but the corrected one.
+    let ada = format!("/kuenstler/{}/genres", who[0]);
+    for tap in ["weg=techno", "weg=Dub+Techno", "dazu=hiphop"] {
+        post(&app, &ada, tap).await;
+    }
+    let body = page(format!("/event/{other}")).await;
+    assert!(body.contains("<ul><li>Hip-Hop</li></ul>"), "{body}");
+    assert!(page(event.clone()).await.contains("<li>Dub Techno</li>"));
+    // Nothing fits: then nobody guesses either.
+    post(&app, &format!("{event}/genres"), "weg=Dub+Techno").await;
+    assert!(!page(event.clone()).await.contains("<ul><li>"));
+    post(&app, &format!("{event}/genres"), "zurueck=1").await;
+    assert!(page(event.clone()).await.contains("<li>Hip-Hop</li>"));
+
+    for wrong in ["dazu=Konzert", "dazu=%21%21"] {
+        let to = post(&app, &ada, wrong).await;
+        assert!(to.status.is_client_error(), "{wrong}");
+    }
+}
+
+#[tokio::test]
+async fn corrected_evenings_teach_and_are_remembered() {
+    let app = app(|_| {}).await;
+    started(&app).await;
+    let (id, who) = evening(&app, "Nacht", "", &["Dora"], 3).await;
+    evening(&app, "Noch eine", "", &["Dora"], 4).await;
+    post(&app, &format!("/event/{id}/genres"), "dazu=Jazz").await;
+    let dora = format!("/kuenstler/{}", who[0]);
+    assert!(open(&app, &dora).await.body.contains("Jazz</p>"));
+    post(&app, &format!("/event/{id}/genres"), "weg=Jazz").await;
+    at_musicbrainz(&app, who[0], "punk").await;
+    let later = Utc::now() + Duration::days(180);
+    let words = crate::taste::last_words;
+    app.store.retire(later, words).await.unwrap();
+    let heard = crate::taste::heard_at(&app, "halle", later).await.unwrap();
+    let of = |title: &str| heard.iter().find(|h| h.title == title).unwrap();
+    assert!(
+        of("Nacht").genres.is_empty(),
+        "somebody said that none fits"
+    );
+    assert_eq!(of("Noch eine").genres, ["Punk"]);
+}
+
+#[tokio::test]
+async fn a_genre_can_be_taken_from_a_venue() {
+    let app = app(|_| {}).await;
+    started(&app).await;
+    for n in 0..4 {
+        let text = if n < 3 { "Techno" } else { "Jazz" };
+        evening(&app, &format!("Abend {n}"), text, &[], 3 + n).await;
+    }
+    let hall = || async { open(&app, "/ort/halle").await.body };
+    assert!(hall().await.contains(">Techno <small>"));
+    post(&app, "/ort/halle/genres", "weg=Techno").await;
+    let page = hall().await;
+    assert!(!page.contains(">Techno <small>") && page.contains("Techno wieder zählen"));
+    post(&app, "/ort/halle/genres", "dazu=Techno").await;
+    assert!(hall().await.contains(">Techno <small>"));
+}
+
+#[tokio::test]
+async fn only_curators_correct_genres() {
+    let app = app(|c| c.admin_token = Some("geheim".into())).await;
+    let bo = app.store.create_profile("Bo", false).await.unwrap();
+    let (id, who) = evening(&app, "Nacht", "", &["Ada"], 3).await;
+    let door = open(&app, &format!("/p/{}", bo.secret)).await;
+    let cookie = door.cookie.split(';').next().unwrap().to_owned();
+    for path in [
+        format!("/event/{id}/genres"),
+        format!("/kuenstler/{}/genres", who[0]),
+        "/ort/halle/genres".into(),
+    ] {
+        let r = Request::post(&path)
+            .header(header::COOKIE, &cookie)
+            .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .body(Body::from("weg=Techno"))
+            .unwrap();
+        assert_eq!(call(&app, r).await.status, StatusCode::FORBIDDEN, "{path}");
+    }
 }

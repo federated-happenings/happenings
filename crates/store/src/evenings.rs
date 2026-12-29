@@ -26,6 +26,8 @@ pub struct EveningRow {
     pub description: Option<String>,
     /// As its page named them, one per line.
     pub genres: String,
+    /// A person said so, and nobody else is asked (ADR 0055).
+    pub by_hand: bool,
     artist_ids: String,
 }
 
@@ -42,9 +44,11 @@ impl EveningRow {
 
 /// An event `e`, as an [`EveningRow`].
 const COMING: &str = "SELECT e.id AS event_id, e.venue_id, e.title, e.schema_type,
-        coalesce(e.end_date, e.start_date) AS day, own.id AS organiser, e.description, coalesce(r.genres, '') AS genres,
+        coalesce(e.end_date, e.start_date) AS day, own.id AS organiser, e.description, coalesce(g.genres, r.genres, '') AS genres,
+        g.event_id IS NOT NULL AS by_hand,
         coalesce((SELECT group_concat(artist_id) FROM event_artist WHERE event_id = e.id), '') AS artist_ids
     FROM event e LEFT JOIN research r ON r.event_id = e.id AND r.state = 'done'
+        LEFT JOIN event_genres g ON g.event_id = e.id
         LEFT JOIN (SELECT o.event_id, min(c.venue_id) AS id FROM channel c
             JOIN channel t ON t.url = c.url AND t.kind = 'tour'
             JOIN observation o ON o.channel_id = t.id
@@ -61,7 +65,7 @@ impl Store {
         let sql = format!(
             "SELECT * FROM ({COMING}) WHERE {there}
              UNION ALL
-             SELECT NULL, venue_id, title, schema_type, day, organiser_id AS organiser, NULL, genres,
+             SELECT NULL, venue_id, title, schema_type, day, organiser_id AS organiser, NULL, genres, by_hand,
                 coalesce((SELECT group_concat(artist_id) FROM past_act WHERE evening_id = p.id), '')
              FROM past_evening p WHERE {past}"
         );
@@ -90,8 +94,8 @@ impl Store {
             // An evening that names neither genres nor people has nothing to tell.
             if !genres.is_empty() || !e.artist_ids.is_empty() {
                 let id = sqlx::query(
-                    "INSERT INTO past_evening (venue_id, title, schema_type, day, genres, organiser_id, source)
-                     SELECT venue_id, title, schema_type, coalesce(end_date, start_date), ?2, ?3, coalesce(url,
+                    "INSERT INTO past_evening (venue_id, title, schema_type, day, genres, organiser_id, by_hand, source)
+                     SELECT venue_id, title, schema_type, coalesce(end_date, start_date), ?2, ?3, ?4, coalesce(url,
                         (SELECT c.url FROM observation o JOIN channel c ON c.id = o.channel_id
                          WHERE o.event_id = event.id ORDER BY o.echo, o.id LIMIT 1), '')
                      FROM event WHERE id = ?1",
@@ -99,6 +103,7 @@ impl Store {
                 .bind(e.event_id)
                 .bind(genres)
                 .bind(&e.organiser)
+                .bind(e.by_hand)
                 .execute(&mut *tx)
                 .await?
                 .last_insert_rowid();

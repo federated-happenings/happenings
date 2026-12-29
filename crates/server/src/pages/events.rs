@@ -2,6 +2,7 @@
 
 use super::artists::Elsewhere;
 use super::back::Back;
+use super::genres::Trimming;
 use super::museums::Seen;
 use super::mutes::{self, Hidden};
 use super::venues::Look;
@@ -154,6 +155,8 @@ struct EventPage {
     /// For curators only: what it may be the same as.
     twins: Vec<Twin>,
     /// For curators only.
+    trimming: Option<Trimming>,
+    /// For curators only.
     dress: Option<Dress>,
 }
 
@@ -190,10 +193,17 @@ pub struct Told {
     pub from: Vec<(i64, Teller)>,
     /// The series whose other dates name the genres, if nobody else does.
     pub series: Option<String>,
+    /// Somebody here chose the genres (ADR 0055).
+    pub by_hand: bool,
 }
 
 pub async fn told(app: &App, event: &EventRow) -> Result<Told> {
     let mut told = own_words(app, event).await?;
+    if let Some(said) = app.store.event_genres().await?.remove(&event.id) {
+        told.genres = said.lines().map(str::to_owned).collect();
+        told.by_hand = true;
+        return Ok(told);
+    }
     if taste::bare(&told.genres) && !event.artists.is_empty() {
         let ids: Vec<i64> = event.artists.iter().map(|a| a.id).collect();
         let known = Trade::known(app, Some(&ids)).await?;
@@ -221,6 +231,7 @@ async fn own_words(app: &App, event: &EventRow) -> Result<Told> {
         source: None,
         from: Vec::new(),
         series: None,
+        by_hand: false,
     };
     let plain = |text: &Option<String>| {
         let text = text.as_deref().unwrap_or_default();
@@ -337,8 +348,28 @@ pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
         source,
         from,
         series,
+        by_hand,
     } = told(&app, &event).await?;
     sources.extend(source);
+    let of = from.iter().filter_map(|(id, _)| {
+        let a = event.artists.iter().find(|a| a.id == *id)?;
+        Some((a.id, a.name.clone()))
+    });
+    let trimming = curates.then(|| Trimming {
+        action: format!("/event/{id}/genres"),
+        genres: genres.clone(),
+        by_hand,
+        of: of.collect(),
+    });
+    if by_hand {
+        sources.push(Source {
+            name: "Von Hand".into(),
+            href: None,
+            how: "Genres".into(),
+            when: String::new(),
+            apart: None,
+        });
+    }
     for a in &event.artists {
         let Some((_, from)) = from.iter().find(|f| f.0 == a.id) else {
             continue;
@@ -355,6 +386,7 @@ pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
                 let name = page.as_deref().map(super::artists::link_name);
                 (name.unwrap_or_default(), page, Some(p.changed_at))
             }
+            Teller::Person => ("Von Hand".to_owned(), None, None),
             Teller::Evenings => ("Andere Events hier".to_owned(), None, None),
         };
         sources.push(Source {
@@ -488,6 +520,7 @@ pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
         bands: plugins::bands(&app, id).await?,
         text,
         genres,
+        trimming,
         company: Some(person.company(id))
             .filter(|c| !c.is_empty())
             .map(|c| labels::company(&c))
@@ -720,6 +753,8 @@ struct ArtistPage {
     portrait: super::profiles::Portrait,
     /// What they do, in a few words.
     trade: String,
+    /// For curators only.
+    trimming: Option<Trimming>,
     /// Its genres come from the pages of their evenings here.
     by_evenings: bool,
     sample: Option<Ticket>,
@@ -768,10 +803,23 @@ pub async fn artist(
     let known = Trade::known(&app, Some(&[id])).await?.remove(&id);
     let genres = known.as_ref().map(|t| t.genres.join(", "));
     let from = known.as_ref().map(|t| t.from);
+    let by_hand = app.store.artist_genres(Some(&[id])).await?;
+    let by_hand = by_hand.get(&id).is_some_and(|k| k.by_hand.is_some());
+    let trimming = Trimming {
+        action: format!("/kuenstler/{id}/genres"),
+        genres: known.as_ref().map(|t| t.genres.clone()).unwrap_or_default(),
+        by_hand,
+        of: Vec::new(),
+    };
     let what = Some(&portrait.what).filter(|w| portrait.done && !w.is_empty());
     let trade = match (what, genres) {
         // Its fields say the same and more.
         (Some(what), Some(_)) if from == Some(Teller::Web) => what.clone(),
+        // What a page says after the colon was corrected here.
+        (Some(what), g) if by_hand => {
+            let what = what.split(':').next().unwrap_or_default();
+            g.map_or(what.to_owned(), |g| format!("{what}: {g}"))
+        }
         (Some(what), Some(g)) if !what.contains(':') => format!("{what}: {g}"),
         (Some(what), _) => what.clone(),
         (None, genres) => genres.unwrap_or_default(),
@@ -814,6 +862,7 @@ pub async fn artist(
         entry,
         portrait,
         trade,
+        trimming: (person.profile.role >= Role::Curator).then_some(trimming),
         by_evenings: from == Some(Teller::Evenings),
         links: artist
             .links

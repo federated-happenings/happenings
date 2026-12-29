@@ -230,6 +230,7 @@ details>summary::-webkit-details-marker{display:none}
 /* A guest's own page: controls need an edge where their colour comes close to ours. */
 .guest input[type=color]{outline:2px solid var(--ink);outline-offset:-2px}
 .under{padding:0 0 4px}.under[open]{padding-bottom:12px}
+.trim{padding-inline:0}.trim .hp-btn span{margin-left:.35em}.trim .p{margin-bottom:8px}.trim form+form,.trim .hint,.trim .hint+*{margin-top:8px}.trim .hp-field{flex:0 1 220px}
 .voice{font-family:var(--font-guest);font-weight:var(--fw)!important;font-size:19px}
 /* Long names shrink until their longest word fits. */
 .guest h1.m{font-family:var(--font-guest);font-weight:var(--fw);line-height:var(--lh);font-size:min(44px,calc((100vw - 32px)/(var(--word,8)*var(--cw))))}

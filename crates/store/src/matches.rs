@@ -50,6 +50,8 @@ pub struct Clues {
 /// Genres of an artist, by who says so, each one per line.
 #[derive(Debug, Clone, Default)]
 pub struct Known {
+    /// What a person says. Then nothing else counts.
+    pub by_hand: Option<String>,
     /// At MusicBrainz.
     pub listed: String,
     /// Genres, techniques and subjects on pages about them.
@@ -90,6 +92,13 @@ impl Store {
         {
             all.entry(artist).or_default().listed = genres;
         }
+        for (artist, genres) in rows(format!(
+            "SELECT artist_id, genres FROM artist_genres WHERE {these}"
+        ))
+        .await?
+        {
+            all.entry(artist).or_default().by_hand = Some(genres);
+        }
         for (artist, fields) in rows(format!(
             "SELECT artist_id, fields FROM artist_profile
              WHERE state = 'done' AND fields != '' AND {these}"
@@ -100,11 +109,12 @@ impl Store {
         }
         // What a festival or a long bill is says little about each of them.
         for (artist, genres) in rows(format!(
-            "SELECT ea.artist_id, r.genres FROM research r
-                JOIN event e ON e.id = r.event_id AND e.visibility != 'private'
-                    AND e.status != 'cancelled' AND e.schema_type != 'Festival'
+            "SELECT ea.artist_id, coalesce(g.genres, r.genres) AS said FROM event e
+                LEFT JOIN research r ON r.event_id = e.id AND r.state = 'done'
+                LEFT JOIN event_genres g ON g.event_id = e.id
                 JOIN event_artist ea ON ea.event_id = e.id
-             WHERE r.state = 'done' AND r.genres != '' AND {these}
+             WHERE e.visibility != 'private'
+                    AND e.status != 'cancelled' AND e.schema_type != 'Festival' AND said != '' AND {these}
                 AND (SELECT count(*) FROM event_artist x WHERE x.event_id = e.id) <= {FEW}
              UNION ALL
              SELECT pa.artist_id, p.genres FROM past_evening p

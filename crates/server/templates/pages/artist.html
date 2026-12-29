@@ -6,6 +6,7 @@
 {% if !links.is_empty() || !entry.links.is_empty() %}<p class="links">{% for (u, name) in links %}<a href="{{ u }}" rel="noopener noreferrer">{{ name }}</a> {% endfor %}{% for (u, name) in entry.links %}<a href="{{ u }}" rel="noopener noreferrer">{{ name }}</a> {% endfor %}</p>{% endif %}
 {% include "components/portrait.html" %}
 {% if by_evenings %}<p class="hint" style="margin-top:8px">Genres nach den Events hier, auf deren Programm {{ name }} steht.</p>{% endif %}
+{% if let Some(g) = trimming %}{{ g }}{% endif %}
 {% if !follows %}<p class="p" style="margin-top:12px">Wenn du folgst, hängen auch Termine bis 40 km Entfernung an deiner Wand.</p>{% endif %}
 <h2>Termine</h2>
 {% if tickets.is_empty() %}<p class="p">Gerade nichts angekündigt.</p>{% else %}{% call ui::wall(tickets) %}{% endif %}
