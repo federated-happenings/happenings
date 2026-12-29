@@ -948,6 +948,7 @@ impl Store {
             .bind(id)
             .execute(&self.db)
             .await?;
+            self.uncount(id).await?;
         }
         self.tidy_places().await
     }
@@ -1088,6 +1089,7 @@ impl Store {
                 .bind(id)
                 .execute(&self.db)
                 .await?;
+            self.uncount(id).await?;
         }
         Ok(changed)
     }

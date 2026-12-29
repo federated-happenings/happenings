@@ -37,6 +37,7 @@ chrono-tz.workspace = true
 dotenvy.workspace = true
 futures.workspace = true
 image.workspace = true
+qrcodegen.workspace = true
 reqwest.workspace = true
 resvg.workspace = true
 ring.workspace = true

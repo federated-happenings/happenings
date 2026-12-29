@@ -125,7 +125,7 @@ async fn where_a_friend_goes_comes_first_if_they_let_us_know() {
     let page = ben.open(NEXT).await.body;
     assert!(page.contains("Früher Abend") && !page.contains("Anna"));
 
-    anna.post("/freunde", &format!("id={b}&was=zeigen")).await;
+    anna.post("/freunde", &format!("id={b}&was=teilen")).await;
     let page = ben.open(NEXT).await.body;
     let (plan, others) = page.split_once("Da gehen deine Leute hin").unwrap();
     assert!(plan.contains("Annas Abend") && !plan.contains("Früher Abend"));
