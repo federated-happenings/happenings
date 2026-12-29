@@ -63,7 +63,7 @@ pub async fn show(
     Key(key): Key,
     Query(q): Query<Seen>,
 ) -> Result<Html<String>> {
-    let way_in = join::has_way_in(&app, &me).await?;
+    let way_in = auth::has_way_in(&app, &me).await?;
     let here = auth::digest(&key);
     let passkeys = app.store.passkeys(me.id).await?;
     let devices = app.store.sessions(me.id).await?;
@@ -240,7 +240,13 @@ pub async fn add_passkey(
     if !added {
         return Ok(no("Dieser Passkey ist schon eingerichtet."));
     }
-    Ok(Json(json!({"to": "/konto?gespeichert=1#anmelden"})).into_response())
+    let next = Json(json!({"to": "/konto?gespeichert=1#anmelden"}));
+    // This device came in by a personal link, and that has just ended.
+    if key.0 == me.secret {
+        let cookie = auth::exchange(&app, me.id, &headers).await?;
+        return Ok((cookie, next).into_response());
+    }
+    Ok(next.into_response())
 }
 
 pub async fn use_passkey(
@@ -301,7 +307,7 @@ pub async fn sign_out(State(app): State<App>, Me(me): Me, Key(key): Key) -> Resu
 }
 
 pub async fn sign_out_everywhere(State(app): State<App>, Me(me): Me) -> Result<Response> {
-    if !join::has_way_in(&app, &me).await? {
+    if !auth::has_way_in(&app, &me).await? {
         return Err(AppError::Invalid(
             "Dann kämst du selbst nicht mehr herein. Richte zuerst einen Passkey oder eine Adresse ein.".into(),
         ));

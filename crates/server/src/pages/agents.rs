@@ -4,6 +4,7 @@ use super::{html, Page};
 use crate::agent::{Choice, Setup};
 use crate::auth::{same_token, Admin};
 use crate::desk::{self, DeskError};
+use crate::door::{Knock, Origin};
 use crate::error::Result;
 use crate::present::Person;
 use crate::{agent, labels, lend, plugins, publish, App};
@@ -434,16 +435,35 @@ impl FromRequestParts<App> for Agent {
             .get(header::AUTHORIZATION)
             .and_then(|v| v.to_str().ok())
             .and_then(|v| v.strip_prefix("Bearer "))
-            .unwrap_or_default();
-        match desk::key(app).await {
-            Ok(Some(key)) if same_token(shown.trim(), &key) => Ok(Agent),
-            Ok(_) => Err((
+            .unwrap_or_default()
+            .trim()
+            .to_owned();
+        let key = match desk::key(app).await {
+            Ok(key) => key,
+            Err(e) => return Err(crate::error::AppError::from(e).into_response()),
+        };
+        let Ok(Origin(from)) = Origin::from_request_parts(parts, app).await;
+        let knock = match key {
+            Some(key) if !shown.is_empty() => {
+                app.agents_door.knock(&from, || same_token(&shown, &key))
+            }
+            // No key is no guess.
+            _ => Knock::Wrong,
+        };
+        match knock {
+            Knock::Right => Ok(Agent),
+            Knock::Wait => Err((
+                StatusCode::TOO_MANY_REQUESTS,
+                [(header::RETRY_AFTER, "900")],
+                Json(json!({"error": "too many wrong keys, try again in 15 minutes"})),
+            )
+                .into_response()),
+            Knock::Wrong => Err((
                 StatusCode::UNAUTHORIZED,
                 [(header::WWW_AUTHENTICATE, "Bearer")],
                 Json(json!({"error": "send the agent key: Authorization: Bearer <key>"})),
             )
                 .into_response()),
-            Err(e) => Err(crate::error::AppError::from(e).into_response()),
         }
     }
 }

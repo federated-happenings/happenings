@@ -13,6 +13,7 @@ mod community;
 mod config;
 mod demo;
 mod desk;
+mod door;
 mod doubles;
 mod elsewhere;
 mod error;
@@ -80,6 +81,9 @@ pub struct Inner {
     /// Passkey questions that wait for an answer.
     pub questions: passkey::Questions,
     pub limits: community::Limits,
+    /// Wrong admin keys, and wrong keys of agents.
+    pub door: door::Door,
+    pub agents_door: door::Door,
     /// Matching compares and writes in several steps, so only one source at a time.
     pub reading: tokio::sync::Mutex<()>,
     /// Which channels are being read, so that nobody reads one twice.
@@ -139,8 +143,10 @@ impl App {
             reader,
             mailer,
             model: std::sync::RwLock::new(model),
-            questions: Default::default(),
+            questions: passkey::Questions::new()?,
             limits: Default::default(),
+            door: Default::default(),
+            agents_door: Default::default(),
             reading: tokio::sync::Mutex::new(()),
             progress: Default::default(),
             researching: Default::default(),
@@ -235,6 +241,14 @@ async fn serve(config: Config) -> anyhow::Result<()> {
             "HAPPENINGS_ADMIN_TOKEN is empty: everyone who can reach this address is the owner"
         );
     }
+    if app
+        .config
+        .admin_token
+        .as_deref()
+        .is_some_and(door::is_short)
+    {
+        tracing::warn!("HAPPENINGS_ADMIN_TOKEN is short, others may guess it");
+    }
     schedule::start(app.clone());
 
     let address = app.config.listen;
@@ -245,7 +259,8 @@ async fn serve(config: Config) -> anyhow::Result<()> {
         "happenings {} on http://{address}",
         env!("CARGO_PKG_VERSION")
     );
-    axum::serve(listener, pages::router(app))
+    let router = pages::router(app).into_make_service_with_connect_info::<std::net::SocketAddr>();
+    axum::serve(listener, router)
         .with_graceful_shutdown(shutdown())
         .await?;
     Ok(())

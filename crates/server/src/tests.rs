@@ -19,6 +19,7 @@ mod backup;
 mod budget;
 mod circles;
 mod cities;
+mod door;
 mod doubles;
 mod entry;
 mod festivals;
@@ -1303,7 +1304,8 @@ async fn the_app_can_be_installed_and_opens_signed_in() {
     let start = hers["start_url"].as_str().unwrap().to_owned();
     assert!(start.starts_with("/app/") && !start.contains(&jana.secret));
     let opened = open(&app, &start).await;
-    assert!(opened.location == "/" && opened.cookie.contains(&jana.secret));
+    assert!(opened.location == "/" && !opened.cookie.is_empty());
+    assert!(!opened.cookie.contains(&jana.secret));
     assert_eq!(open(&app, "/app/falsch").await.location, "/login");
     // Every picture the manifest and the pages name is there.
     let mut files: Vec<String> = ["icons", "screenshots"]

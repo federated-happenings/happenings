@@ -60,6 +60,8 @@ happenings.example.org {
 }
 ```
 
+Use a long `HAPPENINGS_ADMIN_TOKEN` as made above, and set up a passkey under *Einstellungen → Konto*. Too many wrong tokens from one address make it wait 15 minutes ([ADR 0059](adr/0059-the-door-counts-wrong-keys.md)). For that the proxy has to name the caller in `X-Forwarded-For`; Caddy and Tailscale do so by themselves.
+
 ## As an app
 
 *Einstellungen → Darstellung → Als App* says how to install Happenings on the device at hand: home screen on iPhone and Android, dock on the Mac, start menu and taskbar on Windows. It needs HTTPS (or localhost); on a plain address in the home network the browser only makes a bookmark. A reverse proxy as above does it, or a private network such as Tailscale with its own certificates.

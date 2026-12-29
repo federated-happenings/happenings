@@ -1,14 +1,15 @@
 //! The door: signing in, joining, links by mail, and who runs this place (ADR 0021).
 
 use super::{html, Page};
-use crate::auth::{self, Key, Me};
+use crate::auth::{self, has_way_in, Key, Me};
 use crate::community::{mail_address, Community, Signup};
+use crate::door::{Knock, Origin};
 use crate::error::{AppError, Result};
 use crate::passkey::Place;
 use crate::{network, App};
 use askama::Template;
 use axum::extract::{Path, Query, State};
-use axum::http::HeaderMap;
+use axum::http::{HeaderMap, StatusCode};
 use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::Form;
 use chrono::Utc;
@@ -24,20 +25,21 @@ const HOUR: Duration = Duration::from_secs(3600);
 struct LoginPage {
     page: Page,
     name: String,
-    wrong: bool,
+    /// What was wrong with the key.
+    problem: &'static str,
     passkeys: bool,
     mail: bool,
     open: bool,
     about: bool,
 }
 
-async fn login_page(app: &App, wrong: bool) -> Result<Html<String>> {
+async fn login_page(app: &App, problem: &'static str) -> Result<Html<String>> {
     let c = Community::load(app).await?;
     let (passkeys, addresses) = app.store.ways_in().await?;
     html(&LoginPage {
         page: Page::bare("Anmelden"),
         name: network::name(app).await?,
-        wrong,
+        problem,
         passkeys: passkeys && Place::of(&app.config.public_url).is_some(),
         mail: addresses && app.mailer.is_some(),
         open: c.door(app) == Signup::Open,
@@ -46,7 +48,7 @@ async fn login_page(app: &App, wrong: bool) -> Result<Html<String>> {
 }
 
 pub async fn login(State(app): State<App>) -> Result<Html<String>> {
-    login_page(&app, false).await
+    login_page(&app, "").await
 }
 
 #[derive(Deserialize)]
@@ -56,18 +58,23 @@ pub struct LoginForm {
 
 pub async fn do_login(
     State(app): State<App>,
+    Origin(from): Origin,
     headers: HeaderMap,
     Form(f): Form<LoginForm>,
 ) -> Result<Response> {
-    let right = app
-        .config
-        .admin_token
-        .as_deref()
-        .is_none_or(|t| auth::same_token(t, f.token.trim()));
-    if !right {
-        // Slows guessing down without locking anyone out.
-        tokio::time::sleep(Duration::from_secs(1)).await;
-        return Ok(login_page(&app, true).await?.into_response());
+    let token = app.config.admin_token.as_deref();
+    let right = || token.is_none_or(|t| auth::same_token(t, f.token.trim()));
+    match app.door.knock(&from, right) {
+        Knock::Right => {}
+        Knock::Wrong => {
+            tracing::warn!("somebody tried a wrong admin key");
+            let page = login_page(&app, "Das ist nicht der richtige Zugangsschlüssel.").await?;
+            return Ok(page.into_response());
+        }
+        Knock::Wait => {
+            let page = login_page(&app, "Das waren zu viele falsche Schlüssel. Warte eine Viertelstunde und versuch es dann noch einmal.").await?;
+            return Ok((StatusCode::TOO_MANY_REQUESTS, page).into_response());
+        }
     }
     let owner = auth::owner(&app).await?;
     let cookie = auth::sign_in(&app, owner.id, &headers).await?;
@@ -75,8 +82,13 @@ pub async fn do_login(
 }
 
 /// The personal link of somebody without an account. It ends when they get a way in of
-/// their own.
-pub async fn enter(State(app): State<App>, Path(secret): Path<String>) -> Result<Response> {
+/// their own. The device gets a session, so it stays signed in after that.
+pub async fn enter(
+    State(app): State<App>,
+    me: Result<Me>,
+    Path(secret): Path<String>,
+    headers: HeaderMap,
+) -> Result<Response> {
     let p = app
         .store
         .profile_by_secret(&secret)
@@ -86,12 +98,11 @@ pub async fn enter(State(app): State<App>, Path(secret): Path<String>) -> Result
     if has_way_in(&app, &p).await? {
         return Err(AppError::Login);
     }
-    Ok((auth::set_cookie(&app, &p.secret), Redirect::to("/")).into_response())
-}
-
-/// Can this person sign in on a new device by themselves?
-pub async fn has_way_in(app: &App, p: &happenings_store::Profile) -> Result<bool> {
-    Ok(p.is_owner || p.email.is_some() || !app.store.passkeys(p.id).await?.is_empty())
+    if me.is_ok_and(|Me(m)| m.id == p.id) {
+        return Ok(Redirect::to("/").into_response());
+    }
+    let cookie = auth::sign_in(&app, p.id, &headers).await?;
+    Ok((cookie, Redirect::to("/")).into_response())
 }
 
 /// Another way in outlives this device, so an admin has to have signed in just now. Whoever has
@@ -261,6 +272,7 @@ pub async fn ticket(State(app): State<App>, Path(token): Path<String>) -> Result
 pub async fn use_ticket(
     State(app): State<App>,
     Path(token): Path<String>,
+    Key(key): Key,
     headers: HeaderMap,
 ) -> Result<Response> {
     let Some(t) = app.store.take_ticket(&auth::digest(&token)).await? else {
@@ -281,16 +293,23 @@ pub async fn use_ticket(
             }
         },
         ("email", Some(id)) => {
+            let linked = auth::by_link(&app, &key).await?;
             if !app.store.set_email(id, Some(&t.email)).await? {
                 return Err(AppError::Invalid(
                     "Diese Adresse gehört schon zu einem anderen Konto.".into(),
                 ));
             }
-            return note(
+            let said = note(
                 "Adresse bestätigt",
                 format!("Mit {} kannst du dich jetzt anmelden.", t.email),
                 Some(("/konto", "Zum Konto")),
-            );
+            )?;
+            // This device came in by the link that has just ended.
+            if linked.is_some_and(|p| p.id == id) {
+                let cookie = auth::exchange(&app, id, &headers).await?;
+                return Ok((cookie, said).into_response());
+            }
+            return Ok(said);
         }
         _ => return gone(),
     };
