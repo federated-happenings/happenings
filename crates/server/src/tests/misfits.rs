@@ -55,6 +55,23 @@ async fn web() -> String {
                 "<h1>Neuer Club</h1>",
             )),
         )
+        // Most venues declare nothing.
+        .route(
+            "/programm/moire-meets-probe",
+            page("<title>Moiré meets Probe | Hof 12</title><h2>Moiré meets Probe</h2><p>Sa 9.1., 20 Uhr".into()),
+        )
+        // Its card is about the page, the place is only named.
+        .route(
+            "/veranstaltungen/nuesse",
+            page(ld(
+                r#"{"@graph":[{"@type":"Event"},{"@type":"EventVenue","name":"Hof 12"}]}"#.into(),
+                r#"<meta property="og:type" content="event"><h1>Drei Haselnüsse</h1>"#,
+            )),
+        )
+        .route(
+            "/programm/konzerte",
+            page("<h1>Konzerte</h1><p>9.1. Moiré, 10.1. Probe".into()),
+        )
         .route("/still", page("<h1>Hallo</h1>".into()))
         .route("/flyer.pdf", get(|| async { "%PDF-1.7 x" }))
         .route("/stadt.ics", get(|| async { city(9) }))
@@ -81,6 +98,14 @@ async fn a_look_says_what_does_not_fit() {
             "Events vieler Orte",
         ),
         (format!("{site}/event/moire"), "eines einzelnen Events"),
+        (
+            format!("{site}/programm/moire-meets-probe"),
+            "eines einzelnen Events",
+        ),
+        (
+            format!("{site}/veranstaltungen/nuesse"),
+            "eines einzelnen Events",
+        ),
         (format!("{site}/artikel"), "nach einem Artikel"),
         (
             "https://de.wikipedia.org/wiki/Haan".into(),
@@ -97,6 +122,8 @@ async fn a_look_says_what_does_not_fit() {
 
     let fine = look(format!("{site}/programm")).await;
     assert!(!fine.contains(LOOK) && !fine.contains("keine Termine"));
+    let concerts = look(format!("{site}/programm/konzerte")).await;
+    assert!(!concerts.contains(LOOK));
     // No dates is a hint, no obstacle.
     let still = look(format!("{site}/still")).await;
     assert!(still.contains("Wir sehen hier keine Termine") && !still.contains(LOOK));

@@ -4,11 +4,12 @@
 //! What a website declares for machines comes first, then a model if there is one, then the
 //! addresses it prints. The answer is a proposal, and without one a person is asked.
 
+use crate::pages::slug;
 use crate::reader::{self, Result};
 use crate::{agent, houses, musicbrainz, profile, App};
 use happenings_core::address::Address;
 use happenings_core::choice::plain;
-use happenings_core::{fit, EventCandidate};
+use happenings_core::{fit, genre, EventCandidate};
 use happenings_extract_llm::{kind, Page};
 use scraper::{Html, Selector};
 use serde_json::Value;
@@ -126,6 +127,118 @@ const ABOUT: [&str; 9] = [
     "tripadvisor.com",
     "yelp.de",
 ];
+/// Below one of these a page is about one event. Whole words: `/veranstaltungsorte/x` is a place.
+const BELOW: [&str; 24] = [
+    "event",
+    "events",
+    "veranstaltung",
+    "veranstaltungen",
+    "programm",
+    "program",
+    "programme",
+    "termin",
+    "termine",
+    "konzert",
+    "konzerte",
+    "concert",
+    "concerts",
+    "kalender",
+    "calendar",
+    "schedule",
+    "show",
+    "shows",
+    "gig",
+    "gigs",
+    "ausstellung",
+    "ausstellungen",
+    "exhibition",
+    "exhibitions",
+];
+/// Words of pages that sort a programme, next to those above and genres.
+const SORTS: [&str; 82] = [
+    "und",
+    "and",
+    "im",
+    "in",
+    "der",
+    "die",
+    "alle",
+    "all",
+    "archiv",
+    "archive",
+    "heute",
+    "today",
+    "morgen",
+    "woche",
+    "week",
+    "monat",
+    "month",
+    "liste",
+    "list",
+    "suche",
+    "search",
+    "vorschau",
+    "aktuell",
+    "aktuelle",
+    "current",
+    "upcoming",
+    "kommende",
+    "reihen",
+    "festivals",
+    "partys",
+    "parties",
+    "tickets",
+    "musik",
+    "music",
+    "theater",
+    "tanz",
+    "film",
+    "filme",
+    "kino",
+    "literatur",
+    "lesungen",
+    "workshops",
+    "kunst",
+    "kinder",
+    "familie",
+    "familien",
+    "fuehrungen",
+    "januar",
+    "jan",
+    "february",
+    "februar",
+    "feb",
+    "january",
+    "maerz",
+    "mrz",
+    "march",
+    "mar",
+    "april",
+    "apr",
+    "mai",
+    "may",
+    "juni",
+    "june",
+    "jun",
+    "juli",
+    "july",
+    "jul",
+    "august",
+    "aug",
+    "september",
+    "sep",
+    "sept",
+    "oktober",
+    "october",
+    "okt",
+    "oct",
+    "november",
+    "nov",
+    "dezember",
+    "december",
+    "dez",
+    "dec",
+];
 /// What a page without a programme says it is.
 const NO_PROGRAMME: [&str; 7] = [
     "Article",
@@ -175,20 +288,129 @@ pub fn by_address(url: &Url) -> Option<Doubt> {
     }
 }
 
-/// What the page declares. Whoever says it is a place is one, whatever else is there.
-fn by_page(page: &Page, types: &[String], events: &[EventCandidate]) -> Option<Doubt> {
+/// What the page calls itself, the best first: its headings, then its title without the name of
+/// the website behind it.
+fn names(page: &Page, body: &str) -> Vec<String> {
+    let mut all: Vec<String> = page.titles.iter().map(|(h, _)| h.clone()).collect();
+    let html = Html::parse_document(body);
+    let text = |css: &str, attr: Option<&str>| {
+        let found = html.select(&Selector::parse(css).ok()?).next()?;
+        Some(match attr {
+            Some(a) => found.value().attr(a)?.to_owned(),
+            None => found.text().collect(),
+        })
+    };
+    let titles = [
+        text(r#"meta[property="og:title"]"#, Some("content")),
+        text("title", None),
+    ];
+    for title in titles.into_iter().flatten() {
+        let cut = [" | ", " – ", " — ", " - ", " → ", " · ", " @ "];
+        let end = cut.iter().filter_map(|c| title.find(c)).min();
+        all.push(title[..end.unwrap_or(title.len())].to_owned());
+    }
+    all.iter()
+        .map(|n| n.split_whitespace().collect::<Vec<_>>().join(" "))
+        .filter(|n| !n.is_empty())
+        .collect()
+}
+
+/// `/programm/konzerte` and `/programm/januar-2027` are lists, whatever they are called.
+fn sorts(slug: &str) -> bool {
+    slug.split('-').all(|w| {
+        w.parse::<u32>().is_ok()
+            || BELOW.contains(&w)
+            || SORTS.contains(&w)
+            || genre::known(w).is_some()
+    })
+}
+
+/// The name as an address writes it: "Moiré" is `moire` there.
+fn written(name: &str) -> String {
+    let bare = |c: char| match c {
+        'á' | 'à' | 'â' | 'ã' | 'å' => 'a',
+        'é' | 'è' | 'ê' | 'ë' => 'e',
+        'í' | 'ì' | 'î' | 'ï' => 'i',
+        'ó' | 'ò' | 'ô' | 'õ' | 'ø' => 'o',
+        'ú' | 'ù' | 'û' => 'u',
+        'ç' => 'c',
+        'ñ' => 'n',
+        c => c,
+    };
+    slug(&name.to_lowercase().chars().map(bare).collect::<String>())
+}
+
+/// One event by its address: below a programme, and called like the page or with a date in front.
+/// The name is empty if the page does not say it. Most venues declare nothing, and without a
+/// model this is all there is.
+fn by_path(url: &Url, names: &[String]) -> Option<String> {
+    let path = url.path().to_lowercase();
+    let mut parts = path.split('/').rev().filter(|p| !p.is_empty());
+    let last = parts.next()?;
+    let last = last.split('.').next().unwrap_or(last);
+    // `/events/2027/01/x`
+    let above = parts.find(|p| p.parse::<u32>().is_err())?;
+    if !BELOW.contains(&above) || sorts(last) {
+        return None;
+    }
+    let date = last
+        .get(..10)
+        .is_some_and(|d| d.parse::<chrono::NaiveDate>().is_ok());
+    // Many put a number before or behind it.
+    let bare = last.trim_matches(|c: char| c.is_ascii_digit() || c == '-');
+    let begins = |long: &str, short: &str| {
+        long.strip_prefix(short)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with('-'))
+    };
+    let named = names.iter().find(|n| {
+        let name = written(n);
+        let name = name.trim_matches(|c: char| c.is_ascii_digit() || c == '-');
+        !name.is_empty() && !sorts(name) && (begins(bare, name) || begins(name, bare))
+    });
+    match named {
+        Some(name) => Some(name.clone()),
+        None => date.then(String::new),
+    }
+}
+
+/// Its card for links says that it is one event. That is about the page itself, while
+/// schema.org on the same page often names the place as well.
+fn by_card(page: &Page, body: &str) -> Option<Doubt> {
+    let path = page.url.path().to_lowercase();
+    let last = path.split('/').rfind(|p| !p.is_empty())?;
+    let html = Html::parse_document(body);
+    let card = Selector::parse(r#"meta[property="og:type"]"#).ok()?;
+    let kind = html.select(&card).next()?.value().attr("content")?.trim();
+    let event = ["event", "events.event"].contains(&kind.to_lowercase().as_str());
+    (event && !sorts(last))
+        .then(|| Doubt::Event(names(page, body).into_iter().next().unwrap_or_default()))
+}
+
+/// What the page declares, then what its address says. Whoever says it is a place is one,
+/// whatever else is there.
+fn by_page(page: &Page, body: &str, types: &[String], events: &[EventCandidate]) -> Option<Doubt> {
     if fit::many_places(events, &HashSet::new()).is_some() {
         return Some(Doubt::Listing);
     }
     if page.url.path().trim_matches('/').is_empty() {
         return None;
     }
+    let names = names(page, body);
     if let Some(title) = events.first().map(|e| plain(&e.title)) {
         // One evening or several of the same, and the page is called like it.
         let same = events.iter().all(|e| plain(&e.title) == title);
-        let mut headings = page.titles.iter().map(|(h, _)| plain(h));
-        let named = headings.any(|h| !h.is_empty() && (h.contains(&title) || title.contains(&h)));
-        return (same && named).then(|| Doubt::Event(events[0].title.clone()));
+        let mut called = names.iter().map(|n| plain(n));
+        let named = called.any(|h| !h.is_empty() && (h.contains(&title) || title.contains(&h)));
+        if same && named {
+            return Some(Doubt::Event(events[0].title.clone()));
+        }
+        // The others may be what else is on.
+        return by_path(&page.url, &names)
+            .filter(|n| events.iter().any(|e| plain(&e.title) == plain(n)))
+            .map(Doubt::Event);
+    }
+    if let Some(name) = by_path(&page.url, &names) {
+        return Some(Doubt::Event(name));
     }
     let other = types.iter().any(|t| NO_PROGRAMME.contains(&t.as_str()));
     other.then_some(Doubt::Other)
@@ -242,9 +464,15 @@ pub async fn look(app: &App, address: &str) -> Result<Seen> {
     let tours = cities.len() >= ON_THE_ROAD;
     let page = Page::of(site.url.clone(), &site.body);
     let place = has(&PLACES);
+    if !site.recipe {
+        seen.doubt = by_card(&page, &site.body);
+        if seen.doubt.is_some() {
+            return Ok(seen);
+        }
+    }
     // Many cities may be a tour, and a recipe knows its page.
     if !place && !tours && !site.recipe {
-        seen.doubt = by_page(&page, &types, &events);
+        seen.doubt = by_page(&page, &site.body, &types, &events);
         if seen.doubt.is_some() {
             return Ok(seen);
         }
@@ -405,5 +633,40 @@ mod tests {
         assert_eq!(doubt("https://de.wikipedia.org/wiki/X"), Some(Doubt::About));
         assert_eq!(doubt("https://www.google.de/maps/x"), Some(Doubt::About));
         assert_eq!(doubt("https://infra.co/maps/"), None);
+    }
+
+    #[test]
+    fn an_address_tells_one_event_from_a_list() {
+        let at = |path: &str, name: &str| {
+            let url = Url::parse(&format!("https://hof12.example{path}")).unwrap();
+            by_path(&url, &[name.to_owned()])
+        };
+        let one = |path: &str, name: &str| assert_eq!(at(path, name).as_deref(), Some(name));
+        one("/programm/moire-meets-probe", "MOIRÉ meets PROBE");
+        one("/programm/kalender/moire-probe-3228", "Moiré + Probe");
+        one("/events/2027/01/9134-moire.html", "Moiré");
+        one("/veranstaltungen/drei-nuesse/", "Drei Nüsse");
+        one("/programm/marteria", "Marteria");
+        one("/konzerte/jazz-im-hof", "Jazz im Hof");
+        // The page adds something, or the address does.
+        one("/event/moire", "Moiré – Tour 2027");
+        one("/event/moire-live-in-haan", "Moiré");
+        // A date will do, where nobody says the name.
+        let dated = at("/en/schedule/2027-05-09-special-event", "09.05.27");
+        assert_eq!(dated.as_deref(), Some(""));
+        for (path, name) in [
+            ("/programm", "Programm"),
+            ("/programm/konzerte", "Konzerte"),
+            ("/programm/techno", "Techno"),
+            ("/programm/januar-2027", "Januar 2027"),
+            ("/programm/2027/01", "Januar 2027"),
+            ("/schedule/2027-05-09", "09.05.27"),
+            ("/programm/moire", "Programm"),
+            ("/veranstaltungsorte/hof-12", "Hof 12"),
+            ("/kuenstler/moire", "Moiré"),
+            ("/ueber-uns", "Über uns"),
+        ] {
+            assert_eq!(at(path, name), None, "{path}");
+        }
     }
 }
