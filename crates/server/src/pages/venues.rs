@@ -2,7 +2,7 @@
 
 use super::events::FollowForm;
 use super::mutes::{self, Hidden};
-use super::tips::{self, Tips};
+use super::tips::{self, Tip, Tips};
 use super::{artists, feeds, html, return_path, slug, Page};
 use crate::auth::{Curator, Me};
 use crate::error::{AppError, Result};
@@ -100,11 +100,15 @@ struct Group {
 }
 
 impl Group {
-    fn of(whole: Row) -> Group {
+    fn of(whole: Row, houses: Vec<Row>) -> Group {
+        let n = labels::count(houses.len(), "Haus", "Häuser");
         Group {
+            about: match whole.state {
+                "" => format!("{n}, eine Website"),
+                state => format!("{n}, eine Website, {state}"),
+            },
             whole,
-            about: String::new(),
-            houses: Vec::new(),
+            houses,
         }
     }
 }
@@ -130,18 +134,115 @@ pub fn state(app: &App, channels: &[Channel], venue: &str) -> &'static str {
     }
 }
 
+/// What somebody looks for among all venues.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct Search {
+    q: String,
+    /// A city, as in an address.
+    stadt: String,
+    /// So many are shown.
+    mehr: usize,
+}
+
+/// Shown at once, and with every "Mehr zeigen".
+const STEP: usize = 24;
+/// Nobody reads on: a search finds it sooner.
+const MOST: usize = 600;
+/// So few need no search.
+const FEW: usize = 12;
+/// Cities to choose from. The others are found by their name.
+const CITIES: usize = 8;
+/// Museums with their houses above all others. The rest stand among them.
+const GROUPS: usize = 6;
+
+impl Search {
+    /// The words, spelled as in an address: "Köln" is "koeln".
+    fn words(&self) -> Vec<String> {
+        self.q.split_whitespace().map(slug).collect()
+    }
+
+    fn href(&self, city: &str, more: usize) -> String {
+        let mut q = url::form_urlencoded::Serializer::new(String::new());
+        for (key, value) in [("q", self.q.trim()), ("stadt", city)] {
+            if !value.is_empty() {
+                q.append_pair(key, value);
+            }
+        }
+        if more > 0 {
+            q.append_pair("mehr", &more.to_string());
+        }
+        match q.finish() {
+            q if q.is_empty() => "/orte".into(),
+            q => format!("/orte?{q}"),
+        }
+    }
+}
+
+/// A city as a filter.
+struct Town {
+    name: String,
+    href: String,
+    venues: usize,
+    on: bool,
+}
+
+/// The biggest first, and the chosen one in any case.
+fn towns(venues: &[(f64, &Venue)], q: &Search) -> Vec<Town> {
+    let mut all: HashMap<String, (&str, usize)> = HashMap::new();
+    for (_, v) in venues.iter().filter(|(_, v)| !v.city.trim().is_empty()) {
+        all.entry(slug(&v.city)).or_insert((&v.city, 0)).1 += 1;
+    }
+    let mut all: Vec<_> = all.into_iter().collect();
+    all.sort_by(|a, b| b.1 .1.cmp(&a.1 .1).then(a.0.cmp(&b.0)));
+    let chosen = all.iter().position(|(key, _)| *key == q.stadt);
+    if let Some(at) = chosen.filter(|at| *at >= CITIES) {
+        let city = all.remove(at);
+        all.insert(CITIES - 1, city);
+    }
+    all.truncate(CITIES);
+    if all.len() < 2 && chosen.is_none() {
+        return Vec::new();
+    }
+    let town = |(key, (name, venues)): (String, (&str, usize))| Town {
+        on: key == q.stadt,
+        name: name.to_owned(),
+        // Once more takes it back.
+        href: q.href(if key == q.stadt { "" } else { &key }, 0),
+        venues,
+    };
+    all.into_iter().map(town).collect()
+}
+
 #[derive(Template)]
 #[template(path = "pages/venues.html")]
 struct VenuesPage {
     page: Page,
+    q: String,
+    city: String,
+    towns: Vec<Town>,
+    /// Enough of them for a search.
+    many: bool,
+    /// "14 Orte", if somebody looks for something.
+    hits: Option<String>,
     followed: Vec<Row>,
     groups: Vec<Group>,
     others: Vec<Row>,
+    /// Where to see more, and how many are left.
+    more: Option<(String, usize)>,
+    /// More than anybody wants to see on one page.
+    too_many: bool,
     curator: bool,
+    /// Worth reading.
+    unread: Vec<Tip>,
     tips: Tips,
 }
 
-pub async fn list(State(app): State<App>, Me(me): Me) -> Result<Html<String>> {
+pub async fn list(
+    State(app): State<App>,
+    Me(me): Me,
+    Query(q): Query<Search>,
+) -> Result<Html<String>> {
     let world = World::load(&app, Some(me.id)).await?;
     let person = Person::load(&app, me).await?;
     let channels = app.store.channels().await?;
@@ -151,60 +252,112 @@ pub async fn list(State(app): State<App>, Me(me): Me) -> Result<Html<String>> {
         tz: app.config.tz,
         host: None,
     };
+    let row = |v: &Venue| Row::of(&app, &show, &channels, v);
     // Series have a page of their own.
-    let roams = |id: &str| channels.iter().any(|c| c.venue_id == id && c.rules.roams);
-    let mut rows: Vec<(f64, Row)> = world
+    let roams: HashSet<&str> = channels
+        .iter()
+        .filter(|c| c.rules.roams)
+        .map(|c| c.venue_id.as_str())
+        .collect();
+    let mut venues: Vec<(f64, &Venue)> = world
         .venues
         .values()
-        .filter(|v| !roams(&v.id))
-        .map(|v| {
-            let km = person.km(Some(v)).unwrap_or(f64::MAX);
-            (km, Row::of(&app, &show, &channels, v))
-        })
+        .filter(|v| !roams.contains(v.id.as_str()))
+        .map(|v| (person.km(Some(v)).unwrap_or(f64::MAX), v))
         .collect();
-    rows.sort_by(|a, b| {
-        a.0.total_cmp(&b.0)
-            .then_with(|| a.1.venue.name.cmp(&b.1.venue.name))
-    });
-    let whole = |r: &Row| r.venue.part_of.clone();
-    let wholes: HashSet<String> = rows.iter().filter_map(|(_, r)| whole(r)).collect();
-    let (family, rows): (Vec<_>, Vec<_>) = rows
-        .into_iter()
-        .partition(|(_, r)| r.venue.part_of.is_some() || wholes.contains(&r.venue.id));
-    let (houses, family): (Vec<_>, Vec<_>) = family
-        .into_iter()
-        .map(|(_, r)| r)
-        .partition(|r| r.venue.part_of.is_some());
-    let mut groups: Vec<Group> = family.into_iter().map(Group::of).collect();
-    for house in houses {
-        let theirs = groups
-            .iter_mut()
-            .find(|g| Some(&g.whole.venue.id) == house.venue.part_of.as_ref());
-        if let Some(g) = theirs {
-            g.houses.push(house);
+    venues.sort_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.name.cmp(&b.1.name)));
+    let many = venues.len() > FEW;
+    let words = q.words();
+    let curator = person.profile.role >= Role::Curator;
+    let shown = q.mehr.clamp(STEP, MOST);
+    let mut out = VenuesPage {
+        page: Page::scene(&app, "Orte", "orte", &person).await?,
+        q: q.q.trim().to_owned(),
+        towns: if many { towns(&venues, &q) } else { Vec::new() },
+        city: q.stadt.clone(),
+        many,
+        hits: None,
+        followed: Vec::new(),
+        groups: Vec::new(),
+        others: Vec::new(),
+        more: None,
+        too_many: false,
+        curator,
+        unread: Vec::new(),
+        tips: Tips::default(),
+    };
+    let rest: Vec<&Venue> = if !words.is_empty() || !q.stadt.is_empty() {
+        venues.retain(|(_, v)| {
+            let said = slug(&format!("{} {} {} {}", v.name, v.address, v.city, v.region));
+            (q.stadt.is_empty() || slug(&v.city) == q.stadt)
+                && words.iter().all(|w| said.contains(w.as_str()))
+        });
+        out.hits = Some(match venues.len() {
+            0 => "Nichts gefunden".into(),
+            n => labels::count(n, "Ort", "Orte"),
+        });
+        venues.iter().map(|(_, v)| *v).collect()
+    } else {
+        let (groups, rest) = sort_out(&venues, &person);
+        out.groups = groups
+            .into_iter()
+            .map(|(whole, houses)| Group::of(row(whole), houses.into_iter().map(row).collect()))
+            .collect();
+        let (followed, mut rest): (Vec<&Venue>, Vec<&Venue>) = rest
+            .into_iter()
+            .partition(|v| person.follows.venues.contains(&v.id));
+        out.followed = followed.into_iter().map(row).collect();
+        // Where something is on comes before names that are only left from last year.
+        let mut on: HashSet<&str> = HashSet::new();
+        for e in world.events.iter().filter(|e| !e.cancelled()) {
+            on.insert(&e.venue_id);
+            on.extend(e.organisers.iter().map(|(id, _)| id.as_str()));
+        }
+        rest.sort_by_key(|v| !on.contains(v.id.as_str()));
+        if curator {
+            out.unread = tips::unread(&app, &show, &channels);
+        }
+        out.tips = tips::of(&app, &world, &person, &channels, &out.unread).await?;
+        rest
+    };
+    let left = rest.len().saturating_sub(shown);
+    if left > 0 && shown < MOST {
+        out.more = Some((q.href(&q.stadt, shown + STEP), left));
+    }
+    out.too_many = left > 0 && shown == MOST;
+    out.others = rest.into_iter().take(shown).map(row).collect();
+    let first = out.followed.first().or(out.others.first());
+    let paper = first.and_then(|r| r.venue.paper.clone());
+    out.page = out.page.lit(&person, paper.as_deref());
+    html(&out)
+}
+
+type Family<'a> = (&'a Venue, Vec<&'a Venue>);
+
+/// Venues with several houses, first those somebody follows, and all others. Families that find no
+/// room above stand among the others.
+fn sort_out<'a>(venues: &[(f64, &'a Venue)], person: &Person) -> (Vec<Family<'a>>, Vec<&'a Venue>) {
+    let mut houses: HashMap<&str, Vec<&'a Venue>> = HashMap::new();
+    for (_, v) in venues {
+        if let Some(whole) = &v.part_of {
+            houses.entry(whole).or_default().push(v);
         }
     }
-    for g in &mut groups {
-        let n = labels::count(g.houses.len(), "Haus", "Häuser");
-        g.about = match g.whole.state {
-            "" => format!("{n}, eine Website"),
-            state => format!("{n}, eine Website, {state}"),
-        };
-    }
-    let (followed, others) = rows.into_iter().map(|(_, r)| r).partition(|r| r.follows);
-    let followed: Vec<Row> = followed;
-    let others: Vec<Row> = others;
-    let first = followed.first().or(others.first());
-    html(&VenuesPage {
-        tips: tips::of(&app, &world, &person, &channels).await?,
-        page: Page::scene(&app, "Orte", "orte", &person)
-            .await?
-            .lit(&person, first.and_then(|r| r.venue.paper.as_deref())),
-        followed,
-        groups,
-        others,
-        curator: person.profile.role >= Role::Curator,
-    })
+    let follows = |v: &Venue| person.follows.venues.contains(&v.id);
+    let mut families: Vec<Family<'a>> = venues
+        .iter()
+        .filter_map(|(_, v)| Some((*v, houses.get(v.id.as_str())?.clone())))
+        .collect();
+    families.sort_by_key(|(whole, all)| !(follows(whole) || all.iter().any(|h| follows(h))));
+    families.truncate(GROUPS);
+    let above: HashSet<&str> = families
+        .iter()
+        .flat_map(|(whole, all)| std::iter::once(whole).chain(all))
+        .map(|v| v.id.as_str())
+        .collect();
+    let rest = venues.iter().map(|(_, v)| *v);
+    let rest = rest.filter(|v| !above.contains(v.id.as_str())).collect();
+    (families, rest)
 }
 
 struct ChannelView {
@@ -973,7 +1126,16 @@ pub async fn new(
             return Ok(Redirect::to(&format!("/ort/{id}")).into_response());
         }
         match recognise::look(&app, &address).await {
-            Ok(seen) => page.found = Some(Found::of(seen, &address)),
+            Ok(mut seen) => {
+                // Known from somebody's tour: under another name it would be there twice.
+                let site = parse_address(&address)?;
+                let all = app.store.venues().await?;
+                let mut here = with_site(&all, &site);
+                if let (Some(v), None) = (here.next(), here.next()) {
+                    seen.name = v.name.clone();
+                }
+                page.found = Some(Found::of(seen, &address));
+            }
             Err(e) => page.problem = e.to_string(),
         }
     }
@@ -988,6 +1150,15 @@ async fn known(app: &App, address: &str) -> Result<Option<String>> {
     let mut channels = app.store.channels().await?.into_iter();
     let own = channels.find(|c| c.is_own() && c.url == address.as_str());
     Ok(own.map(|c| c.venue_id))
+}
+
+/// Venues whose website this is, however it was written down.
+fn with_site<'a>(all: &'a [Venue], address: &'a url::Url) -> impl Iterator<Item = &'a Venue> {
+    let same = |v: &&Venue| {
+        let url = v.url.as_deref().and_then(|u| parse_address(u).ok());
+        url.as_ref() == Some(address)
+    };
+    all.iter().filter(same)
 }
 
 /// "https://www.hof12.de/x" → "hof12.de"
@@ -1014,6 +1185,9 @@ pub struct CreateForm {
     mark: Option<String>,
     #[serde(default)]
     vorschlag: Option<i64>,
+    /// Its programme is wanted, whoever follows it.
+    #[serde(default)]
+    nur_lesen: Option<String>,
     #[serde(default)]
     only_with: String,
     #[serde(default)]
@@ -1110,9 +1284,9 @@ pub async fn create(
         .or(site.filter(|s| s.chars().count() <= 60))
         .unwrap_or_else(|| site_name(&address));
     // Others in the network may have told us about it.
-    let told = app.store.venues().await?.into_iter().find(|v| {
-        v.url.as_deref() == Some(address.as_str()) && (typed.is_empty() || v.name == name)
-    });
+    let told = with_site(&app.store.venues().await?, &address)
+        .find(|v| typed.is_empty() || v.name == name)
+        .cloned();
     let id = match told {
         Some(v) => v.id,
         None => {
@@ -1150,7 +1324,9 @@ pub async fn create(
         }
     }
     let claim = app.progress.claim(channel);
-    app.store.set_follow(person_id, "venue", &id, true).await?;
+    if f.nur_lesen.is_none() {
+        app.store.set_follow(person_id, "venue", &id, true).await?;
+    }
     if let Some(w) = f.vorschlag {
         app.store.fulfil_suggestion(w, &id).await?;
     }
@@ -1176,7 +1352,8 @@ async fn move_in(app: &App, c: &Channel, claim: Claim, mark: bool) -> Result<()>
     let id = &c.venue_id;
     let venue = app.store.venue(id).await?.ok_or(AppError::NotFound)?;
     if let Ok(mut style) = style::read(&app.reader, &c.url).await {
-        if !mark {
+        // It may have been here before, with a mark somebody chose.
+        if !mark || venue.mark.is_some() {
             style = style.unmarked();
         }
         if venue.paper.is_some() {

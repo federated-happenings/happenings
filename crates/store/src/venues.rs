@@ -1,6 +1,6 @@
 //! Venues and the channels they are read from.
 
-use crate::{Result, Store};
+use crate::{Result, Store, HAND, PEER, TOUR};
 use chrono::{DateTime, Duration, Utc};
 use happenings_core::geo::Point;
 use happenings_core::{choice, EventCandidate};
@@ -172,6 +172,19 @@ impl Store {
             .await?)
     }
 
+    /// How many public venues and series there are, and pages we read. A museum counts as its
+    /// houses. Pages ask this in passing, so it must not load them all.
+    pub async fn how_many(&self) -> Result<(i64, i64, i64)> {
+        let sql = format!(
+            "SELECT count(*) FILTER (WHERE NOT roams AND NOT whole), count(*) FILTER (WHERE roams),
+                (SELECT count(*) FROM channel WHERE kind NOT IN ('{PEER}', '{TOUR}', '{HAND}'))
+             FROM (SELECT id IN (SELECT venue_id FROM channel WHERE roams) AS roams,
+                id IN (SELECT part_of FROM venue WHERE part_of IS NOT NULL) AS whole
+                FROM venue WHERE profile_id IS NULL)"
+        );
+        Ok(sqlx::query_as(&sql).fetch_one(&self.db).await?)
+    }
+
     pub async fn venue_for(&self, id: &str, profile: i64) -> Result<Option<Venue>> {
         let sql = format!(
             "{VENUE} WHERE id = ?2 AND (profile_id IS NULL OR profile_id = ?1 OR {OF_CIRCLES})"
@@ -251,6 +264,33 @@ impl Store {
             .await?)
     }
 
+    /// A venue with a website and without a look, whose turn it is. Those being added get theirs
+    /// with their first reading.
+    pub async fn undressed(&self, now: DateTime<Utc>) -> Result<Option<Venue>> {
+        let sql = format!(
+            "{VENUE} WHERE profile_id IS NULL AND part_of IS NULL AND url IS NOT NULL
+                AND look_due <= ? AND paper IS NULL AND m.hash IS NULL
+                AND NOT EXISTS (SELECT 1 FROM mark_found f WHERE f.venue_id = venue.id)
+                AND NOT EXISTS (SELECT 1 FROM channel c WHERE c.venue_id = venue.id
+                    AND (c.kind = 'demo' OR (c.kind = 'web' AND c.enabled AND c.last_run IS NULL)))
+             ORDER BY look_due, venue.created_at LIMIT 1"
+        );
+        Ok(sqlx::query_as(&sql)
+            .bind(now)
+            .fetch_optional(&self.db)
+            .await?)
+    }
+
+    /// When to look at its website for colours again. `None`: never.
+    pub async fn look_again(&self, id: &str, at: Option<DateTime<Utc>>) -> Result<()> {
+        sqlx::query("UPDATE venue SET look_due = ? WHERE id = ?")
+            .bind(at)
+            .bind(id)
+            .execute(&self.db)
+            .await?;
+        Ok(())
+    }
+
     /// Fills in what nobody has said yet. What people entered stays.
     pub async fn set_whereabouts(&self, id: &str, w: &Whereabouts) -> Result<()> {
         sqlx::query(
@@ -319,7 +359,7 @@ impl Store {
     }
 
     pub async fn set_look(&self, id: &str, look: Option<(&str, &str, &str)>) -> Result<()> {
-        sqlx::query("UPDATE venue SET paper = ?, ink = ?, face = ? WHERE id = ?")
+        sqlx::query("UPDATE venue SET paper = ?, ink = ?, face = ?, look_due = NULL WHERE id = ?")
             .bind(look.map(|l| l.0))
             .bind(look.map(|l| l.1))
             .bind(look.map(|l| l.2))

@@ -6,6 +6,7 @@
 use crate::{Result, Store, Venue};
 use chrono::{DateTime, Duration, Utc};
 use happenings_core::houses::{House, Where};
+use happenings_core::EventCandidate;
 
 /// A page is read again after so many days if it did not name a house.
 const AGAIN_DAYS: i64 = 7;
@@ -28,6 +29,21 @@ impl Store {
                 street: v.address,
             })
             .collect())
+    }
+
+    /// What the venue's website declared for machines about events to come, as it was read.
+    pub async fn declared(&self, venue: &str) -> Result<Vec<EventCandidate>> {
+        let all: Vec<String> = sqlx::query_scalar(
+            "SELECT o.extract_json FROM observation o JOIN channel c ON c.id = o.channel_id
+             JOIN event e ON e.id = o.event_id
+             WHERE c.venue_id = ? AND o.extractor = 'jsonld' AND e.start_date > ?",
+        )
+        .bind(venue)
+        .bind(Utc::now())
+        .fetch_all(&self.db)
+        .await?;
+        let read = all.iter().map(|json| Ok(serde_json::from_str(json)?));
+        read.collect()
     }
 
     /// `house` belongs to `venue` from now on. The pages of its events are looked at again, and

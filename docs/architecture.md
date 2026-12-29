@@ -20,7 +20,7 @@ One Rust service in Docker: source plugins deliver event candidates, a matching 
 6. **Enrichment:** plugins attach annotations in their own namespace (e.g. `sdg`).
 7. **Scoring:** explainable features (artist affinity, genre, followed venue, distance, friends who go there, past answers) plus similarity to events you answered, by a local embedding model (`similar.rs`, [ADR 0046](adr/0046-similar-events.md)).
    Past answers count per kind of event, genre, venue and artist (`core/src/learning.rs`): yes and no strongly, maybe weakly, old ones less. People see what was learned under *Einstellungen, Dein Geschmack* and can turn each point up or down.
-   Venues to follow are suggested the same way, by what is on there ([ADR 0033](adr/0033-suggested-venues.md)).
+   Venues to follow are suggested the same way, by what is on there ([ADR 0033](adr/0033-suggested-venues.md)) and by how alike whole programmes are. Venues known from a tour get one look for their colours and logo (`looks.rs`); their programme is only read when a curator asks for it ([ADR 0052](adr/0052-a-first-look.md)).
 8. **Outputs:** home page, iCal feeds, invitations via iMIP, accounts in the Fediverse through an index.
 9. **Configuration:** `.env` plus TOML for the instance, settings in the database for each person. The owner signs in with the admin token, others with a personal link ([ADR 0014](adr/0014-profiles-by-link.md)). Shared instances can switch on accounts with roles, passkeys and links by mail ([ADR 0021](adr/0021-accounts-same-program.md)).
 10. **Web UI:** server-rendered components ([ADR 0015](adr/0015-server-rendered-components.md)), designed after [DESIGN.md](../DESIGN.md).
@@ -49,7 +49,7 @@ Besides invitations there are reminders (`reminders.rs`): two weeks before an ex
 
 | Table | Key fields |
 | --- | --- |
-| `venue` | id, name, address, city, region, state, country, address_source, geo, osm_id, wikidata_id (ADR 0043), opening_hours (ADR 0044), profile_id: a private place (ADR 0027), part_of: the venue whose website speaks for this house (ADR 0038) |
+| `venue` | id, name, address, city, region, state, country, address_source, geo, osm_id, wikidata_id (ADR 0043), opening_hours (ADR 0044), profile_id: a private place (ADR 0027), part_of: the venue whose website speaks for this house (ADR 0038), look_due: when to open its website for its colours (ADR 0052) |
 | `artist` | id, name, mbid, wikidata_id, aliases, links |
 | `event` | id, title, schema_type, start, end, venue_id, status, short_description, url, ticket_url, offers, door_time, sales (ADR 0030), network_id, visibility, profile_id: who entered it (ADR 0027), circle_id: a private event for a circle (ADR 0051), created_at |
 | `event_artist` | event_id, artist_id, role |

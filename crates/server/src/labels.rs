@@ -218,6 +218,7 @@ pub fn tie(t: &Tie) -> String {
     match t {
         Tie::Follows(names) => ended(format!("Du folgst {}", people(names, 2))),
         Tie::Shares(names, at) => ended(format!("Auch bei {at}: {}", people(names, 2))),
+        Tie::Alike(at) => ended(format!("Das Programm ähnelt dem von {at}")),
         Tie::Genres(names) => format!("Viel {}, wie bei deinen Orten.", names.join(" und ")),
         Tie::Kind(k) => format!("Oft {}, wie bei deinen Orten.", self::kind(*k)),
     }

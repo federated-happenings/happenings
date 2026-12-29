@@ -10,6 +10,7 @@ use happenings_core::houses::{self, House, Where};
 use happenings_core::{matching, web_url, EventCandidate};
 use happenings_extract_llm::{details, Page};
 use happenings_store::{EventRow, Venue};
+use std::collections::{BTreeMap, HashSet};
 use std::time::Duration;
 use url::Url;
 
@@ -102,6 +103,39 @@ pub async fn on_website(app: &App, address: &str) -> Vec<(String, Address)> {
     let mut found = around(app, first, home, true).await;
     streets(app, &mut found).await;
     found
+}
+
+/// Houses a programme names behind their rooms: "Halle E, Gasteig HP8". Fewer than two are none.
+pub fn in_programme(told: &[EventCandidate]) -> Vec<(String, Address)> {
+    let mut rooms: BTreeMap<&str, (HashSet<&str>, &str)> = BTreeMap::new();
+    for c in told {
+        let place = c.venue_name.as_deref().unwrap_or_default();
+        let city = c.city.as_deref().unwrap_or_default();
+        let Some((_, house)) = place.rsplit_once(',') else {
+            continue;
+        };
+        let house = house.trim();
+        if house.chars().any(char::is_alphabetic) && !house.eq_ignore_ascii_case(city) {
+            rooms
+                .entry(house)
+                .or_insert((HashSet::new(), city))
+                .0
+                .insert(place);
+        }
+    }
+    // One room behind a comma may be anything.
+    rooms.retain(|_, (all, _)| all.len() > 1);
+    if rooms.len() < 2 {
+        return Vec::new();
+    }
+    let house = |(name, (_, city)): (&str, (HashSet<&str>, &str))| {
+        let address = Address {
+            city: city.to_owned(),
+            ..Address::default()
+        };
+        (name.to_owned(), address)
+    };
+    rooms.into_iter().map(house).collect()
 }
 
 /// A house that is closed often has no address on its website. The map may know it.
@@ -251,4 +285,35 @@ pub async fn add(
     app.store.add_house(&whole.id, &id).await?;
     whereabouts::find(app, &id).await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_programme_names_houses_behind_their_rooms() {
+        let told = |places: &[&str]| -> Vec<String> {
+            let one = |p: &&str| EventCandidate {
+                venue_name: Some((*p).to_owned()),
+                city: Some("München".into()),
+                ..EventCandidate::new("Abend", Utc::now())
+            };
+            let all: Vec<_> = places.iter().map(one).collect();
+            in_programme(&all).into_iter().map(|h| h.0).collect()
+        };
+        let rooms = [
+            "Halle E, Gasteig HP8",
+            "Halle E, 1. OG Lern Lab, Gasteig HP8",
+            "Showroom, Gasteig Motorama",
+            "Erdgeschoss, Gasteig Motorama",
+            "Isarphilharmonie",
+        ];
+        assert_eq!(told(&rooms), ["Gasteig HP8", "Gasteig Motorama"]);
+        assert!(
+            told(&rooms[..3]).is_empty(),
+            "one house is the venue itself"
+        );
+        assert!(told(&["A, München", "B, München", "A, 80331", "B, 80331"]).is_empty());
+    }
 }

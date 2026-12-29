@@ -28,6 +28,8 @@ const AGENT: &str = concat!(
 const MAX_BYTES: usize = 5 * 1024 * 1024;
 /// How many single event pages one run may open.
 const MAX_PAGES: usize = 12;
+/// How many lists of data next to a page one run may open.
+const MAX_LISTS: usize = 2;
 /// Pause between two requests to the same site.
 pub const PAUSE: Wait = Wait::from_millis(700);
 
@@ -210,6 +212,21 @@ impl Reader {
             );
         }
         let about = About::of(&page);
+
+        // The whole programme for machines says more than a calendar: performers, prices, halls.
+        for list in about.lists.iter().filter(|u| allowed(u)).take(MAX_LISTS) {
+            tokio::time::sleep(PAUSE).await;
+            let Ok(doc) = self.fetch(list.clone()).await else {
+                continue;
+            };
+            let found = match doc.reserved {
+                true => Vec::new(),
+                false => self.extract(&JsonLd, &doc),
+            };
+            if found.len() > 1 {
+                return self.finish(found, "jsonld", None, &lasting(&doc.body), Some(about));
+            }
+        }
 
         let mut from_feeds = Vec::new();
         let mut feed_url = None;
@@ -535,6 +552,8 @@ pub struct Site {
 struct About {
     name: Option<String>,
     feeds: Vec<Url>,
+    /// The same as data: `<link rel="alternate" type="application/json">`.
+    lists: Vec<Url>,
     event_pages: Vec<Url>,
 }
 
@@ -592,6 +611,18 @@ impl About {
             .filter_map(absolute)
             .filter(|u| seen.insert(u.clone()))
             .collect();
+        let lists = [
+            r#"link[rel~="alternate"][type="application/ld+json"]"#,
+            r#"link[rel~="alternate"][type="application/json"]"#,
+        ]
+        .iter()
+        .flat_map(|css| attr(css, "href"))
+        .filter_map(|h| absolute(&h))
+        // Every WordPress offers each page that way, as text without dates. And whether another
+        // site may be read, nobody has asked it.
+        .filter(|u| u.host() == doc.url.host() && !u.as_str().contains("/wp/v2/"))
+        .filter(|u| seen.insert(u.clone()))
+        .collect();
         let event_pages = links
             .iter()
             .filter_map(absolute)
@@ -617,6 +648,7 @@ impl About {
                 .or_else(|| named_like(&title, doc.url.host_str()?))
                 .or_else(|| signed(&title, &html)),
             feeds,
+            lists,
             event_pages,
         }
     }
@@ -673,6 +705,17 @@ fn signed(title: &str, html: &Html) -> Option<String> {
         .filter(|p| p.chars().count() > 4)
         .filter(|p| signs.iter().any(|s| s.contains(&p.to_lowercase())))
         .max_by_key(|p| p.chars().count())
+}
+
+/// A list of data without what changes with every answer, such as when it was made.
+fn lasting(json: &str) -> String {
+    match serde_json::from_str(json) {
+        Ok(serde_json::Value::Object(mut o)) => {
+            o.retain(|_, v| v.is_array() || v.is_object());
+            serde_json::Value::Object(o).to_string()
+        }
+        _ => json.to_owned(),
+    }
 }
 
 fn hash(s: &str) -> String {
@@ -812,5 +855,28 @@ mod tests {
         assert_eq!(a.name.as_deref(), Some("Hof 12"));
         assert_eq!(a.feeds.len(), 1);
         assert_eq!(a.event_pages.len(), 1);
+    }
+
+    #[test]
+    fn a_programme_for_machines_stands_in_the_head() {
+        let doc = Document {
+            url: Url::parse("https://halle.example/programm/").unwrap(),
+            body: r#"<link rel="alternate" type="application/json" href="/wp-json/wp/v2/pages/7">
+                <link rel="alternate" type="application/json+oembed" href="/wp-json/oembed/1.0/embed">
+                <link rel="alternate" type="application/json" href="https://other.example/events">
+                <link rel="alternate" type="application/json" href="/wp-json/api/events?lang=de">"#
+                .into(),
+            reserved: false,
+        };
+        let lists = About::of(&doc).lists;
+        assert_eq!(lists.len(), 1, "{lists:?}");
+        assert_eq!(lists[0].path(), "/wp-json/api/events");
+        let at = |t| {
+            lasting(&format!(
+                r#"{{"generated":"{t}","events":[{{"name":"A"}}]}}"#
+            ))
+        };
+        assert_eq!(at("8:00"), at("9:00"));
+        assert!(at("8:00").contains("\"A\""));
     }
 }
