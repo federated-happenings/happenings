@@ -5,6 +5,7 @@
 //! Lying about one's own public key only locks oneself out.
 
 use base64::prelude::{Engine, BASE64_URL_SAFE_NO_PAD as B64};
+use ring::hmac;
 use ring::signature::{self, UnparsedPublicKey, VerificationAlgorithm};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
@@ -13,8 +14,9 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 const PATIENCE: Duration = Duration::from_secs(300);
-/// Open questions at a time. More means somebody is playing, then the oldest go.
-const MAX_OPEN: usize = 5000;
+const RANDOM: usize = 16;
+/// Random bytes and the time.
+const HEAD: usize = RANDOM + 8;
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum PasskeyError {
@@ -52,28 +54,56 @@ impl Place {
 }
 
 /// Questions we asked. Each may be answered once, soon, and only for what it was asked for.
-#[derive(Default)]
-pub struct Questions(Mutex<HashMap<String, (Instant, String)>>);
+/// They carry our signature instead of being kept, so asking for many takes no room from others.
+pub struct Questions {
+    key: hmac::Key,
+    start: Instant,
+    answered: Mutex<HashMap<String, Instant>>,
+}
 
 impl Questions {
-    pub fn ask(&self, purpose: &str) -> anyhow::Result<String> {
-        let question = B64.encode(crate::auth::random::<32>()?);
-        let mut open = self.0.lock().unwrap_or_else(|e| e.into_inner());
-        open.retain(|_, (when, _)| when.elapsed() < PATIENCE);
-        if open.len() >= MAX_OPEN {
-            let oldest = open.iter().min_by_key(|(_, (when, _))| *when);
-            if let Some(k) = oldest.map(|(k, _)| k.clone()) {
-                open.remove(&k);
-            }
-        }
-        open.insert(question.clone(), (Instant::now(), purpose.to_owned()));
-        Ok(question)
+    pub fn new() -> anyhow::Result<Questions> {
+        Ok(Questions {
+            key: hmac::Key::new(hmac::HMAC_SHA256, &crate::auth::random::<32>()?),
+            start: Instant::now(),
+            answered: Mutex::default(),
+        })
     }
 
-    fn take(&self, question: &str, purpose: &str) -> bool {
-        let mut open = self.0.lock().unwrap_or_else(|e| e.into_inner());
-        open.remove(question)
-            .is_some_and(|(when, p)| when.elapsed() < PATIENCE && p == purpose)
+    pub fn ask(&self, purpose: &str) -> anyhow::Result<String> {
+        let mut question = crate::auth::random::<RANDOM>()?.to_vec();
+        let now = u64::try_from(self.start.elapsed().as_millis())?;
+        question.extend_from_slice(&now.to_be_bytes());
+        let signed = [&question, purpose.as_bytes()].concat();
+        question.extend_from_slice(hmac::sign(&self.key, &signed).as_ref());
+        Ok(B64.encode(question))
+    }
+
+    /// Did we ask this, for this, and not too long ago?
+    fn asked(&self, question: &str, purpose: &str) -> bool {
+        let Ok(question) = B64.decode(question) else {
+            return false;
+        };
+        let Some((head, tag)) = question.split_at_checked(HEAD) else {
+            return false;
+        };
+        let signed = [head, purpose.as_bytes()].concat();
+        if hmac::verify(&self.key, &signed, tag).is_err() {
+            return false;
+        }
+        let when = head[RANDOM..].try_into().map_or(0, u64::from_be_bytes);
+        let age = self
+            .start
+            .elapsed()
+            .checked_sub(Duration::from_millis(when));
+        age.is_some_and(|a| a < PATIENCE)
+    }
+
+    /// Takes a good answer. `false`: this question had one already.
+    fn answer(&self, question: String) -> bool {
+        let mut answered = self.answered.lock().unwrap_or_else(|e| e.into_inner());
+        answered.retain(|_, when| when.elapsed() < PATIENCE);
+        answered.insert(question, Instant::now()).is_none()
     }
 }
 
@@ -107,11 +137,14 @@ pub struct Fresh {
 
 /// Checks a newly made passkey.
 pub fn made(s: &Said, at: &Place, q: &Questions, purpose: &str) -> Result<Fresh, PasskeyError> {
-    let (_, counter) = check(s, at, q, purpose, "webauthn.create")?;
+    let (_, counter, question) = check(s, at, q, purpose, "webauthn.create")?;
     let key = decode(&s.key)?;
     algorithm(&key)?;
     if s.id.is_empty() || s.id.len() > 1400 || decode(&s.id).is_err() {
         return Err(PasskeyError::Unreadable);
+    }
+    if !q.answer(question) {
+        return Err(PasskeyError::Late);
     }
     Ok(Fresh { key, counter })
 }
@@ -125,7 +158,7 @@ pub fn used(
     key: &[u8],
     counter: u32,
 ) -> Result<u32, PasskeyError> {
-    let (signed, now) = check(s, at, q, purpose, "webauthn.get")?;
+    let (signed, now, question) = check(s, at, q, purpose, "webauthn.get")?;
     let (algorithm, raw) = algorithm(key)?;
     UnparsedPublicKey::new(algorithm, raw)
         .verify(&signed, &decode(&s.signature)?)
@@ -134,20 +167,23 @@ pub fn used(
     if (now != 0 || counter != 0) && now <= counter {
         return Err(PasskeyError::Wrong);
     }
+    if !q.answer(question) {
+        return Err(PasskeyError::Late);
+    }
     Ok(now)
 }
 
-/// Everything both have in common. Returns what is signed, and the counter.
+/// Everything both have in common. Returns what is signed, the counter, and the question.
 fn check(
     s: &Said,
     at: &Place,
     q: &Questions,
     purpose: &str,
     kind: &str,
-) -> Result<(Vec<u8>, u32), PasskeyError> {
+) -> Result<(Vec<u8>, u32, String), PasskeyError> {
     let client = decode(&s.client)?;
     let c: Client = serde_json::from_slice(&client).map_err(|_| PasskeyError::Unreadable)?;
-    if !q.take(&c.challenge, purpose) {
+    if !q.asked(&c.challenge, purpose) {
         return Err(PasskeyError::Late);
     }
     if c.kind != kind || c.origin != at.origin || c.cross_origin {
@@ -168,7 +204,7 @@ fn check(
     }
     let counter = u32::from_be_bytes([data[33], data[34], data[35], data[36]]);
     data.extend_from_slice(&Sha256::digest(&client));
-    Ok((data, counter))
+    Ok((data, counter, c.challenge))
 }
 
 fn decode(s: &str) -> Result<Vec<u8>, PasskeyError> {
@@ -274,7 +310,7 @@ mod tests {
     #[test]
     fn a_passkey_opens_only_its_own_door_and_only_once() {
         let at = Place::of("https://wand.example").unwrap();
-        let (d, q) = (Device::new(), Questions::default());
+        let (d, q) = (Device::new(), Questions::new().unwrap());
         let new = d.say("webauthn.create", &q.ask("join").unwrap(), HOME, 5, 0);
         let fresh = made(&new, &at, &q, "join").unwrap();
         assert_eq!(made(&new, &at, &q, "join").err(), Some(PasskeyError::Late));
@@ -295,6 +331,13 @@ mod tests {
         assert_eq!(get(phish, 5, 4, "login"), Err(PasskeyError::Elsewhere));
         let other = ("evil.example", "https://wand.example");
         assert_eq!(get(other, 5, 4, "login"), Err(PasskeyError::Elsewhere));
+
+        // The same answer twice, and a question we never asked.
+        let s = d.say("webauthn.get", &q.ask("login").unwrap(), HOME, 5, 4);
+        let again = |q: &Questions| used(&s, &at, q, "login", &fresh.key, 3);
+        assert_eq!(again(&q), Ok(4));
+        assert_eq!(again(&q), Err(PasskeyError::Late));
+        assert_eq!(again(&Questions::new().unwrap()), Err(PasskeyError::Late));
 
         // Somebody else's key.
         let s = Device::new().say("webauthn.get", &q.ask("login").unwrap(), HOME, 5, 9);

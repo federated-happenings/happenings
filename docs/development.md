@@ -7,7 +7,7 @@ crates/network         signed records instances exchange. No I/O.
 crates/index           index node: store, HTTP, its page. `happenings index`
 crates/poster          events as pictures, German words and dates
 crates/store           all SQL; events.rs holds the matching stage
-crates/output-*        calendars, invitations, the Fediverse
+crates/output-*        calendars, invitations, the Fediverse, notifications
 crates/outlet          what an index and a module for another network ask of each other
 crates/server/src
   recipes.rs           asks the model for a recipe and tries it out
@@ -16,6 +16,7 @@ crates/server/src
   agent.rs             the built-in agent: opens pages, asks the model
   area.rs              how far somebody looks around, from the city to the continent
   auth.rs              who is asking: sessions, roles, cookies
+  door.rs              counts wrong keys
   community.rs         who may join, limits (ADR 0021)
   passkey.rs           checks passkeys
   plugins.rs           installs plugins and shows them the events (ADR 0023)
@@ -37,6 +38,7 @@ crates/server/src
   profile.rs           who an artist is, from pages on the web (ADR 0034)
   search.rs            asks a search engine and Wikipedia, for whoever needs it
   reminders.rs         what somebody would be sorry to miss: strips, calendar days, one mail a day
+  push.rs              notifications on phones: what is worth one, and sending it (ADR 0060)
   research.rs          one job per event: what its own page says (ADR 0025)
   preview.rs           picture and first sentences an exhibition's page offers for links (ADR 0035, 0037)
   progress.rs          what is being read right now, so nobody reads it twice

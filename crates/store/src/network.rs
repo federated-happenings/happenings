@@ -56,6 +56,16 @@ impl Store {
         Ok(())
     }
 
+    /// Only if there is nothing yet, so two at once agree on one.
+    pub async fn keep_instance(&self, key: &str, value: &str) -> Result<()> {
+        sqlx::query("INSERT INTO instance (key, value) VALUES (?, ?) ON CONFLICT DO NOTHING")
+            .bind(key)
+            .bind(value)
+            .execute(&self.db)
+            .await?;
+        Ok(())
+    }
+
     /// Puts a new random secret under a key.
     pub async fn draw_secret(&self, key: &str) -> Result<()> {
         sqlx::query(

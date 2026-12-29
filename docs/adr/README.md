@@ -57,6 +57,8 @@
 | [0053](0053-what-people-and-places-are-known-for.md) | What artists and venues are known for grows with every evening | accepted |
 | [0054](0054-following-a-series.md) | A series can be followed by its words | accepted |
 | [0055](0055-genres-by-hand.md) | A person has the last word about genres | accepted |
+| [0059](0059-the-door-counts-wrong-keys.md) | The door counts wrong keys | accepted |
+| [0060](0060-notifications.md) | Notifications by Web Push | accepted |
 | [0061](0061-how-many-go.md) | How many go: a number for everybody, names only for friends | accepted |
 | [0062](0062-names-only-both-ways.md) | Names only between two who both share | accepted, changes 0050 and 0051 |
 | [0063](0063-links-that-do-not-fit.md) | Links that do not fit are held before they do harm | accepted |

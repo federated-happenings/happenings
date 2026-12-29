@@ -7,7 +7,7 @@ use crate::auth::Admin;
 use crate::community::Community;
 use crate::error::{AppError, Result};
 use crate::present::Person;
-use crate::{labels, listens, network, publish, App};
+use crate::{desk, door, labels, listens, network, publish, App};
 use askama::Template;
 use axum::extract::{Query, State};
 use axum::response::{Html, Redirect};
@@ -38,6 +38,17 @@ pub async fn show(
     let mut warnings = Vec::new();
     if app.config.admin_token.is_none() {
         warnings.push("Ohne HAPPENINGS_ADMIN_TOKEN ist jede Person, die diese Adresse erreicht, wie du angemeldet.");
+    }
+    if app
+        .config
+        .admin_token
+        .as_deref()
+        .is_some_and(door::is_short)
+    {
+        warnings.push("HAPPENINGS_ADMIN_TOKEN ist kurz und lässt sich vielleicht erraten. Nimm einen langen, zum Beispiel aus: openssl rand -hex 24");
+    }
+    if desk::key(&app).await?.is_some_and(|k| door::is_short(&k)) {
+        warnings.push("Der Schlüssel für Agenten ist kurz und lässt sich vielleicht erraten. Mach unter Sprachmodell einen neuen.");
     }
     if app.config.public_url.contains("localhost") {
         warnings.push("HAPPENINGS_PUBLIC_URL steht noch auf localhost. Links für andere und Kalender-Feeds funktionieren so nur auf diesem Gerät.");
