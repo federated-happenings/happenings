@@ -637,9 +637,9 @@ pub async fn show(
             let same = heard.iter().filter(|h| repeats::names(&h.title, &words));
             Again {
                 genres: series::genres(same).join(", "),
-                path: match genre::kind(&words) {
-                    Some(_) => String::new(),
-                    None => series::path(&id, &words),
+                path: match repeats::could_name(&words) {
+                    true => series::path(&id, &words),
+                    false => String::new(),
                 },
                 words,
                 events,

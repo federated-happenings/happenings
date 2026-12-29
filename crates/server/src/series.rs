@@ -46,10 +46,9 @@ pub async fn round(app: &App) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// The words of a series of this title. "Konzert" is what it is, not a series.
-fn words(repeats: &Repeats, title: &str) -> Option<String> {
-    let (words, dates) = repeats.series(title);
-    (dates >= DATES && genre::kind(&words).is_none()).then_some(words)
+/// The words of a series of this title and how many dates it has.
+fn words(repeats: &Repeats, title: &str) -> Option<(String, usize)> {
+    repeats.named(title).filter(|(_, dates)| *dates >= DATES)
 }
 
 impl Series {
@@ -61,8 +60,7 @@ impl Series {
     ) -> Option<(&'a str, String, usize)> {
         houses.into_iter().find_map(|id| {
             let repeats = &self.0.get(id)?.repeats;
-            let words = words(repeats, title)?;
-            let dates = repeats.series(title).1;
+            let (words, dates) = words(repeats, title)?;
             Some((id, words, dates))
         })
     }
@@ -79,7 +77,7 @@ impl Series {
             let mut said: HashMap<String, Vec<Vec<String>>> = HashMap::new();
             for e in all {
                 let own = taste::own_genres(e);
-                if let (false, Some(words)) = (own.is_empty(), words(&repeats, &e.title)) {
+                if let (false, Some((words, _))) = (own.is_empty(), words(&repeats, &e.title)) {
                     said.entry(plain(&words)).or_default().push(own);
                 }
             }
@@ -99,7 +97,7 @@ impl Series {
     ) -> Option<(Vec<String>, String)> {
         houses.into_iter().find_map(|id| {
             let house = self.0.get(id)?;
-            let words = words(&house.repeats, title)?;
+            let (words, _) = words(&house.repeats, title)?;
             let said = house.said.get(&plain(&words))?;
             if said.len() < WITNESSES && plain(&words) != plain(title) {
                 return None;

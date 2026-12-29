@@ -2,6 +2,7 @@
 //! which words to hide if somebody has seen enough of it.
 
 use crate::choice::plain;
+use crate::genre;
 use chrono::{Datelike, NaiveDate, Weekday};
 use std::collections::{BTreeSet, HashMap, HashSet};
 
@@ -9,7 +10,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 const LONGEST: usize = 6;
 
 /// Words that say nothing about what it is.
-const FILLER: [&str; 39] = [
+const FILLER: [&str; 54] = [
     "und",
     "mit",
     "der",
@@ -49,7 +50,112 @@ const FILLER: [&str; 39] = [
     "uhr",
     "neu",
     "tickets",
+    // What stands between two names.
+    "feat",
+    "featuring",
+    "feature",
+    "present",
+    "presents",
+    "presented",
+    "präsentiert",
+    "präsentieren",
+    "support",
+    "supported",
+    "guest",
+    "guests",
+    "gast",
+    "gäste",
+    "plus",
 ];
+
+/// Words that say what kind of evening it is, when it is or how it stands. They may be part of a
+/// name, "Kellerklang Festival", but alone or among themselves they name no series.
+const GENERAL: [&str; 75] = [
+    "konzert",
+    "konzerte",
+    "concert",
+    "concerts",
+    "gig",
+    "tour",
+    "tournee",
+    "show",
+    "shows",
+    "party",
+    "festival",
+    "lesung",
+    "film",
+    "kino",
+    "theater",
+    "comedy",
+    "ausstellung",
+    "workshop",
+    "event",
+    "events",
+    "veranstaltung",
+    "programm",
+    "abend",
+    "nacht",
+    "night",
+    "album",
+    "release",
+    "releaseshow",
+    "releaseparty",
+    "releasekonzert",
+    "record",
+    "special",
+    "set",
+    "premiere",
+    "vernissage",
+    "finissage",
+    "eröffnung",
+    "world",
+    "europe",
+    "european",
+    "germany",
+    "deutschland",
+    "einlass",
+    "doors",
+    "beginn",
+    "eintritt",
+    "frei",
+    "abgesagt",
+    "ausverkauft",
+    "verlegt",
+    "verschoben",
+    "cancelled",
+    "sold",
+    "out",
+    "nachholtermin",
+    "zusatztermin",
+    "zusatzkonzert",
+    "zusatzshow",
+    "ersatztermin",
+    "januar",
+    "februar",
+    "märz",
+    "april",
+    "mai",
+    "juni",
+    "juli",
+    "august",
+    "september",
+    "oktober",
+    "november",
+    "dezember",
+    "winter",
+    "sommer",
+    "herbst",
+    "frühling",
+];
+
+/// Could a series be called that? "Konzert", "Release Party" and "Tour 2027" could not.
+pub fn could_name(words: &str) -> bool {
+    let words = plain(words);
+    let general = |w: &str| {
+        !w.chars().any(char::is_alphabetic) || FILLER.contains(&w) || GENERAL.contains(&w)
+    };
+    genre::kind(&words).is_none() && !words.split(' ').all(general)
+}
 
 /// The titles of one venue.
 #[derive(Debug, Default)]
@@ -58,13 +164,62 @@ pub struct Repeats {
     counts: HashMap<String, usize>,
 }
 
-/// Runs of words, as printed and plain, and how many of them say something.
-fn runs(title: &str) -> Vec<(String, String, usize)> {
+/// Some words of a title that stand next to each other.
+struct Run {
+    /// As printed.
+    shown: String,
+    plain: String,
+    /// How many of its words say something.
+    telling: usize,
+    /// Only a piece of what stands in quotes or brackets.
+    piece: bool,
+}
+
+const QUOTES: &str = "\"„“”«»()[]";
+
+/// Which words stand in quotes or brackets, first and last. One that is only closed began with
+/// the title, one that is only opened ends with it.
+fn quoted(words: &[(&str, String)]) -> Vec<(usize, usize)> {
+    let quote = |c: char| QUOTES.contains(c);
+    let mut out: Vec<(usize, usize)> = Vec::new();
+    let mut open = None;
+    for (i, (w, _)) in words.iter().enumerate() {
+        let from = w.find(char::is_alphanumeric).unwrap_or(0);
+        let last = w.char_indices().rfind(|(_, c)| c.is_alphanumeric());
+        let (to, end) = last.map_or((w.len(), ' '), |(i, c)| (i + c.len_utf8(), c));
+        if open.is_none() && w[..from].contains(quote) {
+            open = Some(i);
+        }
+        // Not the inches of a record: 12"
+        let closes = w[to..].contains(quote) && !(open.is_none() && end.is_numeric());
+        if closes {
+            let begin = open.take().or(out.is_empty().then_some(0));
+            out.extend(begin.map(|b| (b, i)));
+        }
+    }
+    out.extend(open.map(|b| (b, words.len() - 1)));
+    out
+}
+
+/// Without punctuation around it, but with both quotes if one of them is needed.
+fn trimmed(run: &str) -> &str {
+    let short = run.trim_matches(|c: char| !c.is_alphanumeric());
+    let count = |all: &str| short.chars().filter(|c| all.contains(*c)).count();
+    let whole = count("\"„“”«»") % 2 == 0 && count("([") == count(")]");
+    match whole {
+        true => short,
+        false => run.trim_matches(|c: char| !c.is_alphanumeric() && !QUOTES.contains(c)),
+    }
+}
+
+/// Never cuts through quotes or brackets.
+fn runs(title: &str) -> Vec<Run> {
     let words: Vec<(&str, String)> = title
         .split_whitespace()
         .map(|w| (w, plain(w)))
         .filter(|(_, p)| !p.is_empty())
         .collect();
+    let quoted = quoted(&words);
     let telling =
         |p: &str| p.chars().filter(|c| c.is_alphabetic()).count() >= 3 && !FILLER.contains(&p);
     let mut out = Vec::new();
@@ -75,13 +230,25 @@ fn runs(title: &str) -> Vec<(String, String, usize)> {
             if !telling(&run[0].1) || !telling(&run[run.len() - 1].1) {
                 continue;
             }
+            let last = to - 1;
+            let cuts = |&(a, b): &(usize, usize)| {
+                let apart = last < a || b < from;
+                let around = from <= a && b <= last;
+                let within = a <= from && last <= b;
+                !apart && !around && !within
+            };
+            if quoted.iter().any(cuts) {
+                continue;
+            }
             let shown = run.iter().map(|w| w.0).collect::<Vec<_>>().join(" ");
-            let shown = shown
-                .trim_matches(|c: char| !c.is_alphanumeric())
-                .to_owned();
-            let plain = run.iter().map(|w| &*w.1).collect::<Vec<_>>().join(" ");
-            let telling = run.iter().filter(|w| telling(&w.1)).count();
-            out.push((shown, plain, telling));
+            out.push(Run {
+                shown: trimmed(&shown).to_owned(),
+                plain: run.iter().map(|w| &*w.1).collect::<Vec<_>>().join(" "),
+                telling: run.iter().filter(|w| telling(&w.1)).count(),
+                piece: quoted
+                    .iter()
+                    .any(|&(a, b)| a <= from && last <= b && (a, b) != (from, last)),
+            });
         }
     }
     out
@@ -91,7 +258,7 @@ impl Repeats {
     pub fn new<'a>(titles: impl IntoIterator<Item = &'a str>) -> Repeats {
         let mut counts = HashMap::new();
         for t in titles {
-            let own: HashSet<String> = runs(t).into_iter().map(|r| r.1).collect();
+            let own: HashSet<String> = runs(t).into_iter().map(|r| r.plain).collect();
             for run in own {
                 *counts.entry(run).or_default() += 1;
             }
@@ -102,20 +269,34 @@ impl Repeats {
     /// The words that name the series a title belongs to, and in how many titles they stand.
     /// Without a series: the whole title.
     pub fn series(&self, title: &str) -> (String, usize) {
-        let runs = runs(title);
-        let first = runs.first().map(|r| r.1.clone()).unwrap_or_default();
-        let best = |start: bool| {
-            runs.iter()
-                .filter(|r| !start || r.1.starts_with(&first))
-                .filter_map(|r| Some((r, *self.counts.get(&r.1).filter(|n| **n > 1)?)))
-                // Two words both titles share say more than one that a few more have.
-                .max_by_key(|(r, n)| (n * r.2, std::cmp::Reverse(r.1.len())))
-                .map(|(r, n)| (r.0.clone(), n))
-        };
-        // Titles begin with what it is; "im Foyer" at the end is where.
-        best(true)
-            .or_else(|| best(false))
+        self.best(&runs(title))
             .unwrap_or_else(|| (title.trim().to_owned(), 1))
+    }
+
+    /// The same for somebody who wants to follow it: "Konzert" can be hidden, but is no series.
+    pub fn named(&self, title: &str) -> Option<(String, usize)> {
+        let mut runs = runs(title);
+        runs.retain(|r| could_name(&r.plain));
+        self.best(&runs)
+    }
+
+    fn best(&self, runs: &[Run]) -> Option<(String, usize)> {
+        let first = &runs.first()?.plain;
+        let best = |start: bool, pieces: bool| {
+            runs.iter()
+                .filter(|r| pieces || !r.piece)
+                .filter(|r| !start || r.plain.starts_with(first))
+                .filter_map(|r| Some((r, *self.counts.get(&r.plain).filter(|n| **n > 1)?)))
+                // Two words both titles share say more than one that a few more have.
+                .max_by_key(|(r, n)| (n * r.telling, std::cmp::Reverse(r.plain.len())))
+                .map(|(r, n)| (r.shown.clone(), n))
+        };
+        // Titles begin with what it is; "im Foyer" at the end is where. A word out of the middle
+        // of a quoted title is the last resort.
+        best(true, false)
+            .or_else(|| best(false, false))
+            .or_else(|| best(true, true))
+            .or_else(|| best(false, true))
     }
 }
 
@@ -128,8 +309,8 @@ pub fn names(title: &str, words: &str) -> bool {
 /// These words as this title prints them.
 pub fn printed(title: &str, words: &str) -> Option<String> {
     let words = plain(words);
-    let run = runs(title).into_iter().find(|r| r.1 == words);
-    run.map(|r| r.0)
+    let run = runs(title).into_iter().find(|r| r.plain == words);
+    run.map(|r| r.shown)
 }
 
 /// How often something comes.
@@ -218,6 +399,87 @@ mod tests {
         let r = Repeats::new(["Nachts im Museum"]);
         assert_eq!(r.series("Nachts im Museum"), ("Nachts im Museum".into(), 1));
         assert_eq!(r.series(""), (String::new(), 1));
+    }
+
+    #[test]
+    fn words_between_names_are_no_series() {
+        let loch = [
+            "Ada feat. Bo",
+            "Cem feat. Dora",
+            "Loch presents Eli",
+            "Fee (feat. Gil)",
+            "Hana presents Ida",
+            "Support: Jo",
+        ];
+        let r = Repeats::new(loch);
+        for title in loch {
+            assert_eq!(r.named(title), None, "{title}");
+            assert_eq!(r.series(title), (title.into(), 1), "nothing to hide either");
+        }
+    }
+
+    #[test]
+    fn what_kind_of_evening_it_is_names_no_series() {
+        for general in [
+            "Konzert",
+            "live",
+            "Tour",
+            "World Tour 2027",
+            "Release Party",
+            "2027",
+        ] {
+            assert!(!could_name(general), "{general}");
+        }
+        for name in [
+            "Jam Session",
+            "Kellerklang Festival",
+            "Open Stage",
+            "Poetry Slam",
+        ] {
+            assert!(could_name(name), "{name}");
+        }
+        let r = Repeats::new([
+            "Konzert: Kellerklang Ada",
+            "Konzert: Kellerklang Bo",
+            "Konzert: Kellerklang Cem",
+            "Konzert: Dora",
+            "Konzert Eli",
+            "Konzert Fee",
+            "Konzert Gil",
+        ]);
+        assert_eq!(r.series("Konzert: Dora"), ("Konzert".into(), 7));
+        assert_eq!(r.named("Konzert: Dora"), None);
+        let (words, dates) = r.named("Konzert: Kellerklang Ada").unwrap();
+        assert!(words.ends_with("Kellerklang") && dates == 3, "{words}");
+    }
+
+    #[test]
+    fn a_name_is_not_cut_out_of_quotes() {
+        let choir = [
+            "\"Lieder gegen Hass\" Demokratiechor",
+            "\"Stimmen gegen Hass\" Demokratiechor",
+            "Gemeinsam gegen Hass\" Demokratiechor",
+        ];
+        let r = Repeats::new(choir);
+        for title in choir {
+            assert_eq!(r.series(title), ("Demokratiechor".into(), 3), "{title}");
+        }
+        let same = ["\"Hass\" Demokratiechor (Probe)"; 3];
+        let r = Repeats::new(same);
+        assert_eq!(r.series(same[0]).0, same[0], "with all its quotes");
+
+        // Inside of quotes there may be a series, too.
+        let club = [
+            "„Kellerklang Ada“",
+            "„Kellerklang Bo“",
+            "Cem: „Kellerklang“",
+        ];
+        let r = Repeats::new(club);
+        assert_eq!(r.series(club[0]), ("Kellerklang".into(), 3));
+        assert_eq!(r.series(club[2]), ("Kellerklang".into(), 3));
+        // Inches are no quotes.
+        let vinyl = ["Vinyl 12\" Nacht Ada", "Vinyl 12\" Nacht Bo"];
+        assert_eq!(Repeats::new(vinyl).series(vinyl[0]).1, 2);
     }
 
     #[test]
