@@ -1,0 +1,26 @@
+{% extends "layout.html" %}
+{% block main %}
+<div class="area"><h1 class="m">Mitteilungen</h1>
+{% if saved %}<p class="strip" role="status">Gespeichert</p>{% endif %}
+{% if let Some(well) = tried %}<p class="strip" role="status"><span>{% if well %}Die Probe ist unterwegs.{% else %}Die Probe kam nicht überall an. Schalte die Mitteilungen auf dem Gerät aus und wieder ein.{% endif %}</span></p>{% endif %}
+<section class="set"><header><h2>Dieses Gerät</h2><p>Mitteilungen kommen auch, wenn happenings zu ist.</p></header>
+<div data-push="{{ key }}"><p class="p" data-push-is="none">Dieser Browser kann keine Mitteilungen.</p>
+<p class="p" data-push-is="insecure" hidden>{% if let Some(url) = secure %}Hier geht das nicht, aber unter <a href="{{ url }}">der Adresse mit https</a>.{% else %}Das geht nur über eine Adresse mit https.{% endif %}</p>
+<p class="p" data-push-is="ios" hidden>Auf iPhone und iPad geht das nur in der installierten App: Tippe in Safari auf „Teilen“, dann auf „Zum Home-Bildschirm“. Öffne happenings von dort und komm wieder hierher.</p>
+<p class="p" data-push-is="denied" hidden>Dieser Browser blockiert Mitteilungen von happenings. Erlaube sie in den Einstellungen für diese Seite und lade sie neu.</p>
+<div data-push-is="off" hidden><button type="button" class="hp-btn" data-main data-push-on>Mitteilungen einschalten</button></div>
+<div class="gap" data-push-is="on" hidden><p class="p">Eingeschaltet.</p><div><button type="button" class="hp-btn" data-push-off>Hier ausschalten</button></div></div></div></section>
+<section class="set"><header><h2>Worüber</h2><p>Zwischen 9 und 21 Uhr. Nur wenn sich kurz vorher etwas ändert, auch nachts.</p></header>
+<form class="stack-form" method="post" action="/mitteilungen" data-auto>
+<label class="check"><input type="checkbox" name="sales"{% if about.sales %} checked{% endif %}><span>Vorverkauf<small>Bis zu zwei Tage vorher und noch einmal kurz bevor es losgeht</small></span></label>
+<label class="check"><input type="checkbox" name="changes"{% if about.changes %} checked{% endif %}><span>Absagen und neue Termine<small>Bei allem, wo du Ja oder Vielleicht gesagt oder eine Karte hast</small></span></label>
+<label class="check"><input type="checkbox" name="friends"{% if about.friends %} checked{% endif %}><span>Freund*innen gehen hin<small>Nur von Leuten, mit denen du Zusagen teilst</small></span></label>
+<label class="check"><input type="checkbox" name="more"{% if about.more %} checked{% endif %}><span>Letzte Tage und neue Auftritte<small>Eine Ausstellung schließt, oder wem du folgst, tritt in der Nähe auf</small></span></label>
+<div data-save><button class="hp-btn" data-main>Speichern</button></div></form></section>
+{% if !devices.is_empty() %}<section class="set" id="geraete"><header><h2>Geräte</h2><p>Wer sich abmeldet, bekommt dort nichts mehr.</p></header>
+<div><div class="tight">{% for d in devices %}<div class="row" data-device="{{ d.key }}"><div><b>{{ d.name }}</b><small>{{ d.about }}</small></div><form class="inline" method="post" action="/mitteilungen/geraet/entfernen"><input type="hidden" name="id" value="{{ d.id }}"><button class="hp-btn" aria-label="Entfernen: {{ d.name }}">Entfernen</button></form></div>{% endfor %}</div>
+<form method="post" action="/mitteilungen/probe" style="margin-top:12px"><button class="hp-btn" data-wait="Wird geschickt">Probe schicken</button></form></div></section>{% endif %}
+<section class="set" id="wer"><header><h2>Wer davon erfährt</h2></header><div class="gap"><p class="p">Jede Mitteilung geht über den Dienst deines Browsers: Google bei Chrome, Apple bei Safari und auf dem iPhone, Mozilla bei Firefox, Microsoft bei Edge. Vorher verschlüsseln wir sie. Den Schlüssel hat nur dein Gerät, der Dienst kann den Text nicht lesen.</p>
+<p class="p">Er sieht, dass diese Instanz deinem Gerät etwas schickt und wann. Auf dem Sperrbildschirm steht der Text offen, wenn du das am Gerät nicht anders einstellst.</p></div></section>
+</div>
+{% endblock %}

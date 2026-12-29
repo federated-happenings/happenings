@@ -36,6 +36,7 @@ mod preview;
 mod profile;
 mod progress;
 mod publish;
+mod push;
 mod reader;
 mod recipes;
 mod recognise;
@@ -101,6 +102,9 @@ pub struct Inner {
     /// Which events are alike.
     pub similar: similar::Desk,
     pub series: series::Shelf,
+    pub push_signatures: push::Signatures,
+    /// Notifications and mails about the same things take turns.
+    pub telling: tokio::sync::Mutex<()>,
     /// Only one delivery to the index at a time.
     pub publishing: tokio::sync::Mutex<()>,
     /// When the map was asked last.
@@ -152,6 +156,8 @@ impl App {
             uploading: Default::default(),
             similar: Default::default(),
             series: Default::default(),
+            push_signatures: Default::default(),
+            telling: Default::default(),
             publishing: tokio::sync::Mutex::new(()),
             geocoding: Default::default(),
         })))

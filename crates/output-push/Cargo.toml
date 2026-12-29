@@ -1,0 +1,14 @@
+[package]
+name = "happenings-output-push"
+description = "Web Push: encryption and signatures for notifications on phones"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+base64.workspace = true
+ring.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true

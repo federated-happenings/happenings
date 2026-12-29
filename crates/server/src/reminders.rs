@@ -19,8 +19,8 @@ const BEFORE_A_SALE: i64 = 48;
 const NEWS_DAYS: i64 = 7;
 /// So many lines fit into one mail. The others have their turn the next day.
 const MOST: usize = 12;
-/// Nobody wants mail at night.
-const AWAKE: std::ops::Range<u32> = 9..21;
+/// Nobody wants mail or a notification at night.
+pub const AWAKE: std::ops::Range<u32> = 9..21;
 
 /// The last day of an exhibition this person wants to see and has not seen, if it is near.
 pub fn ends(person: &Person, e: &EventRow, tz: Tz, now: DateTime<Utc>) -> Option<NaiveDate> {
@@ -54,7 +54,7 @@ pub struct Reminder {
 }
 
 /// Everything there is to say to them now, whether they know it already or not.
-fn all(world: &World, person: &Person, tz: Tz, now: DateTime<Utc>) -> Vec<Reminder> {
+pub fn all(world: &World, person: &Person, tz: Tz, now: DateTime<Utc>) -> Vec<Reminder> {
     let mut out = Vec::new();
     let mut series = HashSet::new();
     for e in &world.events {
@@ -107,7 +107,7 @@ pub async fn due(app: &App, p: &Profile, now: DateTime<Utc>) -> anyhow::Result<V
     }
     let known = app.store.reminded(p.id).await?;
     // A little less than a day, or it would be later every time.
-    let last = known.iter().map(|k| k.2).max();
+    let last = known.iter().filter(|k| !k.3).map(|k| k.2).max();
     if last.is_some_and(|t| now - t < Duration::hours(20)) {
         return Ok(Vec::new());
     }
