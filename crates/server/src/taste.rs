@@ -23,6 +23,8 @@ pub const GENRES: usize = 4;
 /// Who says what somebody plays or makes.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Teller {
+    /// Somebody here, by hand (ADR 0055).
+    Person,
     MusicBrainz,
     /// Pages about them (ADR 0034).
     Web,
@@ -41,6 +43,7 @@ pub struct Trade {
 /// the people on stage are known for, else as the other dates of its series (docs/architecture.md, genre inheritance).
 #[derive(Default)]
 pub struct Genres {
+    by_hand: HashMap<i64, String>,
     pages: HashMap<i64, String>,
     artists: HashMap<i64, Trade>,
     series: Arc<Series>,
@@ -59,6 +62,10 @@ impl Trade {
     /// Whoever knows them best has the word. What evenings here say comes last, and only what
     /// these name themselves: else people and events would confirm each other in a circle.
     fn of(k: &Known) -> Option<Trade> {
+        if let Some(said) = &k.by_hand {
+            let (genres, from) = (lines(said), Teller::Person);
+            return (!genres.is_empty()).then_some(Trade { genres, from });
+        }
         let shown = |all: Vec<String>, from| {
             let genres = genre::together(&[all], false, GENRES);
             (!genres.is_empty()).then_some(Trade { genres, from })
@@ -127,6 +134,9 @@ fn own(page: Option<&str>, kind: SchemaType, title: &str, text: Option<&str>) ->
 
 /// The genres an evening names itself, without those that only say what kind of evening it is.
 pub fn own_genres(e: &EveningRow) -> Vec<String> {
+    if e.by_hand {
+        return lines(&e.genres);
+    }
     let kind = e.schema_type.0;
     let own = lines(&last_words(e)).into_iter().filter(|g| tells(g));
     own.map(|g| genre::at(&g, kind).to_owned()).collect()
@@ -134,6 +144,9 @@ pub fn own_genres(e: &EveningRow) -> Vec<String> {
 
 /// What to keep of an event that is forgotten.
 pub fn last_words(e: &EveningRow) -> String {
+    if e.by_hand {
+        return e.genres.clone();
+    }
     let text = e.description.as_deref();
     own(Some(&e.genres), e.schema_type.0, &e.title, text).join("\n")
 }
@@ -141,6 +154,7 @@ pub fn last_words(e: &EveningRow) -> String {
 impl Genres {
     pub async fn load(app: &App) -> Result<Genres> {
         Ok(Genres {
+            by_hand: app.store.event_genres().await?,
             pages: app.store.researched_genres().await?,
             artists: Trade::known(app, None).await?,
             series: app.series.now(),
@@ -169,6 +183,9 @@ impl Genres {
         artists: impl IntoIterator<Item = i64>,
         houses: impl IntoIterator<Item = &'a str>,
     ) -> Vec<String> {
+        if let Some(said) = self.by_hand.get(&event) {
+            return lines(said);
+        }
         let page = self.pages.get(&event).map(String::as_str);
         let said = own(page, kind, title, text);
         let others = || {
@@ -212,7 +229,7 @@ async fn listen(
     let heard = |e: EveningRow| {
         let kind = e.schema_type.0;
         let said = own_genres(&e);
-        let own = !said.is_empty();
+        let own = e.by_hand || !said.is_empty();
         let genres = match own {
             true => said,
             false => match inherited(kind, e.artists(), &known).0 {
@@ -237,10 +254,12 @@ async fn listen(
 
 /// Everything we know of, by venue and by organiser.
 pub async fn heard(app: &App, now: DateTime<Utc>) -> Result<HashMap<String, Vec<Heard>>> {
+    let unfit = app.store.unfit_genres().await?;
     let mut all: HashMap<String, Vec<Heard>> = HashMap::new();
     for (e, h) in listen(app, None, now).await? {
         for id in e.houses() {
-            all.entry(id.to_owned()).or_default().push(h.clone());
+            let heard = fitting(h.clone(), unfit.get(id));
+            all.entry(id.to_owned()).or_default().push(heard);
         }
     }
     Ok(all)
@@ -249,7 +268,17 @@ pub async fn heard(app: &App, now: DateTime<Utc>) -> Result<HashMap<String, Vec<
 /// The evenings of a venue and its houses, or of an organiser. See [`genre::usual`].
 pub async fn heard_at(app: &App, venue: &str, now: DateTime<Utc>) -> Result<Vec<Heard>> {
     let all = listen(app, Some(venue), now).await?;
-    Ok(all.into_iter().map(|(_, h)| h).collect())
+    let unfit = app.store.unfit_genres().await?.remove(venue);
+    let all = all.into_iter();
+    Ok(all.map(|(_, h)| fitting(h, unfit.as_ref())).collect())
+}
+
+/// Without the genres somebody said do not fit this venue, nor parts of them.
+fn fitting(mut heard: Heard, unfit: Option<&Vec<String>>) -> Heard {
+    for u in unfit.into_iter().flatten() {
+        heard.genres.retain(|g| !genre::within(g, u));
+    }
+    heard
 }
 
 #[derive(Default)]

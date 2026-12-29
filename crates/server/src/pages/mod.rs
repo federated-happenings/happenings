@@ -11,6 +11,7 @@ mod entry;
 mod events;
 pub mod feeds;
 mod friends;
+mod genres;
 mod houses;
 mod jobs;
 mod join;
@@ -63,6 +64,9 @@ pub fn router(app: App) -> Router {
         )
         .route("/event/{id}/loeschen", post(entry::delete))
         .route("/event/{id}", get(events::show))
+        .route("/event/{id}/genres", post(genres::event))
+        .route("/kuenstler/{id}/genres", post(genres::artist))
+        .route("/ort/{id}/genres", post(genres::venue))
         .route("/event/{id}/antwort", post(events::answer))
         .route("/museen", get(museums::list))
         .route("/event/{id}/gesehen", post(museums::seen))

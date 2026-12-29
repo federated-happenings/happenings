@@ -2317,8 +2317,8 @@ async fn every_event_is_a_job_and_its_page_is_read_once() {
     assert_eq!((at_once, asked), (1, 2));
     let events = app.store.upcoming(Utc::now()).await.unwrap();
     let lotte = open(&app, &format!("/event/{}", events[0].id)).await.body;
-    assert!(lotte.contains("leise Lieder über laute Städte.") && lotte.contains("Indie-Folk"));
-    assert!(!lotte.contains("Schlager"), "not on the page");
+    assert!(lotte.contains("leise Lieder über laute Städte.") && lotte.contains("<li>Indie-Folk</li>"));
+    assert!(!lotte.contains("<li>Schlager"), "not on the page");
     assert!(lotte.contains("Eventseite, Sprachmodell (test-8b)"));
     assert!(
         events[0].description.is_none(),
