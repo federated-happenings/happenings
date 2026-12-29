@@ -26,6 +26,7 @@
     <nav class="reach" aria-label="{{ m.title }}">{% call ui::hint(m.all, m.title) %}{% for t in m.tags %}{% call ui::hint(t, m.title) %}{% endfor %}</nav></details>{% endif %}
   {% endfor %}{% if let Some(href) = clear %}<a class="crumb" href="{{ href }}" data-swap>Filter löschen</a>{% endif %}</div>
 </div>
+{% if !friends.is_empty() %}<section class="theirs" aria-labelledby="freunde"><h2 id="freunde">Da gehen deine Leute hin</h2>{% if more_friends %}<a class="crumb" href="/dabei#freunde">Alle ansehen</a>{% endif %}{% call ui::lines(friends) %}</section>{% endif %}
 {% if nothing %}
   {% if empty_house %}
   <p class="lead">Hier hängt noch nichts. <a href="/orte/neu">Füge einen Ort hinzu</a>, dann wird er gleich gelesen.</p>

@@ -50,6 +50,8 @@ pub struct Filter {
 const ROWS: usize = 60;
 /// Events in the calendar at first. A day is never cut in two.
 const SLIPS: usize = 400;
+/// Where friends go, above the wall. The rest is under "Dabei".
+const FRIENDS_GO: usize = 3;
 
 impl Filter {
     fn has(&self, s: Stock) -> bool {
@@ -446,6 +448,10 @@ struct WallPage {
     hints: Vec<HintMenu>,
     clear: Option<String>,
     stack: Stack,
+    /// Where friends go next. These events are not on the wall as well.
+    friends: Vec<Line>,
+    /// There are more of them, maybe further away.
+    more_friends: bool,
     tickets: Vec<Ticket>,
     lines: Vec<Line>,
     rest: Vec<Line>,
@@ -627,6 +633,20 @@ pub async fn wall(
         });
         calendar
     });
+    // Whoever filters or looks at another city is after something else.
+    let plain = !filter.any() && !filter.list() && !filter.calendar() && city.is_none();
+    let with_friends = |e: &EventRow| !e.cancelled() && !person.company(e.id).is_empty();
+    let mut friends = Vec::new();
+    if plain {
+        friends.extend(fits.iter().copied().filter(|e| with_friends(e)));
+        friends.sort_by_key(|e| e.start_date);
+        friends.truncate(FRIENDS_GO);
+        fits.retain(|e| friends.iter().all(|f| f.id != e.id));
+    }
+    let theirs = world.events.iter().filter(|e| with_friends(e));
+    let theirs = theirs.filter(|e| person.answer(e.id) == Answer::Open);
+    let more_friends = !friends.is_empty() && theirs.count() > friends.len();
+    let friends = show.with_friends(friends);
     let (tickets, mut rest) = if filter.list() || filter.calendar() {
         (Vec::new(), Vec::new())
     } else {
@@ -799,10 +819,9 @@ pub async fn wall(
         (Vec::new(), shown)
     };
 
-    // Whoever filters or looks at another city is after something else.
-    let summaries = match filter.any() || filter.list() || filter.calendar() || city.is_some() {
-        true => Vec::new(),
-        false => plugins::about_person(&app, person.profile.id, 3).await?,
+    let summaries = match plain {
+        true => plugins::about_person(&app, person.profile.id, 3).await?,
+        false => Vec::new(),
     };
     let page = WallPage {
         summaries,
@@ -869,7 +888,7 @@ pub async fn wall(
         nothing: if filter.calendar() {
             none_fits
         } else {
-            tickets.is_empty() && lines.is_empty()
+            tickets.is_empty() && lines.is_empty() && friends.is_empty()
         },
         list_href: filter.with(|f| f.ansicht = "liste".into()),
         // The stack shows the days of a trip, "today" says nothing there.
@@ -885,6 +904,8 @@ pub async fn wall(
             .href()
         }),
         stack: Stack { piles },
+        friends,
+        more_friends,
         tickets,
         lines,
         rest,
