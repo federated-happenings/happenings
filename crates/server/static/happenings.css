@@ -223,8 +223,10 @@ span.hp-mark{background:currentColor;-webkit-mask:var(--mark) 0 0/contain no-rep
 @container (min-width:900px){.hp-wall{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @container (min-width:1560px){.hp-wall{grid-template-columns:repeat(5,minmax(0,1fr))}}
 /* The same day by day. On a phone each day is a row to swipe: its heading stays while the sheets
-   pass below it. The row reaches to both edges of the page and has room for shadow and label. */
-.hp-reel{--head:46px;display:flex;gap:var(--fold);overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x proximity;scroll-padding-left:var(--edge);scrollbar-width:none;margin:0 calc(-1*var(--edge));padding:var(--head) var(--edge) 22px}
+   pass below it. The row reaches to both edges of the page and has room for shadow and label.
+   Only sideways: a pane of glass makes it a pixel too tall, and a row that can scroll down by a
+   pixel holds the finger that wants to scroll the page. */
+.hp-reel{--head:46px;display:flex;gap:var(--fold);overflow:auto hidden;overscroll-behavior-x:contain;scroll-snap-type:x proximity;scroll-padding-left:var(--edge);scrollbar-width:none;margin:0 calc(-1*var(--edge));padding:var(--head) var(--edge) 22px}
 .hp-cell{display:contents}
 .hp-cell>.hp-ticket{flex:none;width:min(250px,66vw);scroll-snap-align:start}
 .hp-cell>h2{position:sticky;left:0;z-index:1;flex:none;width:0;height:0;margin:calc(-1*var(--head) + 4px) calc(-1*var(--fold)) 0 0;font-size:32px;line-height:.85;white-space:nowrap;font-feature-settings:"tnum"}
@@ -358,7 +360,7 @@ span.hp-mark{background:currentColor;-webkit-mask:var(--mark) 0 0/contain no-rep
 .hp-btn{display:inline-flex;align-items:center;justify-content:center;min-height:var(--hit);padding:0 16px;background:var(--paper);color:var(--ink);font-weight:700;font-size:var(--body);text-decoration:none}
 .hp-btn[data-main],.hp-tog[aria-pressed=true]{background:var(--ink);color:var(--on-ink)}
 .hp-btn:hover{text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:2px}
-.hp-togs{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none}
+.hp-togs{display:flex;gap:2px;overflow:auto hidden;scrollbar-width:none}
 .hp-tog{position:relative;flex:none;display:inline-flex;gap:6px;align-items:center;min-height:var(--hit);padding:0 12px;background:var(--paper);font-weight:600;font-size:var(--body)}
 .hp-field{display:grid;gap:4px;font-size:var(--small);font-weight:600}
 .hp-field input{font:400 16px/24px var(--font-text);color:var(--ink);background:var(--paper);border:0;border-radius:0;padding:6px 12px;min-height:max(40px,var(--hit));width:100%}
