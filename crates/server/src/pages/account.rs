@@ -14,7 +14,7 @@ use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::{Form, Json};
 use base64::prelude::{Engine, BASE64_URL_SAFE_NO_PAD as B64};
-use happenings_core::choice::plain;
+use happenings_core::repeats::key;
 use happenings_core::Answer;
 use happenings_store::{City, Settings, Taken, Venue};
 use serde::{Deserialize, Serialize};
@@ -532,7 +532,7 @@ pub async fn import(
     for s in l.series.iter().take(500) {
         let venue = s.venue.as_ref().and_then(|t| same_venue(&known, t));
         let words = s.words.trim();
-        if let (Some(v), 3..=120) = (venue, plain(words).chars().count()) {
+        if let (Some(v), 3..=120) = (venue, key(words).chars().count()) {
             app.store.follow_series(me.id, &v.id, words, true).await?;
         }
     }

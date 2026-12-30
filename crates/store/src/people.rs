@@ -3,7 +3,7 @@
 use crate::{DbType, EventRow, Result, Store};
 use chrono::{DateTime, NaiveDate, Utc};
 use happenings_core::choice::plain;
-use happenings_core::repeats::names;
+use happenings_core::repeats::{key, names};
 use happenings_core::scoring::Weights;
 use happenings_core::Answer;
 use serde::{Deserialize, Serialize};
@@ -401,27 +401,32 @@ impl Store {
     ) -> Result<()> {
         if !on {
             sqlx::query(
-                "DELETE FROM follow_series WHERE profile_id = ? AND venue_id = ? AND plain = ?",
+                "DELETE FROM follow_series WHERE profile_id = ? AND venue_id = ? AND plain IN (?, ?)",
             )
             .bind(profile)
             .bind(venue)
+            .bind(key(words))
+            // As it was kept before "und" and "&" were the same.
             .bind(plain(words))
             .execute(&self.db)
             .await?;
             return Ok(());
         }
         sqlx::query(
-            "INSERT INTO follow_series (profile_id, venue_id, words, plain) VALUES (?, ?, ?, ?)
+            "INSERT INTO follow_series (profile_id, venue_id, words, plain)
+             SELECT ?1, ?2, ?3, ?4 WHERE NOT EXISTS (SELECT 1 FROM follow_series
+                WHERE profile_id = ?1 AND venue_id = ?2 AND plain IN (?4, ?5))
              ON CONFLICT DO NOTHING",
         )
         .bind(profile)
         .bind(venue)
         .bind(words)
+        .bind(key(words))
         .bind(plain(words))
         .execute(&self.db)
         .await?;
         for m in self.mutes(profile).await? {
-            if m.venue_id.as_deref() == Some(venue) && plain(&m.words) == plain(words) {
+            if m.venue_id.as_deref() == Some(venue) && key(&m.words) == key(words) {
                 self.unmute(profile, m.id).await?;
             }
         }

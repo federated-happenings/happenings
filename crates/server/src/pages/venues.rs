@@ -23,11 +23,10 @@ use axum::http::{header, HeaderMap};
 use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::Form;
 use chrono::Utc;
-use happenings_core::choice::plain;
 use happenings_core::genre;
 use happenings_core::geo::{distance_km, Point};
 use happenings_core::look::{self, Face};
-use happenings_core::repeats;
+use happenings_core::repeats::{self, key};
 use happenings_store::{Channel, City, EventRow, Role, Rules, Venue, HAND, PEER, TOUR};
 use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
@@ -630,7 +629,7 @@ pub async fn show(
     });
     let mut often: Vec<(String, usize, bool)> = followed.collect();
     for (words, n) in mutes::often(&events, &person) {
-        if !often.iter().any(|o| plain(&o.0) == plain(&words)) {
+        if !often.iter().any(|o| key(&o.0) == key(&words)) {
             often.push((words, n, false));
         }
     }

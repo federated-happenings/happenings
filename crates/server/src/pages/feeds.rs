@@ -7,8 +7,7 @@ use axum::extract::{Path, State};
 use axum::http::header;
 use axum::response::{IntoResponse, Response};
 use chrono::{Duration, Utc};
-use happenings_core::choice::plain;
-use happenings_core::repeats::names;
+use happenings_core::repeats::{self, names};
 use happenings_core::{Answer, SchemaType};
 use happenings_output_ical::{calendar, Item};
 use happenings_store::{EventRow, Profile};
@@ -173,7 +172,7 @@ pub async fn series(
     Path((key, venue, file)): Path<(String, String, String)>,
 ) -> Result<Response> {
     let p = person(&app, &key).await?;
-    let words = plain(stem(&file)?);
+    let words = repeats::key(stem(&file)?);
     let name = super::series::name(&app, p.id, &venue, &words).await?;
     feed(&app, &p, &name, Vec::new(), |e| {
         (e.belongs_to(&venue) && names(&e.title, &words)).then_some(false)
