@@ -106,6 +106,59 @@ async fn words_between_names_do_not_hang_out_a_sign() {
 }
 
 #[tokio::test]
+async fn a_part_of_a_longer_name_needs_dates_of_its_own() {
+    let app = app(|_| {}).await;
+    let (me, channel) = hall(&app).await;
+    let choir = "\"Singen statt Zanken & Schweigen\" - Kellerchor für alle";
+    for (day, title) in (8..).zip([
+        choir,
+        choir,
+        choir,
+        "Singen statt Zanken und Schweigen - Kellerchor für alle",
+        "Kellerchor im Park",
+        "Lange Klubnacht",
+        "Lange Klubnacht",
+        "Lange Klubnacht",
+        "Klubnacht",
+        "Klubnacht",
+        "Klubnacht",
+    ]) {
+        let c = EventCandidate {
+            source_uid: Some(format!("{title} {day}")),
+            ..EventCandidate::new(title, Utc::now() + Duration::days(day))
+        };
+        app.store.observe(channel, "halle", &c).await.unwrap();
+    }
+    crate::series::round(&app).await.unwrap();
+    let list = open(&app, "/reihen").await.body;
+    let hangs = |words: &str| list.contains(&format!("/ort/halle/reihe/{words}\""));
+    let name = "singen-statt-zanken-schweigen-kellerchor";
+    assert!(hangs(name) && !hangs("kellerchor"), "{list}");
+    assert!(hangs("lange-klubnacht") && hangs("klubnacht"), "{list}");
+    assert!(!list.contains("zanken-und"), "one series, not two");
+    let new = format!("/ort/halle/reihe/{name}");
+    let page = open(&app, &new).await;
+    assert!(
+        page.body.contains("Schweigen&#34; - Kellerchor</h1>"),
+        "{}",
+        page.body
+    );
+    assert!(page.body.contains("Zanken &#38; Schweigen"));
+    assert!(
+        page.body.contains("Singen statt Zanken und Schweigen"),
+        "all four dates"
+    );
+    // An address from before, with the "und", leads there, too. Followed once, not twice.
+    let old = "/ort/halle/reihe/singen-statt-zanken-und-schweigen-kellerchor";
+    for path in [old, &new] {
+        post(&app, &format!("{path}/folgen"), "on=1").await;
+        assert_eq!(app.store.follows(me).await.unwrap().series.len(), 1);
+    }
+    post(&app, &format!("{old}/folgen"), "on=0").await;
+    assert!(app.store.follows(me).await.unwrap().series.is_empty());
+}
+
+#[tokio::test]
 async fn following_and_hiding_exclude_each_other() {
     let app = app(|_| {}).await;
     let (me, _) = hall(&app).await;

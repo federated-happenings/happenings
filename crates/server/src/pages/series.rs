@@ -15,10 +15,9 @@ use axum::http::HeaderMap;
 use axum::response::{Html, Redirect};
 use axum::Form;
 use chrono::Utc;
-use happenings_core::choice::plain;
 use happenings_core::genre::{self, Heard};
 use happenings_core::look::{self, Face};
-use happenings_core::repeats::{self, names};
+use happenings_core::repeats::{self, key, names};
 use happenings_store::{EveningRow, EventRow, Role};
 use std::collections::{HashMap, HashSet};
 use url::form_urlencoded::byte_serialize;
@@ -32,7 +31,7 @@ const PEOPLE: usize = 16;
 
 /// The address of a series, without `/ort/`: the venue and its words.
 pub fn path(venue: &str, words: &str) -> String {
-    let words = plain(words).replace(' ', "-");
+    let words = key(words).replace(' ', "-");
     let words: String = byte_serialize(words.as_bytes()).collect();
     format!("{venue}/reihe/{words}")
 }
@@ -86,7 +85,7 @@ impl Strand {
         let known = counted.named(taste::houses(e), &e.title);
         let (house, words, dates) = match (show.person.series(e), known) {
             (Some(s), known) => {
-                let same = known.filter(|k| plain(&k.1) == plain(&s.words));
+                let same = known.filter(|k| key(&k.1) == key(&s.words));
                 let dates = same.map(|k| k.2).unwrap_or_default();
                 (s.venue_id.as_str(), s.words.clone(), dates)
             }
@@ -98,7 +97,7 @@ impl Strand {
             path: path(house, &words),
             follows: mine
                 .iter()
-                .any(|s| s.venue_id == house && plain(&s.words) == plain(&words)),
+                .any(|s| s.venue_id == house && key(&s.words) == key(&words)),
             words,
             venue: venue.name.clone(),
             dates,
@@ -251,7 +250,7 @@ pub async fn name(app: &App, me: i64, venue: &str, words: &str) -> Result<String
         .ok_or(AppError::NotFound)?;
     let follows = app.store.follows(me).await?.series;
     let mut mine = follows.into_iter().filter(|s| s.venue_id == venue);
-    if let Some(s) = mine.find(|s| plain(&s.words) == words) {
+    if let Some(s) = mine.find(|s| key(&s.words) == words) {
         return Ok(s.words);
     }
     let coming = app.store.upcoming_for(Utc::now(), Some(me)).await?;
@@ -259,7 +258,7 @@ pub async fn name(app: &App, me: i64, venue: &str, words: &str) -> Result<String
     let known = app.store.evenings(Some(venue)).await?.into_iter();
     let mut titles = coming.map(|e| e.title).chain(known.map(|e| e.title));
     let name = titles.find_map(|t| repeats::printed(&t, words));
-    name.filter(|n| plain(n).chars().count() >= 3)
+    name.filter(|n| key(n).chars().count() >= 3)
         .ok_or(AppError::NotFound)
 }
 
@@ -268,7 +267,7 @@ pub async fn show(
     Me(me): Me,
     Path((id, words)): Path<(String, String)>,
 ) -> Result<Html<String>> {
-    let words = plain(&words);
+    let words = key(&words);
     let name = name(&app, me.id, &id, &words).await?;
     let path = path(&id, &words);
     let feed = feeds::address(&app, &me, &format!("ort/{path}"));
@@ -341,7 +340,7 @@ pub async fn show(
             .follows
             .series
             .iter()
-            .any(|s| s.venue_id == id && plain(&s.words) == words),
+            .any(|s| s.venue_id == id && key(&s.words) == words),
         follows_venue: person.follows.venues.contains(&id),
         past: past
             .into_iter()
@@ -371,7 +370,7 @@ pub async fn follow(
     headers: HeaderMap,
     Form(f): Form<FollowForm>,
 ) -> Result<Redirect> {
-    let name = name(&app, me.id, &id, &plain(&words)).await?;
+    let name = name(&app, me.id, &id, &key(&words)).await?;
     app.store
         .follow_series(me.id, &id, &name, f.on == 1)
         .await?;
