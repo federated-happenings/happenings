@@ -572,6 +572,9 @@ pub async fn import(
             if a.bought {
                 app.store.set_purchase(me.id, *id, true).await?;
             }
+            if a.liked.is_some() {
+                app.store.set_seen(me.id, *id, Some(a.liked)).await?;
+            }
             answers += 1;
         }
     }

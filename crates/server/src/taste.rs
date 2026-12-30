@@ -310,6 +310,7 @@ impl Taste {
                 let like = Like {
                     title: a.title.clone(),
                     answer,
+                    liked: a.liked,
                     days_ago: age(now, a.answered_at),
                     much: 1.0,
                 };
@@ -325,6 +326,7 @@ impl Taste {
             Some(Given {
                 event: a.event_id,
                 answer: a.answer.parse().ok()?,
+                liked: a.liked,
                 days_ago: age(now, a.answered_at),
                 to: Traits {
                     kind,
@@ -365,7 +367,8 @@ impl Taste {
             let there = self.said.get(&other).map(Vec::as_slice).unwrap_or_default();
             let others = there.iter().filter(|(event, l)| {
                 // No to one evening of a series mostly means that evening.
-                *event != e.id && !(l.answer == Answer::No && l.title == e.title)
+                *event != e.id
+                    && !(l.answer == Answer::No && l.liked.is_none() && l.title == e.title)
             });
             others.map(move |(_, l)| Like { much, ..l.clone() })
         });

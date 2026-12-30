@@ -62,5 +62,6 @@
 | [0061](0061-how-many-go.md) | How many go: a number for everybody, names only for friends | accepted |
 | [0062](0062-names-only-both-ways.md) | Names only between two who both share | accepted, changes 0050 and 0051 |
 | [0063](0063-links-that-do-not-fit.md) | Links that do not fit are held before they do harm | accepted |
+| [0064](0064-how-was-it.md) | How was it: one tap after an evening | accepted, extends 0009 |
 
 New ADR: copy the shape of an existing one, take the next number, open a pull request.

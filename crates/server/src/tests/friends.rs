@@ -95,6 +95,73 @@ async fn a_friend_sees_a_yes_only_after_a_yes() {
 }
 
 #[tokio::test]
+async fn the_wall_begins_with_where_friends_go() {
+    let app = app(|c| c.admin_token = Some("geheim".into())).await;
+    let (mut anna, mut ben, a, b) = two(&app).await;
+    concert(&app).await;
+    let titles = ["Amsel", "Drossel", "Fink", "Star", "Meise"];
+    let c = app.store.channels().await.unwrap()[0].id;
+    for (i, title) in titles.iter().enumerate() {
+        let e = EventCandidate::new(*title, Utc::now() + Duration::days(4 + i as i64));
+        app.store.observe(c, "hof", &e).await.unwrap();
+    }
+    let all = app.store.upcoming(Utc::now()).await.unwrap();
+    let id = |title: &str| all.iter().find(|e| e.title == title).unwrap().id;
+    let head = "Da gehen deine Leute hin";
+    for title in ["Star", "Amsel"] {
+        let yes = format!("/event/{}/antwort", id(title));
+        anna.post(&yes, "answer=yes").await;
+    }
+    assert!(!ben.open("/").await.body.contains(head));
+    app.store.befriend(b, a).await.unwrap();
+    assert!(!ben.open("/").await.body.contains(head), "only both ways");
+    app.store.befriend(a, b).await.unwrap();
+
+    let page = ben.open("/").await.body;
+    let (theirs, wall) = page
+        .split_once(head)
+        .unwrap()
+        .1
+        .split_once("</section>")
+        .unwrap();
+    let at = |title| theirs.find(title).unwrap();
+    assert!(at("Amsel") < at("Star") && theirs.contains("Anna geht hin"));
+    assert!(!theirs.contains("Fink") && wall.contains("Fink"));
+    assert!(!wall.contains("Amsel"), "each event has one place");
+    assert!(!theirs.contains("Alle ansehen"));
+    // Whoever looks for something finds it where it always was.
+    for path in ["/?wann=naechstes", "/?ansicht=liste", "/?ansicht=kalender"] {
+        assert!(!ben.open(path).await.body.contains(head), "{path}");
+    }
+
+    // Three are enough, and what Ben has answered is no news.
+    for title in ["Drossel", "Meise"] {
+        let yes = format!("/event/{}/antwort", id(title));
+        anna.post(&yes, "answer=yes").await;
+    }
+    let page = ben.open("/").await.body;
+    let (theirs, wall) = page
+        .split_once(head)
+        .unwrap()
+        .1
+        .split_once("</section>")
+        .unwrap();
+    assert!(theirs.contains("Alle ansehen") && !theirs.contains("Meise"));
+    assert!(wall.contains("Meise"));
+    ben.post(&format!("/event/{}/antwort", id("Amsel")), "answer=no")
+        .await;
+    let page = ben.open("/").await.body;
+    let theirs = page
+        .split_once(head)
+        .unwrap()
+        .1
+        .split_once("</section>")
+        .unwrap()
+        .0;
+    assert!(!theirs.contains("Amsel") && theirs.contains("Meise"));
+}
+
+#[tokio::test]
 async fn nobody_is_found_who_does_not_want_to() {
     let app = app(|c| c.admin_token = Some("geheim".into())).await;
     let (mut anna, mut ben, a, b) = two(&app).await;

@@ -149,6 +149,8 @@ fn dot(a: &[f32], b: &[f32]) -> f32 {
 pub struct Like {
     pub title: String,
     pub answer: Answer,
+    /// How it was, if they went and said so.
+    pub liked: Option<bool>,
     pub days_ago: f64,
     /// From [`alike`], 1 for the same text.
     pub much: f64,
@@ -160,6 +162,7 @@ pub struct Echo {
     /// The one that says it best, for people to read.
     pub title: String,
     pub answer: Answer,
+    pub liked: Option<bool>,
     /// From -1, always no, to 1, always yes.
     pub lean: f64,
 }
@@ -168,10 +171,10 @@ pub fn echo(likes: impl IntoIterator<Item = Like>) -> Option<Echo> {
     let (mut sum, mut all) = (0.0, 0.0);
     let mut said = Vec::new();
     for l in likes {
-        let Some(value) = value(l.answer) else {
+        let Some((value, times)) = value(l.answer, l.liked) else {
             continue;
         };
-        let weight = l.much * fades(l.days_ago);
+        let weight = l.much * times * fades(l.days_ago);
         sum += value * weight;
         all += weight;
         said.push((value * weight, l));
@@ -186,6 +189,7 @@ pub fn echo(likes: impl IntoIterator<Item = Like>) -> Option<Echo> {
     Some(Echo {
         title: best.1.title,
         answer: best.1.answer,
+        liked: best.1.liked,
         lean,
     })
 }
@@ -210,6 +214,7 @@ mod tests {
         Like {
             title: title.into(),
             answer,
+            liked: None,
             days_ago: 0.0,
             much,
         }

@@ -94,17 +94,22 @@ fn of_genre(name: &str) -> (String, About) {
 pub struct Given {
     pub event: i64,
     pub answer: Answer,
+    /// How it was, if they went and said so.
+    pub liked: Option<bool>,
     pub days_ago: f64,
     pub to: Traits,
 }
 
-/// Yes and no are strong, maybe is weak, silence says nothing (ADR 0009).
-pub(crate) fn value(answer: Answer) -> Option<f64> {
-    match answer {
-        Answer::Yes => Some(1.0),
-        Answer::No => Some(-1.0),
-        Answer::Maybe => Some(0.3),
-        Answer::Open => None,
+/// From -1 to 1, and how much that counts. Yes and no are strong, maybe is weak, silence says
+/// nothing (ADR 0009). An evening they liked is worth two they only looked forward to, and one
+/// they did not like is no yes any more (ADR 0064).
+pub(crate) fn value(answer: Answer, liked: Option<bool>) -> Option<(f64, f64)> {
+    match (answer, liked) {
+        (Answer::Open, _) => None,
+        (_, Some(true)) => Some((1.0, 2.0)),
+        (_, Some(false)) | (Answer::No, None) => Some((-1.0, 1.0)),
+        (Answer::Yes, None) => Some((1.0, 1.0)),
+        (Answer::Maybe, None) => Some((0.3, 1.0)),
     }
 }
 
@@ -119,6 +124,10 @@ pub struct Opinion {
     pub about: About,
     pub yes: usize,
     pub no: usize,
+    /// They were there and liked it. These are not in `yes`.
+    pub good: usize,
+    /// They were there and did not.
+    pub bad: usize,
     /// Together with every maybe.
     pub of: usize,
     sum: f64,
@@ -129,6 +138,17 @@ impl Opinion {
     /// From -1, always no, to 1, always yes. Few answers stay close to 0.
     pub fn lean(&self) -> f64 {
         self.sum / (self.weight + DOUBT)
+    }
+
+    /// Where an answer is counted. `None`: a maybe.
+    fn counter(&mut self, g: &Given) -> Option<&mut usize> {
+        match (g.liked, g.answer) {
+            (Some(true), _) => Some(&mut self.good),
+            (Some(false), _) => Some(&mut self.bad),
+            (None, Answer::Yes) => Some(&mut self.yes),
+            (None, Answer::No) => Some(&mut self.no),
+            _ => None,
+        }
     }
 
     /// Is there anything to say?
@@ -152,6 +172,8 @@ impl Learned {
                     about,
                     yes: 0,
                     no: 0,
+                    good: 0,
+                    bad: 0,
                     of: 0,
                     sum: 0.0,
                     weight: 0.0,
@@ -204,24 +226,30 @@ fn weight(g: &Given, part: f64) -> f64 {
 }
 
 fn count(o: &mut Opinion, g: &Given, part: f64) {
-    let Some(value) = value(g.answer) else { return };
-    let weight = weight(g, part);
+    let Some((value, much)) = value(g.answer, g.liked) else {
+        return;
+    };
+    let weight = weight(g, part) * much;
     o.sum += value * weight;
     o.weight += weight;
     o.of += 1;
-    o.yes += usize::from(g.answer == Answer::Yes);
-    o.no += usize::from(g.answer == Answer::No);
+    if let Some(n) = o.counter(g) {
+        *n += 1;
+    }
 }
 
 /// Takes back what [`count`] did.
 fn discount(o: &mut Opinion, g: &Given, part: f64) {
-    let Some(value) = value(g.answer) else { return };
-    let weight = weight(g, part);
+    let Some((value, much)) = value(g.answer, g.liked) else {
+        return;
+    };
+    let weight = weight(g, part) * much;
     o.sum -= value * weight;
     o.weight -= weight;
     o.of -= 1;
-    o.yes -= usize::from(g.answer == Answer::Yes);
-    o.no -= usize::from(g.answer == Answer::No);
+    if let Some(n) = o.counter(g) {
+        *n -= 1;
+    }
 }
 
 #[cfg(test)]
@@ -241,6 +269,7 @@ mod tests {
         Given {
             event,
             answer,
+            liked: None,
             days_ago,
             to,
         }
@@ -336,6 +365,26 @@ mod tests {
         assert!(twice(Answer::Maybe, 0.0) < twice(Answer::Yes, 0.0) / 2.0);
         assert!(twice(Answer::Yes, 700.0) < twice(Answer::Yes, 0.0) / 1.5);
         assert!(twice(Answer::No, 0.0) == -twice(Answer::Yes, 0.0));
+    }
+
+    #[test]
+    fn how_it_was_says_more_than_going_there() {
+        let twice = |liked| {
+            let all = [1, 2].map(|i| Given {
+                liked,
+                ..given(i, Answer::Yes, 0.0, night(&["Jazz"], &[]))
+            });
+            Learned::from(all)
+        };
+        let jazz = night(&["Jazz"], &[]);
+        let of = |l: &Learned| lean(l, &jazz, "genre:jazz");
+        assert!(of(&twice(Some(true))) > of(&twice(None)));
+        assert_eq!(of(&twice(Some(false))), -of(&twice(None)));
+        let l = twice(Some(true));
+        let o = l.all()[0].1;
+        assert_eq!((o.yes, o.good, o.bad, o.of), (0, 2, 0, 2));
+        // What is left without one of them is one evening, which is no habit.
+        assert!(l.about(1, &jazz).is_empty());
     }
 
     #[test]

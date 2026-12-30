@@ -145,6 +145,8 @@ struct EventPage {
     sales: Vec<(String, Option<String>, bool)>,
     /// It is over. Was this person there?
     been: Option<bool>,
+    /// How it was, if they said so.
+    liked: Option<bool>,
     /// Whom they saw there, if it is over.
     saw: Vec<(i64, String, bool)>,
     /// For exhibitions: seen, and liked.
@@ -544,6 +546,7 @@ pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
             })
             .collect(),
         been,
+        liked: person.seen.get(&event.id).copied().flatten(),
         bought: person.ticket(&event),
         seen: (exhibition && event.start_date <= now).then(|| Seen::of(&person, event.id)),
         hidden: person.muted(&event).and_then(|m| {

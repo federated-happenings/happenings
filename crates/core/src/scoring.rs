@@ -216,6 +216,7 @@ mod tests {
         let given = (0..times).map(|event| Given {
             event,
             answer,
+            liked: None,
             days_ago: 0.0,
             to: to.clone(),
         });

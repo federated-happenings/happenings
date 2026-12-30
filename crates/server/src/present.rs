@@ -29,6 +29,8 @@ pub const CITY_RADIUS_KM: f64 = 15.0;
 
 /// So long an event counts as new.
 const FRESH_DAYS: i64 = 3;
+/// So long the wall asks how an evening was. Under "Dabei" they can say it later, too.
+const ASK_DAYS: i64 = 7;
 /// Sheets of one venue on the wall, as long as others have something too.
 const PER_VENUE: usize = 2;
 
@@ -147,7 +149,7 @@ pub struct Person {
     pub mutes: Vec<Mute>,
     /// Events they have a ticket for.
     pub tickets: HashSet<i64>,
-    /// Exhibitions they have seen, and whether they liked them.
+    /// Where they were, exhibitions and evenings, and whether they liked it.
     pub seen: HashMap<i64, Option<bool>>,
     liked_places: HashMap<String, i64>,
     /// Whom they saw at which event: (event, artist).
@@ -293,6 +295,23 @@ impl Person {
         all
     }
 
+    /// Saw them on stage, and not only on evenings that were no good.
+    fn liked_to_see(&self, artist: i64) -> bool {
+        let mut at = self.saw.iter().filter(|s| s.1 == artist);
+        at.any(|s| self.seen.get(&s.0) != Some(&Some(false)))
+    }
+
+    /// Where they were lately and have not said how it was, the last one first. Exhibitions are
+    /// asked about under "Museen".
+    pub fn how_was_it<'e>(&self, been: &'e [EventRow], now: DateTime<Utc>) -> Option<&'e EventRow> {
+        let asks = |e: &&EventRow| {
+            e.kind() != SchemaType::ExhibitionEvent
+                && e.ends() > now - Duration::days(ASK_DAYS)
+                && !self.seen.contains_key(&e.id)
+        };
+        been.iter().find(asks)
+    }
+
     /// `None` if either side has no coordinates.
     pub fn km(&self, venue: Option<&Venue>) -> Option<f64> {
         let s = &self.profile.settings;
@@ -327,8 +346,7 @@ impl Person {
 
     pub fn reasons(&self, e: &EventRow, venue: Option<&Venue>) -> Vec<Reason> {
         // Hearts and evenings that were already say it, and louder.
-        let said =
-            |id: i64| self.follows.artists.contains(&id) || self.saw.iter().any(|s| s.1 == id);
+        let said = |id: i64| self.follows.artists.contains(&id) || self.liked_to_see(id);
         let mut traits = self.taste.traits(e, venue.map(|v| v.name.as_str()));
         traits.artists.retain(|a| !said(a.0));
         let signals = Signals {
@@ -350,7 +368,7 @@ impl Person {
                 .artists
                 .iter()
                 .filter(|a| !self.follows.artists.contains(&a.id))
-                .filter(|a| self.saw.iter().any(|s| s.1 == a.id))
+                .filter(|a| self.liked_to_see(a.id))
                 .map(|a| (a.id, a.name.clone()))
                 .collect(),
             artists_heard: e

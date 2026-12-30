@@ -472,7 +472,8 @@ impl Store {
     pub async fn seen_events(&self, profile: i64) -> Result<Vec<EventRow>> {
         let sql = format!(
             "{EVENT} JOIN (SELECT event_id, seen_at FROM seen WHERE profile_id = ?) s
-                ON s.event_id = event.id ORDER BY s.seen_at DESC"
+                ON s.event_id = event.id
+             WHERE schema_type = 'ExhibitionEvent' ORDER BY s.seen_at DESC"
         );
         let rows = sqlx::query_as(&sql)
             .bind(profile)

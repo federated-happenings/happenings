@@ -56,7 +56,7 @@
 <label class="hp-field">Höchstens Vorschläge pro Woche<input type="number" name="weekly_cap" min="0" max="50" value="{{ s.weekly_cap }}"></label>
 </div></section>{% endif %}
 <section class="set"><header><h2>Erinnern</h2><p>Bevor du etwas verpasst: an der Wand{% if mail %}, in deinem Kalender-Abo und mit höchstens einer Mail am Tag{% else %} und in deinem Kalender-Abo{% endif %}.</p></header>
-<div class="stack-form"><label class="check"><input type="checkbox" name="remind"{% if s.remind %} checked{% endif %}><span>An Termine erinnern<small>Eine Ausstellung schließt oder der Vorverkauf beginnt{% if mail %}. Per Mail auch neue Termine von Leuten und Reihen, denen du folgst{% endif %}</small></span></label>
+<div class="stack-form"><label class="check"><input type="checkbox" name="remind"{% if s.remind %} checked{% endif %}><span>An Termine erinnern<small>Eine Ausstellung schließt, der Vorverkauf beginnt oder du warst irgendwo, und wir fragen, wie es war{% if mail %}. Per Mail auch neue Termine von Leuten und Reihen, denen du folgst{% endif %}</small></span></label>
 <p class="hint">Aufs Handy kommen sie als <a href="/mitteilungen">Mitteilungen</a>.</p>
 <div data-save><button class="hp-btn" data-main>Speichern</button></div></div></section></form>
 <section class="set"><header><h2>Abonnieren</h2><p>Trag diese Adresse in deinem Kalender ein. Dort steht dann alles, wo du dabei bist.</p></header>{% call ui::copy("Dein Kalender-Feed", feed) %}</section>

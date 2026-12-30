@@ -255,6 +255,8 @@ pub struct Answered {
     pub event_id: i64,
     pub answer: String,
     pub answered_at: DateTime<Utc>,
+    /// How it was, if they said so.
+    pub liked: Option<bool>,
     pub title: String,
     #[sqlx(try_from = "String")]
     pub schema_type: DbType,
@@ -616,7 +618,7 @@ impl Store {
         Ok(())
     }
 
-    /// Exhibitions this person has seen, and whether they liked them.
+    /// Where this person was, and whether they liked it: exhibitions and evenings (ADR 0064).
     pub async fn seen(&self, profile: i64) -> Result<HashMap<i64, Option<bool>>> {
         let rows: Vec<(i64, Option<bool>)> =
             sqlx::query_as("SELECT event_id, liked FROM seen WHERE profile_id = ?")
@@ -664,7 +666,8 @@ impl Store {
         let rows: Vec<(String, i64)> = sqlx::query_as(
             "SELECT e.venue_id, sum(CASE s.liked WHEN 1 THEN 1 ELSE -1 END)
              FROM seen s JOIN event e ON e.id = s.event_id
-             WHERE s.profile_id = ? AND s.liked IS NOT NULL GROUP BY 1",
+             WHERE s.profile_id = ? AND s.liked IS NOT NULL
+                AND e.schema_type = 'ExhibitionEvent' GROUP BY 1",
         )
         .bind(profile)
         .fetch_all(&self.db)
@@ -703,9 +706,10 @@ impl Store {
     /// Their latest answers, with what the events were. Everything learned comes from here.
     pub async fn answered(&self, profile: i64, most: i64) -> Result<Vec<Answered>> {
         Ok(sqlx::query_as(
-            "SELECT f.event_id, f.answer, f.answered_at, e.title, e.schema_type, e.description,
+            "SELECT f.event_id, f.answer, f.answered_at, s.liked, e.title, e.schema_type, e.description,
                 e.venue_id, v.name AS venue
              FROM feedback f JOIN event e ON e.id = f.event_id JOIN venue v ON v.id = e.venue_id
+             LEFT JOIN seen s ON s.event_id = f.event_id AND s.profile_id = f.profile_id
              WHERE f.profile_id = ? ORDER BY f.answered_at DESC LIMIT ?",
         )
         .bind(profile)

@@ -155,7 +155,9 @@ A plugin's **summary** is a sheet of `paper` with a title, up to five tags as li
 
 - **The wall is for what is still open.** Whatever got a yes or a maybe is under *Dabei* and leaves wall and list with the next visit. The calendar keeps it, because there the question is what lies around it.
 - **New first.** The wall starts with what was found in the last three days, marked *Neu*, then come the next two weeks, then the rest, the best match first in each. If more than half of all events are new, nothing is. A venue gets two sheets at most while others have something.
-- **One event, one place per view.** Below the wall is only what is not on it. Someone who wants everything by date switches to the list or the calendar.
+- **Friends come before the posters.** Where friends go stands as up to three rows with their names between the head of the wall and the first sheet, the next day first. The rest is under *Dabei*. With a filter, in the list, the calendar and another city it is left out.
+- **After an evening one question.** *Wie war’s?* stands as a strip above the wall for a week, for the last evening only, with *Gut*, *Nicht so* and *War nicht da*. Later it can be said under *Dabei* and on the event's page. Nobody is asked twice.
+- **One event, one place per view.** Below the wall is only what is not on it, and what stands above it has no sheet. Someone who wants everything by date switches to the list or the calendar.
 - **By date means by day.** A list in order of time has a heading per day, which stays in view, and its rows say only the time.
 - **Do not repeat the page.** On a venue's page the rows leave out its name and distance. Beside a sheet the tiles for beginning and price only appear with something the sheet does not say.
 - **Tools are folded.** What only curators need (*Aussehen*, *Quelle*, *Angaben*) are closed rows under *Verwalten*. A link into one opens it, and one with a problem is open already.
