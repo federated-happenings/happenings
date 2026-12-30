@@ -119,6 +119,9 @@ pub struct Choice {
     /// Back to the list of the museum.
     #[serde(default)]
     liste: bool,
+    /// Asked on the page *Jobs*, so back there.
+    #[serde(default)]
+    jobs: bool,
 }
 
 pub async fn choose(
@@ -141,6 +144,9 @@ pub async fn choose(
     };
     let _one_at_a_time = app.reading.lock().await;
     app.store.put_in(id, &whole, &at, true).await?;
+    if f.jobs {
+        return Ok(Redirect::to("/jobs#braucht"));
+    }
     Ok(Redirect::to(&match f.liste {
         true => format!("/ort/{whole}/haeuser"),
         false => format!("/event/{id}"),

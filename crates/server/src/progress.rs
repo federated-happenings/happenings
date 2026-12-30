@@ -1,7 +1,7 @@
 //! What is being read right now, and what came of it. Kept in memory only: after a restart
 //! the scheduler finds whatever was not finished.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
@@ -29,7 +29,7 @@ pub enum Step {
 
 #[derive(Debug)]
 enum State {
-    Reading(Step),
+    Reading(Step, Instant),
     Done {
         found: usize,
         new: usize,
@@ -49,14 +49,14 @@ impl Progress {
     /// `None` if somebody is reading this channel already.
     pub fn claim(&self, channel: i64) -> Option<Claim> {
         let mut all = self.all();
-        if matches!(all.get(&channel), Some(State::Reading(_))) {
+        if matches!(all.get(&channel), Some(State::Reading(..))) {
             return None;
         }
         all.retain(|_, s| match s {
-            State::Reading(_) => true,
+            State::Reading(..) => true,
             State::Done { at, .. } => at.elapsed() < FRESH,
         });
-        all.insert(channel, State::Reading(Step::Opening));
+        all.insert(channel, State::Reading(Step::Opening, Instant::now()));
         Some(Claim {
             progress: self.clone(),
             channel,
@@ -65,18 +65,18 @@ impl Progress {
 
     pub fn step(&self, channel: i64) -> Option<Step> {
         match self.all().get(&channel) {
-            Some(State::Reading(step)) => Some(*step),
+            Some(State::Reading(step, _)) => Some(*step),
             _ => None,
         }
     }
 
-    /// Everything that is being read right now.
-    pub fn running(&self) -> Vec<(i64, Step)> {
+    /// Everything that is being read right now, and for how long.
+    pub fn running(&self) -> Vec<(i64, Step, Duration)> {
         let all = self.all();
         let mut out: Vec<_> = all
             .iter()
             .filter_map(|(id, s)| match s {
-                State::Reading(step) => Some((*id, *step)),
+                State::Reading(step, since) => Some((*id, *step, since.elapsed())),
                 State::Done { .. } => None,
             })
             .collect();
@@ -102,9 +102,9 @@ pub struct Claim {
 
 impl Claim {
     pub fn step(&self, step: Step) {
-        self.progress
-            .all()
-            .insert(self.channel, State::Reading(step));
+        if let Some(State::Reading(now, _)) = self.progress.all().get_mut(&self.channel) {
+            *now = step;
+        }
     }
 
     /// Ends the claim and keeps the result for the page.
@@ -118,15 +118,100 @@ impl Claim {
 impl Drop for Claim {
     fn drop(&mut self) {
         let mut all = self.progress.all();
-        if matches!(all.get(&self.channel), Some(State::Reading(_))) {
+        if matches!(all.get(&self.channel), Some(State::Reading(..))) {
             all.remove(&self.channel);
         }
+    }
+}
+
+/// What else is done in the background, one thing at a time.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Kind {
+    /// Who is that artist, at MusicBrainz and on the web?
+    Artist,
+    Profile,
+    /// Are these two events one?
+    Double,
+    /// In which house is an event?
+    House,
+    /// Can a website be read without the model?
+    Recipe,
+    /// Colours and logo of a venue.
+    Look,
+    /// Dates on the website of an artist.
+    Tour,
+}
+
+#[derive(Debug, Clone)]
+pub struct Task {
+    pub kind: Kind,
+    /// Whom it is about, and their page.
+    pub name: String,
+    pub href: String,
+    pub since: Instant,
+}
+
+/// All tasks that are being worked on, by number.
+#[derive(Debug, Clone, Default)]
+pub struct Bench(Arc<Mutex<(u64, BTreeMap<u64, Task>)>>);
+
+impl Bench {
+    fn all(&self) -> MutexGuard<'_, (u64, BTreeMap<u64, Task>)> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// It is worked on until the answer is dropped.
+    #[must_use]
+    pub fn begin(&self, kind: Kind, name: &str, href: String) -> AtWork {
+        let mut all = self.all();
+        all.0 += 1;
+        let number = all.0;
+        let task = Task {
+            kind,
+            name: name.to_owned(),
+            href,
+            since: Instant::now(),
+        };
+        all.1.insert(number, task);
+        AtWork {
+            bench: self.clone(),
+            number,
+        }
+    }
+
+    /// The oldest first.
+    pub fn tasks(&self) -> Vec<Task> {
+        self.all().1.values().cloned().collect()
+    }
+}
+
+#[derive(Debug)]
+pub struct AtWork {
+    bench: Bench,
+    number: u64,
+}
+
+impl Drop for AtWork {
+    fn drop(&mut self) {
+        self.bench.all().1.remove(&self.number);
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_task_is_there_while_somebody_works_on_it() {
+        let bench = Bench::default();
+        let first = bench.begin(Kind::Artist, "Lotte Fluss", "/kuenstler/1".into());
+        let second = bench.begin(Kind::Look, "Hof", "/ort/hof".into());
+        assert_eq!(bench.tasks().len(), 2);
+        drop(first);
+        assert_eq!(bench.tasks()[0].kind, Kind::Look);
+        drop(second);
+        assert!(bench.tasks().is_empty());
+    }
 
     #[test]
     fn one_reader_at_a_time() {

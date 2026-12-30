@@ -43,7 +43,7 @@
 {% if !page.bare %}
 <nav class="hp-nav tabs" aria-label="Hauptmenü">
   {% for m in page.menu() %}{% if m.apart %}<div class="foot">{% endif %}
-  <a{% if m.wide %} class="plug"{% endif %} href="{{ m.href }}"{% if m.current %} aria-current="page"{% endif %}>{% if m.current %}<i class="on"></i>{% endif %}{% call ui::icon(page.icon(m.key)) %}<span>{{ m.label }}</span>{% if m.counts %}<sup id="going">{% if page.going > 0 %}{{ page.going }}{% endif %}</sup>{% endif %}</a>
+  <a href="{{ m.href }}"{% if m.current %} aria-current="page"{% endif %}>{% if m.current %}<i class="on"></i>{% endif %}{% call ui::icon(page.icon(m.key)) %}<span>{{ m.label }}</span>{% if m.counts %}<sup id="going">{% if page.going > 0 %}{{ page.going }}{% endif %}</sup>{% endif %}</a>
   {% if m.apart %}<button type="button" id="fold" aria-expanded="true" aria-label="Seitenleiste" title="Leiste einklappen" hidden>{% call ui::icon(page.icon("leiste")) %}</button></div>{% endif %}{% endfor %}
 </nav>
 {% endif %}

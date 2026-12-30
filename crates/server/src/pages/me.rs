@@ -348,6 +348,10 @@ async fn standing(app: &App, person: &Person, key: &str) -> Result<String> {
         },
         "mitteilungen" => super::push::about(app, person.profile.id).await?,
         "konto" => person.profile.name.clone(),
+        "jobs" => match super::jobs::questions(app).await?.len() {
+            0 => "Nichts zu entscheiden".into(),
+            n => labels::count(n, "Frage an dich", "Fragen an dich"),
+        },
         "betreiben" => network::name(app).await?,
         "sicherung" => super::backup::about(app).await?,
         "mitglieder" => {
@@ -386,6 +390,7 @@ async fn show(app: &App, me: Profile, key: &str, saved: bool) -> Result<Html<Str
     let sample = wall::first(app, &person).await?;
     let mut page = Page::section("Einstellungen", if list { "wand" } else { key }, &person)
         .lit(&person, sample.first().and_then(|t| t.p.paper()));
+    page.count_questions(app).await?;
     // The others have their own addresses.
     let open = page
         .sections

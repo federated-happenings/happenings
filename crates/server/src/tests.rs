@@ -2335,7 +2335,7 @@ async fn every_event_is_a_job_and_its_page_is_read_once() {
     );
     let page = open(&app, "/jobs").await.body;
     assert!(
-        page.contains("Hat nicht geklappt") && page.contains("Status 404"),
+        page.contains("Klemmt</h2>") && page.contains("Status 404"),
         "{page}"
     );
 
@@ -2489,10 +2489,7 @@ async fn a_venue_that_failed_is_a_failed_job() {
     let due = crate::schedule::due(&app, Utc::now()).await.unwrap();
     crate::schedule::run(&app, &due[0]).await.unwrap().unwrap();
     assert_eq!(app.store.upcoming(Utc::now()).await.unwrap().len(), 1);
-    assert!(!open(&app, "/jobs")
-        .await
-        .body
-        .contains("Hat nicht geklappt"));
+    assert!(!open(&app, "/jobs").await.body.contains("Klemmt</h2>"));
 }
 
 /// A small MusicBrainz: two bands called Nebel, one singer, one entry without content.

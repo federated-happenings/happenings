@@ -1,23 +1,26 @@
 {% extends "layout.html" %}
-{% macro rows(list) %}<div class="tight">{% for r in list %}<div class="row"><div><a href="{{ r.href }}"><b>{{ r.name }}</b></a><small>{{ r.place }}</small>{% if !r.state.is_empty() %}<small>{{ r.state }}</small>{% endif %}</div>{% if let Some(again) = r.again %}<form class="inline" method="post" action="{{ again }}"><button class="hp-btn">Nochmal</button></form>{% endif %}</div>{% endfor %}</div>{% endmacro %}
+{% import "components/macros.html" as ui %}
+{% macro row(r) %}<div class="row lean">{% call sign(r.icon) %}<div><a href="{{ r.href }}"><b>{{ r.name }}</b></a><small>{{ r.place }}</small>{% if !r.state.is_empty() %}<small>{{ r.state }}</small>{% endif %}{% if let Some(n) = r.percent %}<div class="meter" role="img" aria-label="{{ n }} Prozent"><i style="width:{{ n }}%"></i></div>{% endif %}</div>{% if let Some(again) = r.again %}<form class="inline" method="post" action="{{ again }}"><button class="hp-btn">Nochmal</button></form>{% else if !r.since.is_empty() %}<small>{{ r.since }}</small>{% endif %}</div>{% endmacro %}
+{% macro sign(key) %}<svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="{{ crate::labels::sign(key) }}"/></svg>{% endmacro %}
+{% macro ask(q) %}<div class="row lean query">{% call sign(q.icon) %}<div>{% for s in q.sides %}<div{% if !loop.first %} style="margin-top:6px"{% endif %}><a href="{{ s.href }}"><b>{{ s.title }}</b></a>{% if !s.place.is_empty() %}<small>{{ s.place }}</small>{% endif %}</div>{% endfor %}<small>{{ q.what }}</small></div>
+{% match q.answer %}{% when Answer::Here with { action, fields, buttons } %}<form class="flex" method="post" action="{{ action }}"><input type="hidden" name="jobs" value="true">{% for (name, value) in fields %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}{% for b in buttons %}<button class="hp-btn" name="{{ b.name }}" value="{{ b.value }}">{{ b.label }}</button>{% endfor %}</form>{% when Answer::There with (href) %}<a class="hp-btn" href="{{ href }}">Ansehen</a>{% endmatch %}</div>{% endmacro %}
 {% block main %}
-<div class="narrow"><h1 class="m">Jobs</h1>
-<div id="jobs"{% if live %} data-live{% endif %}>
-{% if idle %}{% else %}<div class="facts" style="grid-template-columns:repeat(4,minmax(0,1fr))">{% for (label, n) in counts %}<div{% if *n == 0 %} data-none{% endif %}><small>{{ label }}</small><b>{{ n }}</b></div>{% endfor %}</div>
-<div class="meter" role="img" aria-label="{{ percent }} Prozent erledigt"><i style="width:{{ percent }}%"></i></div>{% endif %}
-<p class="hint" style="margin-top:8px">Zu jedem kommenden Event wird die eigene Seite gelesen, die nächsten zuerst. Weiß eine andere Instanz schon Bescheid, übernehmen wir das.{% if has_model %} {{ questions }}{% endif %}</p>
-{% if !has_model %}<p class="strip" style="margin-top:12px"><span>Ohne Sprachmodell geht nur, was andere Instanzen schon wissen.</span><a href="/agenten">Einrichten</a></p>{% endif %}
-{% if running.is_empty() && waiting.is_empty() && failed.is_empty() && done.is_empty() && doubles.is_empty() && recipes.is_empty() %}<p class="lead" style="margin-top:16px">Gerade gibt es nichts zu tun. Jobs entstehen von allein, sobald Events mit eigener Seite dazukommen.</p>{% endif %}
-{% if !doubles.is_empty() %}<h2 id="doppelt">Hängt das doppelt?</h2><div class="tight">{% for d in doubles %}<div class="row" style="display:flex;flex-wrap:wrap"><div style="flex:1 1 260px">{% for s in d.sides %}<div{% if !loop.first %} style="margin-top:6px"{% endif %}><a href="/event/{{ s.id }}"><b>{{ s.title }}</b></a><small>{{ s.place }}</small></div>{% endfor %}{% if !d.state.is_empty() %}<small>{{ d.state }}</small>{% endif %}</div><form class="flex" method="post" action="/doppelt"><input type="hidden" name="a" value="{{ d.sides[0].id }}"><input type="hidden" name="b" value="{{ d.sides[1].id }}"><input type="hidden" name="jobs" value="true"><button class="hp-btn" name="was" value="eins">Dasselbe</button><button class="hp-btn" name="was" value="zwei">Zwei Events</button></form></div>{% endfor %}</div>{% endif %}
-{% if !recipes.is_empty() %}<h2 id="rezepte">Ohne Sprachmodell lesen</h2><p class="p" style="margin-bottom:8px">Für diese Orte gibt es einen Vorschlag, wie es ohne geht. Passt er?</p>{% call rows(recipes) %}{% endif %}
-{% if !unclear.is_empty() %}<h2>Künstler*innen</h2><p class="p" style="margin-bottom:8px">Wir suchen sie bei MusicBrainz. {{ artists }}{% if !unclear.is_empty() %} Bei diesen kannst du helfen:{% endif %}</p>{% call rows(unclear) %}{% endif %}
-{% if !profiles.is_empty() %}<h2>Im Netz gefunden</h2><p class="p" style="margin-bottom:8px">Zu diesen Künstler*innen gibt es einen Vorschlag. Passt er?</p>{% call rows(profiles) %}{% endif %}
-{% if !running.is_empty() %}<h2>Läuft gerade</h2>{% call rows(running) %}{% endif %}
-{% if !failed.is_empty() %}<h2>Hat nicht geklappt</h2>{% call rows(failed) %}{% endif %}
-{% if !waiting.is_empty() %}<h2>Wartet</h2>{% if !why.is_empty() %}<p class="p" style="margin-bottom:8px">{{ why }}</p>{% endif %}{% call rows(waiting) %}{% if more > 0 %}<p class="p">Und {{ more }} weitere.</p>{% endif %}{% endif %}
-{% if unclear.is_empty() && !artists.is_empty() %}<p class="hint" style="margin-top:16px">Künstler*innen bei MusicBrainz: {{ artists }}</p>{% endif %}
-{% if !done.is_empty() %}<h2>Zuletzt fertig</h2>{% call rows(done) %}{% endif %}
+<div class="area"><h1 class="m">Jobs</h1>
+<div id="jobs" data-live>
+<div class="facts">{% for (label, n) in counts %}<div{% if *n == 0 %} data-none{% endif %}><small>{{ label }}</small><b>{{ n }}</b></div>{% endfor %}</div>
+{% if !has_model %}<p class="strip" style="margin-top:12px"><span>Ohne Sprachmodell geht nur, was andere Instanzen schon wissen.</span><a href="/agenten">Einrichten</a></p>{% else %}<p class="hint" style="margin-top:8px">{{ questions }}</p>{% endif %}
+<section class="set" id="laeuft"><header><h2>Läuft gerade</h2></header>
+{% if running.is_empty() %}<p class="p">{% if waiting.is_empty() %}Gerade gibt es nichts zu tun. Jobs entstehen von allein, sobald Events dazukommen.{% else %}Gerade nichts.{% endif %}</p>{% else %}<div class="tight">{% for r in running %}{% call row(r) %}{% endfor %}</div>{% endif %}</section>
+{% if !asked.is_empty() || !people.is_empty() %}<section class="set" id="braucht"><header><h2>Braucht dich</h2><p>Das wissen wir nicht sicher genug.</p></header>
+<div>{% if !asked.is_empty() %}<div class="tight">{% for q in asked %}{% call ask(q) %}{% endfor %}</div>{% endif %}
+{% if !people.is_empty() %}<details class="fold" id="wer"><summary>Künstler*innen, {{ people.len() }}</summary><div class="tight">{% for q in people %}{% call ask(q) %}{% endfor %}</div></details>{% endif %}</div></section>{% endif %}
+{% if !failed.is_empty() %}<section class="set" id="klemmt"><header><h2>Klemmt</h2><p>Programme lesen wir von allein noch einmal, einzelne Eventseiten erst, wenn du es sagst.</p></header>
+<div class="tight">{% for r in failed %}{% call row(r) %}{% endfor %}</div></section>{% endif %}
+{% if !waiting.is_empty() %}<section class="set" id="wartet"><header><h2>Wartet</h2><p>{% if why.is_empty() %}Das Nächste steht oben.{% else %}{{ why }}{% endif %}</p></header>
+<div>{% for g in waiting %}<details class="fold" id="{{ g.key }}"><summary>{{ g.label }}, {{ g.number }}{% if g.more %} oder mehr{% endif %}</summary><div class="tight">{% for r in g.rows %}{% call row(r) %}{% endfor %}</div>{% if g.rest() > 0 %}<p class="hint">Und {{ g.rest() }} weitere.</p>{% endif %}</details>{% endfor %}</div></section>{% endif %}
+{% if !done.is_empty() %}<section class="set" id="fertig"><header><h2>Fertig</h2>{% if !artists.is_empty() %}<p>Künstler*innen bei MusicBrainz: {{ artists }}</p>{% endif %}</header>
+<details class="fold" id="erledigt"><summary>{{ done_count }} {% if done_count == 1 %}Eventseite{% else %}Eventseiten{% endif %}</summary><div class="tight">{% for r in done %}{% call row(r) %}{% endfor %}</div></details></section>{% else if !artists.is_empty() %}<p class="hint">Künstler*innen bei MusicBrainz: {{ artists }}</p>{% endif %}
 </div>
-{% if !waiting.is_empty() || !failed.is_empty() %}<form method="post" action="/jobs/nochmal" style="margin-top:24px"><button class="hp-btn">Alles Offene jetzt versuchen</button></form>{% endif %}
+{% if !waiting.is_empty() || !failed.is_empty() %}<form method="post" action="/jobs/nochmal" style="margin-top:16px"><button class="hp-btn">Alles Offene jetzt versuchen</button></form>{% endif %}
 </div>
 {% endblock %}

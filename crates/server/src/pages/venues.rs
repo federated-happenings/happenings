@@ -1031,6 +1031,9 @@ pub async fn rules(
 pub struct Answer {
     /// `ort`: all of it is on here. `unterwegs`: each event has its place. `weg`: a wrong link.
     art: String,
+    /// Asked on the page *Jobs*, so back there.
+    #[serde(default)]
+    jobs: bool,
 }
 
 /// What a link is whose first reading looked like many places (ADR 0063).
@@ -1042,9 +1045,13 @@ pub async fn answer(
 ) -> Result<Redirect> {
     let c = app.store.channel(channel).await?;
     let c = c.filter(|c| c.venue_id == id).ok_or(AppError::NotFound)?;
+    let there = |other: String| match f.jobs {
+        true => Redirect::to("/jobs#braucht"),
+        false => Redirect::to(&other),
+    };
     // Somebody else was faster.
     if c.doubt.is_none() {
-        return Ok(Redirect::to(&format!("/ort/{id}")));
+        return Ok(there(format!("/ort/{id}")));
     }
     match f.art.as_str() {
         "ort" => app.store.trust(channel).await?,
@@ -1060,14 +1067,15 @@ pub async fn answer(
             // It may have been here before, from a tour or a circle.
             let mut others = app.store.channels().await?.into_iter();
             if others.any(|o| o.venue_id == id) || !app.store.houses(&id).await?.is_empty() {
-                return Ok(Redirect::to(&format!("/ort/{id}")));
+                return Ok(there(format!("/ort/{id}")));
             }
             app.store.delete_venue(&id).await?;
-            return Ok(Redirect::to("/orte/neu"));
+            return Ok(there("/orte/neu".into()));
         }
         _ => return Err(AppError::Invalid("Was ist es denn?".into())),
     }
-    read_now(State(app), curator, Path(id)).await
+    let read = read_now(State(app), curator, Path(id)).await?;
+    Ok(if f.jobs { there(String::new()) } else { read })
 }
 
 /// `neu`: the address was the wrong one, go on with another.

@@ -156,6 +156,31 @@ async fn a_person_says_what_the_website_does_not() {
 }
 
 #[tokio::test]
+async fn the_jobs_ask_for_the_house_and_say_so_in_the_settings() {
+    let app = with_houses().await;
+    let otto = id(&app, "Otto Weit").await;
+    let jobs = open(&app, "/jobs").await.body;
+    assert!(jobs.contains("Otto Weit") && jobs.contains("In beiden"));
+    assert!(jobs.contains("Diese Instanz"));
+    assert_eq!(jobs.matches("In welchem Haus?").count(), 1);
+    assert!(open(&app, "/einstellungen")
+        .await
+        .body
+        .contains("1 Frage an dich"));
+    let r = post(&app, &format!("/event/{otto}/haus"), "haus=h1&jobs=true").await;
+    assert_eq!(r.location, "/jobs#braucht");
+    assert!(!open(&app, "/jobs").await.body.contains("Braucht dich</h2>"));
+
+    let _at_work = app.bench.begin(
+        crate::progress::Kind::Artist,
+        "Lotte Fluss",
+        "/kuenstler/1".into(),
+    );
+    let jobs = open(&app, "/jobs").await.body;
+    assert!(jobs.contains("Lotte Fluss") && jobs.contains("seit 0 Sek."));
+}
+
+#[tokio::test]
 async fn whoever_follows_the_museum_follows_its_houses() {
     let app = with_houses().await;
     let reasons = |page: String| page.matches("Du folgst").count();

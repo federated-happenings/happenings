@@ -219,7 +219,6 @@ h1.m{font-size:48px}
 a.hp-tog{text-decoration:none;color:inherit}.hp-tog[aria-current=true]{background:var(--ink);color:var(--on-ink)}
 .hp-pile{color:inherit}.hp-pile i.mine{background:var(--tear)}.hp-pile i.loud{background:var(--stock-loud)}.hp-pile i.watch{background:var(--stock-watch)}.hp-pile i.join{background:var(--stock-join)}
 .stackbox .hp-pile[aria-current=true] span{background:var(--ink);color:var(--on-ink)}
-@media(min-width:760px){.phone,.tools .phone{display:none}}
 .hp-togs.wrap{flex-wrap:wrap;margin:12px 0 0;padding:0}.hp-togs.wrap .hp-tog{flex:none}
 form.inline{display:contents}.stack-form{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;max-width:520px}
 .hint{font-size:var(--small);color:var(--ink-2);line-height:1.35}
@@ -259,7 +258,6 @@ details>summary::-webkit-details-marker{display:none}
 .tabs a{min-height:var(--tabs);flex-direction:column;justify-content:center;gap:4px;font-size:min(15px,4.4vw);line-height:1}
 .tabs .on{inset:0 12% auto;height:4px}
 .tabs sup{position:absolute;top:7px;left:calc(50% + 13px)}
-.tabs .plug{display:none}
 }
 /* Desktop: a column on the left, settings at its foot. It folds to the icons. */
 @media(min-width:760px){
@@ -385,6 +383,8 @@ html:active-view-transition-type(open)::view-transition-new(root){animation:vt-i
 }
 @media(prefers-reduced-motion:no-preference) and (min-width:900px){.sections{view-transition-name:sections}}
 
+.row .meter{height:4px;margin-top:6px;max-width:340px}.row.query{display:flex;flex-wrap:wrap;gap:8px 12px}.row.query>svg{flex:none}.row.query>div{flex:1 1 260px;min-width:0}.row.query>:is(.flex,a){margin-left:32px}
+#jobs .set{padding:12px 0}#jobs .row>small{white-space:nowrap}
 .meter{height:8px;background:var(--wall-bare);margin-top:2px}.meter i{display:block;height:100%;background:var(--ink)}
 
 /* Installed app. Phones: keep clear of notch and home bar at the sides, too. */

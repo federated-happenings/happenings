@@ -110,7 +110,7 @@ async fn what_the_model_cannot_tell_a_person_says() {
     assert!(jobs.contains("Hängt das doppelt?") && jobs.contains("nicht sicher: Es fehlt"));
     assert!(!jobs.contains("<b>Beschreibung"));
     let r = post(&app, "/doppelt", &format!("a={a}&b={b}&was=zwei&jobs=true")).await;
-    assert_eq!(r.location, "/jobs#doppelt");
+    assert_eq!(r.location, "/jobs#braucht");
     assert!(!open(&app, "/jobs")
         .await
         .body

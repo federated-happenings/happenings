@@ -8,6 +8,7 @@
 use crate::agent::{self, Memory};
 use crate::area::{Area, Spot};
 use crate::present::ARTIST_RADIUS_KM;
+use crate::progress::Kind;
 use crate::reader::ReadError;
 use crate::{geocode, pages, App};
 use chrono::{DateTime, Duration, Utc};
@@ -55,7 +56,10 @@ pub async fn round(app: &App) -> anyhow::Result<bool> {
         let due = agent::due_again(app, error).await?;
         if due.unwrap_or_else(|| tour.is_due(Utc::now())) {
             let before = tour.found.clone();
+            let page = format!("/kuenstler/{}", artist.id);
+            let at_work = app.bench.begin(Kind::Tour, &artist.name, page);
             read(app, &artist, &mut tour).await?;
+            drop(at_work);
             if tour.found != before {
                 tour.reach.clear();
             }

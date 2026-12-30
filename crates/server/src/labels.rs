@@ -1,6 +1,6 @@
 //! German words and pictograms for things the core only knows by their schema.org name.
 
-use crate::progress::Step;
+use crate::progress::{Kind, Step};
 use crate::recognise::Doubt;
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use chrono_tz::Tz;
@@ -282,6 +282,34 @@ pub fn extractor(e: &str) -> &'static str {
 }
 
 /// The same for the page of one event.
+/// What is done in the background, and its sign.
+pub fn task(k: Kind) -> (&'static str, &'static str) {
+    match k {
+        Kind::Artist => ("Künstler*in suchen: MusicBrainz wird gefragt", "kuenstler"),
+        Kind::Profile => (
+            "Künstler*in suchen: Seiten im Netz werden gelesen",
+            "kuenstler",
+        ),
+        Kind::Double => (
+            "Doppelte vergleichen: Das Sprachmodell liest beide",
+            "quellen",
+        ),
+        Kind::House => ("Haus suchen: Die Eventseite wird gelesen", "museen"),
+        Kind::Recipe => ("Rezept suchen, um ohne Sprachmodell zu lesen", "reihen"),
+        Kind::Look => ("Farben und Logo von der Website holen", "ansicht"),
+        Kind::Tour => ("Termine von der eigenen Website lesen", "kuenstler"),
+    }
+}
+
+/// How long something has been going on.
+pub fn since(d: std::time::Duration) -> String {
+    match d.as_secs() {
+        s @ ..=59 => format!("seit {s} Sek."),
+        s @ 60..=3599 => format!("seit {} Min.", s / 60),
+        s => format!("seit {} Std.", s / 3600),
+    }
+}
+
 pub fn detail_step(s: Step) -> &'static str {
     match s {
         Step::Opening | Step::Searching => "Die Eventseite wird geöffnet",
