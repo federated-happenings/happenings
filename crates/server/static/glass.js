@@ -14,12 +14,12 @@ var FRAGMENT=`#version 300 es
 precision highp float;
 uniform vec2 size,origin,pane;      /* of this part, its place in the pane, the whole pane; in CSS px */
 uniform float scale,dark,clear,turn,cracked,loose;
-uniform vec3 base,ink;              /* linear light */
+uniform vec3 base,ink,second;       /* linear light */
 uniform vec4 open;                  /* which edges are cut free: top, right, bottom, left */
 uniform vec3 holes;                 /* 1 below, 2 above; pitch; phase */
 uniform float radius;
 uniform vec2 crack[${POINTS}];uniform int points;
-uniform sampler2D shapes;
+uniform sampler2D shapes;           /* red: shades of the ink, green: shapes in the second colour */
 uniform int layer;                  /* 0 the pane, 1 its light on the wall, 2 what it reflects */
 uniform vec2 corner,place,sun;             /* where it is drawn; place of the pane, seen from the middle of the window; tilt of the light */
 out vec4 color;
@@ -91,11 +91,13 @@ void main(){
   vec3 n=normalize(vec3(-rough*.3-lean*bevel*1.1,1.));
   vec3 light=through(q,n.z);
   /* What lies behind, seen through a rough surface. */
-  float depth=min(40.,pane.x*.12),spin=6.2831853*hash(gl_FragCoord.xy),jitter=hash(gl_FragCoord.yx+7.),seen=0.;
+  float depth=min(40.,pane.x*.12),spin=6.2831853*hash(gl_FragCoord.xy),jitter=hash(gl_FragCoord.yx+7.);vec2 seen=vec2(0);
   for(int i=0;i<${RAYS};i++){float u=(float(i)+jitter)/${RAYS}.,a=spin+float(i)*2.3999632,t=atan(.36*sqrt(u/(1.001-u)));
-    vec2 o=vec2(cos(a),sin(a))*tan(t*.34)*depth-n.xy*4.;seen+=textureLod(shapes,(q+o)/pane,1.).a;}
-  seen*=mix(.7,.88,smoothstep(5.,8.,contrast))/${RAYS}.;
-  light=mix(light,ink,dark>.5?1.-pow(1.-seen,2.2):pow(seen,2.2)*1.5);
+    vec2 o=vec2(cos(a),sin(a))*tan(t*.34)*depth-n.xy*4.;seen+=textureLod(shapes,(q+o)/pane,1.).rg;}
+  seen/=${RAYS}.;float shade=seen.x*mix(.7,.88,smoothstep(5.,8.,contrast));
+  light=mix(light,ink,dark>.5?1.-pow(1.-shade,2.2):pow(shade,2.2)*1.5);
+  /* The second colour was chosen so that the ink can be read on it, so it is never mixed with ink. */
+  light=mix(light,second,seen.y);
   /* The print throws some of its colour into the pane. */
   light+=ink*(1.-dark)*.04*max(0.,1.-10.*length(toLab(base).yz))*exp(-2.6*length((uv-vec2(.95,.05))*vec2(1.,.8)));
   /* Light from the upper left; it moves when the pane is turned. */
@@ -123,10 +125,10 @@ function start(){
   [[gl.VERTEX_SHADER,VERTEX],[gl.FRAGMENT_SHADER,FRAGMENT]].forEach(function(s){var x=gl.createShader(s[0]);gl.shaderSource(x,s[1]);gl.compileShader(x);if(!gl.getShaderParameter(x,gl.COMPILE_STATUS))console.warn("glass",gl.getShaderInfoLog(x));gl.attachShader(program,x)});
   gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS)){broken=true;gl=null;return null}
   gl.useProgram(program);at={};
-  ["size","origin","pane","scale","dark","clear","turn","cracked","loose","base","ink","open","holes","radius","crack","points","shapes","layer","corner","place","sun"].forEach(function(n){at[n]=gl.getUniformLocation(program,n)});
+  ["size","origin","pane","scale","dark","clear","turn","cracked","loose","base","ink","second","open","holes","radius","crack","points","shapes","layer","corner","place","sun"].forEach(function(n){at[n]=gl.getUniformLocation(program,n)});
   gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
   var a=gl.getAttribLocation(program,"a");gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,2,gl.FLOAT,false,0,0);
-  gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
   /* The card was taken away: back to the look from the style sheet. */
   surface.addEventListener("webglcontextlost",function(){broken=true;gl=null;document.querySelectorAll(".gpu").forEach(drop)});
@@ -150,7 +152,7 @@ function shapes(svg,w,h){
         if(p.hasAttribute("fill"))fill=p.getAttribute("fill");if(p.hasAttribute("stroke-width"))width=+p.getAttribute("stroke-width")});
       var path,g=function(n){return+e.getAttribute(n)||0};
       if(e.tagName==="path")path=new Path2D(e.getAttribute("d"));else{path=new Path2D();if(e.tagName==="rect")path.rect(g("x"),g("y"),g("width"),g("height"));else path.ellipse(g("cx"),g("cy"),g("rx")||g("r"),g("ry")||g("r"),0,0,7)}
-      motif.setTransform(m);motif.globalAlpha=o;if(fill!=="none")motif.fill(path,e.getAttribute("fill-rule")||"nonzero");if(width){motif.lineWidth=width;motif.stroke(path)}
+      motif.setTransform(m);motif.globalAlpha=o;motif.fillStyle=motif.strokeStyle=e.closest("[data-second]")?"#0f0":"#f00";if(fill!=="none")motif.fill(path,e.getAttribute("fill-rule")||"nonzero");if(width){motif.lineWidth=width;motif.stroke(path)}
     });
   }
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,drawing);gl.generateMipmap(gl.TEXTURE_2D);
@@ -182,11 +184,11 @@ function paint(m){
   if(!c||c.parentNode!==e){c=e.querySelector(":scope>canvas.glass")||document.createElement("canvas");c.className="glass";c.setAttribute("aria-hidden","true");k.canvas=c;kept.set(e,k);e.prepend(c)}
   if(c.width!==w||c.height!==h){c.width=w;c.height=h}
   if(surface.width<w||surface.height<h){surface.width=Math.max(surface.width,w);surface.height=Math.max(surface.height,h)}
-  var base=rgb(m.base),ink=rgb(m.ink),lum=function(c){return.2126*c[0]+.7152*c[1]+.0722*c[2]},cr=k.crack,pts=new Float32Array(POINTS*2);
+  var base=rgb(m.base),ink=rgb(m.ink),lum=function(c){return.2126*c[0]+.7152*c[1]+.0722*c[2]},cr=k.crack,second=m.svg&&m.svg.querySelector("[data-second]"),pts=new Float32Array(POINTS*2);
   shapes(m.svg,m.W,m.H);
   if(cr)cr.points.slice(0,POINTS).forEach(function(p,i){pts[2*i]=p[0];pts[2*i+1]=p[1]});
   gl.uniform1i(at.layer,0);gl.uniform2f(at.corner,0,0);gl.viewport(0,0,w,h);gl.uniform2f(at.size,m.w,m.h);gl.uniform2f(at.origin,m.x,m.y);gl.uniform2f(at.pane,m.W,m.H);gl.uniform1f(at.scale,z);
-  gl.uniform3fv(at.base,base);gl.uniform3fv(at.ink,ink);gl.uniform1f(at.dark,lum(ink)<lum(base)?1:0);gl.uniform1f(at.clear,m.clear);gl.uniform1f(at.turn,k.turn||0);
+  gl.uniform3fv(at.base,base);gl.uniform3fv(at.ink,ink);gl.uniform3fv(at.second,second?rgb(second.getAttribute("fill")):base);gl.uniform1f(at.dark,lum(ink)<lum(base)?1:0);gl.uniform1f(at.clear,m.clear);gl.uniform1f(at.turn,k.turn||0);
   gl.uniform4fv(at.open,m.open);gl.uniform3fv(at.holes,m.holes);gl.uniform1f(at.radius,m.radius);
   gl.uniform2fv(at.crack,pts);gl.uniform1i(at.points,cr?Math.min(POINTS,cr.points.length):0);gl.uniform1f(at.cracked,cr?cr.open:0);gl.uniform1f(at.loose,cr&&cr.loose?1:0);
   gl.drawArrays(gl.TRIANGLES,0,3);
