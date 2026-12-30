@@ -70,7 +70,7 @@ const FILLER: [&str; 54] = [
 
 /// Words that say what kind of evening it is, when it is or how it stands. They may be part of a
 /// name, "Kellerklang Festival", but alone or among themselves they name no series.
-const GENERAL: [&str; 75] = [
+const GENERAL: [&str; 81] = [
     "konzert",
     "konzerte",
     "concert",
@@ -118,6 +118,12 @@ const GENERAL: [&str; 75] = [
     "beginn",
     "eintritt",
     "frei",
+    "open",
+    "air",
+    "offen",
+    "offene",
+    "offener",
+    "offenes",
     "abgesagt",
     "ausverkauft",
     "verlegt",
@@ -147,6 +153,14 @@ const GENERAL: [&str; 75] = [
     "herbst",
     "frühling",
 ];
+
+/// Words as they are compared: without case and signs, and without the "und" that the next title
+/// prints as "&" or leaves out.
+pub fn key(words: &str) -> String {
+    let words = plain(words);
+    let said = words.split(' ').filter(|w| !matches!(*w, "und" | "and"));
+    said.collect::<Vec<_>>().join(" ")
+}
 
 /// Could a series be called that? "Konzert", "Release Party" and "Tour 2027" could not.
 pub fn could_name(words: &str) -> bool {
@@ -214,11 +228,14 @@ fn trimmed(run: &str) -> &str {
 
 /// Never cuts through quotes or brackets.
 fn runs(title: &str) -> Vec<Run> {
-    let words: Vec<(&str, String)> = title
-        .split_whitespace()
-        .map(|w| (w, plain(w)))
-        .filter(|(_, p)| !p.is_empty())
-        .collect();
+    let printed: Vec<&str> = title.split_whitespace().collect();
+    // "&" is no word, but what stands between two of them is printed along.
+    let (at, words): (Vec<usize>, Vec<(&str, String)>) = printed
+        .iter()
+        .enumerate()
+        .map(|(i, w)| (i, (*w, key(w))))
+        .filter(|(_, (_, p))| !p.is_empty())
+        .unzip();
     let quoted = quoted(&words);
     let telling =
         |p: &str| p.chars().filter(|c| c.is_alphabetic()).count() >= 3 && !FILLER.contains(&p);
@@ -240,7 +257,7 @@ fn runs(title: &str) -> Vec<Run> {
             if quoted.iter().any(cuts) {
                 continue;
             }
-            let shown = run.iter().map(|w| w.0).collect::<Vec<_>>().join(" ");
+            let shown = printed[at[from]..=at[last]].join(" ");
             out.push(Run {
                 shown: trimmed(&shown).to_owned(),
                 plain: run.iter().map(|w| &*w.1).collect::<Vec<_>>().join(" "),
@@ -302,13 +319,13 @@ impl Repeats {
 
 /// Do these words stand next to each other in the title?
 pub fn names(title: &str, words: &str) -> bool {
-    let words = plain(words);
-    !words.is_empty() && format!(" {} ", plain(title)).contains(&format!(" {words} "))
+    let words = key(words);
+    !words.is_empty() && format!(" {} ", key(title)).contains(&format!(" {words} "))
 }
 
 /// These words as this title prints them.
 pub fn printed(title: &str, words: &str) -> Option<String> {
-    let words = plain(words);
+    let words = key(words);
     let run = runs(title).into_iter().find(|r| r.plain == words);
     run.map(|r| r.shown)
 }
@@ -427,6 +444,8 @@ mod tests {
             "World Tour 2027",
             "Release Party",
             "2027",
+            "Open",
+            "Open Air",
         ] {
             assert!(!could_name(general), "{general}");
         }
@@ -480,6 +499,40 @@ mod tests {
         // Inches are no quotes.
         let vinyl = ["Vinyl 12\" Nacht Ada", "Vinyl 12\" Nacht Bo"];
         assert_eq!(Repeats::new(vinyl).series(vinyl[0]).1, 2);
+    }
+
+    #[test]
+    fn what_stands_between_words_is_printed_along() {
+        let choir = ["\"Singen & Lachen\" Kellerchor"; 3];
+        let (words, dates) = Repeats::new(choir).named(choir[0]).unwrap();
+        assert_eq!((&*words, dates), (choir[0], 3));
+        let title = "Ada & Cem - Kellerklang";
+        assert_eq!(printed(title, "ada cem").as_deref(), Some("Ada & Cem"));
+        assert_eq!(
+            printed(title, "Kellerklang").as_deref(),
+            Some("Kellerklang")
+        );
+    }
+
+    #[test]
+    fn und_is_the_same_as_its_sign() {
+        let choir = [
+            "\"Singen statt Zanken & Schweigen\" - Kellerchor für alle",
+            "\"Singen statt Zanken & Schweigen\" - Kellerchor für alle",
+            "Singen statt Zanken und Schweigen - Kellerchor für alle",
+        ];
+        let r = Repeats::new(choir);
+        for title in choir {
+            let (words, dates) = r.named(title).unwrap();
+            assert_eq!(
+                (key(&words), dates),
+                ("singen statt zanken schweigen kellerchor".into(), 3)
+            );
+            assert!(names(title, choir[2]) && names(title, choir[0]));
+        }
+        let (words, _) = r.named(choir[2]).unwrap();
+        assert_eq!(words, "Singen statt Zanken und Schweigen - Kellerchor");
+        assert!(!names("Sandra", "and") && !names("Ada und Bo", "und"));
     }
 
     #[test]

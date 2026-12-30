@@ -84,7 +84,7 @@ pub async fn add(
     Form(f): Form<MuteForm>,
 ) -> Result<Redirect> {
     let words: String = f.words.trim().chars().take(120).collect();
-    if happenings_core::choice::plain(&words).chars().count() < 3 {
+    if repeats::key(&words).chars().count() < 3 {
         return Err(AppError::Invalid(
             "Schreib mindestens drei Buchstaben, sonst verschwindet zu viel.".into(),
         ));
