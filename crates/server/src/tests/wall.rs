@@ -47,7 +47,7 @@ async fn what_is_decided_leaves_the_wall() {
 }
 
 #[tokio::test]
-async fn no_venue_papers_over_the_others_and_soon_comes_first() {
+async fn the_wall_goes_by_days_and_no_day_papers_over_the_others() {
     let app = app(|_| {}).await;
     let me = started(&app).await;
     let club = [
@@ -71,6 +71,22 @@ async fn no_venue_papers_over_the_others_and_soon_comes_first() {
         assert!(wall.contains(title), "{title}");
     }
     assert!(!wall.contains("Matinee") && rest.contains("Matinee"));
+    // Seven on one evening: four hang, the others are one tap away.
+    let hang = |page: &str| {
+        club.iter()
+            .filter(|t| page.contains(&format!("Ja: {t}\"")))
+            .count()
+    };
+    assert!(hang(wall) == 4 && wall.contains("noch 3") && hang(rest) == 3);
+    let at = |title: &str| wall.find(&format!("Ja: {title}")).unwrap();
+    assert!(at("Lesung") < at("Gespräch") && at("Gespräch") < at("Kurzfilme"));
+    assert!(
+        !wall.contains(r#"data-size="a4""#),
+        "all have the same size"
+    );
+    let tag = (Utc::now() + Duration::days(2)).with_timezone(&app.config.tz);
+    let day = open(&app, &format!("/?tag={}", tag.format("%Y-%m-%d"))).await;
+    assert_eq!(hang(day.body.split("Außerdem").next().unwrap()), 7);
     assert!(!wall.contains("hp-new"), "at first everything is new");
 }
 

@@ -1,34 +1,37 @@
 {% extends "layout.html" %}
 {% import "components/macros.html" as ui %}
+{% macro further() %}{% if let Some((href, n)) = more %}<p style="margin-top:12px"><a class="hp-btn" href="{{ href }}" data-swap data-more>Mehr zeigen, noch {{ n }}</a></p>{% endif %}{% endmacro %}
+{% macro choices() %}<div class="view" role="group" aria-label="Ansicht"><a class="hp-tog" href="{{ wall_href }}" data-swap{% if !list && calendar.is_none() %} aria-current="true"{% endif %}>Wand</a><a class="hp-tog" href="{{ list_href }}" data-swap{% if list %} aria-current="true"{% endif %}>Liste</a><a class="hp-tog" href="{{ calendar_href }}" data-swap{% if calendar.is_some() %} aria-current="true"{% endif %}>Kalender</a></div>
+{% call ui::chips(what, "Was") %}
+  {% for m in hints %}{% if m.tags.is_empty() %}<div class="hp-togs own" role="group" aria-label="{{ m.title }}"><a class="hp-tog" href="{{ m.all.href }}" data-swap{% if m.all.on %} aria-current="true"{% endif %}>{{ m.title }}</a></div>
+  {% else %}<details class="says" data-says="{{ m.space }}"><summary{% if m.all.on || !m.chosen.is_empty() %} data-on{% endif %}><span>{{ m.title }}{% if !m.chosen.is_empty() %}: {{ m.chosen }}{% endif %}</span></summary>
+    <nav class="reach" aria-label="{{ m.title }}">{% call ui::hint(m.all, m.title) %}{% for t in m.tags %}{% call ui::hint(t, m.title) %}{% endfor %}</nav></details>{% endif %}
+  {% endfor %}{% if let Some(href) = clear %}<a class="crumb" href="{{ href }}" data-swap>Filter löschen</a>{% endif %}{% endmacro %}
+{# The evening before, to tear once more. #}
+{% macro ask() %}{% if let Some((p, who, at)) = was %}<form class="hp-ticket hp-ask" data-size="a6" data-stock="{{ p.stock }}" data-face="{{ p.face }}" style="{{ p.style }}" method="post" action="/event/{{ p.id }}/gesehen"><div class="hp-sheet">{{ p.motif|safe }}<h2>Wie war’s?</h2><p>{{ who }}<br>{{ at }}</p></div><div class="hp-stubs"><button class="hp-stub" name="value" value="gefallen">Gut</button><button class="hp-stub" name="value" value="nicht">Nicht so</button><button class="hp-stub" name="value" value="nicht-da">War nicht da</button></div></form>{% endif %}{% endmacro %}
 {% block main %}
 {% if !asks.is_empty() %}<p class="strip"><span>{% if asks.len() == 1 %}{{ asks[0] }} möchte{% else %}{{ asks.len() }} Leute möchten{% endif %} Zusagen mit dir teilen</span><a href="/freunde">Ansehen</a></p>{% endif %}
 {% if counts %}<form class="strip" method="post" action="/freunde/mitzaehlen"><input type="hidden" name="wand" value="1"><span>Neu: Am Event steht, wie viele von hier hingehen. Dein Ja zählt ohne Namen mit.</span><span class="flex"><button name="zaehlen" value="1">In Ordnung</button><button>Nicht mitzählen</button></span></form>{% endif %}
 {% for (id, title, when) in invited %}<p class="strip"><span>{{ title }}: {{ when }}</span><a href="/event/{{ id }}">Antworten</a></p>{% endfor %}
 {% for (id, title, when) in sales %}<p class="strip"><span>{{ title }}: {{ when }}</span><a href="/event/{{ id }}#vorverkauf">Ansehen</a></p>{% endfor %}
 {% for (id, title, when) in closing %}<p class="strip"><span>{{ title }}: {{ when }}</span><a href="/event/{{ id }}">Ansehen</a></p>{% endfor %}
-{% if let Some((id, title, when)) = was %}<form class="strip" method="post" action="/event/{{ id }}/gesehen"><span>Wie war’s? {{ title }}, {{ when }}</span><span class="flex"><button name="value" value="gefallen">Gut</button><button name="value" value="nicht">Nicht so</button><button name="value" value="nicht-da">War nicht da</button></span></form>{% endif %}
 {% if unsaved %}<p class="strip"><span>Seit Tagen fehlt eine neue Kopie der Datenbank</span><a href="/sicherung">Ansehen</a></p>{% endif %}
 {% if let Some(place) = lost %}<p class="strip"><span>„{{ place }}“ steht nicht auf der Karte. Deshalb können Events fehlen.</span><a href="/einstellungen/wand">Ändern</a></p>{% endif %}
 <div class="hero">
-  <div class="top"><details class="where"><summary aria-label="{{ heading }}, Gebiet oder Stadt wählen"><h1>{{ heading }}</h1></summary>
+  <details class="where"><summary aria-label="{{ heading }}, Gebiet oder Stadt wählen"><h1>{{ heading }}</h1></summary>
     <div class="reach">{% if !steps.is_empty() %}<form method="post" action="/gebiet"><input type="hidden" name="zu" value="{{ here }}">{% for s in steps %}<button name="gebiet" value="{{ s.key }}"{% if s.on %} aria-current="true"{% endif %}><b>{{ s.name }}</b>{% if !s.about.is_empty() %}<small>{{ s.about }}</small>{% endif %}<span>{{ s.events }}</span></button>{% endfor %}</form>{% endif %}
     <h2>Andere Stadt</h2>
     {% if !places.is_empty() %}<nav aria-label="Andere Stadt">{% for c in places %}<a href="{{ c.href }}"{% if c.on %} aria-current="true"{% endif %}><b>{{ c.name }}</b><span>{{ c.events }}</span></a>{% endfor %}</nav>{% endif %}
     <form class="go hp-field" method="post" action="/staedte"><input type="hidden" name="hin" value="1"><input name="name" required maxlength="80" placeholder="Stadt eingeben" aria-label="Stadt" autocomplete="off"><button class="hp-btn">Hin</button></form>
     <a class="crumb" href="/einstellungen/wand">Wohnort, Umkreis und Städte ändern</a></div></details>
-    <div class="view" role="group" aria-label="Ansicht"><a class="hp-tog" href="{{ wall_href }}" data-swap{% if !list && calendar.is_none() %} aria-current="true"{% endif %}>Wand</a><a class="hp-tog" href="{{ list_href }}" data-swap{% if list %} aria-current="true"{% endif %}>Liste</a><a class="hp-tog" href="{{ calendar_href }}" data-swap{% if calendar.is_some() %} aria-current="true"{% endif %}>Kalender</a></div>
-    <p class="b">{{ summary }}{% if home.is_none() %}. <a href="/wochenende">Wochenende planen</a>{% endif %}</p>
-    {% if let Some(home) = home %}<div class="away"><a class="crumb" href="/">{% if home.is_empty() %}Zurück nach Hause{% else %}Zurück nach {{ home }}{% endif %}</a>{% if let Some(name) = keep %}<form method="post" action="/staedte"><input type="hidden" name="hin" value="1"><button class="hp-btn" name="name" value="{{ name }}">{{ name }} merken</button></form>{% endif %}</div>{% endif %}</div>
+  {# Wide: everything in one line. A phone has one key for it. #}
+  <div class="tools-wide">{% call choices() %}</div>
+  <details class="says one" data-says="alles"><summary aria-label="Ansicht und Filter"{% if !chosen.is_empty() || list || calendar.is_some() %} data-on{% endif %}><span class="dots">{% for c in what %}{% if !c.dot.is_empty() %}<i class="dot" style="background:var(--stock-{{ c.dot }})"></i>{% endif %}{% endfor %}</span><span>{% if !chosen.is_empty() %}{{ chosen }}{% else if list %}Liste{% else if calendar.is_some() %}Kalender{% else %}Alles{% endif %}</span></summary>
+    <div class="reach">{% call choices() %}</div></details>
   <div class="stackbox{% if calendar.is_some() %} jump{% endif %}">{{ stack }}</div>
-  <div class="filters">{% if let Some(c) = calendar %}<nav class="hp-togs" id="monate" aria-label="Monate">{% for m in c.months %}<a class="hp-tog" href="{{ m.href() }}" data-day>{% if loop.first %}Heute{% else %}{{ m.name }}{% endif %}</a>{% endfor %}</nav>{% else if !when.is_empty() %}{% call ui::chips(when, "Wann") %}{% endif %}
-  {% call ui::chips(what, "Was") %}
-  {% for m in hints %}{% if m.tags.is_empty() %}<div class="hp-togs own" role="group" aria-label="{{ m.title }}"><a class="hp-tog" href="{{ m.all.href }}" data-swap{% if m.all.on %} aria-current="true"{% endif %}>{{ m.title }}</a></div>
-  {% else %}<details class="says" data-says="{{ m.space }}"><summary{% if m.all.on || !m.chosen.is_empty() %} data-on{% endif %}><span>{{ m.title }}{% if !m.chosen.is_empty() %}: {{ m.chosen }}{% endif %}</span></summary>
-    <nav class="reach" aria-label="{{ m.title }}">{% call ui::hint(m.all, m.title) %}{% for t in m.tags %}{% call ui::hint(t, m.title) %}{% endfor %}</nav></details>{% endif %}
-  {% endfor %}{% if let Some(href) = clear %}<a class="crumb" href="{{ href }}" data-swap>Filter löschen</a>{% endif %}</div>
+  {% if let Some(home) = home %}<div class="away"><p class="b">{{ summary }}</p><a class="crumb" href="/">{% if home.is_empty() %}Zurück nach Hause{% else %}Zurück nach {{ home }}{% endif %}</a>{% if let Some(name) = keep %}<form method="post" action="/staedte"><input type="hidden" name="hin" value="1"><button class="hp-btn" name="name" value="{{ name }}">{{ name }} merken</button></form>{% endif %}</div>{% endif %}
 </div>
-{% if !friends.is_empty() %}<section class="theirs" aria-labelledby="freunde"><h2 id="freunde">Da gehen deine Leute hin</h2>{% if more_friends %}<a class="crumb" href="/dabei#freunde">Alle ansehen</a>{% endif %}{% call ui::lines(friends) %}</section>{% endif %}
-{% if nothing %}
+{% if nothing %}{% if was.is_some() && !list && calendar.is_none() %}<div class="hp-board">{% call ask() %}</div>{% endif %}
   {% if empty_house %}
   <p class="lead">Hier hängt noch nichts. <a href="/orte/neu">Füge einen Ort hinzu</a>, dann wird er gleich gelesen.</p>
   {% else if home.is_some() %}
@@ -36,13 +39,18 @@
   {% else %}
   <p class="lead">Hier hängt gerade nichts Neues. <a href="/einstellungen/wand">Vergrößere den Umkreis</a> oder <a href="/orte">folge einem Ort</a>.</p>
   {% endif %}
-{% elif list %}{% call ui::days(lines) %}
-{% else if calendar.is_none() %}{% call ui::wall(tickets) %}{% endif %}
-{% if let Some(c) = calendar %}{{ c }}{% endif %}
+{% elif list %}{% call ui::days(lines) %}{% call further() %}
+{% else if calendar.is_none() %}<div class="hp-board">{% for r in board %}{% let n = loop.index %}<section class="hp-row" aria-labelledby="tag-{{ n }}"><div class="hp-reel">{% for t in r.tickets %}<div class="hp-cell">{% if loop.first %}<h2 id="tag-{{ n }}">{{ r.name }}{% if r.today %} <small>heute</small>{% endif %}{% if let Some((href, words)) = r.more %} <a href="{{ href }}"{% if href.starts_with("/?") %} data-swap{% endif %} aria-label="{{ r.name }}: {{ words }}">{{ words }}</a>{% endif %}</h2>{% endif %}{{ t }}</div>{% endfor %}</div></section>
+{% if loop.index == 3 || (loop.last && loop.index < 3) %}{% call ask() %}{% endif %}{% endfor %}</div>{% endif %}
+{% if let Some(c) = calendar %}<nav class="hp-togs" id="monate" aria-label="Monate">{% for m in c.months %}<a class="hp-tog" href="{{ m.href() }}" data-day>{% if loop.first %}Heute{% else %}{{ m.name }}{% endif %}</a>{% endfor %}</nav>
+{{ c }}{% endif %}
 {% if !trouble.is_empty() %}<div style="margin-top:32px">{% for (id, name, what) in trouble %}<p class="strip"><span>{{ name }} {{ what }}</span><a href="/ort/{{ id }}#quelle">Ansehen</a></p>{% endfor %}</div>{% endif %}
 {% if !trips.is_empty() %}<h2 id="reise">Lohnt die Reise</h2><div class="tight">{% for (id, head, at, why) in trips %}<a class="row" href="/event/{{ id }}"><div><b>{{ head }}</b><small>{{ at }}. {{ why }}</small></div></a>{% endfor %}</div>{% endif %}
-{% if !rest.is_empty() %}<h2>Außerdem</h2>{% call ui::days(rest) %}{% endif %}
-{% if let Some((href, n)) = more %}<p style="margin-top:12px"><a class="hp-btn" href="{{ href }}" data-swap data-more>Mehr zeigen, noch {{ n }}</a></p>{% endif %}
-{% if !running.is_empty() %}<h2>Läuft gerade</h2>{% call ui::lines(running) %}{% endif %}
+<div class="below{% if !rest.is_empty() && !running.is_empty() %} two{% endif %}">
+{% if !rest.is_empty() %}<div><h2>Außerdem</h2>{% call ui::days(rest) %}
+{% call further() %}</div>{% endif %}
+{% if !running.is_empty() %}<div><h2>Läuft länger</h2><ul class="runs">{% for r in running %}<li><a class="run kinds" href="/event/{{ r.p.id }}" data-stock="{{ r.p.stock }}" data-face="{{ r.p.face }}" style="{{ r.p.style }}{% if !r.p.style.is_empty() %};{% endif %}width:{{ r.width }}%">{{ r.p.motif|safe }}<b lang="de">{{ r.p.first(3) }}</b><small>{% if !r.p.venue.is_empty() %}{{ r.p.venue }}, {% endif %}{{ r.left }}</small></a></li>{% endfor %}</ul>
+{% if !still_running.is_empty() %}<details class="fold"><summary>Noch {{ still_running.len() }}</summary>{% call ui::lines(still_running) %}</details>{% endif %}</div>{% endif %}
+</div>
 {% if !summaries.is_empty() %}<div class="cards">{% for s in summaries %}{% call ui::summary(s, "Events mit deinem Ja") %}{% endfor %}</div>{% endif %}
 {% endblock %}

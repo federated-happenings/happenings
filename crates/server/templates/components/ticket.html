@@ -15,6 +15,7 @@
   <p class="hp-facts"><span>{% if p.fresh %}<b class="hp-new">Neu</b> {% endif %}{{ p.kind }}{% if !p.distance.is_empty() && !(p.fresh && size.eq_ignore_ascii_case("a6")) %}, {{ p.distance }}{% endif %}</span><span>{{ p.price }}</span></p>
   {% if p.id > 0 %}<a class="hp-link" href="/event/{{ p.id }}" aria-label="{{ p.label() }}"></a>{% endif %}
 </div>
+{% if let Some((names, verb, by)) = who %}<p class="hp-who" title="{{ by }}"><svg class="hp-pic" viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="{{ crate::labels::sign("freunde") }}"/></svg><span>{{ names }}<span class="hp-sr">{{ verb }}</span></span></p>{% endif %}
 {% if p.id > 0 %}
 <form class="hp-stubs" method="post" action="/event/{{ p.id }}/antwort" aria-live="polite">
 <input type="hidden" name="size" value="{{ size }}">

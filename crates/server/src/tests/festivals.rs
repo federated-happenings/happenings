@@ -171,18 +171,18 @@ async fn how_it_was_is_asked_once_and_counts() {
     for id in 1..=3 {
         post(&app, &format!("/event/{id}/antwort"), "answer=yes").await;
     }
-    let strip = |body: String| {
+    let slip = |body: String| {
         let part = body
             .split_once(ask)
             .map(|p| p.1.split("</form>").next().unwrap().to_owned());
         part.unwrap_or_default()
     };
     // The last one first, and what is long ago is not asked about.
-    assert!(strip(open(&app, "/").await.body).contains("Trafo Süd"));
+    assert!(slip(open(&app, "/").await.body).contains("Trafo Süd"));
     post(&app, "/event/3/gesehen", "value=nicht").await;
-    assert!(strip(open(&app, "/").await.body).contains("Ada Umspann"));
+    assert!(slip(open(&app, "/").await.body).contains("Ada Umspann"));
     post(&app, "/event/2/gesehen", "value=gefallen").await;
-    assert_eq!(strip(open(&app, "/").await.body), "");
+    assert_eq!(slip(open(&app, "/").await.body), "");
     let seen = app.store.seen(me).await.unwrap();
     assert_eq!((seen[&2], seen[&3]), (Some(true), Some(false)));
 
@@ -257,5 +257,5 @@ async fn a_festival_that_comes_is_not_said_to_be_on() {
     assert!(
         wall.contains(&format!("ab {day}")) || wall.contains(&format!("<small>ab</small>{day}"))
     );
-    assert!(!wall.contains("Läuft gerade"));
+    assert!(!wall.contains("Läuft länger"));
 }

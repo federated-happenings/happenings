@@ -74,7 +74,7 @@ function punch(b){
    opts.answer(ticket, value): lets a server decide. It returns a promise of the new element. */
 function wire(root,opts){
   root=root||document;opts=opts||{};
-  root.addEventListener("submit",function(ev){if(ev.target.closest(".hp-ticket,.hp-line"))ev.preventDefault()});
+  root.addEventListener("submit",function(ev){if(ev.target.closest(".hp-ticket:not(.hp-ask),.hp-line"))ev.preventDefault()});
   root.addEventListener("click",function(ev){
     var b=ev.target.closest('button[name=answer]');if(!b)return;
     var t=b.closest(".hp-ticket,.hp-line");if(!t||t.dataset.busy)return;
@@ -91,7 +91,7 @@ function wire(root,opts){
     b.animate(hang?[{transform:"none",easing:"steps(3)"},{transform:"rotate(9deg)",offset:.75},{transform:"rotate(7deg)"}]:[{transform:"none",opacity:1},{transform:"rotate(9deg)",opacity:1,offset:.45},{transform:"translateY(90px) rotate(24deg)",opacity:0}],{duration:hang?170:420,easing:hang?"linear":"cubic-bezier(.6,0,.9,.4)"}).onfinish=function(){t.style.zIndex="";if(opts.answer&&!hang)b.style.visibility="hidden";done()};
   });
 }
-/* Tear with the finger on A4 and A5: the pane does not bend. A crack runs along the holes while
+/* Tear with the finger on A4: the pane does not bend. A crack runs along the holes while
    the finger pulls, after 28px it breaks off, follows, and counts when let go below. */
 function pull(root){
   root=root||document;var s=null;

@@ -122,8 +122,6 @@ input[type=color]::-webkit-color-swatch-wrapper{padding:0}input[type=color]::-we
 .summary{background:var(--paper);border-radius:var(--radius-key);padding:14px 16px 10px;margin-top:24px}.side>.summary:first-child{margin-top:0}.summary h2{margin:0 0 4px}.summary>small{display:block;margin-top:6px;font-size:var(--small);color:var(--ink-2)}
 .shares a{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:end;min-height:var(--hit);padding:6px 0;color:var(--ink);text-decoration:none}.shares b{font-weight:600;overflow-wrap:anywhere}.shares a:hover b{text-decoration:underline;text-underline-offset:3px}.shares span{font-size:var(--small);color:var(--ink-2)}
 .shares i{grid-column:1/-1;height:4px;border-radius:2px;background:var(--ink)}
-/* Where friends go, between the head of the wall and the posters. */
-.theirs{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;margin:20px 0 24px}.theirs h2{margin:0 0 8px}.theirs .crumb{min-height:0;margin-bottom:8px}.theirs .hp-lines{grid-column:1/-1}
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),420px));gap:12px}
 .map{display:block;width:100%;background:var(--paper)}
 .bars{display:grid;gap:2px}.bars div{display:grid;grid-template-columns:158px minmax(0,1fr) 24px;gap:10px;align-items:center;min-height:32px;font-weight:600;font-size:14px;line-height:17px}
@@ -149,14 +147,23 @@ h1.m{font-size:48px}
 .two{display:grid;grid-template-columns:minmax(0,360px) minmax(0,1fr);gap:24px;align-items:start}
 .narrow{max-width:720px}.bar nav .wide{display:flex}
 }
-/* Head of the wall: place and view, the days, the filters. Wide: the days stand beside the rest. */
-.top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 12px;margin-bottom:12px}.top h1{margin:0 0 0 -.03em}.top p{flex:0 0 100%;line-height:20px}
-@media(max-width:759px){.hp-line-main>b{grid-column:1/-1}.hp-line-main .hp-far{grid-row:2;align-self:end}.hp-about>span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}.top h1{font-size:min(12vw,44px)}}
-@media(min-width:760px){.top{justify-content:flex-start;gap:10px 24px}}
-@media(min-width:1040px){.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(260px,560px);grid-template-rows:1fr auto;column-gap:32px}
-.hero .stackbox{grid-area:1/2/3/3;align-self:end;margin:0 0 12px}.top{align-self:end}}
-.filters{margin-bottom:12px}
-/* The name of the place opens the choice of how far to look around. */
+/* Head of the wall in one line: place, view and filters, the days. A phone has one key for view
+   and filters, and the days below. */
+@media(max-width:759px){.hp-line-main>b{grid-column:1/-1}.hp-line-main .hp-far{grid-row:2;align-self:end}.hp-about>span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}}
+.hero{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;margin-bottom:18px}.hero h1{margin:0 0 0 -.03em;font-size:min(12vw,46px)}.hero .stackbox{flex:1 0 100%;margin:0}
+.tools-wide{display:none}.one.one{margin:0 0 0 auto}.dots{display:flex;gap:2px}.dots .dot{width:9px;height:16px}
+.one.one>.reach{position:absolute;left:auto;right:0;width:min(340px,calc(100vw - 32px));max-height:min(70vh,520px);margin:0;padding:10px;display:grid;gap:8px;z-index:9}.one.one[open]{display:inline-block}
+.one>.reach>*{margin:0;width:100%}.one>.reach :is(.view,.hp-togs) a.hp-tog{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:38px;padding:0 6px;font-size:14px}.one>.reach a.hp-tog[aria-current]{color:var(--on-ink)}
+@media(min-width:760px){.hero{margin-bottom:22px}.hero h1{font-size:50px}.one.one{display:none}.tools-wide{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}.tools-wide>*{margin:0!important}}
+@media(min-width:1380px){.hero{flex-wrap:nowrap}.hero .stackbox{flex:1 1 280px;max-width:480px;margin-left:auto}.hero .away{order:-1;flex-wrap:nowrap}.hero:has(.away){flex-wrap:wrap}.hero:has(.away) .away{order:0;flex-basis:100%}}
+/* The days are the choice, below the weekend stands the way to its plan. */
+.stackbox .hp-stack{grid-auto-flow:row;grid-template-columns:repeat(14,minmax(0,1fr));row-gap:0}.stackbox .hp-pile{height:100%}.stackbox .hp-pile i{border-radius:1px}.stackbox .hp-pile span{border-radius:6px}
+.plan{grid-row:2;justify-self:stretch;display:grid;justify-items:center;min-height:32px;align-content:start;margin-top:3px;padding-top:4px;border-top:2px solid var(--ink);font-size:12px;font-weight:600;line-height:1.2;text-decoration:none;white-space:nowrap}.plan>span{margin-inline:-40px}.plan:hover{text-decoration:underline}
+.plan>span:first-child{display:none}@media(min-width:760px){.plan>span:first-child{display:block}.plan>span:last-child{display:none}}
+/* Two columns below the wall: what else comes, and what is on for a while. */
+@media(min-width:1040px){.below.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 32px;align-items:start}.below.two .hp-stub:not([value=yes]){display:none}}
+.runs{display:grid;gap:8px}.run.run{display:grid;align-content:center;gap:3px;min-height:64px;margin:0;padding:8px 14px;color:var(--gk);text-decoration:none}.run b{font-family:var(--font-guest);font-weight:var(--fw);font-size:min(23px,11px/var(--cw));line-height:1;overflow-wrap:anywhere}.run small{font-size:var(--small);font-weight:600;line-height:1.25}
+@media(hover:hover){.run:hover b{text-decoration:underline;text-decoration-thickness:.06em;text-underline-offset:.1em}}
 .where{position:relative}.where>summary{min-height:var(--hit);gap:12px;text-decoration:none;touch-action:manipulation}
 .where>summary::after{content:"";flex:none;width:10px;height:10px;border:solid var(--ink);border-width:0 3px 3px 0;transform:translateY(-3px) rotate(45deg)}.where[open]>summary::after{transform:translateY(3px) rotate(225deg)}
 .where::details-content{overflow:visible}
@@ -389,7 +396,6 @@ html:active-view-transition-type(open)::view-transition-new(root){animation:vt-i
 .bar{padding-top:4px;padding-left:max(32px,calc(env(titlebar-area-x,0px) + 16px));padding-right:max(32px,calc(100vw - env(titlebar-area-x,0px) - env(titlebar-area-width,100vw) + 16px));min-height:env(titlebar-area-height,33px);-webkit-app-region:drag;app-region:drag}
 .bar a{-webkit-app-region:no-drag;app-region:no-drag}
 }
-@media(min-width:760px){.stackbox .hp-pile span{font-size:11px;letter-spacing:-.02em}}
 /* Entering events by hand. */
 .entry{border:0;padding:0;margin:0;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:12px}.entry+.entry{border-top:4px solid var(--ink);padding-top:16px;margin-top:8px}
 .entry .under{padding-inline:0}

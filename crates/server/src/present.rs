@@ -31,8 +31,14 @@ pub const CITY_RADIUS_KM: f64 = 15.0;
 const FRESH_DAYS: i64 = 3;
 /// So long the wall asks how an evening was. Under "Dabei" they can say it later, too.
 const ASK_DAYS: i64 = 7;
-/// Sheets of one venue on the wall, as long as others have something too.
+/// Sheets of one venue, as long as others have something too. By day: on that day.
 const PER_VENUE: usize = 2;
+/// So many sheets hang before no further day is begun.
+pub const SHEETS: usize = 16;
+/// With fewer than this many, days further away hang as well.
+const FEW: usize = 4;
+/// Sheets on the pages that have only a few to show.
+const SAMPLES: usize = 8;
 
 /// Somebody they follow, or a followed venue with a kind they nearly always say yes to.
 const WORTH_IT: f64 = 36.0;
@@ -459,11 +465,10 @@ impl Person {
     }
 }
 
-/// Sheet sizes (DESIGN.md): every step is half of the one before.
+/// Sheet sizes (DESIGN.md). Every wall hangs A6, the one sheet of an event is A4.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Size {
     A4,
-    A5,
     A6,
 }
 
@@ -471,7 +476,6 @@ impl Size {
     pub fn as_str(self) -> &'static str {
         match self {
             Size::A4 => "a4",
-            Size::A5 => "a5",
             Size::A6 => "a6",
         }
     }
@@ -479,7 +483,6 @@ impl Size {
     pub fn parse(s: &str) -> Size {
         match s {
             "a4" => Size::A4,
-            "a5" => Size::A5,
             _ => Size::A6,
         }
     }
@@ -768,14 +771,40 @@ pub struct Ticket {
     pub sub: String,
     /// Inline style with the widths of the headline, see `happenings_poster::widths`.
     pub fit: String,
+    /// Who goes there, on a label stuck to a small sheet: whom, the rest of the sentence, and
+    /// who that is.
+    pub who: Option<(String, &'static str, String)>,
+}
+
+/// Sheets below one heading: a day, or what else belongs together.
+#[derive(Debug, Clone)]
+pub struct Row {
+    pub name: String,
+    /// The heading is a day, and it is today.
+    pub today: bool,
+    /// Address and words for what else there is.
+    pub more: Option<(String, String)>,
+    pub tickets: Vec<Ticket>,
 }
 
 impl Ticket {
-    fn new(p: Poster, size: Size, why: Option<String>) -> Ticket {
+    fn new(mut p: Poster, size: Size, why: Option<String>) -> Ticket {
+        let friends = labels::sign("freunde");
+        let at = p.badges.iter().position(|b| b.icon == friends);
+        let who = at.filter(|_| size == Size::A6).map(|i| {
+            let Badge { text, by, .. } = p.badges.remove(i);
+            let verb = [" geht hin", " gehen hin"].into_iter();
+            match verb.filter_map(|v| Some((text.strip_suffix(v)?, v))).next() {
+                // A number alone would say nothing.
+                Some((names, verb)) if !names.starts_with(|c: char| c.is_ascii_digit()) => {
+                    (names.to_owned(), verb, by)
+                }
+                _ => (text, "", by),
+            }
+        });
         // More names than this would be too small to read from afar.
         let most = match size {
             Size::A4 => 8,
-            Size::A5 => 6,
             Size::A6 => 3,
         };
         let more = p.names.len().saturating_sub(most);
@@ -789,8 +818,6 @@ impl Ticket {
         } else {
             let head = match size {
                 Size::A4 => shown.to_vec(),
-                // The wide sheet has room beside the names, not below them.
-                Size::A5 => vec![shown.join(", ")],
                 // One name per line reads best, but not if it makes them tiny.
                 Size::A6 => {
                     let row = vec![shown.join(", ")];
@@ -819,6 +846,7 @@ impl Ticket {
             head,
             sub,
             fit,
+            who,
         }
     }
 }
@@ -853,12 +881,33 @@ pub struct Pile {
     pub current: bool,
     /// (paper, height in px)
     pub slips: Vec<(&'static str, u32)>,
+    /// Friday to Sunday of the weekend that can be planned.
+    pub weekend: bool,
 }
 
 #[derive(Debug, Clone, Template)]
 #[template(path = "components/stack.html")]
 pub struct Stack {
     pub piles: Vec<Pile>,
+}
+
+impl Stack {
+    /// The columns below which the way to the plan stands, as CSS counts them.
+    pub fn plan(&self) -> Option<(usize, usize)> {
+        let first = self.piles.iter().position(|p| p.weekend)?;
+        let last = self.piles.iter().rposition(|p| p.weekend)?;
+        Some((first + 1, last + 2))
+    }
+}
+
+/// Something that is on for a while, as a bar: the longer it stays, the longer.
+#[derive(Debug, Clone)]
+pub struct Bar {
+    pub p: Poster,
+    /// "noch 17 Tage"
+    pub left: String,
+    /// Percent of the width.
+    pub width: i64,
 }
 
 /// One column of the calendar.
@@ -921,6 +970,8 @@ pub struct Calendar {
 
 /// These days always have a column of their own: the stack above the calendar leads to them.
 pub const NEAR_DAYS: u64 = 14;
+/// Bars get no longer than for something that stays this many days.
+const LONG_RUN: i64 = 120;
 /// So many days in a row without events become one column.
 const LONG_GAP: usize = 10;
 
@@ -1145,6 +1196,80 @@ impl Presenter<'_> {
         [new, near, more_new, more_near, late, more_late].concat()
     }
 
+    /// The sheets of the coming days, and what did not get one. Within a day friends come first,
+    /// then the best match. A weekly series hangs once, with its next date.
+    pub fn days<'e>(
+        &self,
+        mut events: Vec<&'e EventRow>,
+        per_day: usize,
+    ) -> (Vec<(NaiveDate, Vec<&'e EventRow>)>, Vec<&'e EventRow>) {
+        let day = |e: &EventRow| e.start_date.with_timezone(&self.tz).date_naive();
+        let soon = Utc::now() + Duration::days(NEAR_DAYS as i64);
+        events.sort_by_key(|e| e.start_date);
+        let (first, mut rest) = once(events);
+        let mut days = Vec::new();
+        let mut hung = 0;
+        for on in first.chunk_by(|a, b| day(a) == day(b)) {
+            if hung >= SHEETS || (hung >= FEW && on[0].start_date > soon) {
+                rest.extend(on);
+                continue;
+            }
+            let mut ranked = self.ranked(on.to_vec());
+            ranked.sort_by_key(|e| self.person.company(e.id).is_empty());
+            let mut taken: HashMap<&str, usize> = HashMap::new();
+            let (mut best, more): (Vec<_>, Vec<_>) = ranked.into_iter().partition(|e| {
+                let n = taken.entry(&e.venue_id).or_default();
+                *n += 1;
+                *n <= PER_VENUE
+            });
+            best.extend(more);
+            rest.extend(best.split_off(per_day.min(best.len())));
+            hung += best.len();
+            days.push((day(on[0]), best));
+        }
+        (days, rest)
+    }
+
+    /// Small sheets for a wall. Friends have their names on them, whatever else is said there.
+    pub fn sheets(&self, events: &[&EventRow], fresh: &HashSet<i64>) -> Vec<Ticket> {
+        let sheet = |e: &&EventRow| {
+            let mut t = self.ticket(e, Size::A6);
+            t.p.fresh = fresh.contains(&e.id);
+            let names = self.person.company(e.id);
+            if !names.is_empty() {
+                let verb = if names.len() == 1 {
+                    " geht hin"
+                } else {
+                    " gehen hin"
+                };
+                t.who = Some((labels::together(&names), verb, "Deine Leute".into()));
+            }
+            t
+        };
+        events.iter().map(sheet).collect()
+    }
+
+    /// What is on for a while, the one that closes first at the top.
+    pub fn bars(&self, mut runs: Vec<&EventRow>) -> Vec<Bar> {
+        let today = Utc::now().with_timezone(&self.tz).date_naive();
+        let days =
+            |e: &EventRow| (e.ends().with_timezone(&self.tz).date_naive() - today).num_days();
+        runs.sort_by_key(|e| e.ends());
+        // One that never ends must not make all others equally short.
+        let longest = runs.last().map_or(1, |e| days(e).clamp(1, LONG_RUN));
+        let bar = |e: &EventRow| Bar {
+            p: self.poster(e),
+            left: match days(e) {
+                ..=0 => "letzter Tag".into(),
+                1 => "noch bis morgen".into(),
+                n => format!("noch {n} Tage"),
+            },
+            // The words need room, too.
+            width: 45 + 55 * days(e).clamp(0, longest) / longest,
+        };
+        runs.into_iter().map(bar).collect()
+    }
+
     /// Best match first; equal matches by date.
     pub fn ranked<'e>(&self, events: Vec<&'e EventRow>) -> Vec<&'e EventRow> {
         let mut scored: Vec<_> = events
@@ -1194,51 +1319,28 @@ impl Presenter<'_> {
     /// A weekly series hangs once, with its next date, or it would paper over everything else.
     /// Other people make another evening, even if the title is the same.
     pub fn wall<'e>(&self, ranked: Vec<&'e EventRow>) -> (Vec<Ticket>, Vec<&'e EventRow>) {
-        let mut seen = HashSet::new();
-        let (ranked, repeats): (Vec<_>, Vec<_>) = ranked.into_iter().partition(|e| {
-            let people: Vec<i64> = e.artists.iter().map(|a| a.id).collect();
-            seen.insert((&e.title, &e.venue_id, people))
-        });
-        let sizes = sizes(ranked.len());
-        let mut hung: Vec<_> = ranked.iter().copied().take(sizes.len()).collect();
-        let rest = ranked
-            .into_iter()
-            .skip(sizes.len())
-            .chain(repeats)
-            .collect();
-        // Long titles need the wide sheet.
-        if let Some(wide) = sizes.iter().position(|s| *s == Size::A5) {
-            let letters = |i: usize| hung[i].title.chars().count();
-            let longest = (0..sizes.len())
-                .filter(|i| sizes[*i] == Size::A6)
-                .max_by_key(|i| letters(*i));
-            if let Some(i) = longest.filter(|i| letters(*i) > 40 && letters(*i) > letters(wide)) {
-                hung.swap(i, wide);
-            }
-        }
-        (
-            hung.into_iter()
-                .zip(sizes)
-                .map(|(e, s)| self.ticket(e, *s))
-                .collect(),
-            rest,
-        )
+        let (mut hung, repeats) = once(ranked);
+        let mut rest = hung.split_off(SAMPLES.min(hung.len()));
+        rest.extend(repeats);
+        let hung = hung.into_iter().map(|e| self.ticket(e, Size::A6));
+        (hung.collect(), rest)
     }
 }
 
-/// Mixes that always fill whole rows, in two and in four columns.
-fn sizes(n: usize) -> &'static [Size] {
-    use Size::*;
-    match n {
-        0 => &[],
-        1 => &[A4],
-        2 => &[A5, A5],
-        3 => &[A5, A6, A6],
-        4..=7 => &[A4, A5, A6, A6],
-        _ => &[A4, A5, A6, A6, A6, A6, A6, A6],
-    }
+/// The first of each, and what comes again: same title, venue and people.
+fn once(events: Vec<&EventRow>) -> (Vec<&EventRow>, Vec<&EventRow>) {
+    let mut seen = HashSet::new();
+    events.into_iter().partition(|e| seen.insert(same(e)))
 }
 
+/// Equal for the evenings of one series. Other people make another evening.
+pub fn same(e: &EventRow) -> (&str, &str, Vec<i64>) {
+    (
+        &e.title,
+        &e.venue_id,
+        e.artists.iter().map(|a| a.id).collect(),
+    )
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1281,8 +1383,6 @@ mod tests {
         let t = Ticket::new(poster(&five), Size::A4, None);
         assert_eq!((t.head.len(), t.sub.as_str()), (5, "Clubnight"));
         assert!(t.fit.starts_with("--w5:"), "{}", t.fit);
-        let t = Ticket::new(poster(&five), Size::A5, None);
-        assert_eq!(t.head, [five.join(", ")]);
         let t = Ticket::new(poster(&five), Size::A6, None);
         assert_eq!(t.sub, "Clubnight, 2 mehr");
         assert!(!t.head.concat().contains("DJ Nordbahn"));
@@ -1324,21 +1424,5 @@ mod tests {
         let empty = Calendar::new(Vec::new(), d("2026-12-26"));
         let days: usize = empty.months.iter().map(|m| m.days.len()).sum();
         assert_eq!(days as u64, NEAR_DAYS);
-    }
-
-    #[test]
-    fn the_wall_has_no_holes() {
-        for n in 1..20 {
-            let cells: usize = sizes(n)
-                .iter()
-                .map(|s| match s {
-                    Size::A4 => 4,
-                    Size::A5 => 2,
-                    Size::A6 => 1,
-                })
-                .sum();
-            assert_eq!(cells % 4, 0, "{n} events");
-            assert!(sizes(n).len() <= n);
-        }
     }
 }

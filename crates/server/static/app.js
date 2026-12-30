@@ -182,14 +182,27 @@ function heart(f){
 }
 document.addEventListener("submit",function(e){if(e.target.querySelector(".heart,.heart-tool")){e.preventDefault();heart(e.target)}});
 
+/* How was it? Torn like any other stub, and the slip is gone. */
+document.addEventListener("submit",function(e){
+  var f=e.target,b=e.submitter;if(!f.matches(".hp-ask")||!b)return;
+  e.preventDefault();if(f.dataset.busy)return;f.dataset.busy=1;
+  var sent=fetch(f.action,{method:"POST",body:new URLSearchParams({value:b.value})}).then(function(r){if(!r.ok||/^\/login/.test(new URL(r.url).pathname))throw r});
+  Promise.all([sent,M.tear(f,b,"no")]).then(function(){
+    toast({gefallen:"Gemerkt. Davon mehr.",nicht:"Gemerkt. Davon weniger.","nicht-da":"Dann zählt es nicht."}[b.value]);
+    return swap(location.href);
+  }).catch(function(){swap(location.href).catch(function(){});toast("Das hat nicht geklappt. Bist du online?")});
+});
+
 /* Filters: exchange the content, keep the place. */
 function swap(url,push){
   return fetch(url,{headers:{"X-Requested-With":"happenings"}}).then(function(r){if(!r.ok)throw r;return r.text()}).then(function(html){
-    var next=new DOMParser().parseFromString(html,"text/html"),y=scrollY,day=place(),was=M.before(),menu=document.querySelector(".says[open]");
+    var next=new DOMParser().parseFromString(html,"text/html"),y=scrollY,day=place(),was=M.before(),reels={},menus=Array.prototype.map.call(document.querySelectorAll(".says[open]"),function(d){return d.dataset.says});
+    document.querySelectorAll(".hp-reel").forEach(function(r){if(r.scrollLeft)reels[r.querySelector("h2").textContent]=r.scrollLeft});
     if(day)memory("day",day);
     $("main").innerHTML=next.getElementById("main").innerHTML;
     /* Several hints can be chosen in a row. */
-    if(menu)document.querySelectorAll(".says").forEach(function(d){d.open=d.dataset.says===menu.dataset.says});
+    document.querySelectorAll(".says").forEach(function(d){d.open=menus.indexOf(d.dataset.says)>=0});
+    document.querySelectorAll(".hp-reel").forEach(function(r){r.scrollLeft=reels[r.querySelector("h2").textContent]||0});
     var root=document.documentElement,lit=next.documentElement;if(!root.classList.contains("guest")){root.classList.toggle("lit",lit.classList.contains("lit"));root.setAttribute("style",lit.getAttribute("style")||"")}
     if(push){history.pushState({swap:1},"",url)}
     calendar(day||location.hash.slice(1)||(push?"":memory("day")));
@@ -204,7 +217,7 @@ document.addEventListener("click",function(e){
   else if(a.matches("a[data-swap]")&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey){
     e.preventDefault();M.choose(a);var label=a.getAttribute("aria-label")||a.textContent;
     swap(a.href,true).then(function(){
-      Array.prototype.some.call(document.querySelectorAll("a[data-swap]"),function(x){if((x.getAttribute("aria-label")||x.textContent)===label){x.focus({preventScroll:true});return true}});
+      Array.prototype.some.call(document.querySelectorAll("a[data-swap]"),function(x){if((x.getAttribute("aria-label")||x.textContent)===label&&x.getClientRects().length){x.focus({preventScroll:true});return true}});
     }).catch(function(){location.href=a.href});
   }else if(a.matches("[data-back]")&&history.length>1&&document.referrer.indexOf(location.origin)===0&&new URL(document.referrer).pathname!==location.pathname){e.preventDefault();history.back()}
   else if(a.dataset.copy){

@@ -16,7 +16,7 @@ function inView(r){return r.width&&r.bottom>0&&r.top<innerHeight&&r.right>0&&r.l
 function copy(t,stub){
   var r=t.getBoundingClientRect(),g=t.cloneNode(!stub),c=g;
   if(stub){
-    var form=stub.closest("form"),f=form.cloneNode(false),q=form.getBoundingClientRect();c=stub.cloneNode(true);
+    var form=stub.closest(".hp-stubs,form"),f=form.cloneNode(false),q=form.getBoundingClientRect();c=stub.cloneNode(true);
     if(window.Glass)Glass.copy(stub,c);
     f.style.cssText+=";position:absolute;margin:0;display:block;left:"+(q.left-r.left)+"px;top:"+(q.top-r.top)+"px;width:"+q.width+"px;height:"+q.height+"px";
     c.style.cssText+=";position:absolute;visibility:visible;left:"+stub.offsetLeft+"px;top:"+stub.offsetTop+"px;width:"+stub.offsetWidth+"px;height:"+stub.offsetHeight+"px";
@@ -128,6 +128,7 @@ function key(e){return(e.dataset.size||"line")+e.dataset.id}
 function here(all){var out=[];document.querySelectorAll(all).forEach(function(e){var r=e.getBoundingClientRect();if(inView(r))out.push({e:e,r:r})});return out}
 function chosen(){
   var out={};document.querySelectorAll(".hp-togs:not(.wrap),.view").forEach(function(g){
+    if(!g.getClientRects().length)return;
     var c=g.querySelectorAll("[aria-current=true]"),name=g.getAttribute("aria-label");
     out[name]={left:g.scrollLeft,one:!g.querySelector(".dot"),at:c.length===1?c[0].getBoundingClientRect():null,on:Array.prototype.map.call(c,function(x){return x.textContent})}});
   return out;
@@ -136,7 +137,7 @@ function before(){var paper={};here("#main "+PAPER.replace(",",",#main ")).forEa
 var sliding={};
 function slide(was){
   document.querySelectorAll(".hp-togs:not(.wrap),.view").forEach(function(g){
-    var name=g.getAttribute("aria-label"),w=was[name],now=performance.now(),k=sliding[name],gone=0;if(!w)return;g.scrollLeft=w.left;
+    var name=g.getAttribute("aria-label"),w=was[name],now=performance.now(),k=sliding[name],gone=0;if(!w||!g.getClientRects().length)return;g.scrollLeft=w.left;
     if(calm())return;
     /* The content came while the filling was on its way: it goes on where it was. */
     if(k&&now-k.since<QUICK+40){w=k.was;gone=now-k.since}
