@@ -4,13 +4,13 @@
 
 use crate::progress::Kind;
 use crate::reader::{self, PAUSE};
-use crate::{geocode, pages, whereabouts, App};
+use crate::{geocode, pages, style, whereabouts, App};
 use chrono::Utc;
 use happenings_core::address::{self, Address};
 use happenings_core::houses::{self, House, Where};
 use happenings_core::{matching, web_url, EventCandidate};
 use happenings_extract_llm::{details, Page};
-use happenings_store::{EventRow, Venue};
+use happenings_store::{EventRow, Origin, Venue};
 use std::collections::{BTreeMap, HashSet};
 use std::time::Duration;
 use url::Url;
@@ -287,7 +287,40 @@ pub async fn add(
         }
     };
     app.store.add_house(&whole.id, &id).await?;
+    letter(app, &id).await?;
     whereabouts::find(app, &id).await?;
+    Ok(())
+}
+
+/// Houses from before their names were drawn. Once, when the instance starts.
+pub async fn letter_all(app: &App) -> anyhow::Result<()> {
+    for id in app.store.unlettered().await? {
+        letter(app, &id).await?;
+    }
+    Ok(())
+}
+
+/// Draws the name of a house as its mark: the website has one logo for all of them, and that does
+/// not say where to go. It is printed until somebody chooses another (ADR 0066), and drawn anew
+/// when the name or the typeface changes.
+pub async fn letter(app: &App, id: &str) -> anyhow::Result<()> {
+    let Some(house) = app.store.venue(id).await?.filter(|v| v.part_of.is_some()) else {
+        return Ok(());
+    };
+    let first = app.store.unlettered().await?.iter().any(|h| h == id);
+    let face = house.face.as_deref().and_then(|f| f.parse().ok());
+    let name = house.name.clone();
+    let drawn = tokio::task::spawn_blocking(move || {
+        let png = happenings_poster::lettering(&name, face.unwrap_or_default())?;
+        style::mark(&png)
+    });
+    let Some(m) = drawn.await? else {
+        return Ok(());
+    };
+    let version = m.version();
+    let mark = (m.png.as_slice(), m.ratio, version.as_str());
+    let print = first && house.mark.is_none();
+    app.store.make_mark(id, Origin::Name, mark, print).await?;
     Ok(())
 }
 

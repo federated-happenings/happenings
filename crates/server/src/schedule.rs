@@ -157,6 +157,9 @@ pub fn start(app: App) {
     });
     let housing = app.clone();
     tokio::spawn(async move {
+        if let Err(e) = houses::letter_all(&housing).await {
+            tracing::error!("lettering: {e:#}");
+        }
         loop {
             let rest = match houses::next(&housing).await {
                 Ok(rest) => rest,

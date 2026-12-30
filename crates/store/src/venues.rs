@@ -187,6 +187,32 @@ const OF_CIRCLES: &str = "EXISTS (SELECT 1 FROM event e JOIN circle_member cm
     ON cm.circle_id = e.circle_id AND cm.profile_id = ?1
     WHERE e.venue_id = venue.id AND e.visibility = 'private')";
 
+/// Where a mark is from that no website offers (ADR 0066).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Origin {
+    /// The name of a house, drawn by us.
+    Name,
+    /// A picture somebody chose.
+    Own,
+}
+
+impl Origin {
+    fn as_str(self) -> &'static str {
+        match self {
+            Origin::Name => "name",
+            Origin::Own => "own",
+        }
+    }
+
+    /// Before those of the website.
+    fn place(self) -> i64 {
+        match self {
+            Origin::Name => -2,
+            Origin::Own => -1,
+        }
+    }
+}
+
 impl Store {
     /// All venues, without private places.
     pub async fn venues(&self) -> Result<Vec<Venue>> {
@@ -402,10 +428,10 @@ impl Store {
     }
 
     /// Replaces what a website offers as marks: picture, shape and version, the likeliest first.
-    /// The chosen mark stays as it is.
+    /// The chosen mark stays as it is, and so do those that are not from the website.
     pub async fn keep_marks(&self, venue: &str, found: &[(&[u8], f64, String)]) -> Result<()> {
         let mut tx = self.db.begin().await?;
-        sqlx::query("DELETE FROM mark_found WHERE venue_id = ?")
+        sqlx::query("DELETE FROM mark_found WHERE venue_id = ? AND origin = ''")
             .bind(venue)
             .execute(&mut *tx)
             .await?;
@@ -426,23 +452,98 @@ impl Store {
         Ok(())
     }
 
-    /// Version and shape of the marks to choose from.
-    pub async fn marks(&self, venue: &str) -> Result<Vec<(String, f64)>> {
-        Ok(
-            sqlx::query_as("SELECT hash, ratio FROM mark_found WHERE venue_id = ? ORDER BY place")
-                .bind(venue)
-                .fetch_all(&self.db)
-                .await?,
+    /// Keeps a mark that is not from the website, instead of the last one of this origin. If that
+    /// one was printed, the new one is. `print`: in any case.
+    pub async fn make_mark(
+        &self,
+        venue: &str,
+        origin: Origin,
+        (png, ratio, hash): (&[u8], f64, &str),
+        print: bool,
+    ) -> Result<()> {
+        let mut tx = self.db.begin().await?;
+        let printed: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM mark m JOIN mark_found f USING (venue_id, hash)
+             WHERE venue_id = ? AND f.origin = ?)",
         )
+        .bind(venue)
+        .bind(origin.as_str())
+        .fetch_one(&mut *tx)
+        .await?;
+        sqlx::query("DELETE FROM mark_found WHERE venue_id = ? AND origin = ?")
+            .bind(venue)
+            .bind(origin.as_str())
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query(
+            "INSERT OR REPLACE INTO mark_found (venue_id, hash, png, ratio, place, origin)
+             VALUES (?, ?, ?, ?, ?, ?)",
+        )
+        .bind(venue)
+        .bind(hash)
+        .bind(png)
+        .bind(ratio)
+        .bind(origin.place())
+        .bind(origin.as_str())
+        .execute(&mut *tx)
+        .await?;
+        if print || printed {
+            sqlx::query(
+                "INSERT OR REPLACE INTO mark (venue_id, png, ratio, hash) VALUES (?, ?, ?, ?)",
+            )
+            .bind(venue)
+            .bind(png)
+            .bind(ratio)
+            .bind(hash)
+            .execute(&mut *tx)
+            .await?;
+        }
+        tx.commit().await?;
+        Ok(())
     }
 
-    /// Prints one of the marks that were found. `None`: the name instead. A version that was
-    /// never found changes nothing.
+    /// Does this house print its own name as its mark?
+    pub async fn prints_name(&self, venue: &str) -> Result<bool> {
+        Ok(sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM mark JOIN mark_found f USING (venue_id, hash)
+             WHERE venue_id = ? AND f.origin = 'name')",
+        )
+        .bind(venue)
+        .fetch_one(&self.db)
+        .await?)
+    }
+
+    /// Houses whose name was never drawn.
+    pub async fn unlettered(&self) -> Result<Vec<String>> {
+        Ok(sqlx::query_scalar(
+            "SELECT id FROM venue WHERE part_of IS NOT NULL AND NOT EXISTS (
+                SELECT 1 FROM mark_found f WHERE f.venue_id = venue.id AND f.origin = 'name')",
+        )
+        .fetch_all(&self.db)
+        .await?)
+    }
+
+    /// Version and shape of the marks to choose from. A house may also print those of its venue.
+    pub async fn marks(&self, venue: &str) -> Result<Vec<(String, f64)>> {
+        Ok(sqlx::query_as(
+            "SELECT hash, ratio FROM mark_found WHERE venue_id = ?1
+                OR venue_id = (SELECT part_of FROM venue WHERE id = ?1)
+             GROUP BY hash ORDER BY min(venue_id <> ?1), min(place)",
+        )
+        .bind(venue)
+        .fetch_all(&self.db)
+        .await?)
+    }
+
+    /// Prints one of [`Store::marks`]. `None`: the name instead. A version that is not among them
+    /// changes nothing.
     pub async fn choose_mark(&self, venue: &str, hash: Option<&str>) -> Result<()> {
         match hash {
             Some(hash) => sqlx::query(
                 "INSERT OR REPLACE INTO mark (venue_id, png, ratio, hash)
-                 SELECT venue_id, png, ratio, hash FROM mark_found WHERE venue_id = ? AND hash = ?",
+                 SELECT ?1, png, ratio, hash FROM mark_found
+                 WHERE hash = ?2 AND (venue_id = ?1
+                    OR venue_id = (SELECT part_of FROM venue WHERE id = ?1)) LIMIT 1",
             )
             .bind(venue)
             .bind(hash),
@@ -455,12 +556,14 @@ impl Store {
 
     /// The picture of this version, or else of the chosen mark.
     pub async fn mark(&self, venue: &str, hash: &str) -> Result<Option<Vec<u8>>> {
-        let found =
-            sqlx::query_scalar("SELECT png FROM mark_found WHERE venue_id = ? AND hash = ?")
-                .bind(venue)
-                .bind(hash)
-                .fetch_optional(&self.db)
-                .await?;
+        let found = sqlx::query_scalar(
+            "SELECT png FROM mark_found WHERE hash = ?2 AND (venue_id = ?1
+                OR venue_id = (SELECT part_of FROM venue WHERE id = ?1)) LIMIT 1",
+        )
+        .bind(venue)
+        .bind(hash)
+        .fetch_optional(&self.db)
+        .await?;
         if found.is_some() {
             return Ok(found);
         }

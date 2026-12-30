@@ -706,7 +706,7 @@ const MARK_WIDTH: u32 = 640;
 const MARK_HEIGHT: u32 = 200;
 
 /// Turns a logo into a mask. `None` if it is not a mark on a plain or transparent ground.
-fn mark(bytes: &[u8]) -> Option<Mark> {
+pub fn mark(bytes: &[u8]) -> Option<Mark> {
     let picture = decode(bytes)?;
     let mask = mask(&picture)?;
     let (w, h) = mask.dimensions();
