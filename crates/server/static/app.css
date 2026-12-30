@@ -408,7 +408,7 @@ input[type=file]{min-width:0;max-width:100%}
 .show-sheet{border-radius:var(--radius) var(--radius) 0 0;-webkit-mask:var(--holes-below);mask:var(--holes-below)}.show .hp-stub+.hp-stub,.show form+form .hp-stub{border-left:1px solid color-mix(in srgb,var(--ink) 12%,transparent)}
 @media(max-width:759px){.bar nav{gap:8px}.app .hp-togs:not(.wrap){gap:0}.app .hp-togs .hp-tog{padding:0 7px}}.bar nav a:not(.wide){min-height:36px;padding:0 12px;margin-block:4px;border-radius:var(--radius-key);background:var(--paper);box-shadow:var(--key)}
 /* Choices share one strip, the chosen one is filled. */
-.hp-togs:not(.wrap),.view{background:var(--paper);border-radius:calc(var(--radius-key) + 2px);box-shadow:var(--key);padding:3px;gap:2px;margin-bottom:10px;overflow-x:auto;scrollbar-width:none}
+.hp-togs:not(.wrap),.view{background:var(--paper);border-radius:calc(var(--radius-key) + 2px);box-shadow:var(--key);padding:3px;gap:2px;margin-bottom:10px;overflow:auto hidden;scrollbar-width:none}
 :is(.hp-togs:not(.wrap),.view) .hp-tog{background:none;min-height:calc(var(--hit) - 6px);border-radius:calc(var(--radius-key) - 1px)}
 :is(.hp-togs,.view) .hp-tog:is([aria-current=true],[aria-pressed=true]){background:var(--ink);color:var(--on-ink)}
 /* The filling is a part of its own, so that it can slide from choice to choice. */
@@ -496,7 +496,7 @@ html[data-theme=nacht]{--tint:9%}@media(prefers-color-scheme:dark){html:not([dat
 /* Szene. On a phone its list is a strip above the page, on a desktop it stands beside it. */
 .sections sup{margin-left:auto;padding-left:8px;font:600 var(--small)/1 var(--font-text);vertical-align:baseline;opacity:.75}
 @media(max-width:899px){
-.strip-list>.sections{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 -16px 12px;padding:4px 16px}.strip-list>.sections h2,.strip-list>.sections .ico{display:none}
+.strip-list>.sections{display:flex;gap:6px;overflow:auto hidden;scrollbar-width:none;margin:0 -16px 12px;padding:4px 16px}.strip-list>.sections h2,.strip-list>.sections .ico{display:none}
 .strip-list>.sections a{flex:none;min-height:var(--hit);padding:0 14px;gap:0;font:600 var(--body)/1 var(--font-text);background:var(--paper);border-radius:var(--radius-key);box-shadow:var(--key)}
 .strip-list>.sections a[aria-current]{background:var(--ink);color:var(--on-ink)}
 }

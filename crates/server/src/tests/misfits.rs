@@ -60,6 +60,28 @@ async fn web() -> String {
             "/programm/moire-meets-probe",
             page("<title>Moiré meets Probe | Hof 12</title><h2>Moiré meets Probe</h2><p>Sa 9.1., 20 Uhr".into()),
         )
+        // The website stands first, and the heading is about something else.
+        .route(
+            "/programm/new-years-eve-feat-moire-11976",
+            page("<title>Hof 12 | New Year's Eve 2026 feat. Moiré</title><h2>Late Night</h2>".into()),
+        )
+        // Only the event says its name.
+        .route(
+            "/schedule/2026-12-31-new-year-s-eve",
+            page(ld(
+                gig("New Year's Eve", "Hof 12", 9),
+                "<title>Clubnight 31.12.26 – Hof 12</title>",
+            )),
+        )
+        .route("/event.php", page("<h1>Suche</h1><h2>Silvester</h2>".into()))
+        // The programme of a house whose only event has the house in its name.
+        .route(
+            "/kalender",
+            page(ld(
+                gig("Hof 12 Sommerfest", "Hof 12", 9),
+                "<title>Hof 12 | Kalender</title>",
+            )),
+        )
         // Its card is about the page, the place is only named.
         .route(
             "/veranstaltungen/nuesse",
@@ -106,6 +128,18 @@ async fn a_look_says_what_does_not_fit() {
             format!("{site}/veranstaltungen/nuesse"),
             "eines einzelnen Events",
         ),
+        (
+            format!("{site}/programm/new-years-eve-feat-moire-11976"),
+            "eines einzelnen Events",
+        ),
+        (
+            format!("{site}/schedule/2026-12-31-new-year-s-eve"),
+            "eines einzelnen Events",
+        ),
+        (
+            format!("{site}/event.php?id=055dc6"),
+            "eines einzelnen Events",
+        ),
         (format!("{site}/artikel"), "nach einem Artikel"),
         (
             "https://de.wikipedia.org/wiki/Haan".into(),
@@ -122,6 +156,8 @@ async fn a_look_says_what_does_not_fit() {
 
     let fine = look(format!("{site}/programm")).await;
     assert!(!fine.contains(LOOK) && !fine.contains("keine Termine"));
+    let house = look(format!("{site}/kalender")).await;
+    assert!(!house.contains(LOOK));
     let concerts = look(format!("{site}/programm/konzerte")).await;
     assert!(!concerts.contains(LOOK));
     // No dates is a hint, no obstacle.

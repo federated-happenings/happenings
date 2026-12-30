@@ -4,7 +4,6 @@
 //! What a website declares for machines comes first, then a model if there is one, then the
 //! addresses it prints. The answer is a proposal, and without one a person is asked.
 
-use crate::pages::slug;
 use crate::reader::{self, Result};
 use crate::{agent, houses, musicbrainz, profile, App};
 use happenings_core::address::Address;
@@ -288,8 +287,8 @@ pub fn by_address(url: &Url) -> Option<Doubt> {
     }
 }
 
-/// What the page calls itself, the best first: its headings, then its title without the name of
-/// the website behind it.
+/// What the page calls itself, the best first: its headings, then the parts of its title. The
+/// name of the website may stand before or behind the event.
 fn names(page: &Page, body: &str) -> Vec<String> {
     let mut all: Vec<String> = page.titles.iter().map(|(h, _)| h.clone()).collect();
     let html = Html::parse_document(body);
@@ -305,9 +304,11 @@ fn names(page: &Page, body: &str) -> Vec<String> {
         text("title", None),
     ];
     for title in titles.into_iter().flatten() {
-        let cut = [" | ", " – ", " — ", " - ", " → ", " · ", " @ "];
-        let end = cut.iter().filter_map(|c| title.find(c)).min();
-        all.push(title[..end.unwrap_or(title.len())].to_owned());
+        let mut parts = vec![title.as_str()];
+        for cut in [" | ", " – ", " — ", " - ", " → ", " · ", " @ "] {
+            parts = parts.into_iter().flat_map(|p| p.split(cut)).collect();
+        }
+        all.extend(parts.into_iter().map(str::to_owned));
     }
     all.iter()
         .map(|n| n.split_whitespace().collect::<Vec<_>>().join(" "))
@@ -325,19 +326,56 @@ fn sorts(slug: &str) -> bool {
     })
 }
 
-/// The name as an address writes it: "Moiré" is `moire` there.
-fn written(name: &str) -> String {
+/// The name in the words of an address: "Moiré's 2027" is `moires` there. Numbers do not count,
+/// many put an id or a year on one side only.
+fn words(name: &str) -> Vec<String> {
     let bare = |c: char| match c {
-        'á' | 'à' | 'â' | 'ã' | 'å' => 'a',
-        'é' | 'è' | 'ê' | 'ë' => 'e',
-        'í' | 'ì' | 'î' | 'ï' => 'i',
-        'ó' | 'ò' | 'ô' | 'õ' | 'ø' => 'o',
-        'ú' | 'ù' | 'û' => 'u',
-        'ç' => 'c',
-        'ñ' => 'n',
-        c => c,
+        'á' | 'à' | 'â' | 'ã' | 'å' => "a".to_owned(),
+        'é' | 'è' | 'ê' | 'ë' => "e".to_owned(),
+        'í' | 'ì' | 'î' | 'ï' => "i".to_owned(),
+        'ó' | 'ò' | 'ô' | 'õ' | 'ø' => "o".to_owned(),
+        'ú' | 'ù' | 'û' => "u".to_owned(),
+        'ä' => "ae".to_owned(),
+        'ö' => "oe".to_owned(),
+        'ü' => "ue".to_owned(),
+        'ß' => "ss".to_owned(),
+        'ç' => "c".to_owned(),
+        'ñ' => "n".to_owned(),
+        '\'' | '’' | '‘' | '`' | '´' => String::new(),
+        c if c.is_ascii_alphanumeric() => c.to_string(),
+        _ => " ".to_owned(),
     };
-    slug(&name.to_lowercase().chars().map(bare).collect::<String>())
+    let plain: String = name.to_lowercase().chars().map(bare).collect();
+    plain
+        .split_whitespace()
+        .filter(|w| w.parse::<u64>().is_err())
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Does `long` begin with all of `short`? `year-s` and `years` are the same.
+fn begins(long: &[String], short: &[String]) -> bool {
+    let short = short.concat();
+    (1..=long.len()).any(|n| long[..n].concat() == short)
+}
+
+/// `event.php?id=12` is one event, `events.php?page=2` is not.
+fn by_number(url: &Url, last: &str) -> bool {
+    const ONE: [&str; 8] = [
+        "event",
+        "veranstaltung",
+        "termin",
+        "konzert",
+        "concert",
+        "show",
+        "gig",
+        "ausstellung",
+    ];
+    const NUMBER: [&str; 6] = ["id", "eid", "uid", "event", "eventid", "event_id"];
+    ONE.contains(&last)
+        && url
+            .query_pairs()
+            .any(|(k, v)| NUMBER.contains(&k.to_lowercase().as_str()) && !v.is_empty())
 }
 
 /// One event by its address: below a programme, and called like the page or with a date in front.
@@ -348,6 +386,9 @@ fn by_path(url: &Url, names: &[String]) -> Option<String> {
     let mut parts = path.split('/').rev().filter(|p| !p.is_empty());
     let last = parts.next()?;
     let last = last.split('.').next().unwrap_or(last);
+    if by_number(url, last) {
+        return Some(String::new());
+    }
     // `/events/2027/01/x`
     let above = parts.find(|p| p.parse::<u32>().is_err())?;
     if !BELOW.contains(&above) || sorts(last) {
@@ -356,16 +397,12 @@ fn by_path(url: &Url, names: &[String]) -> Option<String> {
     let date = last
         .get(..10)
         .is_some_and(|d| d.parse::<chrono::NaiveDate>().is_ok());
-    // Many put a number before or behind it.
-    let bare = last.trim_matches(|c: char| c.is_ascii_digit() || c == '-');
-    let begins = |long: &str, short: &str| {
-        long.strip_prefix(short)
-            .is_some_and(|rest| rest.is_empty() || rest.starts_with('-'))
-    };
+    let path = words(last);
     let named = names.iter().find(|n| {
-        let name = written(n);
-        let name = name.trim_matches(|c: char| c.is_ascii_digit() || c == '-');
-        !name.is_empty() && !sorts(name) && (begins(bare, name) || begins(name, bare))
+        let name = words(n);
+        !name.is_empty()
+            && !sorts(&name.join("-"))
+            && (begins(&path, &name) || begins(&name, &path))
     });
     match named {
         Some(name) => Some(name.clone()),
@@ -395,19 +432,25 @@ fn by_page(page: &Page, body: &str, types: &[String], events: &[EventCandidate])
     if page.url.path().trim_matches('/').is_empty() {
         return None;
     }
-    let names = names(page, body);
+    let mut names = names(page, body);
     if let Some(title) = events.first().map(|e| plain(&e.title)) {
         // One evening or several of the same, and the page is called like it.
         let same = events.iter().all(|e| plain(&e.title) == title);
-        let mut called = names.iter().map(|n| plain(n));
-        let named = called.any(|h| !h.is_empty() && (h.contains(&title) || title.contains(&h)));
+        let headings = page.titles.iter().map(|(h, _)| plain(h));
+        // Titles have the name of the website in them, which events may begin with, too.
+        let named = names.iter().any(|n| plain(n).contains(&title))
+            || headings
+                .filter(|h| !h.is_empty())
+                .any(|h| title.contains(&h));
         if same && named {
             return Some(Doubt::Event(events[0].title.clone()));
         }
-        // The others may be what else is on.
-        return by_path(&page.url, &names)
-            .filter(|n| events.iter().any(|e| plain(&e.title) == plain(n)))
-            .map(Doubt::Event);
+        // The page may be called "Clubnight", and only the event says its name. Others may be
+        // what else is on.
+        names.splice(0..0, events.iter().map(|e| e.title.clone()));
+        let name = by_path(&page.url, &names)?;
+        let one = events.iter().any(|e| plain(&e.title) == plain(&name));
+        return (one || (same && name.is_empty())).then_some(Doubt::Event(name));
     }
     if let Some(name) = by_path(&page.url, &names) {
         return Some(Doubt::Event(name));
@@ -651,6 +694,14 @@ mod tests {
         // The page adds something, or the address does.
         one("/event/moire", "Moiré – Tour 2027");
         one("/event/moire-live-in-haan", "Moiré");
+        // The year or an apostrophe on one side only.
+        one(
+            "/programm/new-years-eve-feat-probe2probe-11976",
+            "New Year's Eve 2026 feat. Probe2Probe",
+        );
+        one("/en/schedule/2026-12-31-new-year-s-eve", "New Year’s Eve");
+        // Old websites count.
+        assert_eq!(at("/event.php?id=055dc6", "Suche").as_deref(), Some(""));
         // A date will do, where nobody says the name.
         let dated = at("/en/schedule/2027-05-09-special-event", "09.05.27");
         assert_eq!(dated.as_deref(), Some(""));
@@ -665,6 +716,9 @@ mod tests {
             ("/veranstaltungsorte/hof-12", "Hof 12"),
             ("/kuenstler/moire", "Moiré"),
             ("/ueber-uns", "Über uns"),
+            ("/events.php?id=2", "Events"),
+            ("/event.php?page=2", "Events"),
+            ("/index.php?id=12", "Programm"),
         ] {
             assert_eq!(at(path, name), None, "{path}");
         }
