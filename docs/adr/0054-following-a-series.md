@@ -18,7 +18,7 @@ Many people like one evening of a club and nothing else there. Until now they co
 
 **Following and hiding the same words at one venue exclude each other.** The last word counts.
 
-**"Konzert" is no series,** and neither are other words that only say what kind of evening it is. They can be hidden, not followed.
+**"Konzert" is no series,** and neither are other words that only say what kind of evening it is, when it is or how it stands, alone or together: "Release Party", "Tour 2027". They can be hidden, not followed. Behind them the name is still found: "Konzert: Kellerklang" belongs to Kellerklang. What only stands between two names, such as "feat." and "presents", is neither. A name is never cut out of the middle of quotes. The words and rules are in `core/src/repeats.rs`.
 
 ## Consequences
 

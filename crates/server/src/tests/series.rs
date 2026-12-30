@@ -84,6 +84,28 @@ fn event_feed(page: &str) -> String {
 }
 
 #[tokio::test]
+async fn words_between_names_do_not_hang_out_a_sign() {
+    let app = app(|_| {}).await;
+    let (_, channel) = hall(&app).await;
+    for (day, title) in (8..).zip([
+        "Dora feat. Eli",
+        "Fee feat. Gil",
+        "Hana feat. Ida",
+        "Konzert Jo",
+        "Konzert Kim",
+        "Konzert Lou",
+    ]) {
+        announce(&app, channel, title, day).await;
+    }
+    crate::series::round(&app).await.unwrap();
+    let list = open(&app, "/reihen").await.body;
+    assert!(list.contains(PAGE));
+    for none in ["feat", "konzert"] {
+        assert!(!list.contains(&format!("/ort/halle/reihe/{none}")));
+    }
+}
+
+#[tokio::test]
 async fn following_and_hiding_exclude_each_other() {
     let app = app(|_| {}).await;
     let (me, _) = hall(&app).await;
