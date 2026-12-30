@@ -57,6 +57,7 @@ pub async fn next(app: &App, away: &mut u32) -> anyhow::Result<Wait> {
     let venue = venue.unwrap_or_default();
     let page = format!("/ort/{}", venue.id);
     let _at_work = app.bench.begin(Kind::Recipe, &venue.name, page);
+    app.count(Kind::Recipe).await;
     let answer = propose(app, &model, &channel, &known).await;
     match answer {
         Ok(p) => {

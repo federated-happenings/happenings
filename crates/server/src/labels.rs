@@ -285,6 +285,8 @@ pub fn extractor(e: &str) -> &'static str {
 /// What is done in the background, and its sign.
 pub fn task(k: Kind) -> (&'static str, &'static str) {
     match k {
+        Kind::Programme => ("Programm lesen", "ort"),
+        Kind::Event => ("Eventseite lesen", "dabei"),
         Kind::Artist => ("Künstler*in suchen: MusicBrainz wird gefragt", "kuenstler"),
         Kind::Profile => (
             "Künstler*in suchen: Seiten im Netz werden gelesen",
@@ -298,6 +300,30 @@ pub fn task(k: Kind) -> (&'static str, &'static str) {
         Kind::Recipe => ("Rezept suchen, um ohne Sprachmodell zu lesen", "reihen"),
         Kind::Look => ("Farben und Logo von der Website holen", "ansicht"),
         Kind::Tour => ("Termine von der eigenen Website lesen", "kuenstler"),
+    }
+}
+
+/// The same when it is done, for one and for several.
+pub fn tasks_done(k: Kind) -> (&'static str, &'static str) {
+    match k {
+        Kind::Programme => ("Programm gelesen", "Programme gelesen"),
+        Kind::Event => ("Eventseite gelesen", "Eventseiten gelesen"),
+        Kind::Artist => (
+            "Künstler*in bei MusicBrainz gesucht",
+            "Künstler*innen bei MusicBrainz gesucht",
+        ),
+        Kind::Profile => (
+            "Künstler*in im Netz gesucht",
+            "Künstler*innen im Netz gesucht",
+        ),
+        Kind::Double => ("Paar verglichen", "Paare verglichen"),
+        Kind::House => ("Haus gesucht", "Häuser gesucht"),
+        Kind::Recipe => ("Rezept gesucht", "Rezepte gesucht"),
+        Kind::Look => ("Aussehen geholt", "Mal Aussehen geholt"),
+        Kind::Tour => (
+            "Website von Künstler*innen gelesen",
+            "Websites von Künstler*innen gelesen",
+        ),
     }
 }
 

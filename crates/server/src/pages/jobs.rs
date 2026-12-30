@@ -4,14 +4,15 @@ use super::{html, Page};
 use crate::auth::Curator;
 use crate::error::Result;
 use crate::present::Person;
-use crate::progress::Step;
+use crate::progress::{Kind, Step};
 use crate::reader::ReadError;
 use crate::{agent, labels, App};
 use askama::Template;
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::response::{Html, Redirect};
-use chrono::Utc;
+use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use happenings_store::{EventRow, Job};
+use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
@@ -19,6 +20,8 @@ use std::time::Duration;
 const ROWS: usize = 30;
 /// Nothing can be done about what waits, so the next ones are enough.
 const WAITING: usize = 10;
+/// What comes first on a day is shown, the rest is folded.
+const SOON: usize = 5;
 /// So many artists are looked up in one go; there may be more.
 const MOST_ARTISTS: usize = 50;
 
@@ -101,6 +104,7 @@ impl Button {
 #[template(path = "pages/jobs.html")]
 struct JobsPage {
     page: Page,
+    calendar: Calendar,
     running: Vec<Row>,
     asked: Vec<Question>,
     /// The same about artists.
@@ -285,7 +289,197 @@ fn percent(s: Step) -> Option<usize> {
     }
 }
 
-pub async fn show(State(app): State<App>, Curator(me): Curator) -> Result<Html<String>> {
+/// Two weeks of jobs: what ran and what has a time already.
+struct Calendar {
+    days: Vec<Day>,
+    /// Of the chosen day: what ran, and what is planned.
+    ran: Vec<Row>,
+    planned: Vec<Row>,
+    rest: Vec<Row>,
+    /// All that is planned, and how much that is a day.
+    ahead: String,
+    title: String,
+}
+
+struct Day {
+    date: NaiveDate,
+    label: String,
+    /// The same in full, for whoever hears it.
+    about: String,
+    ran: usize,
+    planned: usize,
+    /// Heights in pixels.
+    bars: (usize, usize),
+    chosen: bool,
+}
+
+const WEEK: i64 = 7;
+const TALLEST: usize = 64;
+
+/// What is read at a set time. New events and artists come on top.
+async fn planned(
+    app: &App,
+    now: DateTime<Utc>,
+    until: DateTime<Utc>,
+) -> Result<Vec<(DateTime<Utc>, Row)>> {
+    let mut all = Vec::new();
+    let every = |hours: i64| match hours {
+        h if h % 24 == 0 && h > 24 => format!("alle {} Tage", h / 24),
+        24 => "jeden Tag".into(),
+        h => format!("alle {h} Stunden"),
+    };
+    let names = app.store.venues().await?.into_iter();
+    let names: HashMap<String, String> = names.map(|v| (v.id, v.name)).collect();
+    for c in app.store.channels().await? {
+        for at in c.runs(now, until) {
+            let row = Row {
+                icon: "ort",
+                href: format!("/ort/{}", c.venue_id),
+                name: names.get(&c.venue_id).cloned().unwrap_or_default(),
+                place: format!("Programm lesen, {}", every(c.interval_hours)),
+                ..Row::default()
+            };
+            all.push((at, row));
+        }
+    }
+    for a in app.store.touring().await? {
+        let tour = app.store.tour(a.id).await?.unwrap_or_default();
+        for at in tour.runs(now, until) {
+            let row = Row {
+                icon: "kuenstler",
+                href: format!("/kuenstler/{}", a.id),
+                name: a.name.clone(),
+                place: labels::task(Kind::Tour).0.into(),
+                ..Row::default()
+            };
+            all.push((at, row));
+        }
+    }
+    for p in app.store.planned(now, until).await? {
+        let what = match p.waits {
+            true => "Eventseite lesen",
+            false => "Eventseite noch einmal lesen",
+        };
+        let row = Row {
+            icon: "dabei",
+            href: format!("/event/{}", p.event_id),
+            name: p.title,
+            place: format!("{what}, {}", p.venue),
+            ..Row::default()
+        };
+        all.push((p.next_at, row));
+    }
+    all.sort_by_key(|(at, _)| *at);
+    Ok(all)
+}
+
+async fn calendar(app: &App, chosen: Option<NaiveDate>) -> Result<Calendar> {
+    let tz = app.config.tz;
+    let now = Utc::now();
+    let day_of = |t: DateTime<Utc>| t.with_timezone(&tz).date_naive();
+    let today = day_of(now);
+    let first = today - chrono::Duration::days(WEEK);
+    let last = today + chrono::Duration::days(WEEK - 1);
+    let chosen = chosen.filter(|d| (first..=last).contains(d));
+    let chosen = chosen.unwrap_or(today);
+    let mut planned = planned(app, now, now + chrono::Duration::days(WEEK)).await?;
+    // The seventh day is not over in seven times 24 hours.
+    planned.retain(|(at, _)| day_of(*at) <= last);
+    let log = app.store.jobs_since(first).await?;
+    let counted: Vec<(NaiveDate, usize, usize)> = first
+        .iter_days()
+        .take(2 * WEEK as usize)
+        .map(|d| {
+            let ran: i64 = log.iter().filter(|l| l.0 == d).map(|l| l.2).sum();
+            let ahead = planned.iter().filter(|(at, _)| day_of(*at) == d).count();
+            (d, ran as usize, ahead)
+        })
+        .collect();
+    let most = counted.iter().map(|(_, a, b)| a + b).max().unwrap_or(0);
+    // One job among hundreds can still be seen.
+    let tall = |n: usize| match n {
+        0 => 0,
+        n => (n * TALLEST / most.max(1)).max(3),
+    };
+    let days = counted.into_iter().map(|(date, ran, planned)| {
+        let weekday = labels::WEEKDAYS[date.weekday().num_days_from_monday() as usize];
+        let label = match date == today {
+            true => "Heute",
+            false => weekday,
+        };
+        let day = format!("{weekday} {}", date.format("%-d.%-m."));
+        Day {
+            about: match (ran, planned) {
+                (n, 0) => format!("{day}, {n} gelaufen"),
+                (0, n) => format!("{day}, {n} geplant"),
+                (a, b) => format!("{day}, {a} gelaufen, {b} geplant"),
+            },
+            label: label.into(),
+            bars: (tall(ran), tall(planned)),
+            chosen: date == chosen,
+            date,
+            ran,
+            planned,
+        }
+    });
+    let days = days.collect();
+    let ahead = match planned.len() {
+        0 => "In den nächsten sieben Tagen ist noch nichts geplant.".into(),
+        n => format!(
+            "In den nächsten sieben Tagen mindestens {}, im Schnitt {} am Tag. Neue Events und Künstler*innen kommen dazu.",
+            labels::count(n, "Job", "Jobs"),
+            // Rather one too many than none.
+            n.div_ceil(WEEK as usize)
+        ),
+    };
+    let ran = log.iter().filter(|l| l.0 == chosen);
+    let ran = ran.filter_map(|(_, kind, n)| {
+        let kind = Kind::ALL.into_iter().find(|k| k.id() == kind)?;
+        let (one, many) = labels::tasks_done(kind);
+        Some(Row {
+            icon: labels::task(kind).1,
+            name: labels::count(*n as usize, one, many),
+            ..Row::default()
+        })
+    });
+    let ran = ran.collect();
+    let on_day = planned.into_iter().filter(|(at, _)| day_of(*at) == chosen);
+    let mut on_day = on_day.map(|(at, row)| Row {
+        since: match at <= now {
+            true => "gleich".into(),
+            false => format!("ab {}", labels::time(at, tz)),
+        },
+        ..row
+    });
+    let title = match chosen == today {
+        true => "Heute".into(),
+        false => {
+            let weekday = labels::WEEKDAYS[chosen.weekday().num_days_from_monday() as usize];
+            format!("{weekday} {}", chosen.format("%-d.%-m."))
+        }
+    };
+    Ok(Calendar {
+        days,
+        ran,
+        planned: on_day.by_ref().take(SOON).collect(),
+        rest: on_day.collect(),
+        ahead,
+        title,
+    })
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct Which {
+    /// The day somebody looks at.
+    tag: String,
+}
+
+pub async fn show(
+    State(app): State<App>,
+    Curator(me): Curator,
+    Query(q): Query<Which>,
+) -> Result<Html<String>> {
     let person = Person::load(&app, me).await?;
     let tz = app.config.tz;
     let model = app.model();
@@ -457,6 +651,7 @@ pub async fn show(State(app): State<App>, Curator(me): Curator) -> Result<Html<S
         .partition(|q| q.who);
     html(&JobsPage {
         page: Page::settings(&app, "Jobs", "jobs", &person).await?,
+        calendar: calendar(&app, q.tag.parse().ok()).await?,
         counts: [
             ("Läuft", running.len()),
             ("Wartet", waiting.iter().map(|g| g.number).sum()),

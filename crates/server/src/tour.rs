@@ -60,6 +60,7 @@ pub async fn round(app: &App) -> anyhow::Result<bool> {
             let at_work = app.bench.begin(Kind::Tour, &artist.name, page);
             read(app, &artist, &mut tour).await?;
             drop(at_work);
+            app.count(Kind::Tour).await;
             if tour.found != before {
                 tour.reach.clear();
             }

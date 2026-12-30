@@ -1,6 +1,6 @@
 //! Background jobs: read channels that are due, send and receive calendar mail.
 
-use crate::progress::{Claim, Step};
+use crate::progress::{Claim, Kind, Step};
 use crate::reader::ReadError;
 use crate::{
     agent, backups, demo, doubles, houses, invites, labels, lend, listens, looks, musicbrainz,
@@ -391,6 +391,9 @@ pub async fn read(
     claim: &Claim,
 ) -> anyhow::Result<Result<Tally, ReadError>> {
     claim.step(Step::Searching);
+    if channel.kind != "demo" {
+        app.count(Kind::Programme).await;
+    }
     let (candidates, result) = if channel.kind == "demo" {
         let found = demo::candidates(&channel.venue_id, Utc::now(), app.config.tz);
         let result = RunResult::Read {

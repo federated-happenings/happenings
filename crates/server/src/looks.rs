@@ -32,6 +32,7 @@ pub async fn next(app: &App) -> anyhow::Result<Duration> {
     };
     let page = format!("/ort/{}", venue.id);
     let _at_work = app.bench.begin(Kind::Look, &venue.name, page);
+    app.count(Kind::Look).await;
     let mut found = match style::read_politely(&app.reader, url.clone()).await {
         Ok(style) => style,
         Err(e) => {

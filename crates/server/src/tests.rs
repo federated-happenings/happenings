@@ -2339,6 +2339,15 @@ async fn every_event_is_a_job_and_its_page_is_read_once() {
         "{page}"
     );
 
+    assert!(page.contains("1 Programm gelesen") && page.contains("Eventseiten gelesen"));
+    // In three days the programme is read again.
+    let day = (Utc::now() + Duration::days(3)).with_timezone(&app.config.tz);
+    let page = open(&app, &format!("/jobs?tag={}", day.date_naive()))
+        .await
+        .body;
+    assert!(page.contains("alle 3 Tage"), "{page}");
+    assert!(!page.contains("1 Programm gelesen"));
+
     // Read again, the programme changes nothing for the jobs. A button starts one anew.
     post(&app, "/ort/hof/lesen", "").await;
     settled(&app).await;

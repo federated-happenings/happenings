@@ -44,6 +44,8 @@ That is one question per event. Three quarters of the daily limit and of the wee
 
 If the server is busy (status 429, 502, 503 or 504), the same question is asked again after 5, 20 and 45 seconds. If the model stays away, a venue has its next turn after an hour, an event after six, and after three failures it counts as failed. If two events fail in a row, it is the model: the jobs rest for five minutes, then go on with another event. *Jobs* shows both.
 
+*Jobs* also shows what is planned for the next seven days and what ran in the last seven, day by day. Planned are readings of programmes and tours and pages that are opened again; new events and artists come on top. What ran is only counted, by day and kind of job, and the counts are dropped after 30 days.
+
 Try it on one address without saving anything:
 
 ```sh

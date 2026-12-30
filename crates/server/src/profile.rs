@@ -72,6 +72,7 @@ pub async fn next(app: &App) -> anyhow::Result<Wait> {
     };
     let page = format!("/kuenstler/{id}");
     let _at_work = app.bench.begin(Kind::Profile, &artist.name, page);
+    app.count(Kind::Profile).await;
     let before = app.store.artist_profile(id).await?;
     let old = before.clone().unwrap_or_default();
     let end = look_for(app, &model, &artist, &old).await;

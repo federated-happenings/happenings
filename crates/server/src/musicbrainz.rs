@@ -219,6 +219,7 @@ pub async fn next(app: &App) -> anyhow::Result<Wait> {
     let old = app.store.artist_match(id).await?;
     let page = format!("/kuenstler/{id}");
     let _at_work = app.bench.begin(Kind::Artist, &artist.name, page);
+    app.count(Kind::Artist).await;
     match look_up(app, api.trim_end_matches('/'), &artist.name, id, old).await? {
         Ok(found) => {
             app.store.save_match(&found).await?;

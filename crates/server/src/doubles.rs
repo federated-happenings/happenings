@@ -60,6 +60,7 @@ async fn compare(app: &App, model: &agent::Model, mut p: Pair) -> anyhow::Result
     };
     let page = format!("/event/{}", a.id);
     let _at_work = app.bench.begin(Kind::Double, &a.title, page);
+    app.count(Kind::Double).await;
     let (a, b) = (entry(app, &a).await?, entry(app, &b).await?);
     let reply = match agent::ask_same(app, model, &a, &b).await {
         Ok(reply) => reply,

@@ -127,6 +127,10 @@ impl Drop for Claim {
 /// What else is done in the background, one thing at a time.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Kind {
+    /// The programme of a venue.
+    Programme,
+    /// The page of an event.
+    Event,
     /// Who is that artist, at MusicBrainz and on the web?
     Artist,
     Profile,
@@ -140,6 +144,35 @@ pub enum Kind {
     Look,
     /// Dates on the website of an artist.
     Tour,
+}
+
+impl Kind {
+    pub const ALL: [Kind; 9] = [
+        Kind::Programme,
+        Kind::Event,
+        Kind::Artist,
+        Kind::Profile,
+        Kind::Double,
+        Kind::House,
+        Kind::Recipe,
+        Kind::Look,
+        Kind::Tour,
+    ];
+
+    /// How it is written down. Never change one.
+    pub fn id(self) -> &'static str {
+        match self {
+            Kind::Programme => "programme",
+            Kind::Event => "event",
+            Kind::Artist => "artist",
+            Kind::Profile => "profile",
+            Kind::Double => "double",
+            Kind::House => "house",
+            Kind::Recipe => "recipe",
+            Kind::Look => "look",
+            Kind::Tour => "tour",
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
