@@ -13,6 +13,7 @@ pub mod note;
 mod page;
 pub mod poster;
 pub mod profile;
+pub mod verdict;
 
 pub use answer::{answer, confirm, roaming_answer, tour_answer, when, Answer};
 pub use page::Page;

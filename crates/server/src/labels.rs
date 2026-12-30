@@ -300,6 +300,7 @@ pub fn task(k: Kind) -> (&'static str, &'static str) {
         Kind::Recipe => ("Rezept suchen, um ohne Sprachmodell zu lesen", "reihen"),
         Kind::Look => ("Farben und Logo von der Website holen", "ansicht"),
         Kind::Tour => ("Termine von der eigenen Website lesen", "kuenstler"),
+        Kind::Question => ("Rückfrage beantworten: Das Sprachmodell liest", "agenten"),
     }
 }
 
@@ -324,6 +325,7 @@ pub fn tasks_done(k: Kind) -> (&'static str, &'static str) {
             "Website von Künstler*innen gelesen",
             "Websites von Künstler*innen gelesen",
         ),
+        Kind::Question => ("Rückfrage beantwortet", "Rückfragen beantwortet"),
     }
 }
 
@@ -355,6 +357,7 @@ pub fn question(what: &str) -> &'static str {
         "tour" => "Tourdaten",
         "profile" => "Wer ist das",
         "double" => "Doppelte Events",
+        "judge" => "Rückfragen",
         "plugin" => "Fragen zu Events",
         "note" => "Eingetragene Texte und Bilder",
         "link" => "Neue Links erkennen",

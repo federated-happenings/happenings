@@ -1,6 +1,6 @@
 # 34. The web says who artists are, and it has to prove it
 
-- Status: accepted
+- Status: accepted, in part superseded by [ADR 0065](0065-the-model-decides-and-a-person-can-undo.md)
 - Date: 2026-12-27
 
 ## Context

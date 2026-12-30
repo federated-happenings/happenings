@@ -6,13 +6,13 @@ use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use std::collections::HashMap;
 
-#[derive(Debug, Clone, Default, FromRow)]
+#[derive(Debug, Clone, Default, FromRow, Serialize, Deserialize)]
 pub struct Match {
     pub artist_id: i64,
     /// `waiting`, `done`, `open` or `none`.
     pub state: String,
     pub mbid: Option<String>,
-    /// Why we believe it: `link`, `genre`, `person` or `peer`.
+    /// Why we believe it: `link`, `genre`, `person`, `peer` or `model`.
     pub how: String,
     pub genres: String,
     pub url: Option<String>,
@@ -143,7 +143,7 @@ impl Store {
                         AND p.state = 'waiting') AS wanted
                 FROM artist a LEFT JOIN artist_match m ON m.artist_id = a.id
                 WHERE m.artist_id IS NULL OR (m.next_at <= ?1 AND NOT (m.state = 'none' AND m.how = 'person'))
-                    OR (m.state = 'open' AND EXISTS (SELECT 1 FROM event_artist ea
+                    OR ((m.state = 'open' OR (m.state = 'none' AND m.how = 'model')) AND EXISTS (SELECT 1 FROM event_artist ea
                         JOIN research r ON r.event_id = ea.event_id
                         WHERE ea.artist_id = a.id AND r.state = 'done' AND r.changed_at > m.changed_at))
              ) WHERE soon IS NOT NULL OR ((followed OR wanted) AND NOT other)

@@ -63,5 +63,6 @@
 | [0062](0062-names-only-both-ways.md) | Names only between two who both share | accepted, changes 0050 and 0051 |
 | [0063](0063-links-that-do-not-fit.md) | Links that do not fit are held before they do harm | accepted |
 | [0064](0064-how-was-it.md) | How was it: one tap after an evening | accepted, extends 0009 |
+| [0065](0065-the-model-decides-and-a-person-can-undo.md) | The model answers most questions, and a person can undo it | accepted |
 
 New ADR: copy the shape of an existing one, take the next number, open a pull request.

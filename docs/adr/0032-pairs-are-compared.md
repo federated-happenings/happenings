@@ -1,6 +1,6 @@
 # 32. Pairs that may be one event are compared, and every merger can be undone
 
-- Status: accepted
+- Status: accepted, in part superseded by [ADR 0065](0065-the-model-decides-and-a-person-can-undo.md)
 - Date: 2026-12-27
 - Adds to: [ADR 0007](0007-provenance-and-annotations.md), [ADR 0019](0019-agents-come-last-and-are-checked.md)
 

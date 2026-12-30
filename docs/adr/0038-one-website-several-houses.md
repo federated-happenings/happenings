@@ -1,6 +1,6 @@
 # 38. One website may speak for several houses
 
-- Status: accepted
+- Status: accepted, in part superseded by [ADR 0065](0065-the-model-decides-and-a-person-can-undo.md)
 - Date: 2026-12-27
 - Extends: [ADR 0029](0029-people-say-how-to-read-a-source.md)
 

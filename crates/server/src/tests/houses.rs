@@ -5,7 +5,7 @@ use crate::houses;
 use happenings_store::EventRow;
 
 /// A museum with two houses. Its programme names them for two of four exhibitions.
-async fn museum() -> String {
+async fn museum(otto: &str) -> String {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = format!("http://{}", listener.local_addr().unwrap());
     let day = |n: i64| (Utc::now() + Duration::days(n)).format("%Y-%m-%d");
@@ -48,7 +48,7 @@ async fn museum() -> String {
         .route("/besuch", get(move || async move { Html(visit) }))
         .route("/programm", get(move || async move { Html(programme) }))
         .route("/mira", page("Mira Lehn", "<p>Bis März, H2</p>"))
-        .route("/otto", page("Otto Weit", "<p>Malerei</p>"))
+        .route("/otto", page("Otto Weit", otto))
         .fallback(|| async { StatusCode::NOT_FOUND });
     tokio::spawn(async move { axum::serve(listener, site).await.unwrap() });
     address
@@ -70,8 +70,13 @@ fn at(all: &[(&str, &str)]) -> Vec<(String, String)> {
 
 /// The museum, read, with its two houses. Its id is "fluss".
 async fn with_houses() -> App {
-    let site = museum().await;
-    let app = app(|_| {}).await;
+    with_houses_and("<p>Malerei</p>", |_| {}).await
+}
+
+/// The same, with this text on the page of Otto Weit.
+pub(super) async fn with_houses_and(otto: &str, change: impl FnOnce(&mut Config)) -> App {
+    let site = museum(otto).await;
+    let app = app(change).await;
     started(&app).await;
     add(&app, &format!("url={site}/programm&name=Fluss")).await;
     assert!(places(&app).await.iter().all(|p| p.1 == "fluss"));
@@ -85,7 +90,7 @@ async fn with_houses() -> App {
     app
 }
 
-async fn id(app: &App, title: &str) -> i64 {
+pub(super) async fn id(app: &App, title: &str) -> i64 {
     let all = app.store.upcoming(Utc::now()).await.unwrap();
     all.iter().find(|e| e.title == title).unwrap().id
 }
@@ -214,7 +219,7 @@ async fn houses_go_and_their_events_stay() {
 #[tokio::test]
 async fn a_house_with_its_own_website_stays_when_it_leaves() {
     let app = with_houses().await;
-    let site = museum().await;
+    let site = museum("<p>Malerei</p>").await;
     add(&app, &format!("url={site}/programm&name=Garten")).await;
     app.store.add_house("fluss", "garten").await.unwrap();
     let n = places(&app).await.len();
@@ -230,7 +235,7 @@ async fn a_house_with_its_own_website_stays_when_it_leaves() {
 
 #[tokio::test]
 async fn the_website_offers_its_houses() {
-    let site = museum().await;
+    let site = museum("<p>Malerei</p>").await;
     let app = app(|_| {}).await;
     started(&app).await;
     add(&app, &format!("url={site}/programm&name=Fluss")).await;

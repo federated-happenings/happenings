@@ -7,7 +7,7 @@ use happenings_core::{EventCandidate, SchemaType};
 use happenings_store::Venue;
 
 /// A search engine, a Wikipedia, some pages and a model. The model says `reply` to everything.
-async fn web(reply: &'static str, asked: Arc<Mutex<Vec<String>>>) -> (App, String) {
+pub(super) async fn web(reply: &'static str, asked: Arc<Mutex<Vec<String>>>) -> (App, String) {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let at = format!("http://{}", listener.local_addr().unwrap());
     let (hits, wiki, questions) = (at.clone(), at.clone(), asked.clone());
@@ -60,7 +60,7 @@ async fn web(reply: &'static str, asked: Arc<Mutex<Vec<String>>>) -> (App, Strin
 }
 
 /// An exhibition at a house in this city. Returns the artist.
-async fn exhibition(app: &App, city: &str) -> i64 {
+pub(super) async fn exhibition(app: &App, city: &str) -> i64 {
     let house = Venue {
         id: "haus".into(),
         name: "Kunsthaus".into(),
@@ -81,7 +81,7 @@ async fn exhibition(app: &App, city: &str) -> i64 {
     app.store.artist_named("Ina Quarz").await.unwrap()
 }
 
-const BOTH: &str = r#"{"same":[1,2],"what":"Bildhauerin","fields":["Glas","Bronze"],"about":[
+pub(super) const BOTH: &str = r#"{"same":[1,2],"what":"Bildhauerin","fields":["Glas","Bronze"],"about":[
     {"page":1,"text":"Ina Quarz ist Bildhauerin und arbeitet mit Glas."},
     {"page":2,"text":"Ina Quarz ist Steuerberaterin in Kiel."},
     {"page":1,"text":"Sie ist weltberühmt und unglaublich teuer."}]}"#;
@@ -119,7 +119,7 @@ async fn a_page_that_names_the_venue_needs_no_person() {
 }
 
 #[tokio::test]
-async fn without_proof_a_person_is_asked() {
+async fn without_proof_the_model_looks_again_or_a_person_says_it() {
     let (app, _) = web(BOTH, Arc::default()).await;
     let id = exhibition(&app, "Mettmann").await;
     crate::profile::next(&app).await.unwrap();
@@ -127,7 +127,9 @@ async fn without_proof_a_person_is_asked() {
     let page = open(&app, &path).await.body;
     assert!(page.contains("Ist das Ina Quarz?") && page.contains("Ja, das passt"));
     assert!(app.store.artist(id).await.unwrap().unwrap().url.is_none());
-    assert!(open(&app, "/jobs").await.body.contains("Im Netz gefunden"));
+    // The model has a second look (judge.rs), but nobody has to wait for it.
+    let jobs = open(&app, "/jobs").await.body;
+    assert!(jobs.contains("Welche Künstler*in ist das?") && !jobs.contains("Braucht dich</h2>"));
 
     post(&app, &format!("{path}/profil"), "value=ja").await;
     let page = open(&app, &path).await.body;

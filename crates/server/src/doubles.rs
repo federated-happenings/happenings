@@ -1,19 +1,22 @@
 //! Events that may be there twice (ADR 0032): finds pairs, lets the model compare them, and
-//! merges or keeps apart. What it cannot tell waits for a person on the page *Jobs*.
+//! merges or keeps apart. What it cannot tell stays two (ADR 0065).
 
 use crate::agent::Share;
 use crate::progress::Kind;
 use crate::reader::{ReadError, PAUSE};
-use crate::{agent, publish, App};
+use crate::{agent, judge, publish, App};
 use chrono::{Duration, Utc};
 use happenings_extract_llm::doubles::{self, Entry, Verdict};
-use happenings_store::{EventRow, Pair, PERSON};
+use happenings_store::{EventRow, Pair, Verdict as Note, PERSON};
 use std::time::Duration as Wait;
 
 /// Between two looks at all events.
 const IDLE: Wait = Wait::from_secs(300);
-/// Useless answers before a person is asked.
+/// Useless answers before it stays two.
 const TRIES: i64 = 3;
+/// What the model decided, for people.
+const SAME: &str = "Dasselbe Event";
+const TWO: &str = "Zwei Events";
 
 /// Asks about the next pair, if there is one. Returns how long to rest.
 pub async fn next(app: &App) -> anyhow::Result<Wait> {
@@ -27,6 +30,12 @@ pub async fn next(app: &App) -> anyhow::Result<Wait> {
     // One look serves for all that wait now.
     let mut merged = false;
     for p in app.store.open_pairs().await? {
+        // From before the model had the last word. What a person wants to say themselves stays.
+        if p.state == "unsure" && p.decided_by.as_deref() != Some(PERSON) {
+            let _one_at_a_time = app.reading.lock().await;
+            stay_two(app, &p, &model.name, &p.note).await?;
+            continue;
+        }
         if p.state != "open" || p.next_at > Utc::now() {
             continue;
         }
@@ -83,27 +92,46 @@ async fn compare(app: &App, model: &agent::Model, mut p: Pair) -> anyhow::Result
         Some((Verdict::Same, why)) => {
             let kept = app.store.merge(p.a, p.b, &model.name, &why).await?;
             tracing::info!("„{}“ and „{}“ are one: {why}", a.title, b.title);
+            if let Some(id) = kept {
+                let note = Note {
+                    other: if id == p.a { p.b } else { p.a },
+                    answer: SAME.into(),
+                    reason: why,
+                    ..judge::blank(judge::DOUBLE, id, &model.name)
+                };
+                app.store.save_verdict(&note).await?;
+            }
             return Ok(Some(kept.is_some()));
         }
-        Some((Verdict::Two, why)) => {
-            app.store.keep_apart(p.a, p.b, &model.name, &why).await?;
-        }
-        Some((Verdict::Unsure, why)) => {
-            p.state = "unsure".into();
-            p.note = why;
-            p.decided_by = Some(model.name.clone());
-            app.store.save_pair(&p).await?;
+        // A duplicate is a nuisance, but a wrong merger hides an event.
+        Some((Verdict::Two | Verdict::Unsure, why)) => {
+            stay_two(app, &p, &model.name, &why).await?;
         }
         None => {
             p.tries += 1;
             p.next_at = Utc::now() + Duration::hours(1);
-            if p.tries >= TRIES {
-                p.state = "unsure".into();
+            match p.tries >= TRIES {
+                true => stay_two(app, &p, &model.name, "").await?,
+                false => app.store.save_pair(&p).await?,
             }
-            app.store.save_pair(&p).await?;
         }
     }
     Ok(Some(false))
+}
+
+/// The model keeps them apart, and says so. Whoever calls this must be alone with matching.
+async fn stay_two(app: &App, p: &Pair, model: &str, why: &str) -> anyhow::Result<()> {
+    app.store.keep_apart(p.a, p.b, model, why).await?;
+    let note = Note {
+        other: p.b,
+        answer: TWO.into(),
+        reason: match why {
+            "" => "Das Sprachmodell war nicht sicher.".into(),
+            why => why.into(),
+        },
+        ..judge::blank(judge::DOUBLE, p.a, model)
+    };
+    Ok(app.store.save_verdict(&note).await?)
 }
 
 async fn entry(app: &App, e: &EventRow) -> anyhow::Result<Entry> {
@@ -136,6 +164,9 @@ async fn entry(app: &App, e: &EventRow) -> anyhow::Result<Entry> {
 pub async fn unite(app: &App, a: i64, b: i64) -> anyhow::Result<Option<i64>> {
     let kept = {
         let _one_at_a_time = app.reading.lock().await;
+        app.store
+            .forget_verdict(judge::DOUBLE, a.min(b), a.max(b))
+            .await?;
         app.store.merge(a, b, PERSON, "").await?
     };
     tell(app);
@@ -145,6 +176,9 @@ pub async fn unite(app: &App, a: i64, b: i64) -> anyhow::Result<Option<i64>> {
 /// Somebody says that these are two.
 pub async fn keep_apart(app: &App, a: i64, b: i64) -> anyhow::Result<()> {
     let _one_at_a_time = app.reading.lock().await;
+    app.store
+        .forget_verdict(judge::DOUBLE, a.min(b), a.max(b))
+        .await?;
     Ok(app.store.keep_apart(a, b, PERSON, "").await?)
 }
 
@@ -152,7 +186,11 @@ pub async fn keep_apart(app: &App, a: i64, b: i64) -> anyhow::Result<()> {
 pub async fn separate(app: &App, event: i64, observation: i64) -> anyhow::Result<Option<i64>> {
     let new = {
         let _one_at_a_time = app.reading.lock().await;
-        app.store.split(event, observation, PERSON).await?
+        let new = app.store.split(event, observation, PERSON).await?;
+        if let Some(new) = new {
+            app.store.forget_verdict(judge::DOUBLE, event, new).await?;
+        }
+        new
     };
     tell(app);
     Ok(new)

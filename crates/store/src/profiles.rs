@@ -3,9 +3,10 @@
 use crate::matches::{MUSIC, PLAYING};
 use crate::{Result, Store};
 use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 
-#[derive(Debug, Clone, Default, PartialEq, FromRow)]
+#[derive(Debug, Clone, Default, PartialEq, FromRow, Serialize, Deserialize)]
 pub struct ArtistProfile {
     pub artist_id: i64,
     /// `waiting`, `done`, `open` or `none`.
@@ -13,7 +14,7 @@ pub struct ArtistProfile {
     /// A person wants it now.
     pub asked: bool,
     pub note: String,
-    /// Why we believe it: `link`, `venue` or `person`.
+    /// Why we believe it: `link`, `venue`, `person` or `model`.
     pub how: String,
     pub what: String,
     pub about: String,

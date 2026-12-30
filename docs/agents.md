@@ -70,13 +70,13 @@ The server gets title, kind, genres, artists and description of public events. I
 
 ## Recipes, so that the model is not needed
 
-When the model has read a page and found at least two events, it is asked once for a [recipe](../recipes/README.md): where on the page title, day and links stand. The recipe is tried out at once and compared with what the model had read. If it finds nearly everything, the page of the venue and *Jobs* show the proposal with all events of the test run. *Übernehmen* reads this website without the model from then on, *Verwerfen* leaves everything as it is.
+When the model has read a page and found at least two events, it is asked once for a [recipe](../recipes/README.md): where on the page title, day and links stand. The recipe is tried out at once and compared with what the model had read. If it finds everything, this website is read without the model from then on. If something is missing, the model goes on reading, and the proposal can be looked at on the page of the venue. *Jobs* says which it was, and *Rückgängig* takes it back ([ADR 0065](adr/0065-the-model-decides-and-a-person-can-undo.md)).
 
 That is one or two questions per website. If the website is rebuilt and the recipe finds nothing any more, the model reads again and proposes a new one ([ADR 0041](adr/0041-a-model-proposes-recipes.md)).
 
 ## The same event twice
 
-If two sources tell of what may be one event in different words, the model compares them: one question per pair, once. Yes makes one event of both, no keeps them apart, and what it cannot tell waits under *Jobs* for a person. Without a model all such pairs wait there. On the page of an event, curators can take a source out again (*Abtrennen*) or say that another event of that day is the same ([ADR 0032](adr/0032-pairs-are-compared.md)).
+If two sources tell of what may be one event in different words, the model compares them: one question per pair, once. Yes makes one event of both, no keeps them apart, and what it cannot tell stays two. Without a model all such pairs wait there. On the page of an event, curators can take a source out again (*Abtrennen*) or say that another event of that day is the same ([ADR 0032](adr/0032-pairs-are-compared.md)).
 
 See how well your model does this before you trust it. This asks 24 questions and prints every mistake:
 
@@ -92,7 +92,9 @@ If somebody follows an artist whose website is entered, it is read too, every th
 
 ## Who artists are
 
-MusicBrainz knows musicians. For everybody else the model reads up to five pages from the web and picks a few sentences for the artist's page, which costs one question per artist. If a page is linked from the event or names the venue, the text appears by itself. Otherwise curators find the question "Ist das …?" on the artist's page and under *Jobs*. They can also start a search there with *Im Netz suchen*. Details: [ADR 0034](adr/0034-artists-on-the-web.md).
+MusicBrainz knows musicians. For everybody else the model reads up to five pages from the web and picks a few sentences for the artist's page, which costs one question per artist. If a page is linked from the event or names the venue, the text appears by itself. Otherwise the model is asked whether the page says something that an event here says, too. If so, the text appears, if not, the profile stays empty. Until then, and without a model, curators find the question "Ist das …?" on the artist's page. They can also start a search there with *Im Netz suchen*. Details: [ADR 0034](adr/0034-artists-on-the-web.md).
+
+What rules cannot settle, the model answers in the place of a person: which of several namesakes at MusicBrainz an artist is, in which house an event is, and what a link that does not fit may be. It has to copy the words that prove it, and we look whether they are there. Links are only a proposal. *Jobs* lists every decision with its reason under *Von der KI entschieden*. Details: [ADR 0065](adr/0065-the-model-decides-and-a-person-can-undo.md).
 
 Without further setup only event pages, their links and Wikipedia are used. To search the whole web, choose an engine under *Einstellungen → Sprachmodell → Websuche*:
 

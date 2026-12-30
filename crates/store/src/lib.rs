@@ -30,6 +30,7 @@ mod research;
 mod taste;
 mod tours;
 mod venues;
+mod verdicts;
 
 pub use accounts::*;
 pub use backup::{hand_out, kept, KeptCopy};
@@ -53,6 +54,7 @@ pub use research::*;
 pub use taste::*;
 pub use tours::*;
 pub use venues::*;
+pub use verdicts::*;
 
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions};
 use sqlx::SqlitePool;

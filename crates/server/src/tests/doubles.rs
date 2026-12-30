@@ -95,8 +95,17 @@ async fn the_model_makes_one_of_two() {
     assert_eq!(*asked.lock().unwrap(), 1, "what a person said stands");
 }
 
+/// The way to take back the only decision on the page.
+async fn undo(app: &App) -> Answered {
+    let v = app.store.decided(9).await.unwrap();
+    assert_eq!(v.len(), 1);
+    let path = format!("/jobs/ki/{}/zurueck", v[0].id);
+    assert!(open(app, "/jobs").await.body.contains(&path));
+    post(app, &path, "").await
+}
+
 #[tokio::test]
-async fn what_the_model_cannot_tell_a_person_says() {
+async fn what_the_model_cannot_tell_stays_two_until_a_person_says_more() {
     let reply = r#"{"reason":"Es fehlt eine <b>Beschreibung</b>.","same":"unsure"}"#;
     let (model, asked) = judge(Arc::new(Mutex::new(reply.into()))).await;
     let app = app(|c| (c.llm_url, c.llm_model) = (Some(model), Some("m-8b".into()))).await;
@@ -107,8 +116,18 @@ async fn what_the_model_cannot_tell_a_person_says() {
     }
     assert_eq!(*asked.lock().unwrap(), 1);
     let jobs = open(&app, "/jobs").await.body;
-    assert!(jobs.contains("Hängt das doppelt?") && jobs.contains("nicht sicher: Es fehlt"));
-    assert!(!jobs.contains("<b>Beschreibung"));
+    assert!(!jobs.contains("Hängt das doppelt?") && !jobs.contains("<b>Beschreibung"));
+    assert!(jobs.contains("Von der KI entschieden") && jobs.contains("Zwei Events"));
+    assert!(
+        jobs.contains("Es fehlt eine") && jobs.contains("m-8b"),
+        "{jobs}"
+    );
+
+    // Now a person wants to say it, and the model leaves it to them.
+    assert_eq!(undo(&app).await.location, "/jobs#entschieden");
+    doubles::next(&app).await.unwrap();
+    let jobs = open(&app, "/jobs").await.body;
+    assert!(jobs.contains("Hängt das doppelt?") && !jobs.contains("Von der KI"));
     let r = post(&app, "/doppelt", &format!("a={a}&b={b}&was=zwei&jobs=true")).await;
     assert_eq!(r.location, "/jobs#braucht");
     assert!(!open(&app, "/jobs")
@@ -116,11 +135,30 @@ async fn what_the_model_cannot_tell_a_person_says() {
         .body
         .contains("Hängt das doppelt?"));
     assert_eq!(app.store.upcoming(Utc::now()).await.unwrap().len(), 2);
+    assert_eq!(*asked.lock().unwrap(), 1);
     // And on second thought, from the page of the event.
     let page = open(&app, &format!("/event/{b}")).await.body;
     assert!(page.contains("Ist dasselbe"));
     let r = post(&app, "/doppelt", &format!("a={b}&b={a}&was=eins")).await;
     assert_eq!(r.location, format!("/event/{a}#quelle"));
+}
+
+#[tokio::test]
+async fn a_merger_by_the_model_is_undone_on_the_jobs() {
+    let reply = r#"{"reason":"Beides ist das Quiz.","same":"yes"}"#;
+    let (model, asked) = judge(Arc::new(Mutex::new(reply.into()))).await;
+    let app = app(|c| (c.llm_url, c.llm_model) = (Some(model), Some("m-8b".into()))).await;
+    started(&app).await;
+    let ids = quiz(&app).await;
+    doubles::next(&app).await.unwrap();
+    assert_eq!(app.store.upcoming(Utc::now()).await.unwrap().len(), 1);
+    let jobs = open(&app, "/jobs").await.body;
+    assert!(jobs.contains("Dasselbe Event") && jobs.contains("Beides ist das Quiz."));
+    undo(&app).await;
+    doubles::next(&app).await.unwrap();
+    let left = app.store.upcoming(Utc::now()).await.unwrap();
+    assert_eq!(left.iter().map(|e| e.id).collect::<Vec<_>>(), ids);
+    assert_eq!(*asked.lock().unwrap(), 1);
 }
 
 #[tokio::test]

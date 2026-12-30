@@ -21,6 +21,7 @@ mod genres;
 mod geocode;
 mod houses;
 mod invites;
+mod judge;
 mod labels;
 mod lend;
 mod listens;

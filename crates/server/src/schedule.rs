@@ -3,9 +3,9 @@
 use crate::progress::{Claim, Kind, Step};
 use crate::reader::ReadError;
 use crate::{
-    agent, backups, demo, doubles, houses, invites, labels, lend, listens, looks, musicbrainz,
-    network, plugins, preview, profile, publish, push, recipes, reminders, research, scout, series,
-    similar, taste, tour, whereabouts, App,
+    agent, backups, demo, doubles, houses, invites, judge, labels, lend, listens, looks,
+    musicbrainz, network, plugins, preview, profile, publish, push, recipes, reminders, research,
+    scout, series, similar, taste, tour, whereabouts, App,
 };
 use chrono::{DateTime, Utc};
 use happenings_core::houses::House;
@@ -176,6 +176,19 @@ pub fn start(app: App) {
                 Ok(rest) => rest,
                 Err(e) => {
                     tracing::error!("recipes: {e:#}");
+                    Duration::from_secs(60)
+                }
+            };
+            tokio::time::sleep(rest).await;
+        }
+    });
+    let judging = app.clone();
+    tokio::spawn(async move {
+        loop {
+            let rest = match judge::next(&judging).await {
+                Ok(rest) => rest,
+                Err(e) => {
+                    tracing::error!("questions: {e:#}");
                     Duration::from_secs(60)
                 }
             };

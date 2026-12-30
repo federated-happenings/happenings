@@ -491,6 +491,11 @@ impl Cause {
         Cause::of("link", String::new())
     }
 
+    /// What a person had to say before (judge.rs).
+    pub fn judge() -> Cause {
+        Cause::of("judge", String::new())
+    }
+
     /// What a plugin wants to know about an event.
     pub fn plugin(name: &str) -> Cause {
         Cause::of("plugin", format!("plugin:{name}"))
