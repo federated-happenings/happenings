@@ -30,7 +30,10 @@ pub fn draw(motif: &[Piece], paper: &str, ink: &str, accent: Option<&str>) -> St
     first.iter().for_each(|p| piece(&mut out, p));
     out.push_str("</g>");
     if let Some(a) = accent.filter(|_| !second.is_empty()) {
-        let _ = write!(out, r#"<g fill="{a}" stroke="{a}" stroke-width="0">"#);
+        let _ = write!(
+            out,
+            r#"<g data-second fill="{a}" stroke="{a}" stroke-width="0">"#
+        );
         second.iter().for_each(|p| piece(&mut out, p));
         out.push_str("</g>");
     }
@@ -159,11 +162,14 @@ fn shade(paper: &str, ink: &str) -> f32 {
         .unwrap_or(0.0)
 }
 
-/// The colour itself, or as much of it as lets the ink be read on it.
+/// The colour itself, or as much of it as lets the ink be read on it. The edge of a shape runs
+/// through the letters, so it takes more than 4.5:1 where the paper has it to give.
 fn legible(paper: &str, ink: &str, colour: &str) -> String {
+    let most = look::contrast(ink, paper).unwrap_or(0.0);
+    let least = ((4.5 + most) / 2.0).clamp(4.5, 7.0);
     (0..=20)
         .map(|i| mix(colour, paper, i as f32 / 20.0))
-        .find(|c| readable(ink, c))
+        .find(|c| look::contrast(ink, c).is_some_and(|c| c >= least))
         .unwrap_or_else(|| paper.to_owned())
 }
 
@@ -357,6 +363,11 @@ mod tests {
                     readable(ink, &legible(paper, ink, accent)),
                     "{paper} {accent}"
                 );
+                // The glass has to know which shapes are not shades of the ink.
+                let mut disc = at(Form::Disc, 0, 0, 4, 4);
+                disc.accent = true;
+                let drawn = draw(&[disc], paper, ink, Some(accent));
+                assert_eq!(drawn.matches("<g data-second ").count(), 1);
             }
         }
     }
