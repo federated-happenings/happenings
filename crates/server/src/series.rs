@@ -6,11 +6,10 @@
 
 use crate::taste::{self, GENRES};
 use crate::App;
-use happenings_core::choice::plain;
-use happenings_core::repeats::Repeats;
+use happenings_core::repeats::{key, names, Repeats};
 use happenings_core::{genre, SchemaType};
 use happenings_store::EveningRow;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, RwLock};
 
 /// So many dates make a series.
@@ -23,6 +22,8 @@ struct House {
     repeats: Repeats,
     /// By the words of the series: the genres of each date that names some.
     said: HashMap<String, Vec<Vec<String>>>,
+    /// The words that name a series with enough dates of its own, see [`own`].
+    own: HashSet<String>,
 }
 
 #[derive(Default)]
@@ -51,6 +52,23 @@ fn words(repeats: &Repeats, title: &str) -> Option<(String, usize)> {
     repeats.named(title).filter(|(_, dates)| *dates >= DATES)
 }
 
+/// The words that stand for enough dates beside those of a longer name: "Clubnight" does if there
+/// are three without "Extended". A single evening that shares words with a series is none.
+fn own(repeats: &Repeats, titles: &[&str]) -> HashSet<String> {
+    let named: Vec<Option<String>> = titles
+        .iter()
+        .map(|t| words(repeats, t).map(|(w, _)| key(&w)))
+        .collect();
+    let all: HashSet<&String> = named.iter().flatten().collect();
+    let enough = |w: &&String| {
+        let other = |n: &Option<String>| n.as_ref().is_some_and(|n| n != *w);
+        let here = titles.iter().zip(&named);
+        let here = here.filter(|(t, n)| !other(n) && names(t, w));
+        here.take(DATES).count() == DATES
+    };
+    all.into_iter().filter(enough).cloned().collect()
+}
+
 impl Series {
     /// The series this title belongs to: whose it is, its words and how many dates we know.
     pub fn named<'a>(
@@ -59,9 +77,10 @@ impl Series {
         title: &str,
     ) -> Option<(&'a str, String, usize)> {
         houses.into_iter().find_map(|id| {
-            let repeats = &self.0.get(id)?.repeats;
-            let (words, dates) = words(repeats, title)?;
-            Some((id, words, dates))
+            let house = self.0.get(id)?;
+            let (words, dates) = words(&house.repeats, title)?;
+            let own = house.own.contains(&key(&words));
+            own.then_some((id, words, dates))
         })
     }
 
@@ -73,15 +92,17 @@ impl Series {
             }
         }
         let house = |all: Vec<&EveningRow>| {
-            let repeats = Repeats::new(all.iter().map(|e| e.title.as_str()));
+            let titles: Vec<&str> = all.iter().map(|e| e.title.as_str()).collect();
+            let repeats = Repeats::new(titles.iter().copied());
+            let own = own(&repeats, &titles);
             let mut said: HashMap<String, Vec<Vec<String>>> = HashMap::new();
             for e in all {
-                let own = taste::own_genres(e);
-                if let (false, Some((words, _))) = (own.is_empty(), words(&repeats, &e.title)) {
-                    said.entry(plain(&words)).or_default().push(own);
+                let genres = taste::own_genres(e);
+                if let (false, Some((words, _))) = (genres.is_empty(), words(&repeats, &e.title)) {
+                    said.entry(key(&words)).or_default().push(genres);
                 }
             }
-            House { repeats, said }
+            House { repeats, said, own }
         };
         let all = whose.into_iter();
         Series(all.map(|(id, all)| (id.to_owned(), house(all))).collect())
@@ -98,8 +119,8 @@ impl Series {
         houses.into_iter().find_map(|id| {
             let house = self.0.get(id)?;
             let (words, _) = words(&house.repeats, title)?;
-            let said = house.said.get(&plain(&words))?;
-            if said.len() < WITNESSES && plain(&words) != plain(title) {
+            let said = house.said.get(&key(&words))?;
+            if said.len() < WITNESSES && key(&words) != key(title) {
                 return None;
             }
             let mut genres = genre::together(said, true, GENRES);
