@@ -27,6 +27,7 @@ mod friends;
 mod genres;
 mod hints;
 mod houses;
+mod judge;
 mod kin;
 mod learning;
 mod links;

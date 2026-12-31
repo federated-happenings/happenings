@@ -166,6 +166,9 @@ pub async fn who(
     let now = Utc::now();
     let none = f.mbid.is_empty();
     app.store
+        .forget_verdict(crate::judge::ARTIST, id, 0)
+        .await?;
+    app.store
         .save_match(&Match {
             artist_id: id,
             state: if none { "none" } else { "waiting" }.into(),
@@ -206,6 +209,7 @@ pub async fn entry(app: &App, id: i64, own_links: &str) -> Result<Entry> {
         why: match m.how.as_str() {
             "link" => "Erkannt an einem Link auf der Eventseite oder im Profil.",
             "genre" => "Erkannt am Namen und am Genre auf der Eventseite.",
+            "model" => "Vom Sprachmodell zugeordnet.",
             "peer" => "Eine andere Instanz hat das zugeordnet.",
             _ => "Von Hand zugeordnet.",
         },

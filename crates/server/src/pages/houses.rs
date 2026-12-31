@@ -143,6 +143,7 @@ pub async fn choose(
         None => return Err(AppError::NotFound),
     };
     let _one_at_a_time = app.reading.lock().await;
+    app.store.forget_verdict(crate::judge::HOUSE, id, 0).await?;
     app.store.put_in(id, &whole, &at, true).await?;
     if f.jobs {
         return Ok(Redirect::to("/jobs#braucht"));

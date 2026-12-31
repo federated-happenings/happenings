@@ -1,6 +1,6 @@
 # 26. Artists are looked up once, at MusicBrainz
 
-- Status: accepted
+- Status: accepted, in part superseded by [ADR 0065](0065-the-model-decides-and-a-person-can-undo.md)
 - Date: 2026-12-26
 
 ## Context

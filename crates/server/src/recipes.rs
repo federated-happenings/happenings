@@ -1,13 +1,13 @@
 //! Asks the model for a recipe where it reads a page well, so that it is not needed for that
 //! page any more (ADR 0041).
 //!
-//! A proposal has to find in a test run what the model had found. A person decides whether it is
-//! used.
+//! A proposal has to find in a test run what the model had found. If nothing is missing it is
+//! used from then on, otherwise the model goes on reading (ADR 0065).
 
 use crate::agent::{self, Model};
 use crate::progress::Kind;
 use crate::reader::{ReadError, Reader};
-use crate::{labels, App};
+use crate::{judge, labels, App};
 use chrono::{DateTime, Duration, Utc};
 use happenings_core::{matching, EventCandidate};
 use happenings_extract_recipe::{draft, Recipe};
@@ -25,7 +25,7 @@ const TRIES: usize = 2;
 /// A recipe looks different from this, so the page is not built for one.
 const NOT_ONE_BY_ONE: &str = "Die Events stehen auf der Seite nicht einzeln genug.";
 
-/// The recipe a person has taken over for this source.
+/// The recipe that was taken over for this source.
 pub async fn used(app: &App, channel: i64) -> anyhow::Result<Option<Recipe>> {
     let text = app.store.recipe(channel).await?.and_then(|r| r.used);
     Ok(text.and_then(|t| {
@@ -41,6 +41,13 @@ pub async fn next(app: &App, away: &mut u32) -> anyhow::Result<Wait> {
     let Some(model) = app.model() else {
         return Ok(IDLE);
     };
+    // From before nobody had to be asked, or when there was no model.
+    for r in app.store.open_recipes().await? {
+        let said = app.store.verdict(judge::RECIPE, r.channel_id, 0).await?;
+        if said.is_none() {
+            settle(app, r).await?;
+        }
+    }
     let Some(channel) = app.store.without_recipe(Utc::now()).await? else {
         return Ok(IDLE);
     };
@@ -81,9 +88,40 @@ pub async fn next(app: &App, away: &mut u32) -> anyhow::Result<Wait> {
     let same = now.is_some_and(|c| c.rules == channel.rules);
     if same && app.store.recipe(channel.id).await? == old {
         tracing::info!("{}: recipe {}", channel.url, row.state);
-        app.store.save_recipe(&row).await?;
+        match row.state == "open" {
+            true => settle(app, row).await?,
+            false => app.store.save_recipe(&row).await?,
+        }
     }
     Ok(Wait::from_secs(1))
+}
+
+/// Uses a proposal that misses nothing. Any other stays where a person can look at it, and the
+/// model goes on reading.
+async fn settle(app: &App, row: ChannelRecipe) -> anyhow::Result<()> {
+    let (found, lost) = (row.found().len(), row.lost());
+    let mut v = judge::blank(judge::RECIPE, row.channel_id, &row.model);
+    v.before = row.used.clone().unwrap_or_default();
+    let new = match lost.is_empty() {
+        true => {
+            v.answer = "Ab jetzt ohne Sprachmodell".into();
+            let found = labels::count(found, "Event", "Events");
+            v.reason = format!("Der Probelauf hat {found} gefunden, keins fehlte.");
+            ChannelRecipe {
+                channel_id: row.channel_id,
+                used: row.proposal,
+                model: row.model,
+                ..ChannelRecipe::default()
+            }
+        }
+        false => {
+            v.answer = "Weiter mit Sprachmodell".into();
+            v.reason = format!("Im Probelauf fehlte: {}.", lost.join("; "));
+            row
+        }
+    };
+    app.store.save_recipe(&new).await?;
+    Ok(app.store.save_verdict(&v).await?)
 }
 
 enum Failure {

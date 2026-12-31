@@ -144,10 +144,12 @@ pub enum Kind {
     Look,
     /// Dates on the website of an artist.
     Tour,
+    /// What a person had to say before.
+    Question,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 9] = [
+    pub const ALL: [Kind; 10] = [
         Kind::Programme,
         Kind::Event,
         Kind::Artist,
@@ -157,6 +159,7 @@ impl Kind {
         Kind::Recipe,
         Kind::Look,
         Kind::Tour,
+        Kind::Question,
     ];
 
     /// How it is written down. Never change one.
@@ -171,6 +174,7 @@ impl Kind {
             Kind::Recipe => "recipe",
             Kind::Look => "look",
             Kind::Tour => "tour",
+            Kind::Question => "question",
         }
     }
 }

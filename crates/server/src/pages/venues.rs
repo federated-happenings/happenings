@@ -373,6 +373,8 @@ struct ChannelView {
     host: String,
     /// See `ChannelRecipe::state`. Empty also if there is none.
     recipe: String,
+    /// Somebody has to say whether the proposal is good.
+    asks: bool,
     /// Somebody took a recipe over for it.
     own_recipe: bool,
 }
@@ -570,6 +572,7 @@ pub async fn show(
         let by = network::already_read(&app, &c).await?;
         let recipe = app.store.recipe(c.id).await?.unwrap_or_default();
         channels.push(ChannelView {
+            asks: recipe.state == "open" && crate::judge::asks_for_recipe(&app, c.id).await?,
             own_recipe: recipe.used.is_some(),
             recipe: recipe.state,
             by: by.unwrap_or_default(),

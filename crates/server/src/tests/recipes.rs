@@ -187,7 +187,7 @@ const GOOD: &str = r#"{"item":".gig","title":"h2","start":"p","url":"a@href"}"#;
 const BAD: &str = r#"{"item":".gig","title":"a","start":"p"}"#;
 
 #[tokio::test]
-async fn a_model_makes_itself_superfluous_once_somebody_agrees() {
+async fn a_model_makes_itself_superfluous_if_nothing_is_missing() {
     let list = Arc::new(Mutex::new(programme("gig")));
     let (mut app, asked, drafts) = read_by_model(&list, &[BAD, GOOD]).await;
     let before = events(&app).await;
@@ -196,30 +196,18 @@ async fn a_model_makes_itself_superfluous_once_somebody_agrees() {
     // The first answer is wrong, the second one finds what the model had found.
     recipes::next(&app, &mut 0).await.unwrap();
     assert_eq!(*asked.lock().unwrap(), questions + 2);
-    assert_eq!(state(&app).await, "open");
+    assert_eq!(state(&app).await, "");
     let id = app.store.channels().await.unwrap()[0].id;
     let here = format!("/ort/halle/rezept/{id}");
-    assert!(open(&app, "/ort/halle").await.body.contains(&here));
-    assert!(open(&app, "/jobs").await.body.contains(&here));
-    let page = open(&app, &here).await.body;
-    assert!(page.contains("2 Events") && page.contains("Lotte Fluss"));
-    assert!(
-        page.contains("Übernehmen") && !page.contains("Fehlt oder"),
-        "{page}"
-    );
+    assert!(!open(&app, "/ort/halle").await.body.contains("Passt der"));
+    let jobs = open(&app, "/jobs").await.body;
+    assert!(jobs.contains(&here) && jobs.contains("Ab jetzt ohne Sprachmodell"));
+    assert!(jobs.contains("2 Events gefunden") && !jobs.contains("Braucht dich</h2>"));
 
-    // Nobody has agreed yet: the model still reads, and is not asked for a recipe again.
-    let c = app.store.channels().await.unwrap().remove(0);
-    assert_eq!(c.extractor.as_deref(), Some("llm"));
-    assert!(recipes::used(&app, id).await.unwrap().is_none());
+    assert!(recipes::used(&app, id).await.unwrap().is_some());
     let questions = *asked.lock().unwrap();
     recipes::next(&app, &mut 0).await.unwrap();
-    assert_eq!(*asked.lock().unwrap(), questions);
-
-    assert_eq!(
-        post(&app, &here, "was=ja").await.status,
-        StatusCode::SEE_OTHER
-    );
+    post(&app, "/ort/halle/lesen", "").await;
     settled(&app).await;
     let c = app.store.channels().await.unwrap().remove(0);
     assert_eq!(c.extractor.as_deref(), Some("recipe"));
@@ -232,18 +220,15 @@ async fn a_model_makes_itself_superfluous_once_somebody_agrees() {
     assert_eq!(schedule::run(&app, &c).await.unwrap().unwrap().new, 0);
     Arc::get_mut(&mut app.0).unwrap().reader.recipes.clear();
 
-    // The website is rebuilt: the model reads again and proposes a new one, while the old one
-    // stays until somebody agrees.
+    // The website is rebuilt: the model reads again and writes a new one.
     *list.lock().unwrap() = programme("termin");
     schedule::run(&app, &c).await.unwrap().unwrap();
     assert_eq!(events(&app).await, before);
     assert_eq!(state(&app).await, "again");
     *drafts.lock().unwrap() = vec![GOOD.replace("gig", "termin")];
     recipes::next(&app, &mut 0).await.unwrap();
-    assert_eq!(state(&app).await, "open");
-    let page = open(&app, &here).await.body;
-    assert!(page.contains("älteres Rezept"), "{page}");
-    post(&app, &here, "was=ja").await;
+    assert_eq!(state(&app).await, "");
+    post(&app, "/ort/halle/lesen", "").await;
     settled(&app).await;
     let c = app.store.channels().await.unwrap().remove(0);
     assert_eq!(c.extractor.as_deref(), Some("recipe"));
@@ -280,8 +265,9 @@ async fn a_useless_or_refused_recipe_is_not_proposed_again() {
     *drafts.lock().unwrap() = vec![GOOD.into()];
     post(&app, &here, "was=neu").await;
     recipes::next(&app, &mut 0).await.unwrap();
-    assert_eq!(state(&app).await, "open");
-    post(&app, &here, "was=nein").await;
+    assert_eq!(state(&app).await, "");
+    let done = app.store.decided(9).await.unwrap();
+    post(&app, &format!("/jobs/ki/{}/zurueck", done[0].id), "").await;
     recipes::next(&app, &mut 0).await.unwrap();
     assert_eq!(state(&app).await, "refused");
     assert_eq!(*asked.lock().unwrap(), questions + 3);
@@ -308,5 +294,38 @@ async fn a_model_that_does_not_help_does_not_spoil_a_page() {
     assert_eq!((state(&app).await.as_str(), away), ("none", 3));
     *drafts.lock().unwrap() = vec![GOOD.into()];
     recipes::next(&app, &mut away).await.unwrap();
-    assert_eq!((state(&app).await.as_str(), away), ("open", 0));
+    assert_eq!((state(&app).await.as_str(), away), ("", 0));
+}
+
+#[tokio::test]
+async fn a_recipe_that_misses_something_is_left_to_people() {
+    let list = Arc::new(Mutex::new(programme("gig")));
+    let (app, asked, _) = read_by_model(&list, &[BAD]).await;
+    let id = app.store.channels().await.unwrap()[0].id;
+    let row = happenings_store::ChannelRecipe {
+        channel_id: id,
+        proposal: Some("[recipe]".into()),
+        state: "open".into(),
+        events: "[]".into(),
+        missing: r#"["Kneipenquiz, Fr 8.1."]"#.into(),
+        model: "m-8b".into(),
+        ..Default::default()
+    };
+    app.store.save_recipe(&row).await.unwrap();
+    let questions = *asked.lock().unwrap();
+    recipes::next(&app, &mut 0).await.unwrap();
+    assert_eq!(*asked.lock().unwrap(), questions, "it was asked before");
+    assert_eq!(state(&app).await, "open");
+    assert!(recipes::used(&app, id).await.unwrap().is_none());
+    let jobs = open(&app, "/jobs").await.body;
+    assert!(jobs.contains("Weiter mit Sprachmodell") && jobs.contains("Kneipenquiz, Fr 8.1."));
+    assert!(!jobs.contains("Ohne Sprachmodell lesen?"));
+
+    let done = app.store.decided(9).await.unwrap();
+    post(&app, &format!("/jobs/ki/{}/zurueck", done[0].id), "").await;
+    recipes::next(&app, &mut 0).await.unwrap();
+    let jobs = open(&app, "/jobs").await.body;
+    assert!(jobs.contains("Ohne Sprachmodell lesen?"));
+    let page = open(&app, &format!("/ort/halle/rezept/{id}")).await.body;
+    assert!(page.contains("Fehlt oder") && page.contains("Übernehmen"));
 }

@@ -1,6 +1,6 @@
 # 41. A model proposes a recipe, a run checks it, a person decides
 
-- Status: accepted
+- Status: accepted, in part superseded by [ADR 0065](0065-the-model-decides-and-a-person-can-undo.md)
 - Date: 2026-12-27
 
 ## Context

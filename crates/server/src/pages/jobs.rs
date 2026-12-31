@@ -6,12 +6,12 @@ use crate::error::Result;
 use crate::present::Person;
 use crate::progress::{Kind, Step};
 use crate::reader::ReadError;
-use crate::{agent, labels, App};
+use crate::{agent, judge, labels, App};
 use askama::Template;
 use axum::extract::{Path, Query, State};
 use axum::response::{Html, Redirect};
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
-use happenings_store::{EventRow, Job};
+use happenings_store::{EventRow, Job, Verdict, PERSON};
 use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
@@ -22,6 +22,9 @@ const ROWS: usize = 30;
 const WAITING: usize = 10;
 /// What comes first on a day is shown, the rest is folded.
 const SOON: usize = 5;
+/// Decisions of the model that can be looked at, and how many of them at once.
+const DECIDED: i64 = 50;
+const LATEST: usize = 5;
 /// So many artists are looked up in one go; there may be more.
 const MOST_ARTISTS: usize = 50;
 
@@ -56,6 +59,20 @@ impl Group {
     }
 }
 
+/// What the model decided in the place of a person.
+struct Decided {
+    id: i64,
+    icon: &'static str,
+    href: String,
+    /// Whom it is about, and the second event of a pair.
+    name: String,
+    answer: String,
+    reason: String,
+    quote: String,
+    /// When, and which model.
+    when: String,
+}
+
 /// Something only a person can say.
 pub struct Question {
     icon: &'static str,
@@ -88,6 +105,8 @@ struct Button {
     name: &'static str,
     value: String,
     label: String,
+    /// The model proposes this one.
+    best: bool,
 }
 
 impl Button {
@@ -96,6 +115,7 @@ impl Button {
             name,
             value: value.into(),
             label: label.into(),
+            best: false,
         }
     }
 }
@@ -109,6 +129,9 @@ struct JobsPage {
     asked: Vec<Question>,
     /// The same about artists.
     people: Vec<Question>,
+    decided: Vec<Decided>,
+    /// The same from before.
+    earlier: Vec<Decided>,
     failed: Vec<Row>,
     waiting: Vec<Group>,
     /// Why all event pages wait, if it is the same for each.
@@ -126,6 +149,11 @@ struct JobsPage {
 
 /// Everything a person has to decide, the most important first.
 pub async fn questions(app: &App) -> Result<Vec<Question>> {
+    Ok(open_questions(app).await?.0)
+}
+
+/// Questions for people, and those the model will have a look at first.
+async fn open_questions(app: &App) -> Result<(Vec<Question>, Vec<Row>)> {
     let tz = app.config.tz;
     let has_model = app.model().is_some();
     let venues = app.store.venues().await?.into_iter();
@@ -145,6 +173,7 @@ pub async fn questions(app: &App) -> Result<Vec<Question>> {
         place: place(e),
     };
     let mut all = Vec::new();
+    let mut soon = Vec::new();
 
     // Nothing of these is on the wall yet.
     for c in app.store.channels().await? {
@@ -152,17 +181,27 @@ pub async fn questions(app: &App) -> Result<Vec<Question>> {
             continue;
         };
         let name = named(&c.venue_id);
+        let mut buttons = vec![
+            Button::new("art", judge::WRONG, "Falscher Link"),
+            Button::new("art", judge::ROAD, "Wechselnde Orte"),
+            Button::new("art", judge::HERE, format!("Alles bei {name}")),
+        ];
+        let mut what = format!("{doubt} Eingetragen ist davon noch nichts.");
+        if let Some(v) = app.store.verdict(judge::LINK, c.id, 0).await? {
+            for b in &mut buttons {
+                b.best = b.value == v.answer;
+            }
+            if let Some(b) = buttons.iter().find(|b| b.best) {
+                what.push_str(&format!(" Vorschlag der KI: {}. {}", b.label, v.reason));
+            }
+        }
         all.push(Question {
             icon: "links",
-            what: format!("{doubt} Eingetragen ist davon noch nichts."),
+            what,
             answer: Answer::Here {
                 action: format!("/ort/{}/quelle/{}/antwort", c.venue_id, c.id),
                 fields: Vec::new(),
-                buttons: vec![
-                    Button::new("art", "weg", "Falscher Link"),
-                    Button::new("art", "unterwegs", "Wechselnde Orte"),
-                    Button::new("art", "ort", format!("Alles bei {name}")),
-                ],
+                buttons,
             },
             sides: vec![Side {
                 href: format!("/ort/{}", c.venue_id),
@@ -177,6 +216,17 @@ pub async fn questions(app: &App) -> Result<Vec<Question>> {
         let Some(event) = app.store.event(id).await? else {
             continue;
         };
+        let said = app.store.verdict(judge::HOUSE, id, 0).await?;
+        if has_model && !judge::is_up_to_people(said.as_ref()) {
+            soon.push(Row {
+                icon: "museen",
+                href: format!("/event/{id}"),
+                name: event.title.clone(),
+                place: "In welchem Haus?".into(),
+                ..Row::default()
+            });
+            continue;
+        }
         if !houses.contains_key(&venue) {
             houses.insert(venue.clone(), app.store.houses(&venue).await?);
         }
@@ -203,15 +253,16 @@ pub async fn questions(app: &App) -> Result<Vec<Question>> {
         });
     }
     for p in app.store.open_pairs().await? {
-        // The model has not seen this one yet.
-        if p.state == "open" && has_model {
+        // The model decides, unless a person wants to.
+        let mine = p.decided_by.as_deref() == Some(PERSON);
+        if has_model && !mine {
             continue;
         }
         let (Some(a), Some(b)) = (app.store.event(p.a).await?, app.store.event(p.b).await?) else {
             continue;
         };
         let what = match (&*p.state, p.note.is_empty()) {
-            ("open", _) => "Hängt das doppelt?".into(),
+            (state, _) if state == "open" || mine => "Hängt das doppelt?".into(),
             (_, true) => "Hängt das doppelt? Das Sprachmodell ist nicht sicher.".into(),
             _ => format!(
                 "Hängt das doppelt? Das Sprachmodell ist nicht sicher: {}",
@@ -237,6 +288,9 @@ pub async fn questions(app: &App) -> Result<Vec<Question>> {
         let Some(c) = app.store.channel(r.channel_id).await? else {
             continue;
         };
+        if !judge::asks_for_recipe(app, c.id).await? {
+            continue;
+        }
         let found = labels::count(r.found().len(), "Event", "Events");
         all.push(Question {
             icon: "reihen",
@@ -261,8 +315,20 @@ pub async fn questions(app: &App) -> Result<Vec<Question>> {
         answer: Answer::There(format!("/kuenstler/{id}#{part}")),
         who: true,
     };
+    let someone = |id: i64, name: String| Row {
+        icon: "kuenstler",
+        href: format!("/kuenstler/{id}"),
+        name,
+        place: "Welche Künstler*in ist das?".into(),
+        ..Row::default()
+    };
     for (name, m) in app.store.matches().await? {
         if m.state != "open" {
+            continue;
+        }
+        let said = app.store.verdict(judge::ARTIST, m.artist_id, 0).await?;
+        if has_model && !judge::is_up_to_people(said.as_ref()) {
+            soon.push(someone(m.artist_id, name));
             continue;
         }
         let what = match m.choices().as_slice() {
@@ -272,13 +338,78 @@ pub async fn questions(app: &App) -> Result<Vec<Question>> {
         all.push(person(m.artist_id, name, what, "wer"));
     }
     for (id, name, what) in app.store.open_profiles().await? {
+        let said = app.store.verdict(judge::PROFILE, id, 0).await?;
+        if has_model && !judge::is_up_to_people(said.as_ref()) {
+            soon.push(someone(id, name));
+            continue;
+        }
         let what = match what.is_empty() {
             true => "Im Netz gefunden. Ist es diese Person?".into(),
             false => format!("Im Netz gefunden. Ist es {what}?"),
         };
         all.push(person(id, name, what, "profil"));
     }
+    Ok((all, soon))
+}
+
+/// What the model decided, the latest first.
+async fn decided(app: &App) -> Result<Vec<Decided>> {
+    let mut all = Vec::new();
+    for v in app.store.decided(DECIDED).await? {
+        if let Some((name, href)) = whom(app, &v).await? {
+            let icon = match v.kind.as_str() {
+                judge::HOUSE => "museen",
+                judge::DOUBLE => "quellen",
+                judge::RECIPE => "reihen",
+                _ => "kuenstler",
+            };
+            all.push(Decided {
+                id: v.id,
+                icon,
+                href,
+                name,
+                answer: match v.answer.is_empty() {
+                    true => "Kein Profil".into(),
+                    false => v.answer,
+                },
+                reason: v.reason,
+                quote: v.quote,
+                when: format!("{}, {}", labels::ago(v.changed_at), v.model),
+            });
+        }
+    }
     Ok(all)
+}
+
+/// Name and page of what a decision is about, if it is still there.
+async fn whom(app: &App, v: &Verdict) -> Result<Option<(String, String)>> {
+    Ok(match v.kind.as_str() {
+        judge::HOUSE | judge::DOUBLE => {
+            let Some(e) = app.store.event(v.about).await? else {
+                return Ok(None);
+            };
+            // After a merger the other one is gone.
+            let other = app.store.event(v.other).await?.filter(|o| o.id != e.id);
+            let name = match other {
+                Some(o) => format!("{} / {}", e.title, o.title),
+                None => e.title,
+            };
+            Some((name, format!("/event/{}", e.id)))
+        }
+        judge::RECIPE => match app.store.channel(v.about).await? {
+            Some(c) => app
+                .store
+                .venue(&c.venue_id)
+                .await?
+                .map(|venue| (venue.name, format!("/ort/{}/rezept/{}", venue.id, c.id))),
+            None => None,
+        },
+        _ => app
+            .store
+            .artist(v.about)
+            .await?
+            .map(|a| (a.name, format!("/kuenstler/{}", a.id))),
+    })
 }
 
 /// How far the model is with a page.
@@ -645,10 +776,22 @@ pub async fn show(
         }
         None => String::new(),
     };
-    let (people, asked): (Vec<_>, Vec<_>) = self::questions(&app)
-        .await?
-        .into_iter()
-        .partition(|q| q.who);
+    let (all, mut soon) = open_questions(&app).await?;
+    let (people, asked): (Vec<_>, Vec<_>) = all.into_iter().partition(|q| q.who);
+    soon.retain(|r| !at_work.contains(&r.href));
+    let n = soon.len();
+    soon.truncate(WAITING);
+    if n > 0 {
+        waiting.push(Group {
+            key: "rueckfragen",
+            label: "Rückfragen an die KI",
+            rows: soon,
+            number: n,
+            more: false,
+        });
+    }
+    let mut decided = decided(&app).await?;
+    let earlier = decided.split_off(decided.len().min(LATEST));
     html(&JobsPage {
         page: Page::settings(&app, "Jobs", "jobs", &person).await?,
         calendar: calendar(&app, q.tag.parse().ok()).await?,
@@ -679,6 +822,8 @@ pub async fn show(
             })
             .collect(),
         running,
+        decided,
+        earlier,
         asked,
         people,
         waiting,
@@ -695,6 +840,13 @@ fn or_name(n: &happenings_store::Namesake) -> &str {
     } else {
         &n.about
     }
+}
+
+/// Takes back what the model decided.
+pub async fn undo(State(app): State<App>, _: Curator, Path(id): Path<i64>) -> Result<Redirect> {
+    // Somebody else may have been faster, which is just as well.
+    judge::undo(&app, id).await?;
+    Ok(Redirect::to("/jobs#entschieden"))
 }
 
 /// Everything that waits or failed, at once.

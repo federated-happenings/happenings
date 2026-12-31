@@ -72,7 +72,7 @@ async fn statements(app: &App) -> anyhow::Result<Vec<Statement>> {
         .matches()
         .await?
         .into_iter()
-        .filter(|(_, m)| m.state == "done" && m.how != "peer")
+        .filter(|(_, m)| m.state == "done" && !matches!(&*m.how, "peer" | "model"))
         .filter_map(|(name, m)| Some((name, m.mbid?)))
         .collect();
     let mut artists = Vec::new();

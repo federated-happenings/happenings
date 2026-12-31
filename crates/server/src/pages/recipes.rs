@@ -125,6 +125,9 @@ pub async fn decide(
         _ => return Err(AppError::NotFound),
     };
     let changed = new.used != old.used;
+    app.store
+        .forget_verdict(crate::judge::RECIPE, channel, 0)
+        .await?;
     app.store.save_recipe(&new).await?;
     match changed {
         true => venues::read_now(State(app), curator, Path(id)).await,

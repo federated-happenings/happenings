@@ -57,6 +57,7 @@ pub async fn portrait(app: &App, id: i64) -> Result<Portrait> {
         (true, _) | (_, _) if !p.note.is_empty() => format!("{}.", p.note.trim_end_matches('.')),
         _ if p.state == "none" => match p.how.as_str() {
             "person" => "Was wir gefunden haben, war jemand anderes.".into(),
+            "model" => "Was wir gefunden haben, war nicht sicher genug.".into(),
             _ => format!("Nichts gefunden, gesucht {}.", labels::ago(p.changed_at)),
         },
         _ => String::new(),
@@ -73,6 +74,7 @@ pub async fn portrait(app: &App, id: i64) -> Result<Portrait> {
         why: match p.how.as_str() {
             "link" => "Erkannt an einem Link auf der Eventseite oder im Profil.",
             "venue" => "Erkannt daran, dass eine Seite auch den Ort hier nennt.",
+            "model" => "Vom Sprachmodell zugeordnet.",
             _ => "Von Hand bestätigt.",
         },
         model: p.model.unwrap_or_default(),
@@ -149,6 +151,9 @@ pub async fn judge(
         }
         _ => return Err(AppError::Invalid("Ja oder nein?".into())),
     };
+    app.store
+        .forget_verdict(crate::judge::PROFILE, id, 0)
+        .await?;
     app.store.save_profile(&p).await?;
     Ok(Redirect::to(&format!("/kuenstler/{id}#profil")))
 }

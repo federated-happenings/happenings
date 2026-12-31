@@ -15,7 +15,7 @@
 {% if far %}<form class="strip" method="post" action="/staedte" style="margin-top:12px"><input type="hidden" name="name" value="{{ venue.city }}"><span>Zu weit für deine Wand zuhause</span><button>Wand für {{ venue.city }}</button></form>{% endif %}
 {% if curator %}{% if let Some(t) = twin %}<p class="strip"><span>Dieses Haus steht noch einmal hier, als {{ t.name }}</span><a href="/ort/{{ t.id }}">Ansehen</a></p>{% endif %}{% endif %}
 {% if let Some(w) = whole %}<p class="p" style="margin-top:12px">Gehört zu <a href="/ort/{{ w.id }}">{{ w.name }}</a>. Die Termine stehen auf deren Website.</p>{% endif %}
-{% if curator %}{% for v in channels %}{% if v.recipe == "open" %}<p class="strip"><span>Diese Website geht auch ohne Sprachmodell. Passt der Vorschlag?</span><a href="/ort/{{ venue.id }}/rezept/{{ v.c.id }}">Ansehen</a></p>{% endif %}{% endfor %}{% endif %}
+{% if curator %}{% for v in channels %}{% if v.asks %}<p class="strip"><span>Diese Website geht auch ohne Sprachmodell. Passt der Vorschlag?</span><a href="/ort/{{ venue.id }}/rezept/{{ v.c.id }}">Ansehen</a></p>{% endif %}{% endfor %}{% endif %}
 {% if curator && unhoused > 0 %}<p class="strip"><span>{% if unhoused == 1 %}Bei einem Event fehlt das Haus{% else %}Bei {{ unhoused }} Events fehlt das Haus{% endif %}</span><a href="/ort/{{ venue.id }}/haeuser">Zuordnen</a></p>{% endif %}
 {% if roams %}<p class="p" style="margin-top:12px">Das ist kein fester Ort. Die Events finden an wechselnden Orten statt.</p>{% endif %}
 {% if homeless %}<p class="strip"><span>Events fehlen: Wir wissen nicht, was in deiner Nähe ist</span><a href="/einstellungen/wand">Ort angeben</a></p>{% endif %}
