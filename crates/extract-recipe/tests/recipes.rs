@@ -75,6 +75,32 @@ fn recipes_give_what_they_promise() {
 }
 
 #[test]
+fn line_ups_are_read_as_promised() {
+    let update = std::env::var_os("UPDATE_RECIPES").is_some();
+    for folder in folders() {
+        let read = |file: &str| std::fs::read_to_string(folder.join(file));
+        let recipe = Recipe::parse(&read("recipe.toml").unwrap()).unwrap();
+        let Some(pages) = recipe.event_pages() else {
+            assert!(read("test-event.html").is_err(), "a page nobody reads");
+            continue;
+        };
+        let html = read("test-event.html").unwrap();
+        assert!(recipe.lineup(recipe.source(), &html, TZ).is_empty());
+        let found = recipe.lineup(&pages, &html, TZ);
+        assert!(!found.is_empty(), "{} finds nobody", recipe.id());
+        let found = serde_json::to_value(&found).unwrap();
+        let printed = format!("{}\n", serde_json::to_string_pretty(&found).unwrap());
+        if update {
+            std::fs::write(folder.join("expected-lineup.json"), printed).unwrap();
+            continue;
+        }
+        let expected = read("expected-lineup.json").unwrap();
+        let expected: Value = serde_json::from_str(&expected).unwrap();
+        assert!(expected == found, "{} now finds:\n{printed}", recipe.id());
+    }
+}
+
+#[test]
 fn the_program_brings_them_all_and_none_twice() {
     let all = built_in();
     assert_eq!(all.len(), folders().len());

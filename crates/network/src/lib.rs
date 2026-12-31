@@ -8,7 +8,7 @@ use chrono::{DateTime, Duration, Utc};
 use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 use happenings_core::geo::Point;
 use happenings_core::motif::Print;
-use happenings_core::{look, web_url, Details, EventCandidate, Sale, Visibility};
+use happenings_core::{look, web_url, Details, EventCandidate, Sale, Slot, Visibility};
 use serde::{Deserialize, Serialize};
 
 /// Raised when old instances could misread new records.
@@ -462,6 +462,21 @@ fn accept_details(d: Details) -> Option<Details> {
     Some(Details {
         poster: d.poster.and_then(Print::accept),
         sales: accept_sales(d.sales),
+        start: None,
+        slots: d
+            .slots
+            .iter()
+            .take(Slot::MOST)
+            .filter_map(|s| {
+                Some(Slot {
+                    name: line(&s.name, 100)?,
+                    stage: line(&s.stage, 60).unwrap_or_default(),
+                    label: line(&s.label, 60).unwrap_or_default(),
+                    start: s.start,
+                    end: s.end.filter(|e| s.start.is_some_and(|t| *e > t)),
+                })
+            })
+            .collect(),
         lineup: d
             .lineup
             .iter()

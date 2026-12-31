@@ -1,0 +1,53 @@
+[
+  {
+    "performers": [
+      "Altinbas",
+      "Amotik",
+      "GiGi FM",
+      "Phase Fatale",
+      "Pink Concrete",
+      "Rene Wise",
+      "Steffi",
+      "Blasha & Allatt",
+      "Cinthie B2B Meat",
+      "Fadi Mohem",
+      "Gerd Janson",
+      "Ian Pooley",
+      "Ryan Elliott",
+      "Boris",
+      "Sound Metaphors DJs"
+    ],
+    "schema_type": "DanceEvent",
+    "start_date": "2027-01-02T23:59:00+01:00",
+    "status": "scheduled",
+    "title": "Erste Klubnacht",
+    "url": "https://www.berghain.berlin/de/event/83068/",
+    "venue_name": "Berghain"
+  },
+  {
+    "performers": [
+      "Anna Z.",
+      "Key Clef",
+      "Desireè",
+      "Ireen Amnes"
+    ],
+    "schema_type": "MusicEvent",
+    "start_date": "2027-01-14T22:00:00+01:00",
+    "status": "scheduled",
+    "title": "REVERSE",
+    "url": "https://www.berghain.berlin/de/event/82933/",
+    "venue_name": "Berghain"
+  },
+  {
+    "door_time": "2027-03-10T19:00:00+01:00",
+    "performers": [
+      "Alewya"
+    ],
+    "schema_type": "MusicEvent",
+    "start_date": "2027-03-10T20:00:00+01:00",
+    "status": "scheduled",
+    "title": "Alewya",
+    "url": "https://www.berghain.berlin/de/event/83285/",
+    "venue_name": "Berghain"
+  }
+]

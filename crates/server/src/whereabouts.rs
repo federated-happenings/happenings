@@ -103,6 +103,10 @@ pub async fn find(app: &App, id: &str) -> anyhow::Result<()> {
     let Some(mut v) = app.store.venue(id).await? else {
         return Ok(());
     };
+    if v.floor {
+        // It is where its venue is.
+        return Ok(());
+    }
     let mut w = Whereabouts::default();
     let channels = app.store.channels().await?;
     if channels.iter().any(|c| c.venue_id == id && c.rules.roams) {
@@ -112,7 +116,9 @@ pub async fn find(app: &App, id: &str) -> anyhow::Result<()> {
     }
     // A museum with several houses is none of them, and each has hours of its own.
     let all = app.store.venues().await?;
-    let is_whole = all.iter().any(|h| h.part_of.as_deref() == Some(id));
+    let is_whole = all
+        .iter()
+        .any(|h| h.part_of.as_deref() == Some(id) && !h.floor);
     if is_whole {
         app.store.forget_identity(id).await?;
         v.osm_id = None;

@@ -70,5 +70,6 @@
 | [0069](0069-no-proof-is-not-no.md) | A missing proof is not a no, and a title says the house | accepted, changes 0065 |
 | [0070](0070-names-from-the-events-own-page.md) | Names come from the event's own page, whatever kind it is | accepted, extends 0025, 0030 |
 | [0071](0071-hard-jobs-go-to-an-agent.md) | Hard jobs go to an agent that runs already | accepted, extends 0019 |
+| [0072](0072-who-plays-when-and-on-which-floor.md) | Who plays when, and on which floor | accepted, extends 0025, 0038, 0040, 0070 |
 
 New ADR: copy the shape of an existing one, take the next number, open a pull request.

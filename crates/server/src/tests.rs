@@ -2646,6 +2646,8 @@ async fn read_page(app: &App, event: i64, genres: &str, links: &str) {
         lineup: String::new(),
         poster: String::new(),
         again: false,
+        slots: String::new(),
+        late: false,
         event_id: event,
         url: "https://halle.example/e".into(),
         state: "done".into(),

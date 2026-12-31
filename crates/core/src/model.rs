@@ -198,6 +198,36 @@ impl Sale {
     }
 }
 
+/// One set: who plays when, and on which floor or stage. What the page does not say is empty.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct Slot {
+    pub name: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub stage: String,
+    /// What stands behind the name: a label, "live".
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start: Option<DateTime<Utc>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end: Option<DateTime<Utc>>,
+}
+
+impl Slot {
+    /// More than this is no line-up.
+    pub const MOST: usize = 300;
+
+    /// Hours of another evening on the same page are none of this one.
+    pub fn fit(slots: &mut [Slot], start: DateTime<Utc>, end: Option<DateTime<Utc>>) {
+        let hours = chrono::Duration::hours;
+        let last = end.unwrap_or(start).max(start) + hours(72);
+        for s in slots {
+            s.start = s.start.filter(|t| (start - hours(12)..=last).contains(t));
+            s.end = s.end.filter(|e| s.start.is_some_and(|t| *e > t));
+        }
+    }
+}
+
 /// What an event's own page says beyond the programme (ADR 0025).
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct Details {
@@ -210,6 +240,12 @@ pub struct Details {
     /// Who plays, as the page names them: the programme often leaves them out.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub lineup: Vec<String>,
+    /// The same with hours and floors, if the page has them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub slots: Vec<Slot>,
+    /// When it starts, if the programme named only the day. Not for others: they have the event.
+    #[serde(skip)]
+    pub start: Option<DateTime<Utc>>,
     /// Colours and shapes after the event's own poster (ADR 0031).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub poster: Option<Print>,
