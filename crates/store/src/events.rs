@@ -656,7 +656,7 @@ impl Store {
             "SELECT o.id, o.source, o.extractor, o.model, p.name AS via, o.observed_at FROM observation o
              JOIN channel c ON c.id = o.channel_id
              LEFT JOIN peer p ON c.kind = 'peer' AND p.url = c.url
-             WHERE o.event_id = ? ORDER BY o.echo, CASE c.kind WHEN 'peer' THEN 2 WHEN 'tour' THEN 1 WHEN 'hand' THEN 1 ELSE 0 END, o.id",
+             WHERE o.event_id = ? ORDER BY o.echo, CASE c.kind WHEN 'gone' THEN 3 WHEN 'peer' THEN 2 WHEN 'tour' THEN 1 WHEN 'hand' THEN 1 ELSE 0 END, o.id",
         )
         .bind(event)
         .fetch_all(&self.db)

@@ -215,8 +215,10 @@ impl Store {
         .await?;
         // A search on the web may have found the same one (profiles.rs).
         sqlx::query(
-            "UPDATE artist SET url = coalesce(url, ?2,
-                (SELECT url FROM artist_profile WHERE artist_id = ?1 AND state = 'done'))
+            "UPDATE artist SET url = coalesce(url, (SELECT o.url FROM (SELECT 1 AS n, ?2 AS url
+                UNION ALL SELECT 2, url FROM artist_profile WHERE artist_id = ?1 AND state = 'done') o
+                WHERE o.url IS NOT NULL AND o.url NOT IN (SELECT url FROM artist_unlinked WHERE artist_id = ?1)
+                ORDER BY n LIMIT 1))
              WHERE id = ?1",
         )
         .bind(m.artist_id)

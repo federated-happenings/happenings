@@ -50,8 +50,8 @@ async fn a_better_link_offers_its_name() {
     started(&app).await;
     let id = app.store.artist_named("kettama tickets").await.unwrap();
     let path = format!("/kuenstler/{id}");
-    let form = "url=&links=instagram.com/kettama";
-    let added = post(&app, &format!("{path}/links"), form).await;
+    let form = "url=instagram.com/kettama";
+    let added = post(&app, &format!("{path}/link"), form).await;
     assert_eq!(added.location, format!("{path}#name-neu"));
     let said = "Laut Instagram-Link heißt dieser Act KETTAMA";
     assert!(open(&app, &path).await.body.contains(said));

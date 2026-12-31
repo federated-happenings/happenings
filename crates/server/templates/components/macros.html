@@ -69,10 +69,15 @@
 
 {% macro icon(d) %}<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="{{ d }}"/></svg>{% endmacro %}
 
-{% macro addresses(url, links) %}<label class="hp-field">Website<input name="url" type="text" inputmode="url" autocapitalize="off" autocorrect="off" value="{{ url }}" placeholder="www.beispiel.de"></label>
-<label class="hp-field">Profile, eins pro Zeile<textarea name="links" rows="3" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="instagram.com/beispiel">{% for (u, _name) in links %}{{ u }}
-{% endfor %}</textarea></label>
-<p class="hint">Alle hier sehen diese Links. Auf der Website suchen wir nach Terminen in der Nähe, am besten mit der Adresse der Tourseite. Profile lesen wir nicht.</p>{% endmacro %}
+{% macro another(action, example) %}<form class="ask" method="post" action="{{ action }}/link" style="margin-top:16px"><label class="hp-field">Weiterer Link<input name="url" type="text" inputmode="url" autocapitalize="off" autocorrect="off" placeholder="{{ example }}" required></label><button class="hp-btn" data-main data-wait="Wird geprüft">Hinzufügen</button></form>
+<p class="hint" style="margin-top:8px">Websites und Kalender lesen wir. Profile wie Instagram oder SoundCloud zeigen wir nur an. Was es ist, erkennen wir am Link.</p>{% endmacro %}
+
+{# The question before a link goes. `entry`: what may go with it. #}
+{% macro leaving(l, action, entry) %}<form class="gap" id="weg" method="post" action="{{ action }}/link/entfernen" style="padding:12px 0"><input type="hidden" name="url" value="{{ l.url }}"><p class="p"><b>{{ l.name }} entfernen?</b> {{ l.says }}</p>
+<div class="flex"><button class="hp-btn" data-main>{% if l.last %}Nur den Link{% else %}Link entfernen{% endif %}</button>{% if l.last %}<button class="hp-btn" name="ganz" value="1">Link und {{ entry }}</button>{% endif %}<a class="hp-btn" href="{{ action }}#links">Abbrechen</a></div></form>{% endmacro %}
+
+{# A link we only show. #}
+{% macro link(l) %}<div class="row"><div><a href="{{ l.href }}" target="_blank" rel="noopener noreferrer"><b>{{ l.name }}</b></a><small>{{ l.state }}</small></div><a href="{{ l.leave }}" aria-label="{{ l.name }} entfernen">Entfernen</a></div>{% endmacro %}
 
 {# The picture an exhibition offers for links to its page, hung like a work, always with its source. #}
 {% macro art(a, to) %}<figure class="art"><a href="{{ to }}" target="_blank" rel="noopener noreferrer"><img src="{{ a.src }}" width="{{ a.width }}" height="{{ a.height }}" alt="{{ a.alt }}" loading="lazy" decoding="async"></a><figcaption>Bild: <a href="{{ a.page }}" target="_blank" rel="noopener noreferrer">{{ a.host }}</a></figcaption></figure>{% endmacro %}

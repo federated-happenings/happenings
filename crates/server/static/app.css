@@ -533,3 +533,4 @@ html[data-theme=nacht]{--tint:9%}@media(prefers-color-scheme:dark){html:not([dat
 @media(max-width:599px){.links .row{grid-template-columns:24px minmax(0,1fr) auto}.links .row>p{grid-column:2/4;grid-row:2}}
 .scene>.tools.start>:only-child{flex:none;width:174px}.scene>.tools.start:has(>:only-child){grid-template-columns:174px}
 .only{display:grid;gap:4px;max-width:560px;margin:0 0 20px;padding:16px;background:var(--paper);border-radius:var(--radius);box-shadow:var(--lift)}.only h2{margin:0}
+.links .row p a.away{background:none;padding:5px 0 5px 8px;color:inherit;text-decoration:underline;text-underline-offset:3px}

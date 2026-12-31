@@ -31,11 +31,12 @@
 </div></details>
 {% if portrait.done %}<details class="fold"><summary>Text aus dem Netz</summary><div><p class="p">{{ portrait.why }}</p>{% if !portrait.state.is_empty() %}<p class="p">{{ portrait.state }}</p>{% endif %}
 <div class="flex" style="margin-top:12px">{% if !portrait.running %}<form method="post" action="/kuenstler/{{ id }}/recherche"><button class="hp-btn">Noch einmal suchen</button></form>{% endif %}<form method="post" action="/kuenstler/{{ id }}/profil"><button class="hp-btn" name="value" value="nein">Das ist jemand anderes</button></form></div></div></details>{% endif %}
-<details class="fold"{% if elsewhere.homeless || elsewhere.problem.is_some() %} open{% endif %}><summary>Website und Profile</summary><div id="links">
-<form class="stack-form" method="post" action="/kuenstler/{{ id }}/links">{% call ui::addresses(url.as_deref().unwrap_or_default(), links) %}
-<div><button class="hp-btn" data-main>Speichern</button></div></form>
-{% if url.is_some() %}{% if elsewhere.homeless %}<p class="strip" style="margin-top:12px"><span>Termine fehlen: Wir wissen nicht, was in deiner Nähe ist</span><a href="/einstellungen/wand">Ort angeben</a></p>{% endif %}{% if let Some(e) = elsewhere.problem %}<p class="strip" style="margin-top:12px"><span>{{ e }}</span></p>{% endif %}<p class="p" style="margin-top:12px">{{ elsewhere.state }}</p>
-<form method="post" action="/kuenstler/{{ id }}/lesen" style="margin-top:8px"><button class="hp-btn">Noch einmal lesen</button></form>{% endif %}
+<details class="fold"{% if elsewhere.homeless || leaving.is_some() || self.stuck() %} open{% endif %}><summary>Links</summary><div id="links">
+{% if let Some(l) = leaving %}{% call ui::leaving(l, self.path(), "Künstler*in") %}{% endif %}
+<div class="tight">{% for l in rows %}{% call ui::link(l) %}{% if let Some(e) = l.trouble %}<p class="strip"><span>{{ e }}</span></p>{% endif %}{% endfor %}</div>
+{% call ui::another(self.path(), "instagram.com/beispiel") %}
+{% if elsewhere.homeless %}<p class="strip" style="margin-top:12px"><span>Termine fehlen: Wir wissen nicht, was in deiner Nähe ist</span><a href="/einstellungen/wand">Ort angeben</a></p>{% endif %}
+{% if url.is_some() %}<form method="post" action="/kuenstler/{{ id }}/lesen" style="margin-top:12px"><button class="hp-btn">Noch einmal lesen</button></form>{% endif %}
 </div></details>
 <details class="fold"><summary>Aussehen</summary><div id="aussehen">
 <p class="p" style="margin-bottom:12px">Gilt für diese Seite und für alle Plakate, auf denen {{ name }} steht.</p>
