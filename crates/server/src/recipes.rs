@@ -51,7 +51,8 @@ pub async fn next(app: &App, away: &mut u32) -> anyhow::Result<Wait> {
     let Some(channel) = app.store.without_recipe(Utc::now()).await? else {
         return Ok(IDLE);
     };
-    let known = app.store.told_by(channel.id, Utc::now()).await?;
+    let mut known = app.store.told_by(channel.id, Utc::now()).await?;
+    known.retain(|c| channel.rules.fit(c));
     let old = app.store.recipe(channel.id).await?;
     let mut row = ChannelRecipe {
         channel_id: channel.id,

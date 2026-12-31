@@ -9,8 +9,9 @@ use crate::{
 };
 use chrono::{DateTime, Utc};
 use happenings_core::houses::House;
-use happenings_core::{choice, fit, EventCandidate};
+use happenings_core::{choice, fit, EventCandidate, SchemaType};
 use happenings_store::{Channel, Outcome, RunResult};
+use std::collections::HashMap;
 use std::time::Duration;
 
 /// What a run changed, for the log and for the person who pressed the button.
@@ -475,7 +476,7 @@ pub async fn read(
                 r.raw_hash.push_str(&reach);
                 let unchanged =
                     !channel.unsorted && channel.raw_hash.as_deref() == Some(r.raw_hash.as_str());
-                r.candidates.retain(|c| channel.rules.fit(c));
+                r.candidates = wanted(app, channel, r.candidates).await?;
                 let result = RunResult::Read {
                     extractor: r.extractor.into(),
                     raw_hash: r.raw_hash,
@@ -507,6 +508,43 @@ pub async fn read(
         app.store.recipe_broke(channel.id).await?;
     }
     Ok(Ok(tally))
+}
+
+/// What of it people want to have from this source.
+pub async fn wanted(
+    app: &App,
+    channel: &Channel,
+    mut found: Vec<EventCandidate>,
+) -> anyhow::Result<Vec<EventCandidate>> {
+    if !channel.rules.exhibitions {
+        found.retain(|c| channel.rules.fit(c));
+        return Ok(found);
+    }
+    // Somebody goes to a tour we would not take in any more. If it moves, they should know.
+    let known = app.store.told_by(channel.id, Utc::now()).await?;
+    let named = |c: &EventCandidate| c.url.clone().unwrap_or_else(|| c.title.clone());
+    let mut names: HashMap<String, usize> = HashMap::new();
+    for c in &found {
+        *names.entry(named(c)).or_default() += 1;
+    }
+    let told = |c: &EventCandidate| {
+        // A link or a title that all tours of a kind share does not say which of them it is.
+        let alone = names.get(&named(c)) == Some(&1);
+        known.iter().any(|k| {
+            let same = c.source_uid.is_some() && c.source_uid == k.source_uid;
+            let near = (c.start_date - k.start_date).abs() < chrono::Duration::hours(26);
+            same || alone && near && named(c) == named(k)
+        })
+    };
+    found.retain_mut(|c| {
+        let fits = channel.rules.fit(c);
+        if fits {
+            // Its title may have made us guess something else.
+            c.schema_type = SchemaType::ExhibitionEvent;
+        }
+        fits || told(c)
+    });
+    Ok(found)
 }
 
 /// Where a venue is, by its events. A calendar writes name and address. Elsewhere it may be one of

@@ -280,3 +280,131 @@ async fn whose_work_it_shows_is_found_out_later() {
     crate::research::next(&app).await.unwrap();
     assert!(app.store.due_research(later).await.unwrap().is_empty());
 }
+
+/// The programme of a museum as it declares it. `hour` is when its tour with tickets begins.
+fn programme(hour: Arc<Mutex<u32>>) -> Router {
+    Router::new().route(
+        "/programm",
+        get(move || async move {
+            let day = |n: i64| (Utc::now() + Duration::days(n)).format("%Y-%m-%d").to_string();
+            let hour = *hour.lock().unwrap();
+            let entry = |kind: &str, title: &str, path: &str, from: String, until: Option<String>| {
+                let until = until.map_or(String::new(), |u| format!(r#","endDate":"{u}""#));
+                format!(r#"{{"@type":"{kind}","name":"{title}","url":"/{path}","startDate":"{from}"{until}}}"#)
+            };
+            let all = [
+                entry("ExhibitionEvent", "Licht am Fluss", "licht", day(5), Some(day(90))),
+                entry("Event", "Film als Form", "form", day(6), Some(day(80))),
+                entry("Event", "Führung durch die Ausstellung", "fuehrung", format!("{}T{hour}:00:00Z", day(7)), None),
+                entry("MusicEvent", "Konzert im Park", "konzert", format!("{}T18:00:00Z", day(8)), None),
+            ];
+            Html(format!(
+                r#"<meta property="og:site_name" content="Museum am Fluss"><title>Programm</title><script type="application/ld+json">[{}]</script>"#,
+                all.join(",")
+            ))
+        }),
+    )
+}
+
+async fn titles(app: &App) -> Vec<String> {
+    let all = app.store.upcoming(Utc::now()).await.unwrap();
+    let mut all: Vec<_> = all.into_iter().map(|e| e.title).collect();
+    all.sort();
+    all
+}
+
+async fn serve(site: Router) -> String {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, site).await.unwrap() });
+    format!("http://{address}/programm")
+}
+
+const SHOWS: [&str; 2] = ["Film als Form", "Licht am Fluss"];
+
+#[tokio::test]
+async fn a_new_museum_is_read_for_its_exhibitions() {
+    let url = serve(programme(Arc::new(Mutex::new(14)))).await;
+    let app = app(|_| {}).await;
+    started(&app).await;
+    let form = open(&app, &format!("/orte/neu?url={url}")).await.body;
+    assert!(form.contains(r#"name="exhibitions" value="1" checked"#));
+    // One tap on a suggestion has no such form.
+    add(&app, &format!("url={url}&name=Museum+am+Fluss")).await;
+    assert_eq!(titles(&app).await, SHOWS);
+    let page = open(&app, "/museen").await.body;
+    assert!(
+        SHOWS.iter().all(|t| page.contains(t)),
+        "both are exhibitions"
+    );
+    assert!(!page.contains("Nur Ausstellungen lesen?"), "nothing to ask");
+
+    // Off, and everything comes.
+    let c = app.store.channels().await.unwrap()[0].clone();
+    let to = format!("/ort/{}/quelle/{}", c.venue_id, c.id);
+    post(&app, &to, "").await;
+    settled(&app).await;
+    assert_eq!(titles(&app).await.len(), 4);
+    post(&app, &to, "exhibitions=1").await;
+    settled(&app).await;
+    assert_eq!(titles(&app).await, SHOWS);
+}
+
+#[tokio::test]
+async fn whoever_adds_a_museum_can_say_no() {
+    let url = serve(programme(Arc::new(Mutex::new(14)))).await;
+    let app = app(|_| {}).await;
+    started(&app).await;
+    add(&app, &format!("url={url}&name=Museum+am+Fluss&gewaehlt=1")).await;
+    assert_eq!(titles(&app).await.len(), 4);
+}
+
+#[tokio::test]
+async fn museums_from_before_are_asked_about_once_and_keep_what_was_answered() {
+    let hour = Arc::new(Mutex::new(14));
+    let url = serve(programme(hour.clone())).await;
+    let app = app(|_| {}).await;
+    let me = started(&app).await;
+    for name in ["Museum am Fluss", "Park"] {
+        add(&app, &format!("url={url}&name={name}&gewaehlt=1")).await;
+    }
+    let park = app.store.channels().await.unwrap();
+    let park = park.iter().find(|c| c.venue_id == "park").unwrap().id;
+    app.store.ask_again().await.unwrap();
+    let all = app.store.upcoming(Utc::now()).await.unwrap();
+    let tour = all
+        .iter()
+        .find(|e| e.title.starts_with("Führung") && e.venue_id != "park")
+        .unwrap();
+    app.store
+        .answer(me, tour.id, happenings_core::Answer::Yes, "web")
+        .await
+        .unwrap();
+
+    let page = open(&app, "/museen").await.body;
+    assert!(page.contains("1 Veranstaltung geht, 1 bleibt"), "{page}");
+    assert!(page.contains("2 Veranstaltungen gehen"));
+    assert_eq!(page.matches(r#"name="quelle""#).count(), 2);
+    assert!(
+        page.contains(&format!(r#"name="quelle" value="{park}"><"#)),
+        "not ticked"
+    );
+
+    let own = app.store.channels().await.unwrap();
+    let own = own.iter().find(|c| c.id != park).unwrap().id;
+    post(&app, "/museen/ausstellungen", &format!("quelle={own}")).await;
+    let left = app.store.upcoming(Utc::now()).await.unwrap();
+    assert_eq!(left.iter().filter(|e| e.venue_id == "park").count(), 4);
+    assert_eq!(left.iter().filter(|e| e.venue_id != "park").count(), 3);
+    let page = open(&app, "/museen").await.body;
+    assert!(!page.contains("Nur Ausstellungen lesen?"), "asked once");
+
+    // The tour they go to moves. They hear of it, and the concert stays away.
+    *hour.lock().unwrap() = 16;
+    let c = app.store.channel(own).await.unwrap().unwrap();
+    schedule::run(&app, &c).await.unwrap().unwrap();
+    let moved = app.store.event(tour.id).await.unwrap().unwrap();
+    assert_eq!(moved.start_date - tour.start_date, Duration::hours(2));
+    let left = app.store.upcoming(Utc::now()).await.unwrap();
+    assert_eq!(left.iter().filter(|e| e.venue_id != "park").count(), 3);
+}

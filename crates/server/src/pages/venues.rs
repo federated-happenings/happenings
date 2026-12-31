@@ -23,10 +23,10 @@ use axum::http::{header, HeaderMap};
 use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::Form;
 use chrono::Utc;
-use happenings_core::genre;
 use happenings_core::geo::{distance_km, Point};
 use happenings_core::look::{self, Face};
 use happenings_core::repeats::{self, key};
+use happenings_core::{classify, genre};
 use happenings_store::{Channel, City, EventRow, Origin, Role, Rules, Venue, HAND, PEER, TOUR};
 use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
@@ -768,7 +768,7 @@ pub async fn show(
             && crate::tour::homeless(&app).await?,
         filtered: channels.iter().any(|c| {
             let r = &c.c.rules;
-            !r.cities.is_empty() || !r.only_with.is_empty()
+            r.exhibitions || !r.cities.is_empty() || !r.only_with.is_empty()
         }),
         shares: channels.iter().any(|c| c.c.share),
         sharing: network::sharing(&app).await?,
@@ -1017,6 +1017,7 @@ pub struct RulesForm {
     hint: String,
     roams: Option<String>,
     pictures: Option<String>,
+    exhibitions: Option<String>,
 }
 
 impl RulesForm {
@@ -1035,6 +1036,7 @@ impl RulesForm {
             hint: self.hint.trim().chars().take(500).collect(),
             roams: self.roams.is_some(),
             pictures: self.pictures.is_some(),
+            exhibitions: self.exhibitions.is_some(),
         }
     }
 }
@@ -1049,21 +1051,25 @@ pub async fn rules(
     let old = old
         .filter(|c| c.venue_id == id && c.is_own())
         .ok_or(AppError::NotFound)?;
-    let new = Channel {
-        rules: f.rules(),
-        ..old.clone()
-    };
-    if new.rules != old.rules {
-        app.store.set_rules(channel, &new.rules).await?;
-        let _one_at_a_time = app.reading.lock().await;
-        // Between a house and none, every event finds its place anew. That takes a reading, which
-        // may fail or wait for a model, so until then they stay (`schedule::settle`).
-        let now = app.store.channel(channel).await?;
-        if now.is_some_and(|c| !c.unsorted) {
-            app.store.sort_out(&new, None).await?;
-        }
-    }
+    choose(&app, old, f.rules()).await?;
     read_now(State(app), curator, Path(id)).await
+}
+
+/// From now on the source is read by these rules, and what does not fit them goes.
+pub async fn choose(app: &App, old: Channel, rules: Rules) -> Result<()> {
+    if rules == old.rules {
+        return Ok(());
+    }
+    let new = Channel { rules, ..old };
+    app.store.set_rules(new.id, &new.rules).await?;
+    let _one_at_a_time = app.reading.lock().await;
+    // Between a house and none, every event finds its place anew. That takes a reading, which
+    // may fail or wait for a model, so until then they stay (`schedule::settle`).
+    let now = app.store.channel(new.id).await?;
+    if now.is_some_and(|c| !c.unsorted) {
+        app.store.sort_out(&new, None).await?;
+    }
+    Ok(())
 }
 
 #[derive(Deserialize)]
@@ -1176,6 +1182,8 @@ struct Found {
     home: Option<String>,
     /// We saw no dates there.
     dateless: bool,
+    /// Then the choice to read exhibitions only is in sight.
+    museum: bool,
 }
 
 /// The words of the form, and what they mean.
@@ -1187,6 +1195,15 @@ const KINDS: [(&str, &str); 4] = [
 ];
 
 impl Found {
+    /// Is something chosen that people should see?
+    fn unfolded(&self) -> bool {
+        let rules = Rules {
+            exhibitions: false,
+            ..self.rules.clone()
+        };
+        self.open || rules.any()
+    }
+
     fn of(seen: Seen, address: &str) -> Found {
         let url = parse_address(address).ok();
         let address_is_profile = url.as_ref().is_some_and(recognise::is_profile);
@@ -1218,7 +1235,9 @@ impl Found {
         };
         let host = parse_address(address).map(|u| (site_name(&u), recognise::is_profile(&u)));
         let (host, profile) = host.unwrap_or_default();
+        let museum = seen.museum || classify::is_museum(&seen.name);
         Found {
+            museum,
             doubt: doubt.is_some(),
             says: doubt.map_or(says, str::to_owned),
             event,
@@ -1234,7 +1253,10 @@ impl Found {
             city: String::new(),
             houses: houses::lines(&seen.houses),
             mark: true,
-            rules: Rules::default(),
+            rules: Rules {
+                exhibitions: museum,
+                ..Rules::default()
+            },
             open: false,
             profile,
         }
@@ -1369,6 +1391,11 @@ pub struct CreateForm {
     roams: Option<String>,
     #[serde(default)]
     pictures: Option<String>,
+    #[serde(default)]
+    exhibitions: Option<String>,
+    /// The form had the choice above, so its absence is a no. Without it the name decides.
+    #[serde(default)]
+    gewaehlt: Option<String>,
 }
 
 pub async fn create(
@@ -1381,12 +1408,13 @@ pub async fn create(
         true => houses::parse(&f.haeuser),
         false => Vec::new(),
     };
-    let rules = RulesForm {
+    let mut rules = RulesForm {
         only_with: f.only_with,
         cities: f.cities,
         hint: f.hint,
         roams,
         pictures: f.pictures,
+        exhibitions: f.exhibitions,
     }
     .rules();
     let done = if me.settings.started {
@@ -1453,6 +1481,7 @@ pub async fn create(
                     city: f.city,
                     houses: f.haeuser,
                     mark: f.mark.is_some(),
+                    museum: rules.exhibitions,
                     rules,
                     open: true,
                     profile: false,
@@ -1501,7 +1530,11 @@ pub async fn create(
         .store
         .add_channel(&id, address.as_str(), "web", 72)
         .await?;
-    if rules.any() {
+    if f.gewaehlt.is_none() {
+        let new = app.store.channel(channel).await?;
+        rules.exhibitions |= new.is_some_and(|c| c.rules.exhibitions) && !rules.roams;
+    }
+    if rules.any() || f.gewaehlt.is_some() {
         app.store.set_rules(channel, &rules).await?;
     }
     // Before it is read, so that its events find their house at once.

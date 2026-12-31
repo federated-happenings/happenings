@@ -766,6 +766,10 @@ pub async fn visit(
     Ok(reading)
 }
 
+/// For a museum of which only the exhibitions are wanted.
+const EXHIBITIONS: &str =
+    "The exhibitions matter most, so open the pages that list them, with their first and last day.";
+
 async fn browse(
     app: &App,
     model: &Model,
@@ -776,9 +780,12 @@ async fn browse(
 ) -> Result<Reading> {
     let (lent, claim, tour) = (memory.lent, memory.claim, memory.tour);
     let roams = memory.rules.is_some_and(|r| r.roams) || !memory.houses.is_empty();
-    let hint = memory.rules.map_or("", |r| r.hint.as_str());
+    let hint = memory.rules.map_or(String::new(), |r| match r.exhibitions {
+        true => format!("{EXHIBITIONS} {}", r.hint).trim().to_owned(),
+        false => r.hint.clone(),
+    });
     let remark = llm::remark(&match memory.houses.as_slice() {
-        [] => hint.to_owned(),
+        [] => hint,
         all => format!("The venues are the houses {}. {hint}", all.join(", ")),
     });
     let now = Utc::now();

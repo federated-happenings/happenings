@@ -74,6 +74,7 @@ pub fn router(app: App) -> Router {
         .route("/ort/{id}/genres", post(genres::venue))
         .route("/event/{id}/antwort", post(events::answer))
         .route("/museen", get(museums::list))
+        .route("/museen/ausstellungen", post(museums::choose))
         .route("/event/{id}/gesehen", post(museums::seen))
         .route("/event/{id}/vorschau.jpg", get(museums::picture))
         .route("/event/{id}/erlebt", post(events::saw))
