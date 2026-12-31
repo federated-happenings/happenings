@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::judge;
+use happenings_core::EventCandidate;
 use happenings_store::{Match, Namesake, Verdict};
 
 type Said = Arc<Mutex<String>>;
@@ -85,6 +86,60 @@ async fn a_house_without_proof_is_for_a_person() {
     assert!(jobs.contains("In beiden") && jobs.contains("Braucht dich</h2>"));
 }
 
+/// Another date of Otto Weit's page.
+async fn date(app: &App, title: &str, url: Option<&str>) -> i64 {
+    let c = app.store.channels().await.unwrap();
+    let c = c.iter().find(|c| c.venue_id == "fluss").unwrap().id;
+    let day = Utc::now() + Duration::days(20 + title.len() as i64);
+    let mut e = EventCandidate::new(title, day);
+    e.url = url.map(str::to_owned);
+    app.store.observe(c, "fluss", &e).await.unwrap();
+    let id = houses::id(app, title).await;
+    app.store.looked_for_house(id).await.unwrap();
+    id
+}
+
+#[tokio::test]
+async fn a_title_and_the_same_page_say_the_house_without_a_model() {
+    let app = houses::with_houses().await;
+    let otto = houses::id(&app, "Otto Weit").await;
+    let url = app.store.event(otto).await.unwrap().unwrap().url.unwrap();
+    let list = app.store.channels().await.unwrap()[0].url.clone();
+    let tour = date(&app, "Rundgang", Some(&url)).await;
+    let named = date(&app, "H2 Sammlungsführung", None).await;
+    let near = date(&app, "Zwei Stunden Zeichnen am Abend", Some(&list)).await;
+    let listed = date(&app, "H1 Lange Nacht der offenen Türen", Some(&list)).await;
+    let at = |id: i64| {
+        let app = app.clone();
+        async move { app.store.event(id).await.unwrap().unwrap().venue_id }
+    };
+    judge::next(&app).await.unwrap();
+    assert_eq!((&*at(named).await, &*at(listed).await), ("h2", "h1"));
+    assert_eq!(at(tour).await, "fluss", "nobody knows yet");
+
+    // A person says it for one date.
+    post(&app, &format!("/event/{otto}/haus"), "haus=h1&jobs=true").await;
+    judge::next(&app).await.unwrap();
+    assert_eq!(at(tour).await, "h1");
+    assert_eq!(
+        at(near).await,
+        "fluss",
+        "a programme is no page of an event"
+    );
+    let jobs = open(&app, "/jobs").await.body;
+    assert!(jobs.contains("derselben Eventseite") && jobs.contains("nach fester Regel ohne KI"));
+
+    // Taken back, it stays so, also when the source is read again.
+    let v = app.store.verdict("house", tour, 0).await.unwrap().unwrap();
+    post(&app, &format!("/jobs/ki/{}/zurueck", v.id), "").await;
+    judge::next(&app).await.unwrap();
+    let h1 = happenings_core::houses::Where::In("h1".into());
+    app.store.put_in(tour, "fluss", &h1, false).await.unwrap();
+    assert_eq!(at(tour).await, "fluss");
+    post(&app, &format!("/event/{tour}/haus"), "haus=h2").await;
+    assert_eq!(at(tour).await, "h2");
+}
+
 /// Somebody plays doom, and there are two of that name.
 async fn nebula(app: &App) -> i64 {
     let event = concert(app, "Nebula", "1", None).await;
@@ -141,16 +196,30 @@ async fn namesakes_are_told_apart_or_the_profile_stays_empty() {
         .unwrap()
         .is_none());
 
-    // The same question again, and this time nothing proves it.
+    // The same question again. What it copied is not there, so a person has to look.
     *said.lock().unwrap() = sure
         .replace("doom metal", "Oslo Doom Band")
         .replace(":2", ":1");
     nebula_again(&app, artist).await;
     judge::next(&app).await.unwrap();
+    judge::next(&app).await.unwrap();
+    assert_eq!(asked.lock().unwrap().len(), 2, "asked once");
+    let m = app.store.artist_match(artist).await.unwrap().unwrap();
+    assert_eq!((&*m.state, m.choices().len()), ("open", 1));
+    let v = app.store.verdict("artist", artist, 0).await.unwrap();
+    assert!(v.unwrap().quote.contains("Oslo Doom Band"), "kept");
+    let jobs = open(&app, "/jobs").await.body;
+    assert!(jobs.contains("ohne sicheren Beleg: Oslo, doom metal. Der Stil passt."));
+    assert!(!jobs.contains("Kein Profil"));
+
+    // With something new to go by it is asked again, and now it says that it is nobody.
+    *said.lock().unwrap() = r#"{"here":"","there":"","reason":"Andere Stadt.","entry":0}"#.into();
+    nebula_again(&app, artist).await;
+    judge::next(&app).await.unwrap();
     let m = app.store.artist_match(artist).await.unwrap().unwrap();
     assert_eq!((&*m.state, &*m.how), ("none", "model"));
     let jobs = open(&app, "/jobs").await.body;
-    assert!(jobs.contains("Kein Profil") && jobs.contains("Es fehlt ein Beleg."));
+    assert!(jobs.contains("Kein Profil") && jobs.contains("Andere Stadt."));
     assert!(!open(&app, &page).await.body.contains("Oslo, doom metal"));
 }
 

@@ -63,9 +63,10 @@
 | [0062](0062-names-only-both-ways.md) | Names only between two who both share | accepted, changes 0050 and 0051 |
 | [0063](0063-links-that-do-not-fit.md) | Links that do not fit are held before they do harm | accepted |
 | [0064](0064-how-was-it.md) | How was it: one tap after an evening | accepted, extends 0009 |
-| [0065](0065-the-model-decides-and-a-person-can-undo.md) | The model answers most questions, and a person can undo it | accepted |
+| [0065](0065-the-model-decides-and-a-person-can-undo.md) | The model answers most questions, and a person can undo it | accepted, changed by 0069 |
 | [0066](0066-each-house-its-own-mark.md) | Each house its own mark | accepted, extends 0038 |
 | [0067](0067-only-exhibitions.md) | A museum can be read for its exhibitions alone | accepted, extends 0029 |
 | [0068](0068-the-wall-is-what-you-follow.md) | The wall is what you follow | accepted, changes 0036 |
+| [0069](0069-no-proof-is-not-no.md) | A missing proof is not a no, and a title says the house | accepted, changes 0065 |
 
 New ADR: copy the shape of an existing one, take the next number, open a pull request.

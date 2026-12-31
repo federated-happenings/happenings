@@ -333,8 +333,9 @@ async fn open_questions(app: &App) -> Result<(Vec<Question>, Vec<Row>)> {
         }
         let what = match m.choices().as_slice() {
             [one] => format!("Ist es {}?", or_name(one)),
-            many => format!("{} mit diesem Namen", many.len()),
+            many => format!("{} mit diesem Namen.", many.len()),
         };
+        let what = what + &guess(said.as_ref());
         all.push(person(m.artist_id, name, what, "wer"));
     }
     for (id, name, what) in app.store.open_profiles().await? {
@@ -347,9 +348,21 @@ async fn open_questions(app: &App) -> Result<(Vec<Question>, Vec<Row>)> {
             true => "Im Netz gefunden. Ist es diese Person?".into(),
             false => format!("Im Netz gefunden. Ist es {what}?"),
         };
+        let what = what + &guess(said.as_ref());
         all.push(person(id, name, what, "profil"));
     }
     Ok((all, soon))
+}
+
+/// Whom the model named without a proof that holds.
+fn guess(v: Option<&Verdict>) -> String {
+    match v.filter(|v| v.state == "unsure") {
+        Some(v) => format!(
+            " Vorschlag der KI, ohne sicheren Beleg: {}. {}",
+            v.answer, v.reason
+        ),
+        None => String::new(),
+    }
 }
 
 /// What the model decided, the latest first.
@@ -374,7 +387,10 @@ async fn decided(app: &App) -> Result<Vec<Decided>> {
                 },
                 reason: v.reason,
                 quote: v.quote,
-                when: format!("{}, {}", labels::ago(v.changed_at), v.model),
+                when: match v.model.is_empty() {
+                    true => format!("{}, nach fester Regel ohne KI", labels::ago(v.changed_at)),
+                    false => format!("{}, {}", labels::ago(v.changed_at), v.model),
+                },
             });
         }
     }

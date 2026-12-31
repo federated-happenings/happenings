@@ -8,11 +8,12 @@ use crate::progress::Kind;
 use crate::reader::{ReadError, PAUSE};
 use crate::{agent, doubles, App};
 use chrono::{Duration, Utc};
-use happenings_core::houses::Where;
+use happenings_core::houses::{self, House, Where};
 use happenings_core::web_url;
 use happenings_extract_llm::verdict::{self as llm, Candidate, Fit};
 use happenings_extract_llm::Page;
 use happenings_store::{ArtistProfile, Channel, EventRow, Match, Told, Verdict, PERSON};
+use std::collections::HashMap;
 use std::time::Duration as Wait;
 use url::Url;
 
@@ -86,8 +87,8 @@ async fn is_due(
     Ok(match app.store.verdict(kind, about, 0).await? {
         None => true,
         Some(v) if v.state == "waiting" => v.next_at <= Utc::now(),
-        // Decided before, and then the question came up anew.
-        Some(v) => v.state == "done" && news.is_some_and(|t| t > v.changed_at),
+        // Answered before, and then the question came up anew.
+        Some(v) => matches!(&*v.state, "done" | "unsure") && news.is_some_and(|t| t > v.changed_at),
     })
 }
 
@@ -140,6 +141,7 @@ const NONSENSE: Trouble = Trouble::Useless("Das Sprachmodell hat nichts Brauchba
 
 /// Answers the next question, if there is one. Returns how long to rest.
 pub async fn next(app: &App) -> anyhow::Result<Wait> {
+    place(app).await?;
     let Some(model) = app.model() else {
         return Ok(IDLE);
     };
@@ -248,11 +250,67 @@ async fn link(app: &App, model: &Model, c: &Channel) -> Result<(), Trouble> {
     Ok(())
 }
 
+/// Puts events in their house where no model is needed: the title names it, or it is known for
+/// another event with the same page (ADR 0069). What a person took back stays open.
+async fn place(app: &App) -> anyhow::Result<()> {
+    let open = app.store.unplaced(Utc::now()).await?;
+    if open.is_empty() {
+        return Ok(());
+    }
+    let _one_at_a_time = app.reading.lock().await;
+    let channels = app.store.channels().await?;
+    let mut families = HashMap::new();
+    for e in open {
+        if !families.contains_key(&e.venue) {
+            let all = app.store.houses(&e.venue).await?;
+            let placed = app.store.housed(&e.venue).await?;
+            families.insert(e.venue.clone(), (all, placed));
+        }
+        let (all, placed) = &families[&e.venue];
+        let mut found = houses::in_title(&e.title, all);
+        let (mut quote, mut reason) = (e.title.clone(), "Das Haus steht im Titel.");
+        // A programme or start page is the page of many events.
+        let own = Url::parse(&e.url).is_ok_and(|u| u.path() != "/" || u.query().is_some())
+            && !channels.iter().any(|c| c.url == e.url);
+        if found == Where::Unknown && own {
+            let there: Vec<_> = placed.iter().filter(|p| p.url == e.url).collect();
+            found = houses::agreed(&there.iter().map(|p| p.at()).collect::<Vec<_>>());
+            quote = there.first().map_or(String::new(), |p| p.title.clone());
+            reason = "Ein anderer Termin mit derselben Eventseite ist auch dort.";
+        }
+        if found == Where::Unknown {
+            continue;
+        }
+        app.store.put_in(e.id, &e.venue, &found, false).await?;
+        let v = Verdict {
+            answer: sign(&found, all),
+            quote,
+            reason: reason.into(),
+            ..blank(HOUSE, e.id, "")
+        };
+        app.store.save_verdict(&v).await?;
+    }
+    Ok(())
+}
+
+/// What a person calls it.
+fn sign(at: &Where, all: &[House]) -> String {
+    match at {
+        Where::In(id) => all
+            .iter()
+            .find(|h| h.id == *id)
+            .map_or(String::new(), |h| h.name.clone()),
+        Where::Several(names) => names.clone(),
+        Where::Unknown => String::new(),
+    }
+}
+
 async fn house(app: &App, model: &Model, e: &EventRow, venue: &str) -> Result<(), Trouble> {
     let page = format!("/event/{}", e.id);
     let _at_work = app.bench.begin(Kind::Question, &e.title, page);
     let all = app.store.houses(venue).await?;
-    let mut text = e.description.clone().unwrap_or_default();
+    let own = e.description.as_deref().unwrap_or_default();
+    let mut text = format!("{}\n{own}", e.title);
     let url = e.url.as_deref().and_then(web_url);
     if let Some(url) = url.and_then(|u| Url::parse(&u).ok()) {
         match app.reader.allowed_page(url).await {
@@ -274,7 +332,7 @@ async fn house(app: &App, model: &Model, e: &EventRow, venue: &str) -> Result<()
         ..blank(HOUSE, e.id, &model.name)
     };
     let mut found = Where::Unknown;
-    if happenings_core::houses::printed(&text, &all) == Where::Unknown {
+    if houses::printed(&text, &all) == Where::Unknown {
         // Nothing to quote, so nothing to ask.
         v.reason = "Auf der Eventseite steht keins der Häuser.".into();
     } else {
@@ -291,14 +349,7 @@ async fn house(app: &App, model: &Model, e: &EventRow, venue: &str) -> Result<()
         let answer = llm::house_answer(&reply, &all, &text).ok_or(NONSENSE)?;
         (found, v.quote, v.reason) = answer;
     }
-    v.answer = match &found {
-        Where::In(id) => all
-            .iter()
-            .find(|h| h.id == *id)
-            .map_or(String::new(), |h| h.name.clone()),
-        Where::Several(names) => names.clone(),
-        Where::Unknown => String::new(),
-    };
+    v.answer = sign(&found, &all);
     let _one_at_a_time = app.reading.lock().await;
     let open = app.store.house_questions(Utc::now()).await?;
     if !open.iter().any(|(id, _)| *id == e.id) {
@@ -360,7 +411,7 @@ async fn artist(app: &App, model: &Model, m: &Match) -> Result<(), Trouble> {
     }
     let mut v = blank(ARTIST, m.artist_id, &model.name);
     v.reason = said.reason;
-    let Some(chosen) = said.pick.and_then(|n| choices.get(n)) else {
+    let Some(chosen) = said.pick.or(said.guess).and_then(|n| choices.get(n)) else {
         nobody(app, m, v).await?;
         return Ok(());
     };
@@ -369,6 +420,11 @@ async fn artist(app: &App, model: &Model, m: &Match) -> Result<(), Trouble> {
         false => chosen.about.clone(),
     };
     v.quote = proof(&said.quotes);
+    if said.pick.is_none() {
+        v.state = "unsure".into();
+        app.store.save_verdict(&v).await?;
+        return Ok(());
+    }
     v.before = serde_json::to_string(m)?;
     // The entry is fetched in the background, as if a person had chosen it.
     app.store
@@ -415,7 +471,7 @@ async fn profile(app: &App, model: &Model, p: &ArtistProfile) -> Result<(), Trou
     }
     let mut v = blank(PROFILE, p.artist_id, &model.name);
     v.reason = said.reason;
-    if said.pick.is_none() {
+    if said.pick.or(said.guess).is_none() {
         not_them(app, p, v).await?;
         return Ok(());
     }
@@ -424,6 +480,11 @@ async fn profile(app: &App, model: &Model, p: &ArtistProfile) -> Result<(), Trou
         false => p.what.clone(),
     };
     v.quote = proof(&said.quotes);
+    if said.pick.is_none() {
+        v.state = "unsure".into();
+        app.store.save_verdict(&v).await?;
+        return Ok(());
+    }
     v.before = serde_json::to_string(p)?;
     app.store
         .save_profile(&ArtistProfile {

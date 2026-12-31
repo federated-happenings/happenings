@@ -183,4 +183,81 @@ mod tests {
         store.delete_venue("halle").await.unwrap();
         assert!(store.verdict("house", event, 0).await.unwrap().is_none());
     }
+
+    /// Migration 0052, run once more on what an older version left behind.
+    #[tokio::test]
+    async fn what_was_thrown_out_without_a_proof_is_asked_again() {
+        let store = Store::in_memory().await.unwrap();
+        let now = Utc::now();
+        for name in ["Offen", "Niemand", "Profil"] {
+            sqlx::query("INSERT INTO artist (name) VALUES (?)")
+                .bind(name)
+                .execute(&store.db)
+                .await
+                .unwrap();
+        }
+        let found = crate::Match {
+            state: "open".into(),
+            options: r#"[{"mbid":"a","name":"Offen","about":"Oslo"}]"#.into(),
+            next_at: now,
+            changed_at: now,
+            ..Default::default()
+        };
+        let page = crate::ArtistProfile {
+            artist_id: 3,
+            state: "open".into(),
+            what: "Malerin".into(),
+            about: "Lebt in \"Oslo\".\nMalt.".into(),
+            next_at: now,
+            changed_at: now,
+            ..Default::default()
+        };
+        let verdict = |kind: &str, about: i64, reason: &str, before: String| Verdict {
+            kind: kind.into(),
+            about,
+            state: "done".into(),
+            reason: reason.into(),
+            before,
+            ..Verdict::default()
+        };
+        let lost = "Es fehlt ein Beleg.";
+        for (artist_id, reason) in [(1, lost), (2, "Andere Stadt.")] {
+            let m = crate::Match {
+                artist_id,
+                ..found.clone()
+            };
+            let none = crate::Match {
+                state: "none".into(),
+                how: "model".into(),
+                options: String::new(),
+                ..m.clone()
+            };
+            store.save_match(&none).await.unwrap();
+            let before = serde_json::to_string(&m).unwrap();
+            let v = verdict("artist", artist_id, reason, before);
+            store.save_verdict(&v).await.unwrap();
+        }
+        let none = crate::ArtistProfile {
+            artist_id: 3,
+            state: "none".into(),
+            how: "model".into(),
+            next_at: now,
+            changed_at: now,
+            ..Default::default()
+        };
+        store.save_profile(&none).await.unwrap();
+        let v = verdict("profile", 3, lost, serde_json::to_string(&page).unwrap());
+        store.save_verdict(&v).await.unwrap();
+
+        let sql = include_str!("../migrations/0052_ask_again.sql");
+        sqlx::raw_sql(sql).execute(&store.db).await.unwrap();
+
+        let m = store.artist_match(1).await.unwrap().unwrap();
+        assert_eq!((&*m.state, &*m.how, m.choices().len()), ("open", "", 1));
+        assert!(store.verdict("artist", 1, 0).await.unwrap().is_none());
+        assert_eq!(store.artist_match(2).await.unwrap().unwrap().state, "none");
+        assert!(store.verdict("artist", 2, 0).await.unwrap().is_some());
+        assert_eq!(store.artist_profile(3).await.unwrap().unwrap(), page);
+        assert!(store.verdict("profile", 3, 0).await.unwrap().is_none());
+    }
 }

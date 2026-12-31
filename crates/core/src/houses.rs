@@ -29,6 +29,11 @@ const JOINING: [&str; 10] = [
     "und", "and", "in", "im", "at", "beide", "beiden", "both", "der", "the",
 ];
 
+/// Rooms that carry the name of their house in front.
+const ROOMS: [&str; 7] = [
+    "foyer", "café", "cafe", "saal", "garten", "kasse", "eingang",
+];
+
 fn words(text: &str) -> Vec<String> {
     let text = text.to_lowercase().replace("strasse", "straße");
     text.split(|c: char| !c.is_alphanumeric())
@@ -90,6 +95,41 @@ pub fn printed(place: &str, houses: &[House]) -> Where {
         all => Where::Several(together(
             &all.iter().map(|h| h.name.as_str()).collect::<Vec<_>>(),
         )),
+    }
+}
+
+/// Which house a title names, by itself or by one of its rooms: "im Museumsfoyer" is in the only
+/// house whose name ends in "Museum".
+pub fn in_title(title: &str, houses: &[House]) -> Where {
+    let found = printed(title, houses);
+    if found != Where::Unknown {
+        return found;
+    }
+    let title = words(title);
+    let has_room = |h: &&House| {
+        words(&h.name).last().is_some_and(|kind| {
+            title.iter().any(|w| {
+                let room = w.strip_prefix(kind.as_str());
+                room.is_some_and(|r| ROOMS.contains(&r.strip_prefix('s').unwrap_or(r)))
+            })
+        })
+    };
+    match houses
+        .iter()
+        .filter(has_room)
+        .collect::<Vec<_>>()
+        .as_slice()
+    {
+        [one] => Where::In(one.id.clone()),
+        _ => Where::Unknown,
+    }
+}
+
+/// Where all of these are. `Unknown` if there are none or they are not in the same place.
+pub fn agreed(all: &[Where]) -> Where {
+    match all {
+        [first, rest @ ..] if rest.iter().all(|w| w == first) => first.clone(),
+        _ => Where::Unknown,
     }
 }
 
@@ -180,6 +220,10 @@ mod tests {
         assert_eq!(printed("H2 and H1", &h), Where::Several("H1 und H2".into()));
         assert_eq!(printed("H10", &h), Where::Unknown);
         assert_eq!(printed("", &h), Where::Unknown);
+        let (one, two) = (Where::In("h1".into()), Where::In("h2".into()));
+        assert_eq!(agreed(&[one.clone(), one.clone()]), one);
+        assert_eq!(agreed(&[one, two]), Where::Unknown);
+        assert_eq!(agreed(&[]), Where::Unknown);
     }
 
     #[test]
@@ -195,6 +239,28 @@ mod tests {
             printed("Führung in der Alten Galerie", &h),
             Where::In("alte galerie".into())
         );
+    }
+
+    #[test]
+    fn a_title_names_a_room() {
+        let h = houses(&[
+            ("Museum am Tor", ""),
+            ("Stadtmuseum", ""),
+            ("Kunst-Museum", ""),
+        ]);
+        let at = |title: &str| in_title(title, &h);
+        assert_eq!(
+            at("Offene Bühne im Museumsfoyer"),
+            Where::In("kunst-museum".into())
+        );
+        assert_eq!(at("Lesung im Museumsverein"), Where::Unknown);
+        assert_eq!(at("Lesung im Foyer"), Where::Unknown);
+        assert_eq!(
+            at("Führung im Stadtmuseum"),
+            Where::In("stadtmuseum".into())
+        );
+        let h = houses(&[("Altes Museum", ""), ("Neues Museum", "")]);
+        assert_eq!(in_title("Im Museumscafé", &h), Where::Unknown, "which one?");
     }
 
     #[test]
