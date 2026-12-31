@@ -3,6 +3,10 @@
 {% block main %}
 {% if !places.is_empty() %}<div style="margin-bottom:12px">{% call ui::chips(places, "Stadt") %}</div>{% endif %}
 <h1 class="m">{{ heading }}</h1>
+{% if !choices.is_empty() %}<form class="only" id="nur" method="post" action="/museen/ausstellungen"><h2>Nur Ausstellungen lesen?</h2>
+<p class="p">Führungen, Workshops, Konzerte und Vernissagen bleiben dann weg. Was jemand beantwortet oder selbst eingetragen hat, bleibt.</p>
+{% for c in choices %}<label class="check"><input type="checkbox" name="quelle" value="{{ c.channel }}"{% if c.on %} checked{% endif %}><span>{{ c.name }}<small>{{ c.says }}</small></span></label>
+{% endfor %}<div class="flex"><button class="hp-btn" data-main>Übernehmen</button></div><p class="hint">Später geht das bei jedem Ort unter „Quelle“.</p></form>{% endif %}
 {% call ui::chips(what, "Zeigen") %}
 <div style="height:14px"></div>
 {% if cards.is_empty() %}

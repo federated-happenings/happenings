@@ -60,6 +60,7 @@
 <label class="hp-field">Nur in diesen Städten<input name="cities" value="{{ r.cities }}" placeholder="Köln, Düsseldorf"></label>
 <label class="hp-field">Hinweis für das Sprachmodell<input name="hint" value="{{ r.hint }}" maxlength="500" placeholder="Die Stadt steht am Ende des Titels"></label>
 <label class="check"><input type="checkbox" name="pictures" value="1"{% if r.pictures %} checked{% endif %}><span>Das Programm steht in Bildern<small>Braucht ein Sprachmodell, das Bilder lesen kann.</small></span></label>{% endmacro %}
+{% macro exhibitions(r) %}<label class="check"><input type="checkbox" name="exhibitions" value="1"{% if r.exhibitions %} checked{% endif %}><span>Nur Ausstellungen lesen<small>Für Museen. Führungen, Workshops, Konzerte und Vernissagen bleiben weg.</small></span></label>{% endmacro %}
 {% macro roams(r) %}<label class="check"><input type="checkbox" name="roams" value="1"{% if r.roams %} checked{% endif %}><span>Findet an wechselnden Orten statt<small>Für Reihen, Podcasts und Veranstalter. Jedes Event kommt an den Ort, der dabeisteht.</small></span></label>{% endmacro %}
 
 {% macro icon(d) %}<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="{{ d }}"/></svg>{% endmacro %}

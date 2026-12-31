@@ -192,9 +192,11 @@ pub async fn submit(app: &App, p: Parcel) -> Result<Thanks> {
             Err(why) => thanks.refused.push(format!("{title:?}: {why}")),
         }
     }
+    // What people do not want from this source was no mistake of the agent.
+    thanks.taken = good.len();
+    let good = schedule::wanted(app, &channel, good).await?;
     let _one_at_a_time = app.reading.lock().await;
     for c in &good {
-        thanks.taken += 1;
         match app.store.observe(channel.id, &venue.id, c).await? {
             Outcome::New => thanks.new += 1,
             Outcome::Changed => thanks.changed += 1,

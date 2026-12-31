@@ -403,6 +403,7 @@ async fn take(app: &App, c: &Channel, a: Answer, helper: &Helper) -> anyhow::Res
                 .join("\n"),
         ),
     };
+    let events = schedule::wanted(app, c, events).await?;
     schedule::settle(app, c, events, &result).await?;
     Ok(())
 }

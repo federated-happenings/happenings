@@ -3,8 +3,9 @@
 use crate::{Result, Store, HAND, PEER, TOUR};
 use chrono::{DateTime, Duration, Utc};
 use happenings_core::geo::Point;
-use happenings_core::{choice, EventCandidate};
+use happenings_core::{choice, classify, EventCandidate};
 use sqlx::FromRow;
+use std::collections::HashSet;
 
 #[derive(Debug, Clone, Default, PartialEq, FromRow)]
 pub struct Venue {
@@ -94,6 +95,8 @@ pub struct Channel {
     pub doubt: Option<String>,
     /// Somebody said that all of it belongs to this venue.
     pub trusted: bool,
+    /// It was here before there was the choice to read exhibitions only, and nobody was asked yet.
+    pub unasked: bool,
     #[sqlx(flatten)]
     pub rules: Rules,
 }
@@ -137,6 +140,8 @@ pub struct Rules {
     pub roams: bool,
     /// The programme is in pictures.
     pub pictures: bool,
+    /// A museum of which only the exhibitions are wanted (ADR 0067).
+    pub exhibitions: bool,
 }
 
 impl Rules {
@@ -145,7 +150,8 @@ impl Rules {
     }
 
     pub fn fit(&self, e: &EventCandidate) -> bool {
-        choice::wanted(e, &self.only_with)
+        (!self.exhibitions || classify::is_exhibition(e))
+            && choice::wanted(e, &self.only_with)
             && (self.cities.is_empty() || choice::city(e, &self.cities).is_some())
     }
 }
@@ -606,15 +612,19 @@ impl Store {
             .await?)
     }
 
+    /// Of a new museum only the exhibitions are read, until somebody says otherwise.
     pub async fn add_channel(&self, venue: &str, url: &str, kind: &str, hours: i64) -> Result<i64> {
+        let name = self.venue(venue).await?.map(|v| v.name).unwrap_or_default();
         sqlx::query(
-            "INSERT INTO channel (venue_id, url, kind, interval_hours) VALUES (?, ?, ?, ?)
+            "INSERT INTO channel (venue_id, url, kind, interval_hours, exhibitions)
+             VALUES (?, ?, ?, ?, ?)
              ON CONFLICT (venue_id, url) DO UPDATE SET interval_hours = excluded.interval_hours",
         )
         .bind(venue)
         .bind(url)
         .bind(kind)
         .bind(hours)
+        .bind(kind == "web" && classify::is_museum(&name))
         .execute(&self.db)
         .await?;
         let id = sqlx::query_scalar("SELECT id FROM channel WHERE venue_id = ? AND url = ?")
@@ -640,14 +650,15 @@ impl Store {
     pub async fn set_rules(&self, id: i64, r: &Rules) -> Result<()> {
         sqlx::query(
             "UPDATE channel SET unsorted = (unsorted != (roams != ?4)), only_with = ?1, cities = ?2,
-                hint = ?3, roams = ?4, pictures = ?5, raw_hash = NULL,
-                doubt = NULL WHERE id = ?6",
+                hint = ?3, roams = ?4, pictures = ?5, exhibitions = ?6, raw_hash = NULL,
+                unasked = 0, doubt = NULL WHERE id = ?7",
         )
         .bind(&r.only_with)
         .bind(&r.cities)
         .bind(&r.hint)
         .bind(r.roams)
         .bind(r.pictures)
+        .bind(r.exhibitions)
         .bind(id)
         .execute(&self.db)
         .await?;
@@ -657,16 +668,35 @@ impl Store {
     /// Upcoming events only this source told of and nobody answered go, if they do not fit
     /// its rules any more. `unseen`: also those it did not tell of again since then.
     pub async fn sort_out(&self, channel: &Channel, unseen: Option<DateTime<Utc>>) -> Result<()> {
-        let told: Vec<(i64, String, bool)> = sqlx::query_as(
+        for (event, held) in self.misfits(channel, unseen).await? {
+            if !held {
+                sqlx::query("DELETE FROM event WHERE id = ?")
+                    .bind(event)
+                    .execute(&self.db)
+                    .await?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Upcoming events of this source that do not fit its rules, and whether something holds them:
+    /// an answer, or another source.
+    pub async fn misfits(
+        &self,
+        channel: &Channel,
+        unseen: Option<DateTime<Utc>>,
+    ) -> Result<Vec<(i64, bool)>> {
+        let told: Vec<(i64, String, bool, bool)> = sqlx::query_as(
             "SELECT o.event_id, o.extract_json, NOT EXISTS (SELECT 1 FROM observation n
                 JOIN channel d ON d.id = n.channel_id
-                WHERE n.event_id = e.id AND d.url = ?1 AND n.observed_at >= ?4) AND ?4 IS NOT NULL
+                WHERE n.event_id = e.id AND d.url = ?1 AND n.observed_at >= ?4) AND ?4 IS NOT NULL,
+                EXISTS (SELECT 1 FROM feedback f WHERE f.event_id = e.id)
+                OR EXISTS (SELECT 1 FROM observation p JOIN channel d ON d.id = p.channel_id
+                    WHERE p.event_id = e.id AND d.url != ?1)
              FROM observation o JOIN channel c ON c.id = o.channel_id
              JOIN event e ON e.id = o.event_id
              WHERE c.url = ?1 AND (c.id = ?2 OR c.kind = 'tour') AND e.start_date > ?3
-                AND NOT EXISTS (SELECT 1 FROM feedback f WHERE f.event_id = e.id)
-                AND NOT EXISTS (SELECT 1 FROM observation p JOIN channel d ON d.id = p.channel_id
-                    WHERE p.event_id = e.id AND d.url != ?1)",
+             ORDER BY o.event_id",
         )
         .bind(&channel.url)
         .bind(channel.id)
@@ -674,14 +704,47 @@ impl Store {
         .bind(unseen)
         .fetch_all(&self.db)
         .await?;
-        for (event, json, gone) in told {
-            if gone || !channel.rules.fit(&serde_json::from_str(&json)?) {
-                sqlx::query("DELETE FROM event WHERE id = ?")
-                    .bind(event)
-                    .execute(&self.db)
-                    .await?;
+        let mut all: Vec<(i64, bool)> = Vec::new();
+        // Two entries may have become one event. One that fits is enough.
+        for entries in told.chunk_by(|a, b| a.0 == b.0) {
+            let (event, _, gone, held) = entries[0];
+            let mut fits = false;
+            for (_, json, ..) in entries {
+                fits |= channel.rules.fit(&serde_json::from_str(json)?);
+            }
+            if gone || !fits {
+                all.push((event, held));
             }
         }
+        Ok(all)
+    }
+
+    /// Sources that have an exhibition on or ahead.
+    pub async fn exhibiting(&self) -> Result<HashSet<i64>> {
+        let all: Vec<i64> = sqlx::query_scalar(
+            "SELECT DISTINCT o.channel_id FROM observation o JOIN event e ON e.id = o.event_id
+             WHERE e.schema_type = 'ExhibitionEvent' AND e.end_date > ?",
+        )
+        .bind(Utc::now())
+        .fetch_all(&self.db)
+        .await?;
+        Ok(all.into_iter().collect())
+    }
+
+    /// Somebody was asked which of them are read for exhibitions only.
+    pub async fn asked_all(&self) -> Result<()> {
+        sqlx::query("UPDATE channel SET unasked = 0")
+            .execute(&self.db)
+            .await?;
+        Ok(())
+    }
+
+    /// As if every source had been here before the choice, for tests.
+    #[doc(hidden)]
+    pub async fn ask_again(&self) -> Result<()> {
+        sqlx::query("UPDATE channel SET unasked = 1")
+            .execute(&self.db)
+            .await?;
         Ok(())
     }
 

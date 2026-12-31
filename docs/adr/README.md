@@ -65,5 +65,6 @@
 | [0064](0064-how-was-it.md) | How was it: one tap after an evening | accepted, extends 0009 |
 | [0065](0065-the-model-decides-and-a-person-can-undo.md) | The model answers most questions, and a person can undo it | accepted |
 | [0066](0066-each-house-its-own-mark.md) | Each house its own mark | accepted, extends 0038 |
+| [0067](0067-only-exhibitions.md) | A museum can be read for its exhibitions alone | accepted, extends 0029 |
 
 New ADR: copy the shape of an existing one, take the next number, open a pull request.

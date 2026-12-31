@@ -56,7 +56,7 @@ Notifications (`push.rs`, [ADR 0060](adr/0060-notifications.md)) reach phones an
 | `event` | id, title, schema_type, start, end, venue_id, status, short_description, url, ticket_url, offers, door_time, sales (ADR 0030), network_id, visibility, profile_id: who entered it (ADR 0027), circle_id: a private event for a circle (ADR 0051), created_at |
 | `event_artist` | event_id, artist_id, role |
 | `tag`, `event_tag` | free tags (outdoor, family, free) |
-| `source` / `channel` | id, venue_id, kind, url, extractor, recipe, interval, last_run, tdm_reservation, share; rules of the people who look after it: only_with, cities, hint, roams, pictures (ADR 0029) |
+| `source` / `channel` | id, venue_id, kind, url, extractor, recipe, interval, last_run, tdm_reservation, share; rules of the people who look after it: only_with, cities, hint, roams, pictures (ADR 0029), exhibitions (ADR 0067) |
 | `channel_recipe` | channel_id, used, proposal, state (again, open, refused, failed), events and missing of the test run, note, model (ADR 0041) |
 | `observation` | id, channel_id, event_id, raw_hash, extract_json, extractor, model, confidence, observed_at, echo: a second entry of the same source, was: event before a merger (ADR 0032) |
 | `annotation` | id, event_id, namespace, body_json, plugin, plugin_version, model, created_at |

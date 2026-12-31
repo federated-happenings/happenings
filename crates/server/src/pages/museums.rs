@@ -4,7 +4,7 @@
 use super::events::told;
 use super::wall::{places, Chip};
 use super::{html, return_path, Page};
-use crate::auth::Me;
+use crate::auth::{Curator, Me};
 use crate::error::{AppError, Result};
 use crate::opening::Opening;
 use crate::present::{Person, Poster, World, ARTIST_RADIUS_KM};
@@ -18,8 +18,8 @@ use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::Form;
 use chrono::{DateTime, Duration, NaiveDate, Utc};
 use chrono_tz::Tz;
-use happenings_core::{Answer, SchemaType};
-use happenings_store::{EventRow, Venue};
+use happenings_core::{classify, Answer, SchemaType};
+use happenings_store::{Channel, EventRow, Role, Rules, Venue};
 use serde::Deserialize;
 
 /// New for so many days, and ending soon in so many.
@@ -73,6 +73,92 @@ struct Card {
     shows: Vec<Show>,
 }
 
+/// A museum that was here before there was the choice to read its exhibitions only.
+struct Choice {
+    channel: i64,
+    name: String,
+    /// What would happen: "12 Veranstaltungen gehen, 1 bleibt"
+    says: String,
+    on: bool,
+}
+
+/// Those nobody was asked about yet (ADR 0067).
+async fn choices(app: &App, world: &World) -> Result<Vec<Choice>> {
+    let mut all = Vec::new();
+    let channels = app.store.channels().await?.into_iter();
+    let channels: Vec<Channel> = channels
+        .filter(|c| c.unasked && c.is_own() && !c.rules.roams && !c.rules.exhibitions)
+        .collect();
+    if channels.is_empty() {
+        return Ok(all);
+    }
+    let shows = app.store.exhibiting().await?;
+    for c in channels {
+        let Some(venue) = world.venue(&c.venue_id) else {
+            continue;
+        };
+        let museum = classify::is_museum(&venue.name);
+        if !museum && !shows.contains(&c.id) {
+            continue;
+        }
+        let (channel, name) = (c.id, venue.name.clone());
+        let c = Channel {
+            rules: Rules {
+                exhibitions: true,
+                ..c.rules.clone()
+            },
+            ..c
+        };
+        let misfits = app.store.misfits(&c, None).await?;
+        // A place with exhibitions only, or none to lose, is no question.
+        if !museum && misfits.is_empty() {
+            continue;
+        }
+        let stay = misfits.iter().filter(|m| m.1).count();
+        let go = match misfits.len() - stay {
+            0 => "Gerade geht nichts weg".to_owned(),
+            1 => "1 Veranstaltung geht".to_owned(),
+            n => format!("{n} Veranstaltungen gehen"),
+        };
+        all.push(Choice {
+            channel,
+            name,
+            says: match stay {
+                0 => go,
+                1 => format!("{go}, 1 bleibt"),
+                n => format!("{go}, {n} bleiben"),
+            },
+            on: museum,
+        });
+    }
+    all.sort_by(|a, b| (!a.on, &a.name).cmp(&(!b.on, &b.name)));
+    Ok(all)
+}
+
+/// Only exhibitions from those that were ticked. Nobody is asked again.
+pub async fn choose(
+    State(app): State<App>,
+    _: Curator,
+    Form(ticked): Form<Vec<(String, i64)>>,
+) -> Result<Redirect> {
+    for (_, channel) in ticked.iter().filter(|(name, _)| name == "quelle") {
+        let Some(c) = app.store.channel(*channel).await? else {
+            continue;
+        };
+        // Somebody else was faster.
+        if !c.unasked || !c.is_own() {
+            continue;
+        }
+        let rules = Rules {
+            exhibitions: true,
+            ..c.rules.clone()
+        };
+        super::venues::choose(&app, c, rules).await?;
+    }
+    app.store.asked_all().await?;
+    Ok(Redirect::to("/museen"))
+}
+
 #[derive(Template)]
 #[template(path = "pages/museums.html")]
 struct MuseumsPage {
@@ -85,6 +171,7 @@ struct MuseumsPage {
     /// There are none at all, whatever the filter.
     none: bool,
     curator: bool,
+    choices: Vec<Choice>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -308,7 +395,13 @@ pub async fn list(
     if refused {
         what.push(("nichts", "Nichts für mich"));
     }
+    let curator = person.profile.role >= Role::Curator;
+    let choices = match curator {
+        true => choices(&app, &world).await?,
+        false => Vec::new(),
+    };
     html(&MuseumsPage {
+        choices,
         page: Page::new("Museen", "museen", &person).lit(
             &person,
             cards
@@ -325,7 +418,7 @@ pub async fn list(
         cards: cards.into_iter().map(|c| c.1).collect(),
         none,
         filter: f.zeig,
-        curator: person.profile.role >= happenings_store::Role::Curator,
+        curator,
     })
 }
 
