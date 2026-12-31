@@ -85,6 +85,19 @@ pub struct Said {
     fields: Vec<String>,
 }
 
+impl Said {
+    /// What somebody else says, to be checked in the same way.
+    pub fn of(what: Option<String>, about: &[Value], fields: Vec<String>) -> Said {
+        let text = |v: &Value| v["text"].as_str().or(v.as_str()).map(str::to_owned);
+        Said {
+            same: Vec::new(),
+            what,
+            about: about.iter().filter_map(text).collect(),
+            fields,
+        }
+    }
+}
+
 /// What is left of it.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Told {

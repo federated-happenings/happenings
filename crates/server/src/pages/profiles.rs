@@ -37,11 +37,45 @@ pub struct Portrait {
     pub running: bool,
     /// Nobody has asked, but it is their turn soon.
     pub soon: bool,
+    /// The agent that could look for them, if there is one.
+    pub agent: Option<&'static str>,
+    /// How far the agent is, or what came of it.
+    pub errand: String,
+}
+
+/// May an agent look for them, and how is it going?
+async fn with_agent(app: &App, id: i64) -> Result<(Option<&'static str>, String)> {
+    let Some(setup) = crate::errands::setup(app).await? else {
+        return Ok((None, String::new()));
+    };
+    let name = setup.system.name();
+    Ok(match app.store.last_seek(id).await? {
+        Some(s) if s.state == "wanted" => (None, format!("Wartet auf {name}.")),
+        Some(s) if s.state == "running" => (None, format!("{name} sucht gerade.")),
+        Some(s) if s.state == "none" => (
+            Some(name),
+            format!(
+                "{name} hat auch niemanden gefunden, {}.",
+                labels::ago(s.started_at)
+            ),
+        ),
+        Some(s) if s.state == "failed" => (Some(name), format!("{}.", s.note)),
+        _ => (Some(name), String::new()),
+    })
 }
 
 pub async fn portrait(app: &App, id: i64) -> Result<Portrait> {
     let Some(p) = app.store.artist_profile(id).await? else {
-        return Ok(Portrait::default());
+        let (agent, errand) = with_agent(app, id).await?;
+        return Ok(Portrait {
+            agent,
+            errand,
+            ..Portrait::default()
+        });
+    };
+    let (agent, errand) = match p.state.as_str() {
+        "done" | "open" => (None, String::new()),
+        _ => with_agent(app, id).await?,
     };
     let now = Utc::now();
     let named = |s: &str| -> Vec<(String, String)> {
@@ -75,6 +109,7 @@ pub async fn portrait(app: &App, id: i64) -> Result<Portrait> {
             "link" => "Erkannt an einem Link auf der Eventseite oder im Profil.",
             "venue" => "Erkannt daran, dass eine Seite auch den Ort hier nennt.",
             "model" => "Vom Sprachmodell zugeordnet.",
+            "agent" => "Von einem Agenten gefunden, von uns nachgeprüft.",
             _ => "Von Hand bestätigt.",
         },
         model: p.model.unwrap_or_default(),
@@ -85,6 +120,8 @@ pub async fn portrait(app: &App, id: i64) -> Result<Portrait> {
         soon: p.state == "waiting" && !p.asked && p.note.is_empty() && app.model().is_some(),
         about: p.about,
         state,
+        agent,
+        errand,
     })
 }
 

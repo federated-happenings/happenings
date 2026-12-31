@@ -11,7 +11,7 @@ use crate::desk::{self, Brought};
 use crate::hermes::{Abilities, Hermes, State, Trouble};
 use crate::progress::Kind;
 use crate::reader::{parse_address, ReadError, PAUSE};
-use crate::{agent, labels, lend, publish, schedule, App};
+use crate::{agent, labels, lend, publish, schedule, seek, App};
 use chrono::{DateTime, Duration, NaiveTime, Utc};
 use happenings_core::EventCandidate;
 use happenings_extract_llm::{self as llm, Page};
@@ -73,12 +73,15 @@ pub struct Setup {
     pub minutes: u32,
     /// Programmes go there by themselves. Otherwise only if a person says so.
     pub programmes: bool,
+    /// So do artists our own search has not found.
+    #[serde(default)]
+    pub artists: bool,
     #[serde(default)]
     pub paused: bool,
 }
 
 impl Setup {
-    fn agent(&self) -> Hermes<'_> {
+    pub fn agent(&self) -> Hermes<'_> {
         match self.system {
             System::Hermes => Hermes {
                 url: &self.url,
@@ -111,6 +114,12 @@ pub async fn choose(app: &App, new: Option<Setup>) -> anyhow::Result<()> {
                 old.agent().stop(&e.run).await;
             }
         }
+        for s in app.store.seeks(seek::RUNNING).await? {
+            app.store.forget_seek(s.id).await?;
+            if !s.run.is_empty() {
+                old.agent().stop(&s.run).await;
+            }
+        }
     }
     Ok(())
 }
@@ -133,7 +142,7 @@ async fn rest(app: &App) -> anyhow::Result<Option<Rest>> {
 }
 
 /// First for an hour, then for longer.
-async fn leave_alone(app: &App, why: String) -> anyhow::Result<()> {
+pub async fn leave_alone(app: &App, why: String) -> anyhow::Result<()> {
     let hours = rest(app).await?.map_or(1, |r| (r.hours * 2).min(24));
     tracing::warn!("errands: {why}, next try in {hours} h");
     let rest = Rest {
@@ -146,8 +155,13 @@ async fn leave_alone(app: &App, why: String) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// It has answered, so the rest is over.
+pub async fn awake(app: &App) -> anyhow::Result<()> {
+    Ok(app.store.set_instance(RESTS, "").await?)
+}
+
 /// Midnight here, `days` from today.
-fn midnight(app: &App, days: i64) -> DateTime<Utc> {
+pub fn midnight(app: &App, days: i64) -> DateTime<Utc> {
     let day = Utc::now().with_timezone(&app.config.tz).date_naive() + Duration::days(days);
     day.and_time(NaiveTime::MIN)
         .and_local_timezone(app.config.tz)
@@ -156,7 +170,8 @@ fn midnight(app: &App, days: i64) -> DateTime<Utc> {
 }
 
 pub async fn today(app: &App) -> anyhow::Result<i64> {
-    Ok(app.store.errands_since(midnight(app, 0)).await?)
+    let since = midnight(app, 0);
+    Ok(app.store.errands_since(since).await? + app.store.seeks_since(since).await?)
 }
 
 pub async fn lately(app: &App) -> anyhow::Result<Record> {
@@ -253,11 +268,16 @@ pub async fn next(app: &App) -> anyhow::Result<Wait> {
         look_after(app, &setup, e).await?;
         return Ok(GLANCE);
     }
+    if let Some(s) = app.store.seeks(seek::RUNNING).await?.into_iter().next() {
+        seek::look_after(app, &setup, s).await?;
+        return Ok(GLANCE);
+    }
     if hindrance(app, &setup).await?.is_some() {
         return Ok(IDLE);
     }
     let due = |(_, s): &(Channel, Standing)| !s.paused && s.next_at <= Utc::now();
     let Some((c, s)) = queue(app, &setup).await?.into_iter().find(due) else {
+        seek::begin(app, &setup).await?;
         return Ok(IDLE);
     };
     // We ask nobody to read what we may not read ourselves.

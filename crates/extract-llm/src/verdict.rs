@@ -90,6 +90,20 @@ pub fn holds(name: &str, events: &str, here: &str, page: &str, there: &str) -> b
     shared && has(events, here) && has(page, there)
 }
 
+/// Do these words stand on the page, and is one of them a name or place of our events?
+pub fn connects(name: &str, facts: &str, page: &str, proof: &str) -> bool {
+    let name = crate::profile::words(name);
+    let facts = crate::profile::words(facts);
+    let telling = |w: &str| {
+        let w = format!(" {w} ");
+        w.trim().chars().count() >= PROOF
+            && !COMMON.contains(&w.trim())
+            && !name.contains(&w)
+            && facts.contains(&w)
+    };
+    has(page, proof) && crate::profile::words(proof).split_whitespace().any(telling)
+}
+
 pub fn who_system() -> &'static str {
     "Artists share names. You get events where an artist appears, and entries about people or bands of that name. You say which entry is that artist and answer with JSON only.
 Rules:

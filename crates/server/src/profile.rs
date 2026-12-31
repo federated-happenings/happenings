@@ -401,14 +401,8 @@ async fn pages(
             if seen.len() > 1 {
                 tokio::time::sleep(if cfg!(test) { Wait::ZERO } else { PAUSE }).await;
             }
-            let html = match stage {
-                true => search::soundcloud(app, &url)
-                    .await
-                    .map(|html| (url.clone(), html)),
-                false => app.reader.allowed_page(url.clone()).await,
-            };
-            let page = match html {
-                Ok((url, html)) => Page::of(url, &html),
+            let page = match look(app, &url).await {
+                Ok(page) => page,
                 Err(e) => {
                     tracing::debug!("{url}: {e}");
                     // It may be there tomorrow.
@@ -485,6 +479,18 @@ async fn pages(
     }
     found.sort_by_key(|f| f.sure.is_none());
     Ok((found, trouble))
+}
+
+/// A page somebody may be on. SoundCloud tells programs about its profiles in its own way.
+pub async fn look(app: &App, url: &Url) -> Result<Page, ReadError> {
+    if is_at(url, &CLOSED) {
+        return Err(ReadError::Reserved);
+    }
+    let (url, html) = match search::at_soundcloud(url) {
+        Some(at) => (at.clone(), search::soundcloud(app, &at).await?),
+        None => app.reader.allowed_page(url.clone()).await?,
+    };
+    Ok(Page::of(url, &html))
 }
 
 /// Does the page name a venue where the artist appears here? Halls called "Halle" are
@@ -575,7 +581,7 @@ fn spellings(name: &str) -> [String; 2] {
 
 /// Is the name in this address? Short ones may be there by chance, so for them a whole part of it
 /// has to be the name.
-fn bears(url: &Url, name: &str) -> bool {
+pub fn bears(url: &Url, name: &str) -> bool {
     let letters = |s: &str| -> String { s.chars().filter(|c| c.is_alphanumeric()).collect() };
     let address = letters(&format!("{}{}", host(url), url.path()).to_lowercase());
     let host = host(url);
