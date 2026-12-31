@@ -53,6 +53,7 @@ const WORDS: &[(SchemaType, &[&str])] = &[
         &[
             "party",
             "clubnacht",
+            "klubnacht",
             "club night",
             "techno",
             "house",

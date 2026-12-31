@@ -103,7 +103,10 @@ struct Group {
 
 impl Group {
     fn of(whole: Row, houses: Vec<Row>) -> Group {
-        let n = labels::count(houses.len(), "Haus", "Häuser");
+        let n = match houses.iter().all(|h| h.venue.floor) {
+            true => labels::count(houses.len(), "Floor", "Floors"),
+            false => labels::count(houses.len(), "Haus", "Häuser"),
+        };
         Group {
             about: match whole.state {
                 "" => format!("{n}, eine Website"),
@@ -315,6 +318,7 @@ pub async fn list(
         let mut on: HashSet<&str> = HashSet::new();
         for e in world.events.iter().filter(|e| !e.cancelled()) {
             on.insert(&e.venue_id);
+            on.extend(e.floors.iter().map(|(id, _)| id.as_str()));
             on.extend(e.organisers.iter().map(|(id, _)| id.as_str()));
         }
         rest.sort_by_key(|v| !on.contains(v.id.as_str()));
@@ -459,6 +463,10 @@ struct VenuePage {
     whole: Option<Venue>,
     /// The houses its website speaks for.
     houses: Vec<Row>,
+    /// Its floors with an entry of their own.
+    floors: Vec<Row>,
+    /// Those the pages of its events name, too, for curators.
+    stages: Vec<String>,
     /// Events that are in one of them, and nobody knows in which.
     unhoused: usize,
     /// Its events are left out, because nobody here has said where they live.
@@ -600,6 +608,14 @@ pub async fn show(
         .map(|v| Row::of(&app, &show, &all, v))
         .collect();
     houses.sort_by(|a, b| a.venue.name.cmp(&b.venue.name));
+    let (floors, houses): (Vec<Row>, Vec<Row>) = houses.into_iter().partition(|r| r.venue.floor);
+    let mut stages = Vec::new();
+    let curates = person.profile.role >= Role::Curator;
+    let fixed = !channels.iter().any(|c| c.c.rules.roams);
+    if curates && fixed && venue.part_of.is_none() && venue.profile_id.is_none() {
+        let named = app.store.stages(&id).await?;
+        stages = named.into_iter().map(|s| s.0).collect();
+    }
     let missing = |e: &&&EventRow| e.venue_id == id && e.houses.is_empty();
     let unhoused = match houses.is_empty() {
         true => 0,
@@ -768,6 +784,8 @@ pub async fn show(
         roams: channels.iter().any(|c| c.c.rules.roams),
         whole: venue.part_of.as_ref().and_then(|w| world.venue(w)).cloned(),
         houses,
+        floors,
+        stages,
         unhoused,
         homeless: channels
             .iter()

@@ -20,6 +20,8 @@ struct HousesPage {
     page: Page,
     venue: Venue,
     houses: Vec<House>,
+    /// Floors with an entry of their own: id, name.
+    floors: Vec<(String, String)>,
     lines: String,
     searched: bool,
     /// Events whose house nobody knows: id, title, when.
@@ -71,8 +73,12 @@ pub async fn show(
             }
         }
     }
+    let floors = app.store.venues().await?.into_iter();
+    let floors = floors.filter(|v| v.floor && v.part_of.as_ref() == Some(&id));
+    let floors = floors.map(|v| (v.id, v.name)).collect();
     let person = Person::load(&app, me).await?;
     html(&HousesPage {
+        floors,
         page: Page::new("Häuser", "szene", &person).back(format!("/ort/{id}"), venue.name.clone()),
         open,
         houses: known,
@@ -110,6 +116,30 @@ pub async fn remove(
     let _one_at_a_time = app.reading.lock().await;
     app.store.let_house_go(&id).await?;
     Ok(Redirect::to(&format!("/ort/{whole}/haeuser")))
+}
+
+#[derive(Deserialize)]
+pub struct Floors {
+    /// A name. Empty: all of them.
+    #[serde(default)]
+    name: String,
+}
+
+/// Floors the pages of the events name get entries of their own, and no others.
+pub async fn add_floors(
+    State(app): State<App>,
+    _: Curator,
+    Path(id): Path<String>,
+    Form(f): Form<Floors>,
+) -> Result<Redirect> {
+    let venue = whole(&app, &id).await?;
+    let _one_at_a_time = app.reading.lock().await;
+    for (name, _) in app.store.stages(&id).await? {
+        if f.name.is_empty() || f.name == name {
+            houses::add_floor(&app, &venue, &name).await?;
+        }
+    }
+    Ok(Redirect::to(&format!("/ort/{id}#floors")))
 }
 
 #[derive(Deserialize)]

@@ -16,11 +16,13 @@
 
 {% macro acts(list, crowd) %}{% if crowd %}<div class="saw">{% for a in list %}<a class="hp-tog" href="/kuenstler/{{ a.id }}"{% if a.follows %} aria-current="true"{% endif %}>{{ a.name }}</a>{% endfor %}</div>{% else %}<div class="bill">{% for a in list %}<div><a href="/kuenstler/{{ a.id }}"><b>{{ a.name }}</b>{% for s in a.about %}<small>{{ s }}</small>{% endfor %}</a>{% call heart("kuenstler", a.id, a.follows, a.name) %}</div>{% endfor %}</div>{% endif %}{% endmacro %}
 
+{% macro sets(f) %}<ol class="sets"{% if !f.timed %} data-untimed{% endif %}>{% for s in f.sets %}<li>{% if f.timed %}<i>{{ s.day }}</i><time>{{ s.time }}</time>{% endif %}{% if let Some(a) = s.artist %}<a href="/kuenstler/{{ a }}"{% if s.follows %} data-mine{% endif %}>{{ s.name }}</a>{% else %}<b>{{ s.name }}</b>{% endif %}<small>{{ s.label }}</small></li>{% endfor %}</ol>{% endmacro %}
+
 {% macro place(b) %}<div class="bill"><div><a href="/ort/{{ b.venue.id }}"><b>{{ b.venue.name }}</b><small>{{ b.venue.address }}{% if !b.venue.address.is_empty() && !b.venue.city.is_empty() %}, {% endif %}{{ b.venue.city }}</small></a>{% if b.venue.profile_id.is_none() %}{% call heart("ort", b.venue.id, b.follows_venue, b.venue.name) %}{% endif %}</div>{% if let Some((id, name)) = b.whole %}<div><a href="/ort/{{ id }}"><b>{{ name }}</b><small>Dazu gehört das Haus</small></a></div>{% endif %}{% for (id, name) in b.organisers %}<div><a href="/ort/{{ id }}"><b>{{ name }}</b><small>Veranstaltet es hier</small></a></div>{% endfor %}{% if let Some(s) = b.series %}<div><a href="/ort/{{ s.path }}"><b>{{ s.words }}</b><small>Reihe{% if s.dates > 1 %}, {{ s.dates }} Termine{% endif %}</small></a>{% call heart("ort", s.path, s.follows, s.words) %}</div>{% endif %}</div>
-{% if let Some(url) = b.map %}<p class="way"><a class="hp-btn" href="{{ url }}" rel="noopener noreferrer">Route{% if !b.distance.is_empty() %}, {{ b.distance }}{% endif %}</a></p>{% endif %}{% endmacro %}
+{% if let Some(url) = b.map %}<p class="way"><a class="hp-btn" href="{{ url }}" target="_blank" rel="noopener noreferrer">Route{% if !b.distance.is_empty() %}, {{ b.distance }}{% endif %}</a></p>{% endif %}{% endmacro %}
 
 {# When a museum is open, and who says so. #}
-{% macro opening(o) %}<p class="p" style="margin-top:12px"><b>{{ o.now }}</b>{% if !o.week.is_empty() %}<br>Diese Woche {{ o.week }}{% endif %}</p><p class="hint">Laut <a href="{{ o.source }}" rel="noopener noreferrer">OpenStreetMap</a></p>{% endmacro %}
+{% macro opening(o) %}<p class="p" style="margin-top:12px"><b>{{ o.now }}</b>{% if !o.week.is_empty() %}<br>Diese Woche {{ o.week }}{% endif %}</p><p class="hint">Laut <a href="{{ o.source }}" target="_blank" rel="noopener noreferrer">OpenStreetMap</a></p>{% endmacro %}
 
 {# What a plugin makes of several events. We count and draw, it only named its tags. #}
 {% macro summary(s, whose) %}<section class="summary"><h2>{{ s.title }}</h2>{% if !s.text.is_empty() %}<p class="p">{{ s.text }}</p>{% endif %}
@@ -73,7 +75,7 @@
 <p class="hint">Alle hier sehen diese Links. Auf der Website suchen wir nach Terminen in der Nähe, am besten mit der Adresse der Tourseite. Profile lesen wir nicht.</p>{% endmacro %}
 
 {# The picture an exhibition offers for links to its page, hung like a work, always with its source. #}
-{% macro art(a, to) %}<figure class="art"><a href="{{ to }}" rel="noopener noreferrer"><img src="{{ a.src }}" width="{{ a.width }}" height="{{ a.height }}" alt="{{ a.alt }}" loading="lazy" decoding="async"></a><figcaption>Bild: <a href="{{ a.page }}" rel="noopener noreferrer">{{ a.host }}</a></figcaption></figure>{% endmacro %}
+{% macro art(a, to) %}<figure class="art"><a href="{{ to }}" target="_blank" rel="noopener noreferrer"><img src="{{ a.src }}" width="{{ a.width }}" height="{{ a.height }}" alt="{{ a.alt }}" loading="lazy" decoding="async"></a><figcaption>Bild: <a href="{{ a.page }}" target="_blank" rel="noopener noreferrer">{{ a.host }}</a></figcaption></figure>{% endmacro %}
 {# An event they go to. #}
 {% macro slip(s) %}<li class="hp-own" data-stock="{{ s.p.stock }}" data-face="{{ s.p.face }}" style="{{ s.p.style }}"{% if s.maybe %} data-maybe{% endif %}{% if s.p.cancelled %} data-off{% endif %}><a href="/event/{{ s.p.id }}">{{ s.p.motif|safe }}
 <time>{% if s.p.time.is_empty() %}{% let d = s.p.date_parts() %}<small>{{ d.0 }}</small>{{ d.1 }}{% else %}{{ s.p.time }}{% endif %}</time>

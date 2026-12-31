@@ -78,11 +78,19 @@ pub fn read(text: &str, today: NaiveDate, tz: Tz) -> Said {
     }
 }
 
-/// When the doors open: the hour after "Einlass", or the only one there is.
+/// A moment with day and hour.
+pub fn exact(text: &str, tz: Tz) -> Option<DateTime<Utc>> {
+    let said = read(text, NaiveDate::default(), tz);
+    at(said.days?.0, said.hours?.0, tz)
+}
+
+/// When the doors open: the hour after "Einlass", or the only one there is, unless it is called
+/// the beginning.
 pub fn doors(text: &str) -> Option<u32> {
     let text = text.to_lowercase();
-    let told = after(&text, &["einlass", "doors", "türen"]).and_then(hours);
-    told.or_else(|| hours(&text)).map(|h| h.0)
+    let told = after(&text, &["einlass", "doors", "türen", "tür "]).and_then(hours);
+    let only = || hours(&text).filter(|_| after(&text, &["beginn", "begin", "start"]).is_none());
+    told.or_else(only).map(|h| h.0)
 }
 
 fn after<'a>(text: &'a str, words: &[&str]) -> Option<&'a str> {
@@ -266,6 +274,8 @@ mod tests {
     fn doors_open_before_it_begins() {
         assert_eq!(doors("Beginn 20 Uhr, Einlass 19 Uhr"), Some(19 * 60));
         assert_eq!(doors("19:30"), Some(19 * 60 + 30));
+        assert_eq!(doors("tür 19:00 beginn 20:00"), Some(19 * 60));
+        assert_eq!(doors("beginn 23:59"), None);
         assert_eq!(doors("bald"), None);
     }
 }

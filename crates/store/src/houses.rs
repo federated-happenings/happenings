@@ -21,7 +21,7 @@ impl Store {
         let all = self.venues().await?;
         let ours = all
             .into_iter()
-            .filter(|v| v.part_of.as_deref() == Some(venue));
+            .filter(|v| v.part_of.as_deref() == Some(venue) && !v.floor);
         Ok(ours
             .map(|v| House {
                 id: v.id,
@@ -62,7 +62,7 @@ impl Store {
         .await?;
         sqlx::query(
             "UPDATE venue SET osm_id = NULL, wikidata_id = NULL, opening_hours = NULL
-             WHERE id = ?1 AND EXISTS (SELECT 1 FROM venue h WHERE h.part_of = ?1)",
+             WHERE id = ?1 AND EXISTS (SELECT 1 FROM venue h WHERE h.part_of = ?1 AND NOT h.floor)",
         )
         .bind(venue)
         .execute(&mut *tx)
@@ -79,6 +79,24 @@ impl Store {
             .execute(&mut *tx)
             .await?;
         tx.commit().await?;
+        Ok(())
+    }
+
+    /// A floor of this venue with an entry of its own (ADR 0072). It is where the venue is, and its
+    /// events are those whose pages name it. A floor has none itself, nor has a house.
+    pub async fn add_floor(&self, venue: &str, floor: &Venue) -> Result<()> {
+        self.save_venue(floor).await?;
+        sqlx::query(
+            "UPDATE venue SET part_of = w.id, floor = 1, address = w.address, address_source = w.address_source,
+                city = w.city, lat = w.lat, lon = w.lon, region = w.region, state = w.state,
+                country = w.country, located_at = ?1
+             FROM (SELECT * FROM venue WHERE id = ?2 AND NOT floor) w WHERE venue.id = ?3",
+        )
+        .bind(Utc::now())
+        .bind(venue)
+        .bind(&floor.id)
+        .execute(&self.db)
+        .await?;
         Ok(())
     }
 
@@ -117,7 +135,7 @@ impl Store {
             "SELECT e.id FROM event e WHERE e.house_from = '' AND coalesce(e.url, '') != ''
                 AND e.visibility = 'public' AND (e.start_date >= ?1 OR e.end_date >= ?1)
                 AND (e.house_at IS NULL OR e.house_at < ?2)
-                AND EXISTS (SELECT 1 FROM venue h WHERE h.part_of = e.venue_id)
+                AND EXISTS (SELECT 1 FROM venue h WHERE h.part_of = e.venue_id AND NOT h.floor)
              ORDER BY e.house_at IS NOT NULL, e.house_at, e.start_date LIMIT 1",
         )
         .bind(now)
@@ -134,7 +152,7 @@ impl Store {
                 AND e.visibility = 'public' AND e.status != 'cancelled'
                 AND (e.start_date >= ?1 OR e.end_date >= ?1)
                 AND (e.house_at IS NOT NULL OR coalesce(e.url, '') = '')
-                AND EXISTS (SELECT 1 FROM venue h WHERE h.part_of = e.venue_id)
+                AND EXISTS (SELECT 1 FROM venue h WHERE h.part_of = e.venue_id AND NOT h.floor)
              ORDER BY e.start_date, e.id",
         )
         .bind(now)

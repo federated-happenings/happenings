@@ -31,6 +31,7 @@ mod houses;
 mod judge;
 mod kin;
 mod learning;
+mod lineups;
 mod links;
 mod listens;
 mod many;
@@ -2644,6 +2645,9 @@ async fn read_page(app: &App, event: i64, genres: &str, links: &str) {
         sales: String::new(),
         lineup: String::new(),
         poster: String::new(),
+        again: false,
+        slots: String::new(),
+        late: false,
         event_id: event,
         url: "https://halle.example/e".into(),
         state: "done".into(),

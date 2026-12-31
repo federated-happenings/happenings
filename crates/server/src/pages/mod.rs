@@ -18,6 +18,7 @@ mod houses;
 mod jobs;
 pub(crate) mod join;
 mod kin;
+mod lineup;
 mod me;
 mod members;
 mod museums;
@@ -189,6 +190,7 @@ pub fn router(app: App) -> Router {
             get(recipes::show).post(recipes::decide),
         )
         .route("/ort/{id}/haus-entfernen", post(houses::remove))
+        .route("/ort/{id}/floors", post(houses::add_floors))
         .route("/event/{id}/haus", post(houses::choose))
         .route("/ort/{id}/entfernen", post(venues::delete))
         .route("/mitteilungen", get(push::show).post(push::choose))
@@ -198,6 +200,7 @@ pub fn router(app: App) -> Router {
         .route("/jobs", get(jobs::show))
         .route("/jobs/nochmal", post(jobs::again))
         .route("/jobs/ki/{id}/zurueck", post(jobs::undo))
+        .route("/event/{id}/lesen", post(events::read_again))
         .route("/jobs/{id}/nochmal", post(jobs::once_more))
         .route("/jobs/auftrag/{id}/antwort", post(errands::answer))
         .route("/jobs/auftrag/{id}/zurueck", post(errands::undo))

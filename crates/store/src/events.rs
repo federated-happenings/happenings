@@ -60,6 +60,9 @@ pub struct EventRow {
     /// their entry among the venues.
     #[sqlx(skip)]
     pub organisers: Vec<(String, String)>,
+    /// The floors it is on, if they have entries of their own (ADR 0072): id and name.
+    #[sqlx(skip)]
+    pub floors: Vec<(String, String)>,
     /// "K20 und K21", if it is in several houses of its venue.
     pub houses: String,
     /// The city, if that is all its organiser says about the place. Use [`EventRow::spot`].
@@ -97,9 +100,10 @@ pub enum Wears<'a> {
 }
 
 impl EventRow {
-    /// Is it at this venue, or organised by it?
+    /// Is it at this venue or on this floor, or organised by it?
     pub fn belongs_to(&self, venue: &str) -> bool {
-        self.venue_id == venue || self.organisers.iter().any(|(o, _)| o == venue)
+        let mut others = self.organisers.iter().chain(&self.floors);
+        self.venue_id == venue || others.any(|(o, _)| o == venue)
     }
 
     /// Made after its own poster, unless somebody wants another motif. The colours stay then.
@@ -423,6 +427,22 @@ impl Store {
                 all.push((id, name));
             }
         }
+        // What the page says is matched with the floors each time, so both may come later.
+        let list: Vec<(i64, String, String)> = sqlx::query_as(
+            "SELECT e.id, f.id, f.name FROM venue f JOIN event e ON e.venue_id = f.part_of
+             JOIN research r ON r.event_id = e.id, json_each(r.slots) s
+             WHERE f.floor AND r.slots != '' AND r.state = 'done' AND e.id BETWEEN ? AND ?
+                AND f.name = json_extract(s.value, '$.stage') COLLATE NOCASE
+             GROUP BY e.id, f.id ORDER BY min(s.key)",
+        )
+        .bind(first)
+        .bind(last)
+        .fetch_all(&self.db)
+        .await?;
+        let mut floors: HashMap<i64, Vec<(String, String)>> = HashMap::new();
+        for (event, id, name) in list {
+            floors.entry(event).or_default().push((id, name));
+        }
         let list: Vec<(i64, String)> = sqlx::query_as(
             "SELECT event_id, sales FROM research
              WHERE sales != '' AND state = 'done' AND event_id BETWEEN ? AND ?",
@@ -453,6 +473,7 @@ impl Store {
                 r.sales = serde_json::from_str(&known)?;
             }
             r.artists = by_event.remove(&r.id).unwrap_or_default();
+            r.floors = floors.remove(&r.id).unwrap_or_default();
             r.organisers = organised.remove(&r.id).unwrap_or_default();
         }
         Ok(rows)
@@ -1015,12 +1036,18 @@ impl Store {
         let running = old.is_run()
             && matching::is_run(c.start_date, c.end_date)
             && old.start_date.min(c.start_date) <= Utc::now();
+        // One that names only the day does not take away the hour its own page told.
+        let vaguer = owner
+            && c.all_day
+            && !old.all_day
+            && matching::same_day((c.start_date, true), (old.start_date, false));
         let start = match owner {
+            true if vaguer => old.start_date,
             true if running => old.start_date.min(c.start_date),
             true => c.start_date,
             false => old.start_date,
         };
-        let moved = owner && old.start_date != c.start_date && !refined && !running;
+        let moved = owner && old.start_date != start && !refined && !running;
         let cancelled =
             voice != Voice::Peer && c.status == EventStatus::Cancelled && !old.cancelled();
         let revived = owner && c.status == EventStatus::Scheduled && old.cancelled();
@@ -1060,7 +1087,7 @@ impl Store {
         .bind(kind.as_str())
         .bind(start)
         .bind(pick(owner, &c.end_date, &old.end_date.filter(|_| !moved)))
-        .bind(if owner { c.all_day } else { old.all_day })
+        .bind(if owner && !vaguer { c.all_day } else { old.all_day })
         .bind(pick(owner, &c.door_time, &old.door_time.filter(|_| !moved)))
         .bind(status)
         .bind(pick(owner, &c.description, &old.description))
@@ -1127,6 +1154,11 @@ impl Store {
     }
 
     pub(crate) async fn add_artists(&self, event: i64, names: &[String]) -> Result<()> {
+        // Whoever comes later stands behind those who are there.
+        let there: i64 = sqlx::query_scalar("SELECT count(*) FROM event_artist WHERE event_id = ?")
+            .bind(event)
+            .fetch_one(&self.db)
+            .await?;
         for (i, name) in names.iter().enumerate() {
             sqlx::query("INSERT INTO artist (name) VALUES (?) ON CONFLICT DO NOTHING")
                 .bind(name)
@@ -1137,7 +1169,7 @@ impl Store {
                  SELECT ?, id, ? FROM artist WHERE name = ? COLLATE NOCASE ON CONFLICT DO NOTHING",
             )
             .bind(event)
-            .bind(i as i64)
+            .bind(there + i as i64)
             .bind(name)
             .execute(&self.db)
             .await?;
@@ -1346,6 +1378,40 @@ mod tests {
             source_uid: Some(uid.into()),
             ..EventCandidate::new(title, start)
         }
+    }
+
+    #[tokio::test]
+    async fn the_hour_of_the_page_stays_when_the_programme_has_only_the_day() {
+        let (s, a, _) = store().await;
+        let day = Utc::now().date_naive() + chrono::Days::new(5);
+        let day = day.and_time(chrono::NaiveTime::MIN).and_utc();
+        let night = |start| EventCandidate {
+            all_day: true,
+            ..EventCandidate {
+                start_date: start,
+                ..candidate("1", "Kellernacht", 0)
+            }
+        };
+        s.observe(a, "hof", &night(day)).await.unwrap();
+        let hour = day + Duration::hours(22);
+        // Another day is another event.
+        s.learn_start(1, hour + Duration::days(1)).await.unwrap();
+        assert!(s.event(1).await.unwrap().unwrap().all_day);
+        s.learn_start(1, hour).await.unwrap();
+        let longer = EventCandidate {
+            description: Some("Bis morgens".into()),
+            ..night(day)
+        };
+        s.observe(a, "hof", &longer).await.unwrap();
+        let e = s.event(1).await.unwrap().unwrap();
+        assert_eq!((e.start_date, e.all_day), (hour, false));
+        assert!(e.description.is_some() && e.previous_start.is_none());
+
+        // The programme says another day: that counts.
+        let moved = day + Duration::days(2);
+        s.observe(a, "hof", &night(moved)).await.unwrap();
+        let e = s.event(1).await.unwrap().unwrap();
+        assert_eq!((e.start_date, e.all_day), (moved, true));
     }
 
     #[tokio::test]
