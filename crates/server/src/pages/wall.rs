@@ -13,6 +13,7 @@ use crate::present::{
     Ticket, World, NEAR_DAYS, SHEETS,
 };
 use crate::reminders;
+use crate::suggest::{self, Been};
 use crate::taste::Genres;
 use crate::App;
 use askama::Template;
@@ -56,6 +57,8 @@ const PER_DAY: usize = 4;
 const LATER: usize = 4;
 /// What is on for a while. The rest is folded.
 const BARS: usize = 6;
+/// Venues an empty wall suggests.
+const NEAR: usize = 6;
 
 impl Filter {
     fn has(&self, s: Stock) -> bool {
@@ -470,6 +473,10 @@ struct WallPage {
     /// Address and number of the rows not shown.
     more: Option<(String, usize)>,
     empty_house: bool,
+    /// They follow nothing yet.
+    alone: bool,
+    /// Venues to follow, if nothing hangs: with the city and how much is on.
+    near: Vec<(Venue, String)>,
 }
 
 pub async fn wall(
@@ -516,6 +523,8 @@ pub async fn wall(
         .events
         .iter()
         .filter(|e| person.in_reach(e, world.place(e)) && !person.hides(e) && while_there(e))
+        // Whoever looks at another city wants to know what is on there.
+        .filter(|e| city.is_some() || person.chose(e))
         .collect();
     let hints = Hints::load(&app).await?;
     let (mut runs, dated): (Vec<&EventRow>, Vec<&EventRow>) =
@@ -761,7 +770,10 @@ pub async fn wall(
         .filter_map(|a| Some((a, a.name(settings)?)))
         .filter_map(|(a, (name, about))| {
             let there = world.events.iter().filter(|e| {
-                person.at_home(a, e, world.place(e)) && !person.hides(e) && !e.cancelled()
+                person.at_home(a, e, world.place(e))
+                    && person.chose(e)
+                    && !person.hides(e)
+                    && !e.cancelled()
             });
             let (n, on) = (there.count(), a == area && city.is_none());
             // Some venues only say their district. An empty city helps nobody.
@@ -875,6 +887,11 @@ pub async fn wall(
     runs.sort_by_key(|e| e.ends());
     running.truncate(BARS);
     let still_running = show.lines(runs.into_iter().skip(BARS).take(ROWS));
+    let nothing = if filter.calendar() {
+        none_fits
+    } else {
+        board.is_empty() && lines.is_empty()
+    };
     let page = WallPage {
         summaries,
         page: Page::new("Aktuell", "aktuell", &person).lit(
@@ -939,11 +956,12 @@ pub async fn wall(
             None => filter.as_calendar(),
         },
         calendar,
-        nothing: if filter.calendar() {
-            none_fits
-        } else {
-            board.is_empty() && lines.is_empty()
+        near: match nothing && !filter.any() && city.is_none() {
+            true => near(&world, &person),
+            false => Vec::new(),
         },
+        alone: person.follows_nothing() && !filter.any(),
+        nothing,
         list_href: filter.with(|f| f.ansicht = "liste".into()),
         chosen,
         what,
@@ -971,6 +989,29 @@ pub async fn wall(
     Ok(html(&page)?.into_response())
 }
 
+/// Venues within reach they do not follow yet, the busiest first.
+fn near(world: &World, person: &Person) -> Vec<(Venue, String)> {
+    let mut there: HashMap<&str, usize> = HashMap::new();
+    for e in &world.events {
+        let open = !e.cancelled() && !person.hides(e) && !person.chose(e);
+        if open && person.in_reach(e, world.place(e)) {
+            *there.entry(&e.venue_id).or_default() += 1;
+        }
+    }
+    let mut busiest: Vec<_> = there
+        .into_iter()
+        .filter_map(|(id, n)| Some((world.venue(id)?, n)))
+        .filter(|(v, _)| v.profile_id.is_none())
+        .collect();
+    busiest.sort_by(|(a, n), (b, m)| m.cmp(n).then_with(|| a.name.cmp(&b.name)));
+    let line = |(v, n): (&Venue, usize)| {
+        let about = [v.city.clone(), count(n, "Event", "Events")];
+        let about: Vec<String> = about.into_iter().filter(|s| !s.is_empty()).collect();
+        (v.clone(), about.join(", "))
+    };
+    busiest.into_iter().take(NEAR).map(line).collect()
+}
+
 #[derive(Template)]
 #[template(path = "pages/discover.html")]
 struct DiscoverPage {
@@ -981,6 +1022,10 @@ struct DiscoverPage {
     back: Back,
     /// The next best sheets.
     next: Vec<Ticket>,
+    /// They follow nothing yet.
+    alone: bool,
+    /// Venues to follow, if there is no sheet.
+    near: Vec<(Venue, String)>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -1003,9 +1048,21 @@ pub async fn discover(
         tz: app.config.tz,
         host: None,
     };
-    let open = open(&world, &person);
-    let left = count(open.len(), "Plakat", "Plakate");
-    let ranked = show.news_first(show.ranked(open), &show.fresh());
+    let mut open = open(&world, &person);
+    open.retain(|e| person.chose(e));
+    let followed = show.news_first(show.ranked(open), &show.fresh());
+    let been = Been::load(&app, &world, &person).await?;
+    let suggested = been.suggest(&world, &person);
+    let (ranked, whys) = suggest::deal(followed, suggested, person.answered());
+    let left = count(ranked.len(), "Plakat", "Plakate");
+    let sheet = |e: &EventRow, size| {
+        let mut t = show.ticket(e, size);
+        if let Some(why) = whys.get(&e.id) {
+            t.tip = true;
+            t.why = (size == Size::A4).then(|| why.clone());
+        }
+        t
+    };
     // Turning a poster over must not deal the next one.
     let event = flip
         .rueckseite
@@ -1017,16 +1074,24 @@ pub async fn discover(
         .iter()
         .filter(|e| Some(e.id) != event.map(|e| e.id))
         .take(4)
-        .map(|e| show.ticket(e, Size::A6))
+        .map(|e| sheet(e, Size::A6))
         .collect();
-    let back = match event {
+    let mut back = match event {
         Some(e) => Back::of(&app, &show, e).await?,
         None => Back::default(),
     };
-    let ticket = event.map(|e| show.ticket(e, Size::A4));
+    let ticket = event.map(|e| sheet(e, Size::A4));
+    if let Some(why) = event.and_then(|e| whys.get(&e.id)) {
+        back.reasons.insert(0, why.clone());
+    }
     html(&DiscoverPage {
         page: Page::new("Entdecken", "entdecken", &person)
             .lit(&person, ticket.as_ref().and_then(|t| t.p.paper())),
+        near: match ticket {
+            None => near(&world, &person),
+            Some(_) => Vec::new(),
+        },
+        alone: person.follows_nothing(),
         left,
         ticket,
         flipped,
@@ -1035,7 +1100,7 @@ pub async fn discover(
     })
 }
 
-/// What hangs first on this person's wall, a few small sheets of it.
+/// A few small sheets of what is on near this person.
 pub async fn first(app: &App, person: &Person) -> Result<Vec<Ticket>> {
     let world = World::load(app, Some(person.profile.id)).await?;
     let mut person = Person::load(app, person.profile.clone()).await?;
@@ -1053,13 +1118,8 @@ pub async fn first(app: &App, person: &Person) -> Result<Vec<Ticket>> {
 
 /// Within reach, not hidden and still without an answer.
 fn open<'w>(world: &'w World, person: &Person) -> Vec<&'w EventRow> {
-    let open = |e: &&EventRow| {
-        !e.cancelled()
-            && person.answer(e.id) == Answer::Open
-            && person.in_reach(e, world.place(e))
-            && !person.hides(e)
-    };
-    world.events.iter().filter(open).collect()
+    let all = world.events.iter();
+    all.filter(|e| person.may_see(e, world.place(e))).collect()
 }
 
 #[derive(Debug, Default, Deserialize)]

@@ -14,9 +14,14 @@
 <section class="disc-about" aria-label="Zum Event">{% include "components/about.html" %}</section>
 {% if !next.is_empty() %}<section class="disc-next"><h2>Danach</h2>{% call ui::wall(next) %}</section>{% endif %}
 </div>
+{% else if alone %}
+<h1 class="m">Entdecken</h1>
+<p class="lead">Hier blätterst du durch das, was du folgst. Folge einem Ort, dann geht es los. Später kommen ab und zu Vorschläge dazu, die zu Events passen, bei denen du warst.</p>
+{% call ui::nearby(near) %}
 {% else %}
 <h1 class="m">Alles gesehen</h1>
-<p class="lead" style="margin-bottom:16px">Du hast auf jedes Plakat geantwortet. Neue kommen, sobald die Orte wieder gelesen werden.</p>
+<p class="lead" style="margin-bottom:16px">Von dem, was du folgst, ist gerade nichts offen. Neues kommt, sobald die Orte wieder gelesen werden.</p>
 <a class="hp-btn" data-main href="/dabei">Zu Dabei</a>
+{% call ui::nearby(near) %}
 {% endif %}
 {% endblock %}

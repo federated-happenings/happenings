@@ -430,8 +430,44 @@ impl Person {
             || self.series(e).is_some()
     }
 
+    /// What the wall is for: whatever they follow, where friends go, what they or their circles
+    /// entered and what they have answered.
+    pub fn chose(&self, e: &EventRow) -> bool {
+        self.follows.venues.contains(&e.venue_id)
+            // Also the museum a house belongs to.
+            || e.organisers.iter().any(|(id, _)| self.follows.venues.contains(id))
+            || e.artists.iter().any(|a| self.follows.artists.contains(&a.id))
+            || self.series(e).is_some()
+            || self.company.contains_key(&e.id)
+            || e.profile_id == Some(self.profile.id)
+            || e.circle.is_some()
+            || matches!(self.answer(e.id), Answer::Yes | Answer::Maybe)
+    }
+
+    /// Within reach, not hidden and still without an answer.
+    pub fn may_see(&self, e: &EventRow, venue: Option<&Venue>) -> bool {
+        !e.cancelled()
+            && self.answer(e.id) == Answer::Open
+            && self.in_reach(e, venue)
+            && !self.hides(e)
+    }
+
+    /// How many events they have said something about.
+    pub fn answered(&self) -> usize {
+        self.answers
+            .values()
+            .filter(|a| **a != Answer::Open)
+            .count()
+    }
+
+    pub fn follows_nothing(&self) -> bool {
+        let f = &self.follows;
+        f.venues.is_empty() && f.artists.is_empty() && f.series.is_empty()
+    }
+
     /// Within the radius, or somebody they follow not too far away. Unknown distance counts as
-    /// near, unless the venue says that it is in another of their cities.
+    /// near, unless the venue says that it is in another of their cities. An organiser on the
+    /// road could be anywhere, so without a city that is only for those who follow it.
     pub fn in_reach(&self, e: &EventRow, venue: Option<&Venue>) -> bool {
         self.within(self.area, e, venue)
     }
@@ -446,6 +482,11 @@ impl Person {
     }
 
     fn within(&self, area: Area, e: &EventRow, venue: Option<&Venue>) -> bool {
+        // Its office says nothing about the evening.
+        if e.is_nowhere() {
+            let anywhere = self.visiting.is_none() && area != Area::City;
+            return anywhere && (self.chose(e) || self.profile.settings.lat.is_none());
+        }
         if let Some(c) = &self.visiting {
             return lies_in(c, venue);
         }
@@ -774,6 +815,8 @@ pub struct Ticket {
     /// Who goes there, on a label stuck to a small sheet: whom, the rest of the sentence, and
     /// who that is.
     pub who: Option<(String, &'static str, String)>,
+    /// They do not follow it. Says so on a label, `why` says more.
+    pub tip: bool,
 }
 
 /// Sheets below one heading: a day, or what else belongs together.
@@ -847,6 +890,7 @@ impl Ticket {
             sub,
             fit,
             who,
+            tip: false,
         }
     }
 }
@@ -1298,9 +1342,11 @@ impl Presenter<'_> {
         let mut seen = HashSet::new();
         let far = self.world.events.iter().filter(|e| {
             !e.cancelled()
+                && person.chose(e)
                 && person.answer(e.id) == Answer::Open
                 && !person.hides(e)
                 && !near(e)
+                && !e.is_nowhere()
                 && !e.artists.iter().any(|a| coming.contains(&a.id))
         });
         self.ranked(far.collect())

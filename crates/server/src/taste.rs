@@ -375,6 +375,13 @@ impl Taste {
         echo(likes)
     }
 
+    /// How much the texts of two events are alike, if the model finds them so.
+    pub fn alike(&self, a: i64, b: i64) -> Option<f64> {
+        let (a, b) = (self.alike.text(a)?, self.alike.text(b)?);
+        let mut around = self.alike.around(a);
+        around.find(|(text, _)| *text == b).map(|t| t.1)
+    }
+
     fn genres_of(&self, e: &EventRow) -> Vec<String> {
         if !self.learned.knows_genres() {
             return Vec::new();

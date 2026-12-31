@@ -51,6 +51,7 @@ mod series;
 mod share;
 mod similar;
 mod style;
+mod suggest;
 mod taste;
 #[cfg(test)]
 mod tests;

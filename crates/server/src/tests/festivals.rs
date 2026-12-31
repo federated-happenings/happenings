@@ -247,8 +247,9 @@ async fn rounds_by_hand_and_from_agents() {
 #[tokio::test]
 async fn a_festival_that_comes_is_not_said_to_be_on() {
     let app = app(|_| {}).await;
-    started(&app).await;
+    let me = started(&app).await;
     let channel = meadow(&app).await;
+    follow_all(&app, me).await;
     let said = festival("https://wiese.example/f", 6);
     app.store.observe(channel, "wiese", &said).await.unwrap();
     let first = said.start_date.with_timezone(&app.config.tz);

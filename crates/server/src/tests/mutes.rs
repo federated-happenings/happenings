@@ -40,6 +40,7 @@ async fn id_of(app: &App, title: &str) -> i64 {
 async fn one_button_hides_the_whole_series() {
     let app = app(|_| {}).await;
     let me = museum(&app).await;
+    follow_all(&app, me).await;
     let lena = id_of(&app, "Lena").await;
     let to = post(&app, &format!("/event/{lena}/ausblenden"), "").await;
     assert_eq!(to.location, format!("/event/{lena}#ausgeblendet"));
