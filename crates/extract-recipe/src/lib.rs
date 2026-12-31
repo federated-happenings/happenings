@@ -59,6 +59,8 @@ struct Head {
     also_for: Vec<String>,
     #[serde(default)]
     instead_of: Vec<String>,
+    #[serde(default)]
+    more_pages: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -226,6 +228,7 @@ pub struct Recipe {
     source: Url,
     also_for: HashSet<String>,
     instead_of: HashSet<String>,
+    more_pages: Vec<Url>,
 }
 
 impl Recipe {
@@ -277,7 +280,15 @@ impl Recipe {
                 })
             })
             .transpose()?;
+        let source = address(&head.source_url)?;
+        let more = head.more_pages.iter().map(address);
+        let more_pages = more.collect::<Result<Vec<Url>, _>>()?;
+        // One host has one robots.txt, and more than a few pages are a crawl.
+        if more_pages.len() > 3 || more_pages.iter().any(|u| u.host() != source.host()) {
+            return Err(refuse("more_pages are at most 3, on the same host".into()));
+        }
         Ok(Recipe {
+            more_pages,
             css,
             lineup,
             kinds: file
@@ -287,7 +298,7 @@ impl Recipe {
                 .collect::<Result<_, PluginError>>()?,
             venue: file.defaults.venue,
             schema_type: file.defaults.schema_type.as_ref().map(kind).transpose()?,
-            source: address(&head.source_url)?,
+            source,
             also_for: keys(&head.also_for)?,
             instead_of: keys(&head.instead_of)?,
             head,
@@ -311,6 +322,11 @@ impl Recipe {
     /// The page it was written for.
     pub fn source(&self) -> &Url {
         &self.source
+    }
+
+    /// Other parts of the same programme, built the same way and read with it.
+    pub fn more_pages(&self) -> &[Url] {
+        &self.more_pages
     }
 
     /// Which page to open for this address, if the recipe is meant for it.

@@ -205,10 +205,26 @@ impl Reader {
             return Err(ReadError::Reserved);
         }
         if let Some(recipe) = recipe {
-            let found = self.extract(recipe, &page);
+            let mut found = self.extract(recipe, &page);
             if !found.is_empty() {
                 // A better recipe reads an unchanged page again.
-                let raw = format!("{}{}{}", recipe.id(), recipe.version(), page.body);
+                let mut raw = format!("{}{}{}", recipe.id(), recipe.version(), page.body);
+                let whole = page.url == *recipe.source();
+                let more = recipe.more_pages().iter().filter(|u| whole && allowed(u));
+                for url in more {
+                    tokio::time::sleep(PAUSE).await;
+                    // One that fails today is read next time. What we know from it stays.
+                    let doc = match self.fetch(url.clone()).await {
+                        Ok(doc) if !doc.reserved => doc,
+                        Ok(_) => continue,
+                        Err(e) => {
+                            tracing::warn!("{url}: {e}");
+                            continue;
+                        }
+                    };
+                    found.extend(self.extract(recipe, &doc));
+                    raw += &doc.body;
+                }
                 let about = (!page.is_feed()).then(|| About::of(&page));
                 return self.finish(found, "recipe", None, &raw, about);
             }

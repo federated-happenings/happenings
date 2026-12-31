@@ -14,6 +14,8 @@ People could not see either that a page had been read, or ask for it to be read 
 
 **Names count for every kind of event.** They are added to those we have, like those of a second source, and only if they are printed on the page (ADR 0025). A name that is part of one we have, or the other way round, is nobody new: "Lotte Fluss" next to "Lotte Fluss & Band".
 
+**An instrument is no part of a name.** "Lotte Fluss – Posaune / Tuba" is Lotte Fluss, whatever source prints it. Only a known list of instruments behind a dash is cut off, so names with a dash of their own stay whole.
+
 **What was read before the change counts, too.** The migration takes the names from what is stored, so no page is read and no question asked again for them.
 
 **A page can be read again by hand**, by curators, at the event. What is known stays until the new answer is there, whatever goes wrong. Then neither an unchanged page nor another date of the event is a reason not to ask the model. The poster is not looked at again.
