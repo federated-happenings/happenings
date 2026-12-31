@@ -140,7 +140,7 @@ mark = "kellerclub.svg"
 
 Eight solid pictograms on a 24px grid, single colour. The word is always on the same sheet or row. Do not use emoji or an icon font.
 
-The navigation has solid icons on the same grid (`labels::sign`), 20px, always with their word: beside it on a desktop, below it on a phone, as a label on pointing when the side bar is folded. Icons are for finding the way, not for buttons with words. Two exceptions: the heart in a row (*Folgen*, outlined to begin, filled once pressed), and the row of small tools at an event, icon above word as in the navigation.
+The navigation has solid icons on the same grid (`labels::sign`), 20px, always with their word: beside it on a desktop, below it on a phone, as a label on pointing when the side bar is folded. Only the search and the settings on a phone go without. Icons are for finding the way, not for buttons with words. Two exceptions: the heart in a row (*Folgen*, outlined to begin, filled once pressed), and the row of small tools at an event, icon above word as in the navigation.
 
 ## Plugins
 
@@ -365,10 +365,13 @@ Categories, their pictogram and the paper they are printed on. Konzert to Markt 
 
 ### Navigation
 
-Five places and the settings, in words. The current one gets a bar in `ink` and `aria-current="page"`.
+Five places and the settings, in words. The current one gets a mark in `ink` and `aria-current="page"`: a bar on a desktop, a capsule on a phone.
 
 - **Desktop:** in a column on the left, icon and word. The places are at the top, *Einstellungen* stands apart at the bottom left. Beside it the column folds to its icons; the device remembers that.
-- **Phone:** in one row at the bottom, icon above word, *Einstellungen* last. The words get smaller on narrow phones, the row never wraps or scrolls.
+- **Phone:** a pill that floats above the page, with the five places, icon above word. Beside it, on the right under the thumb, the search as a round key; the settings are an icon at the top right next to *Neu*. The words get smaller on narrow phones, the pill never wraps or scrolls, and it stays where it is while the page moves.
+  - *iPhone:* clear, tinted glass after Apple's tab bar. The current place is marked by a capsule from edge to edge of the pill.
+  - *Everywhere else:* an opaque surface in the colour of the page after Material 3. The capsule lies only behind the icon.
+  - The capsule slides to the next place and stops there. It is a shade of the ink, never a colour of its own.
 - **Jobs** is the first page under *Diese Instanz* in the settings, for whoever may add venues. The number beside it says how many questions wait for a person. The page goes from what runs now over what needs somebody and what is stuck to what waits and is done; the last two are folded, by kind of job. A question is one row with its answers as buttons; if the model proposes one, that button is the filled one. What the model decided itself stands below, with reason, proof and *Rückgängig*. *Wann was läuft* shows a week back and a week ahead as one bar per day, each a link to the jobs of that day: black for what ran, grey for what is planned.
 - **Szene** has five parts: *Orte*, *Künstler\*innen* and *Reihen* for whom one can follow, *Links* and *Vorschläge* for whoever looks after them. It opens with *Orte*. The list stands beside the page as in the settings, with how many there are; on a phone it is a strip above it. *Links* shows every page we read, how that went, and as small signs in their colours where its events go.
 - **Neu** stands beside *Suche* at the top right on every page and leads to the form for an event of your own. They are no part of *Aktuell*: on their pages the bar stays away and the word at the top is underlined.

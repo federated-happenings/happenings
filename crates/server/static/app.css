@@ -1,5 +1,5 @@
 /* Page layout. Colours, type and components come from happenings.css (DESIGN.md). */
-html{--bar:50px;--tabs:54px;--side:180px;scroll-padding:calc(var(--bar) + 12px) 0 90px;-webkit-text-size-adjust:100%}
+html{--bar:50px;--tabs:54px;--side:180px;--dock:calc(var(--tabs) + env(safe-area-inset-bottom,0px));scroll-padding:calc(var(--bar) + 12px) 0 90px;-webkit-text-size-adjust:100%}
 body{overflow-x:clip}
 /* The first sheet throws its colour on the wall. The next one's colour flows in. */
 @property --day{syntax:"<color>";inherits:true;initial-value:#f4f2ed}
@@ -59,7 +59,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;heigh
 input[type=range]::-moz-range-thumb{width:16px;height:28px;background:var(--ink);border:0;border-radius:0}
 input[type=color]{-webkit-appearance:none;appearance:none;border:0;padding:0;width:100%;height:40px;background:none}
 input[type=color]::-webkit-color-swatch-wrapper{padding:0}input[type=color]::-webkit-color-swatch{border:0;border-radius:0}
-.toast{position:fixed;left:16px;right:16px;bottom:calc(var(--tabs) + 12px + env(safe-area-inset-bottom));z-index:6;box-shadow:var(--float);margin:0;padding-left:16px}
+.toast{position:fixed;left:16px;right:16px;bottom:calc(var(--dock) + 12px);z-index:6;box-shadow:var(--float);margin:0;padding-left:16px}
 .facts{display:flex;flex-wrap:wrap;gap:8px 32px;margin:4px 0}
 .facts b{display:block;white-space:nowrap;font-family:var(--font-narrow);font-weight:800;font-size:34px;line-height:1;font-feature-settings:"tnum"}.facts [data-none] b{color:var(--ink-2)}.facts small{font-size:var(--small);font-weight:600;color:var(--ink-2)}
 .lead{font-size:17px;line-height:24px;max-width:54ch}
@@ -205,7 +205,7 @@ h1.m{font-size:48px}
 .hp-cal{max-height:max(340px,calc(100dvh - var(--top,340px) - 16px))}
 .stackbox .hp-pile.seen span{background:var(--paper)}
 @media(max-width:759px){
-.hp-cal{--w:150px;margin-inline:-16px;padding-inline:16px;scroll-padding-left:16px;scrollbar-width:none;max-height:max(340px,calc(100dvh - var(--top,320px) - var(--tabs) - env(safe-area-inset-bottom) - 8px))}
+.hp-cal{--w:150px;margin-inline:-16px;padding-inline:16px;scroll-padding-left:16px;scrollbar-width:none;max-height:max(340px,calc(100dvh - var(--top,320px) - var(--dock) - 8px))}
 .stackbox.jump{display:none}
 #monate .hp-tog{flex:none}
 }
@@ -250,15 +250,30 @@ details>summary::-webkit-details-marker{display:none}
 .guest h1.m{font-family:var(--font-guest);font-weight:var(--fw);line-height:var(--lh);font-size:min(44px,calc((100vw - 32px)/(var(--word,8)*var(--cw))))}
 @media(min-width:760px){.guest h1.m{font-size:min(56px,calc((100vw - var(--side) - 60px)/(var(--word,8)*var(--cw))))}}
 
-/* Navigation. Phone: a row at the bottom, icon above word. */
-.foot{display:contents}#fold{display:none}
+/* Navigation. Phone: a pill that floats above the page with the places, icon above word, and the
+   search as a round key beside it. The settings are at the top right there, see layout.html.
+   --dock is how far it reaches up from the lower edge. */
+.foot{display:contents}#fold,.bar .gear,.find{display:none}
 .tabs sup{font:700 12px/1 var(--font-text);align-self:center}
 @media(max-width:759px){
-.tabs{position:fixed;inset:auto 0 0;z-index:5;padding:0 8px env(safe-area-inset-bottom);grid-auto-columns:auto;background:color-mix(in srgb,var(--paper) 94%,transparent);-webkit-backdrop-filter:blur(20px) saturate(1.6);backdrop-filter:blur(20px) saturate(1.6);box-shadow:0 -1px 0 color-mix(in srgb,var(--ink) 8%,transparent)}
-.tabs a{min-height:var(--tabs);flex-direction:column;justify-content:center;gap:4px;font-size:min(15px,4.4vw);line-height:1}
-.tabs .on{inset:0 12% auto;height:4px}
-.tabs sup{position:absolute;top:7px;left:calc(50% + 13px)}
+html{--tabs:62px;--afloat:max(12px,calc(env(safe-area-inset-bottom,0px) + 4px));--dock:calc(var(--tabs) + var(--afloat));scroll-padding-bottom:calc(var(--dock) + 24px)}
+.app:not(.bare) main{padding-bottom:calc(var(--dock) + 28px)}
+.foot,.bar .up{display:none}.bar .gear{display:flex}.bar .gear[aria-current]{background:var(--ink);color:var(--on-ink)}
+.tabs,.find{--edge:max(12px,env(safe-area-inset-left,0px),env(safe-area-inset-right,0px),calc((100vw - 480px)/2));position:fixed;bottom:var(--afloat);z-index:5;height:var(--tabs);border-radius:calc(var(--tabs)/2);background:color-mix(in srgb,var(--flood,var(--wall)) 45%,var(--paper));box-shadow:0 1px 3px rgb(0 0 0/.16),0 4px 8px -2px rgb(0 0 0/.16)}
+.tabs{left:var(--edge);right:calc(var(--edge) + var(--tabs) + 10px);padding:4px;grid-auto-columns:minmax(0,1fr)}
+.tabs a{z-index:0;min-height:0;border-radius:27px;flex-direction:column;justify-content:center;gap:8px;font-size:min(15px,3.8vw);line-height:1}
+.tabs .on{z-index:-1;top:3px;left:calc(50% - 25px);width:50px;height:28px;border-radius:14px;background:color-mix(in srgb,var(--ink) 16%,transparent)}
+.tabs sup{position:absolute;top:6px;left:calc(50% + 13px)}
+.find{display:grid;place-items:center;right:var(--edge);width:var(--tabs);color:var(--ink)}.find .ico{width:22px;height:22px}.find[aria-current]{background:var(--ink);color:var(--on-ink)}
 }
+/* Only WebKit on an iPhone knows this property. There the pill is glass, and the place somebody
+   is at is marked from edge to edge. */
+@supports(-webkit-touch-callout:none){@media(max-width:759px){
+html{--afloat:max(12px,calc(env(safe-area-inset-bottom,0px) - 12px))}
+.tabs,.find:not([aria-current]){background:color-mix(in srgb,var(--flood,var(--paper)) 30%,color-mix(in srgb,var(--paper) 66%,transparent));-webkit-backdrop-filter:blur(9px) saturate(1.7);backdrop-filter:blur(9px) saturate(1.7);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--paper) 55%,transparent),inset 0 1px 0 rgb(255 255 255/.3),0 2px 5px rgb(0 0 0/.1),0 6px 14px -4px rgb(0 0 0/.2)}
+.tabs a{gap:4px;color:var(--ink)}
+.tabs .on{inset:0;width:auto;height:auto;border-radius:27px;background:color-mix(in srgb,var(--ink) 11%,transparent)}
+}}
 /* Desktop: a column on the left, settings at its foot. It folds to the icons. */
 @media(min-width:760px){
 [data-side=slim]{--side:60px}
@@ -365,15 +380,17 @@ main.beside>*{grid-column:2}.beside>.crumb,.sections h1,.sections small{display:
    bar slides to the new place. Browsers without view transitions just change the page. */
 @media(prefers-reduced-motion:no-preference){
 @view-transition{navigation:auto}
-.bar{view-transition-name:bar}#mark{view-transition-name:mark}.tabs{view-transition-name:tabs}.tabs .on{view-transition-name:tab-on}
+.bar{view-transition-name:bar}#mark{view-transition-name:mark}.tabs{view-transition-name:tabs}.tabs .on{view-transition-name:tab-on}.find{view-transition-name:find}
 ::view-transition-group(*){animation-duration:.24s;animation-timing-function:var(--e-paste)}
 ::view-transition-old(root){animation:none}
 ::view-transition-new(root){animation:hp-paste .24s var(--e-paste) both;mix-blend-mode:normal}
 /* A poster grows into the page of its event and goes back to its place. */
 .bleed .hp-ticket{view-transition-name:poster}
 ::view-transition-group(poster){animation-duration:.28s;animation-timing-function:var(--snap);z-index:2}
-::view-transition-group(bar),::view-transition-group(tabs){z-index:3}::view-transition-group(mark),::view-transition-group(tab-on){z-index:4}
+::view-transition-group(bar),::view-transition-group(tabs),::view-transition-group(find){z-index:3}::view-transition-group(mark),::view-transition-group(tab-on){z-index:4}
 ::view-transition-old(poster),::view-transition-new(poster){width:100%;height:100%;object-fit:cover;object-position:50% 0;animation:none}
+/* While it moves, the blur of the glass belongs to the group, which does not know the round ends. */
+@media(max-width:759px){::view-transition-group(tabs),::view-transition-group(find){border-radius:calc(var(--tabs)/2)}}
 /* One print at a time: two that fade into each other look like a mistake. */
 ::view-transition-old(poster){display:none}
 html:active-view-transition-type(open)::view-transition-old(root){animation:vt-out .07s linear both}

@@ -797,6 +797,30 @@ async fn artists_are_added_by_hand() {
     assert_eq!(bad.status, StatusCode::UNPROCESSABLE_ENTITY);
 }
 
+/// On a phone the search floats beside the places and the settings are at the top, so both are in
+/// the markup for every width. The start pages have no navigation at all.
+#[tokio::test]
+async fn phones_reach_search_and_settings() {
+    let app = app(|_| {}).await;
+    for (path, key) in [("/suche", "find"), ("/einstellungen", "gear")] {
+        let page = open(&app, path).await.body;
+        for (class, href, label) in [
+            ("find", "/suche", "Suche"),
+            ("gear", "/einstellungen", "Einstellungen"),
+        ] {
+            let here = if class == key {
+                r#" aria-current="page""#
+            } else {
+                ""
+            };
+            let link = format!(r#"<a class="{class}" href="{href}" aria-label="{label}"{here}>"#);
+            assert!(page.contains(&link), "{path}: {link}");
+        }
+    }
+    let start = open(&app, "/start?schritt=1").await.body;
+    assert!(!start.contains(r#"class="find""#) && !start.contains(r#"class="gear""#));
+}
+
 #[tokio::test]
 async fn every_page_renders_with_sample_data() {
     let app = app(|c| c.demo = true).await;
