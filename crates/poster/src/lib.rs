@@ -366,6 +366,34 @@ pub fn png(p: &Poster, format: Format) -> Option<Vec<u8>> {
     map.encode_png().ok()
 }
 
+/// A name as lettering, black on nothing: what a house without a logo of its own prints instead
+/// (ADR 0066). In the typeface of its posters, on as many lines as it needs to be large.
+pub fn lettering(name: &str, face: Face) -> Option<Vec<u8>> {
+    const W: f32 = 640.0;
+    const H: f32 = 200.0;
+    let name: String = name.trim().chars().take(80).collect();
+    let (family, font, leading) = voice(face);
+    let (size, lines) = Ruler::new(font)?.fit(&[&name], W, H, leading, H * 0.95);
+    // Room for what hangs below the last line or leans out.
+    let (w, h) = (W + 80.0, H + 80.0);
+    let mut out = format!(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}">"#
+    );
+    for (i, l) in lines.iter().enumerate() {
+        let y = 30.0 + size * 0.82 + i as f32 * size * leading;
+        let _ = write!(
+            out,
+            r#"<text x="40" y="{y:.1}" font-size="{size:.1}" font-family="{family}, HP Narrow X, HP Text X">{}</text>"#,
+            escape(l)
+        );
+    }
+    out.push_str("</svg>");
+    let tree = usvg::Tree::from_str(&out, options()).ok()?;
+    let mut map = tiny_skia::Pixmap::new(w as u32, h as u32)?;
+    resvg::render(&tree, tiny_skia::Transform::identity(), &mut map.as_mut());
+    map.encode_png().ok()
+}
+
 /// How wide a headline must be to stand on one line, on two, and so on, in units of its font
 /// size: (lines, width). The stylesheet picks the largest size from it that fits its sheet.
 /// Every part starts a new line. Words above `long` letters may be broken by the browser.
@@ -469,6 +497,15 @@ mod tests {
             assert_eq!(&png[1..4], b"PNG");
             assert_eq!(png[16..20], w.to_be_bytes());
             assert_eq!(png[20..24], h.to_be_bytes());
+        }
+    }
+
+    #[test]
+    fn names_become_lettering() {
+        let all = ["K20", "Pinakothek der Moderne", &"Wort ".repeat(40)];
+        for face in [Face::Narrow, Face::Serif] {
+            let made = all.map(|n| lettering(n, face).unwrap());
+            assert!(made[0] != made[1] && made[1] != made[2]);
         }
     }
 

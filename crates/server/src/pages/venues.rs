@@ -18,7 +18,7 @@ use crate::recognise::{self, Doubt, Seen, What};
 use crate::style::{self, Style};
 use crate::{houses, labels, network, schedule, taste, whereabouts, App};
 use askama::Template;
-use axum::extract::{Path, Query, State};
+use axum::extract::{Multipart, Path, Query, State};
 use axum::http::{header, HeaderMap};
 use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::Form;
@@ -27,7 +27,7 @@ use happenings_core::genre;
 use happenings_core::geo::{distance_km, Point};
 use happenings_core::look::{self, Face};
 use happenings_core::repeats::{self, key};
-use happenings_store::{Channel, City, EventRow, Role, Rules, Venue, HAND, PEER, TOUR};
+use happenings_store::{Channel, City, EventRow, Origin, Role, Rules, Venue, HAND, PEER, TOUR};
 use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
@@ -474,6 +474,8 @@ struct VenuePage {
     sharing: bool,
     sample: Option<Ticket>,
     look: Look,
+    /// Its mark is its name, which stands here anyway.
+    lettered: bool,
     /// Marks to choose from: version, style, chosen.
     marks: Vec<(String, String, bool)>,
     feed: String,
@@ -713,6 +715,7 @@ pub async fn show(
         lines,
         curator: person.profile.role >= Role::Curator && venue.profile_id.is_none(),
         look,
+        lettered: app.store.prints_name(&id).await?,
         marks,
         reading: steps.first().map(|s| labels::step(*s)),
         fruitless: steps.is_empty()
@@ -839,6 +842,8 @@ pub async fn look(
                 let chosen = Some(m.as_str()).filter(|m| !m.is_empty());
                 app.store.choose_mark(&id, chosen).await?;
             }
+            // In the typeface that was just chosen.
+            houses::letter(&app, &id).await?;
         }
         _ => {
             return Err(AppError::Invalid(
@@ -846,6 +851,37 @@ pub async fn look(
             ))
         }
     }
+    Ok(Redirect::to(&format!("/ort/{id}#aussehen")))
+}
+
+/// A logo is small. Photos from a phone are no logos.
+pub const MAX_LOGO: usize = 8 * 1024 * 1024;
+
+/// Prints a picture from somebody's device as the venue's mark. Only the mask made from it stays.
+pub async fn upload(
+    State(app): State<App>,
+    _: Curator,
+    Path(id): Path<String>,
+    mut form: Multipart,
+) -> Result<Redirect> {
+    app.store.venue(&id).await?.ok_or(AppError::NotFound)?;
+    let broken = || AppError::Invalid("Das Bild ist nicht angekommen oder zu groß.".into());
+    let mut picture = None;
+    while let Some(field) = form.next_field().await.map_err(|_| broken())? {
+        if field.name() == Some("bild") {
+            picture = Some(field.bytes().await.map_err(|_| broken())?);
+        }
+    }
+    let picture = picture.filter(|p| !p.is_empty()).ok_or_else(broken)?;
+    let made = tokio::task::spawn_blocking(move || style::mark(&picture)).await;
+    let m = made.ok().flatten().ok_or_else(|| {
+        AppError::Invalid(
+            "Daraus wird kein Logo. Nimm ein Bild, auf dem es allein auf einfarbigem oder durchsichtigem Grund steht, als PNG, JPG oder SVG.".into(),
+        )
+    })?;
+    let version = m.version();
+    let mark = (m.png.as_slice(), m.ratio, version.as_str());
+    app.store.make_mark(&id, Origin::Own, mark, true).await?;
     Ok(Redirect::to(&format!("/ort/{id}#aussehen")))
 }
 
@@ -956,6 +992,7 @@ pub async fn save(
     let renamed = v.name != old.name;
     if renamed {
         app.store.forget_identity(&id).await?;
+        houses::letter(&app, &id).await?;
     }
     if moved || renamed || v.lat.is_none() {
         whereabouts::find(&app, &id).await?;

@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::houses;
-use happenings_store::EventRow;
+use happenings_store::{EventRow, Venue};
 
 /// A museum with two houses. Its programme names them for two of four exhibitions.
 async fn museum(otto: &str) -> String {
@@ -242,4 +242,117 @@ async fn the_website_offers_its_houses() {
     let page = open(&app, "/ort/fluss/haeuser?suchen=1").await.body;
     assert!(page.contains("H1, Marktplatz 5, Düsseldorf"), "{page}");
     assert!(page.contains("H2, Uferstraße 1, Düsseldorf"));
+}
+
+/// A form with one picture.
+async fn send(app: &App, to: &str, picture: &[u8]) -> Answered {
+    let mut body =
+        b"--x\r\nContent-Disposition: form-data; name=\"bild\"; filename=\"l\"\r\n\r\n".to_vec();
+    body.extend(picture);
+    body.extend(b"\r\n--x--\r\n");
+    let r = Request::post(to)
+        .header(header::CONTENT_TYPE, "multipart/form-data; boundary=x")
+        .body(Body::from(body))
+        .unwrap();
+    call(app, r).await
+}
+
+#[tokio::test]
+async fn a_house_prints_its_name_the_logo_of_its_museum_or_its_own() {
+    const RING: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><circle cx="100" cy="50" r="30" fill="none" stroke="#c00" stroke-width="12"/></svg>"##;
+    const BAR: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><path d="M10 20h180v20h-80v40h-20v-40h-80z"/></svg>"##;
+    let app = app(|_| {}).await;
+    started(&app).await;
+    let whole = Venue {
+        id: "fluss".into(),
+        name: "Museum am Fluss".into(),
+        city: "Düsseldorf".into(),
+        ..Venue::default()
+    };
+    app.store.save_venue(&whole).await.unwrap();
+    assert_eq!(send(&app, "/ort/fluss/logo", RING).await.status, 303);
+    for name in ["H1", "H2"] {
+        houses::add(&app, &whole, name, "Marktplatz 5", "")
+            .await
+            .unwrap();
+    }
+    let venue = |id: &'static str| {
+        let app = app.clone();
+        async move { app.store.venue(id).await.unwrap().unwrap() }
+    };
+    let logo = venue("fluss").await.mark.unwrap();
+
+    // Each has its own name, large.
+    let (one, two) = (venue("h1").await.mark.unwrap(), venue("h2").await.mark);
+    assert!(Some(&one) != two.as_ref() && one != logo);
+    assert_eq!(app.store.marks("fluss").await.unwrap().len(), 1);
+    let page = open(&app, "/ort/h1").await.body;
+    for hash in [&one, &logo] {
+        assert!(page.contains(&format!(r#"name="mark" value="{hash}""#)));
+    }
+    assert!(open(&app, &format!("/ort/h1/zeichen.png?v={logo}"))
+        .await
+        .body
+        .contains("PNG"));
+
+    let twice = r#"<span class="hp-mark" role="img" aria-label="Logo""#;
+    assert!(!page.contains(twice), "the name stands there anyway");
+
+    // The museum's logo instead.
+    let look =
+        |mark: &str, face: &str| format!("paper=%23ffffff&ink=%23000000&face={face}&mark={mark}");
+    post(&app, "/ort/h1/aussehen", &look(&logo, "narrow")).await;
+    assert_eq!(venue("h1").await.mark.as_ref(), Some(&logo));
+    assert!(open(&app, "/ort/h1").await.body.contains(twice));
+    // Another name does not take it away, and reading a website neither.
+    post(&app, "/ort/h1/angaben", "name=Haus+1&address=&city=").await;
+    app.store.keep_marks("h1", &[]).await.unwrap();
+    assert_eq!(venue("h1").await.mark.as_ref(), Some(&logo));
+    let marks = app.store.marks("h1").await.unwrap();
+    assert!(marks.len() == 2 && marks[0].0 != one, "drawn anew");
+
+    // Printed, the name follows the typeface.
+    post(&app, "/ort/h1/aussehen", &look(&marks[0].0, "serif")).await;
+    let serif = venue("h1").await.mark.unwrap();
+    assert!(serif != marks[0].0 && serif != logo);
+
+    // A picture of its own, only one at a time.
+    assert_eq!(send(&app, "/ort/h1/logo", BAR).await.status, 303);
+    let own = venue("h1").await.mark.unwrap();
+    assert!(own != serif && own != logo);
+    send(&app, "/ort/h1/logo", RING).await;
+    assert_eq!(venue("h1").await.mark.as_ref(), Some(&logo), "same picture");
+    let marks = app.store.marks("h1").await.unwrap();
+    assert_eq!(marks.len(), 2, "same picture, offered once");
+    assert!(marks.iter().all(|m| m.0 != own));
+
+    // What is no logo changes nothing.
+    let no = send(&app, "/ort/h1/logo", b"no picture").await;
+    assert!(no.status != 303 && no.body.contains("Daraus wird kein Logo"));
+    assert_eq!(venue("h1").await.mark.as_ref(), Some(&logo));
+
+    // Whoever wants plain words keeps them, also after a restart.
+    post(&app, "/ort/h1/aussehen", &look("", "serif")).await;
+    houses::letter_all(&app).await.unwrap();
+    assert!(venue("h1").await.mark.is_none());
+}
+
+#[tokio::test]
+async fn houses_from_before_get_their_name() {
+    let app = app(|_| {}).await;
+    for id in ["fluss", "h1"] {
+        let v = Venue {
+            id: id.into(),
+            name: id.to_uppercase(),
+            ..Venue::default()
+        };
+        app.store.save_venue(&v).await.unwrap();
+    }
+    app.store.add_house("fluss", "h1").await.unwrap();
+    houses::letter_all(&app).await.unwrap();
+    let mark = |id: &'static str| {
+        let app = app.clone();
+        async move { app.store.venue(id).await.unwrap().unwrap().mark }
+    };
+    assert!(mark("h1").await.is_some() && mark("fluss").await.is_none());
 }

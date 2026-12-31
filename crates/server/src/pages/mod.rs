@@ -171,6 +171,10 @@ pub fn router(app: App) -> Router {
         .route("/ort/{id}/reihe/{words}", get(series::show))
         .route("/ort/{id}/reihe/{words}/folgen", post(series::follow))
         .route("/ort/{id}/aussehen", post(venues::look))
+        .route(
+            "/ort/{id}/logo",
+            post(venues::upload).layer(DefaultBodyLimit::max(venues::MAX_LOGO)),
+        )
         .route("/ort/{id}/zeichen.png", get(venues::mark))
         .route("/ort/{id}/lesen", post(venues::read_now))
         .route("/ort/{id}/quelle/{channel}", post(venues::rules))
