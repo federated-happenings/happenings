@@ -326,6 +326,99 @@ pub fn is_short_for(short: &str, long: &str, city: &str) -> bool {
     !short.is_empty() && short.split(' ').all(|w| long.contains(&w))
 }
 
+/// Instruments as programmes print them behind a name. Migration 0053 has the same list.
+pub const INSTRUMENTS: [&str; 73] = [
+    "akkordeon",
+    "altsaxofon",
+    "altsaxophon",
+    "banjo",
+    "bariton",
+    "baritonsaxofon",
+    "baritonsaxophon",
+    "bass",
+    "bassgitarre",
+    "bassklarinette",
+    "bassoon",
+    "bratsche",
+    "cello",
+    "cembalo",
+    "clarinet",
+    "cornet",
+    "double-bass",
+    "drums",
+    "e-bass",
+    "e-gitarre",
+    "electronics",
+    "elektronik",
+    "fagott",
+    "flöte",
+    "flügel",
+    "flügelhorn",
+    "flute",
+    "geige",
+    "gesang",
+    "gitarre",
+    "guitar",
+    "harfe",
+    "harp",
+    "horn",
+    "keyboard",
+    "keyboards",
+    "keys",
+    "klarinette",
+    "klavier",
+    "kontrabass",
+    "live-elektronik",
+    "marimba",
+    "oboe",
+    "orgel",
+    "percussion",
+    "perkussion",
+    "piano",
+    "posaune",
+    "querflöte",
+    "sax",
+    "saxofon",
+    "saxophon",
+    "saxophone",
+    "schlagzeug",
+    "sopran",
+    "sopransaxofon",
+    "sopransaxophon",
+    "stimme",
+    "synthesizer",
+    "tenorsaxofon",
+    "tenorsaxophon",
+    "trombone",
+    "trompete",
+    "trumpet",
+    "tuba",
+    "vibrafon",
+    "vibraphon",
+    "viola",
+    "violin",
+    "violine",
+    "violoncello",
+    "vocals",
+    "voice",
+];
+
+/// "Lotte Fluss – Posaune / Tuba" is Lotte Fluss. Any other name with a dash stays as it is.
+pub fn without_instrument(name: &str) -> &str {
+    let played = |tail: &str| {
+        let tail = tail
+            .to_lowercase()
+            .replace(" und ", ",")
+            .replace(" and ", ",");
+        tail.split(['/', ',', '&', '+'])
+            .all(|w| INSTRUMENTS.contains(&w.trim()))
+    };
+    let dash = [" – ", " — ", " - "];
+    let cut = dash.iter().filter_map(|d| name.split_once(d));
+    let cut = cut.filter(|(who, tail)| !who.trim().is_empty() && played(tail));
+    cut.map(|(who, _)| who.trim()).next().unwrap_or(name)
+}
+
 /// Words in lower case with single spaces between, without punctuation.
 pub fn plain(s: &str) -> String {
     let s: String = s
@@ -350,6 +443,28 @@ fn pairs(s: &str) -> Vec<(char, char)> {
 mod tests {
     use super::*;
     use chrono::TimeZone;
+
+    #[test]
+    fn instruments_are_no_part_of_a_name() {
+        for (printed, who) in [
+            ("Lotte Fluss – Posaune", "Lotte Fluss"),
+            ("Ada Umspann - Saxophon / Fagott", "Ada Umspann"),
+            ("Trafo Süd — Klavier, Stimme und Flöte", "Trafo Süd"),
+            ("Schlagzeug – Drums – Bass", "Schlagzeug – Drums – Bass"),
+            ("Anna-Lena Posaune", "Anna-Lena Posaune"),
+            (
+                "Kabelbrand – Live in Wuppertal",
+                "Kabelbrand – Live in Wuppertal",
+            ),
+            (
+                "Resi Dent – Posaune für alle",
+                "Resi Dent – Posaune für alle",
+            ),
+            (" – Posaune", " – Posaune"),
+        ] {
+            assert_eq!(without_instrument(printed), who, "{printed}");
+        }
+    }
 
     #[test]
     fn short_names_of_houses() {

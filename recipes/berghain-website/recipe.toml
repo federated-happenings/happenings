@@ -1,4 +1,5 @@
-# Berghain, Berlin. One entry is one night, often on several floors.
+# Berghain, Berlin. One entry is one night, often on several floors. The concerts of the Kantine
+# are on a page of their own.
 
 [recipe]
 id = "berghain-website"
@@ -12,13 +13,16 @@ instead_of = [
     "https://www.berghain.berlin/en/",
     "https://www.berghain.berlin/en/program/",
 ]
+more_pages = ["https://www.berghain.berlin/de/program/kantine-am-berghain/"]
 
 [css]
-item = "a.upcoming-event"
+item = 'a[href^="/de/event/"]'
 title = "h2"
 start = "p"
 doors = "p"
-url = "a.upcoming-event@href"
+url = 'a[href^="/de/event/"]@href'
+# Where in the house: the floors, or the Kantine next door
+description = "h3"
 artists = "h4 > span > span:first-child"
 
 [defaults]

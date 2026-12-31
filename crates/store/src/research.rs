@@ -211,7 +211,7 @@ impl Store {
         let new: Vec<String> = names
             .iter()
             .filter(|n| {
-                let n = matching::plain(n);
+                let n = matching::plain(matching::without_instrument(n));
                 !known.iter().any(|k| within(&n, k) || within(k, &n))
             })
             .cloned()
@@ -324,13 +324,16 @@ mod tests {
         sqlx::query(
             "INSERT INTO research (event_id, url, state, next_at, changed_at, lineup) VALUES
                 (1, '', 'done', '', '', 'Ada' || char(10) || 'Trafo Süd'),
-                (2, '', 'done', '', '', 'Lotte Fluss' || char(10) || 'Ada')",
+                (2, '', 'done', '', '', 'Lotte Fluss' || char(10) || 'Ada – Posaune' || char(10) || 'ADA' || char(10) || 'Kabelbrand - Klavier / Flöte und Tuba' || char(10) || 'Resi Dent – Posaune für alle')",
         )
         .execute(&s.db)
         .await
         .unwrap();
         let sql = include_str!("../migrations/0053_names_and_again.sql");
-        let names = &sql[sql.find("CREATE TABLE late_name").unwrap()..];
+        for i in matching::INSTRUMENTS {
+            assert!(sql.contains(&format!("('{i}')")), "{i}");
+        }
+        let names = &sql[sql.find("CREATE TABLE instrument").unwrap()..];
         sqlx::raw_sql(names).execute(&s.db).await.unwrap();
         let playing = |id| {
             let s = &s;
@@ -340,7 +343,15 @@ mod tests {
             }
         };
         assert_eq!(playing(1).await, ["Ada", "Trafo Süd"]);
-        assert_eq!(playing(2).await, ["Lotte Fluss & Band", "Ada"]);
+        assert_eq!(
+            playing(2).await,
+            [
+                "Lotte Fluss & Band",
+                "Ada",
+                "Kabelbrand",
+                "Resi Dent – Posaune für alle"
+            ]
+        );
     }
 
     #[tokio::test]

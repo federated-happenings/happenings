@@ -1,5 +1,6 @@
 [
   {
+    "description": "Berghain · Panorama Bar · XXX-Floor",
     "performers": [
       "Altinbas",
       "Amotik",
@@ -25,6 +26,7 @@
     "venue_name": "Berghain"
   },
   {
+    "description": "Säule",
     "performers": [
       "Anna Z.",
       "Key Clef",
@@ -39,6 +41,7 @@
     "venue_name": "Berghain"
   },
   {
+    "description": "Berghain",
     "door_time": "2027-03-10T19:00:00+01:00",
     "performers": [
       "Alewya"
@@ -48,6 +51,45 @@
     "status": "scheduled",
     "title": "Alewya",
     "url": "https://www.berghain.berlin/de/event/83285/",
+    "venue_name": "Berghain"
+  },
+  {
+    "description": "Kantine am Berghain",
+    "door_time": "2027-01-14T19:00:00+01:00",
+    "performers": [
+      "Tonique & Man"
+    ],
+    "schema_type": "MusicEvent",
+    "start_date": "2027-01-14T20:00:00+01:00",
+    "status": "scheduled",
+    "title": "Tonique & Man",
+    "url": "https://www.berghain.berlin/de/event/82234/",
+    "venue_name": "Berghain"
+  },
+  {
+    "description": "Kantine am Berghain",
+    "door_time": "2027-01-21T19:00:00+01:00",
+    "performers": [
+      "ANGEL RIDER",
+      "BIPOLIA",
+      "MIA MARIA",
+      "VASSILINA"
+    ],
+    "schema_type": "MusicEvent",
+    "start_date": "2027-01-21T20:00:00+01:00",
+    "status": "scheduled",
+    "title": "VASSILINA",
+    "url": "https://www.berghain.berlin/de/event/83394/",
+    "venue_name": "Berghain"
+  },
+  {
+    "description": "Kantine am Berghain",
+    "door_time": "2027-03-03T19:00:00+01:00",
+    "schema_type": "MusicEvent",
+    "start_date": "2027-03-03T20:00:00+01:00",
+    "status": "scheduled",
+    "title": "Ciarán (Bearface)",
+    "url": "https://www.berghain.berlin/de/event/83041/",
     "venue_name": "Berghain"
   }
 ]

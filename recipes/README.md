@@ -11,6 +11,7 @@ recipes/
 └── open-ground-website/
     ├── recipe.toml        the recipe
     ├── test-page.html     a saved copy of the list of events (test-page.ics for a feed)
+    ├── test-page-2.html   the first of more_pages, and so on
     ├── expected.json      the events the recipe must extract from it
     ├── test-event.html    with [lineup]: a saved copy of the page of one event
     └── expected-lineup.json
@@ -27,6 +28,7 @@ strategy = "css"                        # "ical" | "jsonld" | "css"
 saved = "2026-12-27"                    # when the test page was saved
 also_for = ["https://hall.example/en"]  # pages built the same way
 instead_of = ["https://hall.example"]   # typed by people, but the programme is at source_url
+more_pages = []                         # other parts of the programme, built the same way
 
 # Only for strategy = "css"
 [css]
@@ -53,6 +55,8 @@ item = "li"
 name = "b"
 start = "time@datetime"
 ```
+
+`more_pages` are read together with `source_url`: at most three, on the same host.
 
 `selector@attribute` reads an attribute instead of the text. Selectors look inside of the `item` and at the item itself. A list like `title = ["h2", ".category"]` takes the first one that says something.
 

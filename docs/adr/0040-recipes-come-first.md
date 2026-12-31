@@ -19,6 +19,8 @@
 
 **Changing the way of reading doubles nothing.** Two entries of one source are two events, because a source tells its own events apart. That only holds while it is read the same way: a recipe and a model give different names to the same entry. So when a page changes between the two, its events are compared by title and day like those of another source.
 
+**A programme may be on several pages.** A recipe can name up to three more on the same host (`more_pages`). They are read together with the first as one programme. If one of them fails, the rest counts, and what is known from it stays. (Added 2026-12-31.)
+
 ## Consequences
 
 A website with a recipe costs no questions for its programme. A recipe that breaks is noticed only in the log and by the way of reading shown on the page of the venue; one that breaks in part, such as a price that is no longer found, is not noticed at all. New recipes need a new version of the program. Storing recipes on an instance is left for those an agent proposes (issue 23).

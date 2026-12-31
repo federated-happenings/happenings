@@ -1159,7 +1159,21 @@ impl Store {
             .bind(event)
             .fetch_one(&self.db)
             .await?;
-        for (i, name) in names.iter().enumerate() {
+        for (i, printed) in names.iter().enumerate() {
+            let name = matching::without_instrument(printed);
+            // Whoever has been here with the instrument is not somebody else now.
+            let known: bool = sqlx::query_scalar(
+                "SELECT ?2 != ?3 AND EXISTS (SELECT 1 FROM event_artist ea JOIN artist a ON a.id = ea.artist_id
+                 WHERE ea.event_id = ?1 AND a.name = ?2 COLLATE NOCASE)",
+            )
+            .bind(event)
+            .bind(printed)
+            .bind(name)
+            .fetch_one(&self.db)
+            .await?;
+            if known {
+                continue;
+            }
             sqlx::query("INSERT INTO artist (name) VALUES (?) ON CONFLICT DO NOTHING")
                 .bind(name)
                 .execute(&self.db)

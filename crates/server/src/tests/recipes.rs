@@ -329,3 +329,78 @@ async fn a_recipe_that_misses_something_is_left_to_people() {
     let page = open(&app, &format!("/ort/halle/rezept/{id}")).await.body;
     assert!(page.contains("Fehlt oder") && page.contains("Übernehmen"));
 }
+
+#[tokio::test]
+async fn a_programme_on_two_pages_is_read_as_one() {
+    let second = Arc::new(Mutex::new(None::<String>));
+    let (one, two) = (programme("gig"), second.clone());
+    let site = Router::new()
+        .route("/programm", get(|| async { Html(one) }))
+        .route(
+            "/kantine",
+            get(|| async move {
+                two.lock()
+                    .unwrap()
+                    .clone()
+                    .map(Html)
+                    .ok_or(StatusCode::BAD_GATEWAY)
+            }),
+        )
+        .fallback(|| async { StatusCode::NOT_FOUND });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let at = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, site).await.unwrap() });
+    let mut app = app(|_| {}).await;
+    let text = format!(
+        r#"
+        [recipe]
+        id = "halle"
+        version = "1.0.0"
+        source_url = "{at}/programm"
+        strategy = "css"
+        saved = "2026-12-31"
+        more_pages = ["{at}/kantine"]
+        [css]
+        item = ".gig"
+        title = "h2"
+        start = "p"
+        url = "a@href"
+        "#
+    );
+    let recipe = Recipe::parse(&text).unwrap();
+    Arc::get_mut(&mut app.0).unwrap().reader.recipes = vec![recipe];
+    // The second page fails: the first counts all the same.
+    let first = app.reader.read(&format!("{at}/programm")).await.unwrap();
+    assert_eq!(first.candidates.len(), 2);
+    started(&app).await;
+    add(&app, &format!("url={at}/programm&name=Halle")).await;
+    assert_eq!(events(&app).await.len(), 2);
+
+    // Known from another reading, that had only the day.
+    let day = (Utc::now() + Duration::days(9)).date_naive();
+    let known = happenings_core::EventCandidate {
+        all_day: true,
+        url: Some(format!("{at}/k/7")),
+        ..happenings_core::EventCandidate::new(
+            "Moiré",
+            day.and_time(chrono::NaiveTime::MIN).and_utc() - Duration::hours(1),
+        )
+    };
+    let channel = app.store.channels().await.unwrap().remove(0);
+    app.store
+        .observe(channel.id, "halle", &known)
+        .await
+        .unwrap();
+    let day = day.format("%d.%m.%Y");
+    *second.lock().unwrap() = Some(format!(
+        r#"<div class="gig"><h2>MOIRÉ</h2><p>{day}, 20 Uhr</p><a href="/k/7">x</a></div>
+           <div class="gig"><h2>Ada Umspann</h2><p>{day}, 21 Uhr</p><a href="/k/8">x</a></div>"#
+    ));
+    post(&app, "/ort/halle/lesen", "").await;
+    settled(&app).await;
+    let titles: Vec<String> = events(&app).await.into_iter().map(|e| e.1).collect();
+    assert_eq!(titles.len(), 4, "{titles:?}");
+    let all = app.store.upcoming(Utc::now()).await.unwrap();
+    let moire = all.iter().find(|e| e.url == known.url).unwrap();
+    assert!(!moire.all_day && moire.previous_start.is_none());
+}

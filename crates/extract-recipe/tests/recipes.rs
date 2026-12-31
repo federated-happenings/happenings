@@ -63,7 +63,18 @@ fn recipes_give_what_they_promise() {
             .extract_on(cx, &page.unwrap(), recipe.saved())
             .unwrap();
         assert!(!found.is_empty(), "{name} finds nothing");
-        let found = Value::Array(found.iter().map(short).collect());
+        let mut found: Vec<Value> = found.iter().map(short).collect();
+        for (i, more) in recipe.more_pages().iter().enumerate() {
+            let page = read(&format!("test-page-{}.html", i + 2)).unwrap();
+            let cx = Context {
+                source: more.as_str(),
+                tz: TZ,
+            };
+            let there = recipe.extract_on(cx, &page, recipe.saved()).unwrap();
+            assert!(!there.is_empty(), "{name} finds nothing on {more}");
+            found.extend(there.iter().map(short));
+        }
+        let found = Value::Array(found);
         let printed = format!("{}\n", serde_json::to_string_pretty(&found).unwrap());
         if update {
             std::fs::write(folder.join("expected.json"), printed).unwrap();
