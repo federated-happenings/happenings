@@ -131,7 +131,7 @@ fn of_whom(who: &HashSet<String>, other: Side<'_>) -> usize {
     let there = [other.title]
         .into_iter()
         .chain(other.performers.iter().map(String::as_str))
-        .map(|t| format!(" {} ", normalize(t)))
+        .map(|t| format!(" {} ", plain(t)))
         .collect::<String>();
     let there = |p: &&String| there.contains(&format!(" {p} "));
     who.iter().filter(there).count()
@@ -151,7 +151,7 @@ fn people(side: Side<'_>) -> HashSet<String> {
                 kept
             })
             .collect();
-        let bare = normalize(&bare);
+        let bare = plain(&bare);
         let words: Vec<&str> = bare.split(' ').collect();
         for one in words.split(|w| matches!(*w, "b2b" | "b3b" | "f2f")) {
             let one = one.join(" ");
@@ -253,7 +253,7 @@ pub fn same_day(a: (DateTime<Utc>, bool), b: (DateTime<Utc>, bool)) -> bool {
 /// Dice coefficient over letter pairs, with one shortcut: a title that contains all words
 /// of the other ("Lotte Fluss" / "LOTTE FLUSS (Folk)") is the same.
 pub fn similarity(a: &str, b: &str) -> f64 {
-    let (a, b) = (normalize(a), normalize(b));
+    let (a, b) = (plain(a), plain(b));
     if a.is_empty() || b.is_empty() {
         return 0.0;
     }
@@ -286,7 +286,7 @@ pub fn similarity(a: &str, b: &str) -> f64 {
 /// "ab 4" and "ab 8", "Teil 1" and "Teil 2": one letter apart and yet two events.
 fn numbered_apart(a: &str, b: &str) -> bool {
     let numbers = |s: &str| -> Vec<String> {
-        let words = normalize(s);
+        let words = plain(s);
         let words = words.split(' ').filter(|w| w.contains(char::is_numeric));
         words.map(str::to_owned).collect()
     };
@@ -297,17 +297,17 @@ fn numbered_apart(a: &str, b: &str) -> bool {
 /// A name without the city in it: "Stadthalle" for "Stadthalle Wuppertal" in Wuppertal.
 /// Empty if nothing else is left.
 pub fn without_city(name: &str, city: &str) -> String {
-    let city = normalize(city);
+    let city = plain(city);
     let city: Vec<&str> = city.split(' ').collect();
     let words = name.split_whitespace();
-    let kept = words.filter(|w| !normalize(w).split(' ').all(|w| city.contains(&w)));
+    let kept = words.filter(|w| !plain(w).split(' ').all(|w| city.contains(&w)));
     kept.collect::<Vec<_>>().join(" ")
 }
 
 /// Whether the name on the map has a number that ours lacks. It tells houses apart:
 /// "K20 - Kunstsammlung NRW" is only one part of "Kunstsammlung NRW".
 pub fn is_only_part(on_map: &str, ours: &str) -> bool {
-    let (map, own) = (normalize(on_map), normalize(ours));
+    let (map, own) = (plain(on_map), plain(ours));
     let own: Vec<&str> = own.split(' ').collect();
     let mut numbers = map.split(' ').filter(|w| w.contains(char::is_numeric));
     numbers.any(|n| !own.contains(&n))
@@ -321,12 +321,13 @@ pub fn is_named(on_map: &str, ours: &str) -> bool {
 /// Whether the longer name has all words of the shorter one, whatever the city: "K20" and
 /// "K20 - Kunstsammlung NRW". Much weaker than [`similarity`], so something else must agree.
 pub fn is_short_for(short: &str, long: &str, city: &str) -> bool {
-    let (short, long) = (normalize(&without_city(short, city)), normalize(long));
+    let (short, long) = (plain(&without_city(short, city)), plain(long));
     let long: Vec<&str> = long.split(' ').collect();
     !short.is_empty() && short.split(' ').all(|w| long.contains(&w))
 }
 
-fn normalize(s: &str) -> String {
+/// Words in lower case with single spaces between, without punctuation.
+pub fn plain(s: &str) -> String {
     let s: String = s
         .to_lowercase()
         .chars()

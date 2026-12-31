@@ -207,7 +207,7 @@ pub struct Details {
     pub genres: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sales: Vec<Sale>,
-    /// Who plays, for festivals: their programme often comes last.
+    /// Who plays, as the page names them: the programme often leaves them out.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub lineup: Vec<String>,
     /// Colours and shapes after the event's own poster (ADR 0031).

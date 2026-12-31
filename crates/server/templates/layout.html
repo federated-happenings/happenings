@@ -50,7 +50,7 @@
 {% endif %}
 <main id="main"{% if !page.sections.is_empty() %} class="beside{% if page.nav == "szene" %} strip-list{% else if page.back.is_none() %} list{% endif %}"{% endif %}>
 {% if !page.sections.is_empty() %}<nav class="sections" aria-label="{% if page.nav == "szene" %}Szene{% else %}Einstellungen{% endif %}">{% if page.back.is_none() && page.nav != "szene" %}<h1 class="m">Einstellungen</h1>{% endif %}{% for e in page.sections %}{% if let Some(g) = e.group %}<h2>{{ g }}</h2>{% endif %}<a href="{{ e.href }}"{% if e.current %} aria-current="page"{% endif %}>{% if e.current %}<i class="on"></i>{% endif %}{% call ui::icon(page.icon(e.key)) %}<span>{{ e.label }}{% if !e.about.is_empty() %}<small>{{ e.about }}</small>{% endif %}</span>{% if let Some(n) = e.count %}{% if *n > 0 %}<sup>{{ n }}</sup>{% endif %}{% endif %}</a>{% endfor %}
-{% if page.nav != "szene" %}<p>happenings {{ page.version() }}, <a href="https://github.com/federated-happenings/happenings" rel="noopener noreferrer">Quellcode</a><br><a href="/ueber">Impressum und Datenschutz</a></p>{% endif %}</nav>{% endif %}
+{% if page.nav != "szene" %}<p>happenings {{ page.version() }}, <a href="https://github.com/federated-happenings/happenings" target="_blank" rel="noopener noreferrer">Quellcode</a><br><a href="/ueber">Impressum und Datenschutz</a></p>{% endif %}</nav>{% endif %}
 {% if let Some((href, name)) = page.back %}<a class="crumb" href="{{ href }}" data-back>Zurück zu {{ name }}</a>{% endif %}
 {% block main %}{% endblock %}
 </main>
