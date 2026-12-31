@@ -106,6 +106,21 @@ impl Store {
         .await?)
     }
 
+    /// Who shares a bill with them, whoever is here least often first: their names say most.
+    pub async fn on_the_same_bill(&self, artist: i64) -> Result<Vec<String>> {
+        Ok(sqlx::query_scalar(
+            "SELECT a.name FROM event_artist mine JOIN event e ON e.id = mine.event_id
+                JOIN event_artist x ON x.event_id = e.id AND x.artist_id != mine.artist_id
+                JOIN artist a ON a.id = x.artist_id
+             WHERE mine.artist_id = ? AND e.visibility != 'private' GROUP BY a.id
+             ORDER BY (SELECT count(*) FROM event_artist y WHERE y.artist_id = a.id),
+                length(a.name) DESC, a.id LIMIT 5",
+        )
+        .bind(artist)
+        .fetch_all(&self.db)
+        .await?)
+    }
+
     /// Keeps a profile. As with a match, its website becomes the artist's if nobody has entered
     /// one, and goes again with the profile.
     pub async fn save_profile(&self, p: &ArtistProfile) -> Result<()> {

@@ -9,12 +9,12 @@ use crate::agent::{Cause, Share};
 use crate::musicbrainz::{nobody, same_page};
 use crate::progress::Kind;
 use crate::reader::{ReadError, PAUSE};
-use crate::{agent, search, App};
+use crate::{agent, judge, search, App};
 use chrono::{DateTime, Duration, Utc};
 use happenings_core::web_url;
 use happenings_extract_llm::profile::{self as llm, names, words};
-use happenings_extract_llm::Page;
-use happenings_store::{Appearance, Artist, ArtistProfile};
+use happenings_extract_llm::{verdict, Page};
+use happenings_store::{Appearance, Artist, ArtistProfile, Verdict};
 use std::time::Duration as Wait;
 use url::Url;
 
@@ -24,12 +24,16 @@ const OUTAGE: Wait = Wait::from_secs(300);
 const AGAIN_DAYS: i64 = 180;
 const NOTHING_DAYS: i64 = 60;
 /// Pages opened, and pages shown to the model.
-const OPENED: usize = 8;
+const OPENED: usize = 12;
+/// Of one search, so that the next one has its turn.
+const OF_ONE: usize = 4;
+/// Letters about our events in one question.
+const EVENTS: usize = 4000;
 const SHOWN: usize = 5;
 const LINKS: usize = 6;
 
 /// Places where artists have a profile. We link to them, but do not read them.
-pub const PLACES: [&str; 14] = [
+pub const PLACES: [&str; 15] = [
     "instagram.com",
     "facebook.com",
     "tiktok.com",
@@ -37,6 +41,7 @@ pub const PLACES: [&str; 14] = [
     "bsky.app",
     "soundcloud.com",
     "bandcamp.com",
+    "mixcloud.com",
     "spotify.com",
     "music.apple.com",
     "vimeo.com",
@@ -45,9 +50,34 @@ pub const PLACES: [&str; 14] = [
     "threads.net",
     "x.com",
 ];
+/// Some of these say something without signing in. SoundCloud does, too, in its own way.
+const READABLE: [&str; 2] = ["bandcamp.com", "mixcloud.com"];
+/// Their terms want no programs, so we only link to them.
+pub const CLOSED: [&str; 2] = ["ra.co", "residentadvisor.net"];
+/// Genres where whoever plays is more likely a DJ than a band.
+const DECKS: [&str; 16] = [
+    "techno",
+    "house",
+    "electro",
+    "trance",
+    "drum",
+    "jungle",
+    "garage",
+    "disco",
+    "dubstep",
+    "bass",
+    "rave",
+    "club",
+    "dj",
+    "minimal",
+    "downtempo",
+    "breakbeat",
+];
 /// A page that names the artist.
 struct Found {
     page: Page,
+    /// The page of one of our events. It names others, too.
+    event: bool,
     /// Why this must be the artist from here, if there is a reason: `link` or `venue`.
     sure: Option<&'static str>,
 }
@@ -67,6 +97,10 @@ pub async fn next(app: &App) -> anyhow::Result<Wait> {
     if agent::used_up(app, &model, share).await?.is_some() {
         return Ok(IDLE);
     }
+    // Whoever is not found because nobody could look would stay empty for weeks.
+    if !asked && search::ready(app).await && search::resting(app).await?.is_some() {
+        return Ok(IDLE);
+    }
     let Some(artist) = app.store.artist(id).await? else {
         return Ok(IDLE);
     };
@@ -80,7 +114,7 @@ pub async fn next(app: &App) -> anyhow::Result<Wait> {
     if app.store.artist_profile(id).await? != before {
         return Ok(PAUSE);
     }
-    let end = match end {
+    let (end, verdict) = match end {
         Ok(found) => found,
         Err(Trouble::Internal(e)) => return Err(e),
         Err(Trouble::Model(e)) => {
@@ -125,6 +159,9 @@ pub async fn next(app: &App) -> anyhow::Result<Wait> {
         false => end,
     };
     app.store.save_profile(&kept).await?;
+    if let Some(v) = verdict.filter(|_| !worse) {
+        app.store.save_verdict(&v).await?;
+    }
     Ok(PAUSE)
 }
 
@@ -145,7 +182,7 @@ async fn look_for(
     model: &agent::Model,
     artist: &Artist,
     old: &ArtistProfile,
-) -> Result<ArtistProfile, Trouble> {
+) -> Result<(ArtistProfile, Option<Verdict>), Trouble> {
     let now = Utc::now();
     let blank = ArtistProfile {
         artist_id: artist.id,
@@ -156,29 +193,34 @@ async fn look_for(
         ..ArtistProfile::default()
     };
     if nobody(&artist.name) {
-        return Ok(blank);
+        return Ok((blank, None));
     }
     let here = app.store.appearances(artist.id, now).await?;
     let (pages, trouble) = pages(app, artist, &here, old).await?;
+    // Not found does not count if the search was down. Then we look again soon.
+    let nobody = ArtistProfile {
+        note: trouble.clone().unwrap_or_default(),
+        next_at: match (&trouble, search::resting(app).await?) {
+            (None, _) => blank.next_at,
+            (Some(_), Some(t)) => t,
+            (Some(_), None) => now + Duration::days(1),
+        },
+        ..blank.clone()
+    };
     if pages.is_empty() {
-        return Ok(ArtistProfile {
-            note: trouble.clone().unwrap_or_default(),
-            next_at: match trouble {
-                Some(_) => now + Duration::days(1),
-                None => blank.next_at,
-            },
-            ..blank
-        });
+        return Ok((nobody, None));
     }
-    let room = (model.window / pages.len()).min(6000);
+    let events = judge::events(&app.store.told_of(artist.id).await?);
+    let events: String = events.chars().take(EVENTS).collect();
+    let room = model.window.saturating_sub(EVENTS).max(2000) / pages.len();
     let shown: Vec<(String, String)> = pages
         .iter()
         .map(|f| {
-            let text = llm::excerpt(&f.page.text, &artist.name, room);
+            let text = llm::excerpt(&f.page.text, &artist.name, room.min(6000));
             (f.page.url.to_string(), text)
         })
         .collect();
-    let question = llm::question(&artist.name, &lines(&here), &shown);
+    let question = llm::question(&artist.name, &events, &shown);
     let reply = agent::ask_json(
         app,
         model,
@@ -190,48 +232,49 @@ async fn look_for(
     .await
     .map_err(Trouble::Model)?;
     let Some(said) = llm::answer(&reply, pages.len()) else {
-        return Ok(ArtistProfile {
+        let useless = ArtistProfile {
             note: "Das Sprachmodell hat nichts Brauchbares geantwortet".into(),
             next_at: now + Duration::days(1),
             ..blank
-        });
+        };
+        return Ok((useless, None));
     };
-    let chosen = |sure: bool| -> Vec<(usize, &str)> {
-        said.same
-            .iter()
-            .filter(|n| !sure || pages[**n].sure.is_some())
-            .map(|n| (*n, shown[*n].1.as_str()))
-            .collect()
+    // Our own event proves nothing about itself.
+    let holds = |(n, here, there): &(usize, String, String)| {
+        !pages[*n].event && verdict::holds(&artist.name, &events, here, &shown[*n].1, there)
     };
+    let sure: Vec<usize> = said
+        .same
+        .iter()
+        .filter(|s| pages[s.0].sure.is_some() || holds(s))
+        .map(|s| s.0)
+        .collect();
+    let all: Vec<usize> = said.same.iter().map(|s| s.0).collect();
     // What is proven needs nobody's word. Otherwise everything the model thinks fits is a
     // proposal.
-    let mut told = llm::confirm(&said, &chosen(true));
-    let proven = !told.about.is_empty();
-    if !proven {
-        told = llm::confirm(&said, &chosen(false));
-    }
-    let from: Vec<&Found> = match proven {
-        true => chosen(true).iter().map(|(n, _)| &pages[*n]).collect(),
-        false => said.same.iter().map(|n| &pages[*n]).collect(),
+    let found = gather(&artist.name, &said, &sure, &pages, &shown);
+    let proven = found.is_some();
+    let Some((told, from, url, links)) =
+        found.or_else(|| gather(&artist.name, &said, &all, &pages, &shown))
+    else {
+        return Ok((nobody, None));
     };
-    let (url, links) = addresses(&artist.name, &from);
-    if told.about.is_empty() && told.what.is_none() && url.is_none() {
-        return Ok(blank);
-    }
     let mut sources: Vec<&str> = told
         .from
         .iter()
         .map(|n| pages[*n].page.url.as_str())
         .collect();
     if sources.is_empty() {
-        sources = from.iter().map(|f| f.page.url.as_str()).collect();
+        sources = from.iter().map(|n| pages[*n].page.url.as_str()).collect();
     }
+    let why = |how: &str| from.iter().any(|n| pages[*n].sure == Some(how));
     let how = match proven {
-        true if from.iter().any(|f| f.sure == Some("link")) => "link",
-        true => "venue",
         false => "",
+        true if why("link") => "link",
+        true if why("venue") => "venue",
+        true => "model",
     };
-    Ok(ArtistProfile {
+    let p = ArtistProfile {
         state: if proven { "done" } else { "open" }.into(),
         how: how.into(),
         what: told.what.unwrap_or_default(),
@@ -241,23 +284,64 @@ async fn look_for(
         links: links.join("\n"),
         sources: sources.join("\n"),
         model: Some(model.name.clone()),
-        raw_hash: agent::fingerprint(from.iter().map(|f| f.page.text.as_str())),
+        raw_hash: agent::fingerprint(from.iter().map(|n| pages[*n].page.text.as_str())),
         next_at: again(now),
         ..blank
-    })
+    };
+    let quotes = said
+        .same
+        .iter()
+        .filter(|s| holds(s))
+        .find(|s| from.contains(&s.0));
+    let decided = match (how, quotes) {
+        // Listed under *Jobs* with its proof, where one press takes it back.
+        ("model", Some((_, here, there))) => Some(Verdict {
+            answer: match p.what.is_empty() {
+                true => "Text aus dem Netz".into(),
+                false => p.what.clone(),
+            },
+            quote: judge::proof(&(here.clone(), there.clone())),
+            reason: "Seite und Event nennen dasselbe.".into(),
+            before: serde_json::to_string(&ArtistProfile {
+                state: "open".into(),
+                how: String::new(),
+                ..p.clone()
+            })?,
+            ..judge::blank(judge::PROFILE, artist.id, &model.name)
+        }),
+        _ => None,
+    };
+    Ok((p, decided))
+}
+
+type Gathered = (llm::Told, Vec<usize>, Option<String>, Vec<String>);
+
+/// What these pages say. `None` if that is nothing worth showing: that a page of one of our
+/// events calls somebody a DJ is known already.
+fn gather(
+    name: &str,
+    said: &llm::Said,
+    which: &[usize],
+    pages: &[Found],
+    shown: &[(String, String)],
+) -> Option<Gathered> {
+    let texts: Vec<(usize, &str)> = which.iter().map(|n| (*n, shown[*n].1.as_str())).collect();
+    let told = llm::confirm(said, &texts);
+    let from: Vec<&Found> = which.iter().map(|n| &pages[*n]).collect();
+    let (url, links) = addresses(name, &from);
+    let elsewhere = told.from.iter().any(|n| !pages[*n].event);
+    let something = !told.about.is_empty()
+        || url.is_some()
+        || !links.is_empty()
+        || (told.what.is_some() && elsewhere);
+    something.then(|| (told, which.to_vec(), url, links))
 }
 
 pub fn again(now: DateTime<Utc>) -> DateTime<Utc> {
     now + Duration::days(AGAIN_DAYS)
 }
 
-/// What the model hears about where somebody appears.
-fn lines(here: &[Appearance]) -> Vec<String> {
-    let line = |a: &Appearance| format!("{}: {}, {} {}", a.schema_type, a.title, a.venue, a.city);
-    here.iter().map(line).collect()
-}
-
-/// Pages that name the artist, the surest first, and what went wrong with the search.
+/// Pages that name the artist, the surest first, and what went wrong on the way.
 async fn pages(
     app: &App,
     artist: &Artist,
@@ -278,68 +362,109 @@ async fn pages(
     // An event's page links to many. Those with the name in the address are about the artist.
     let named = |l: &&String| Url::parse(l).is_ok_and(|u| bears(&u, &artist.name));
     links.extend(clues.links.iter().filter(named).cloned());
-    let events = here.iter().filter_map(|a| a.url.clone());
-    let mut wanted: Vec<(Url, bool)> = links
+    let start = |l: String| Url::parse(&web_url(&l)?).ok();
+    let events: Vec<Url> = here
         .iter()
-        .cloned()
-        .chain(events.take(2))
-        .filter_map(|l| Some((Url::parse(&web_url(&l)?).ok()?, true)))
+        .filter_map(|a| start(a.url.clone()?))
+        .take(2)
         .collect();
+    let known = links.iter().cloned().filter_map(start);
+    let mut wanted: Vec<Url> = known.chain(events.clone()).collect();
 
     let mut trouble = None;
-    match search::wikipedia(app, &artist.name).await {
-        Ok(hits) => wanted.extend(hits.into_iter().map(|h| (h.url, false))),
-        Err(e) => trouble = Some(format!("Wikipedia: {e}")),
-    }
-    if search::ready(app).await {
-        for query in queries(&artist.name, here) {
-            match search::web(app, &query).await {
-                Ok(hits) => wanted.extend(hits.into_iter().map(|h| (h.url, false))),
-                Err(e) => trouble = Some(e.to_string()),
-            }
-        }
-    }
-
     let refused: Vec<&str> = old.refused.lines().collect();
     let mut found: Vec<Found> = Vec::new();
     let mut seen: Vec<Url> = Vec::new();
-    for (url, sure) in wanted {
-        if seen.len() >= OPENED || found.len() >= SHOWN {
-            break;
-        }
-        // Places for profiles show nothing without signing in.
-        let known = seen.contains(&url) || refused.contains(&url.as_str());
-        if known || is_at(&url, &PLACES) {
-            continue;
-        }
-        seen.push(url.clone());
-        if seen.len() > 1 {
-            tokio::time::sleep(if cfg!(test) { Wait::ZERO } else { PAUSE }).await;
-        }
-        let page = match app.reader.allowed_page(url.clone()).await {
-            Ok((url, html)) => Page::of(url, &html),
-            Err(e) => {
-                tracing::debug!("{url}: {e}");
-                // It may be there tomorrow.
-                if matches!(
-                    e,
-                    ReadError::Status(429 | 500..) | ReadError::Unreachable(_)
-                ) {
-                    trouble = trouble.or(Some(e.to_string()));
-                }
+    let mut sure = true;
+    let bill = app.store.on_the_same_bill(artist.id).await?;
+    let mut queries = queries(&artist.name, here, &clues.genres, &bill).into_iter();
+    let engine = search::ready(app).await;
+    let mut asked = 0;
+    let mut wiki = true;
+    // Links first, then one search after the other, until somebody is found for sure.
+    loop {
+        let mut opened = 0;
+        for url in std::mem::take(&mut wanted) {
+            if seen.len() >= OPENED || found.len() >= SHOWN || (!sure && opened >= OF_ONE) {
+                break;
+            }
+            let url = search::at_soundcloud(&url).unwrap_or(url);
+            let known = seen.contains(&url) || refused.contains(&url.as_str());
+            let stage = search::at_soundcloud(&url).is_some();
+            // Most places for profiles show nothing without signing in.
+            let shut = is_at(&url, &PLACES) && !is_at(&url, &READABLE) && !stage;
+            if known || shut || is_at(&url, &CLOSED) {
                 continue;
             }
-        };
-        let double = found.iter().any(|f| f.page.url == page.url);
-        if double || refused.contains(&page.url.as_str()) || !names(&page.text, &artist.name) {
-            continue;
+            seen.push(url.clone());
+            opened += 1;
+            if seen.len() > 1 {
+                tokio::time::sleep(if cfg!(test) { Wait::ZERO } else { PAUSE }).await;
+            }
+            let html = match stage {
+                true => search::soundcloud(app, &url)
+                    .await
+                    .map(|html| (url.clone(), html)),
+                false => app.reader.allowed_page(url.clone()).await,
+            };
+            let page = match html {
+                Ok((url, html)) => Page::of(url, &html),
+                Err(e) => {
+                    tracing::debug!("{url}: {e}");
+                    // It may be there tomorrow.
+                    let later = matches!(
+                        e,
+                        ReadError::Status(429 | 500..) | ReadError::Unreachable(_)
+                    );
+                    // One page of many in a list of hits is no loss.
+                    if later && sure {
+                        trouble = trouble.or(Some(e.to_string()));
+                    }
+                    continue;
+                }
+            };
+            let double = found.iter().any(|f| f.page.url == page.url);
+            if double || refused.contains(&page.url.as_str()) || !names(&page.text, &artist.name) {
+                continue;
+            }
+            let sure = match sure {
+                true => Some("link"),
+                false if here.iter().any(|a| tells_of(&page, a)) => Some("venue"),
+                false => None,
+            };
+            let event = events.contains(&url);
+            found.push(Found { page, event, sure });
         }
-        let sure = match sure {
-            true => Some("link"),
-            false if here.iter().any(|a| tells_of(&page, a)) => Some("venue"),
-            false => None,
+        sure = false;
+        if std::mem::take(&mut wiki) {
+            match search::wikipedia(app, &artist.name).await {
+                Ok(hits) => wanted.extend(hits.into_iter().map(|h| h.url)),
+                Err(e) => trouble = Some(format!("Wikipedia: {e}")),
+            }
+            if !wanted.is_empty() {
+                continue;
+            }
+        }
+        let enough = asked >= 2 && found.iter().any(|f| f.sure.is_some() && !f.event);
+        let full = seen.len() >= OPENED || found.len() >= SHOWN;
+        let Some(query) = queries.next().filter(|_| engine && !enough && !full) else {
+            break;
         };
-        found.push(Found { page, sure });
+        asked += 1;
+        match search::web(app, &query).await {
+            Ok(mut hits) => {
+                // Engines also bring pages that have nothing to do with the name.
+                hits.sort_by_key(|h| {
+                    let said = format!("{} {}", h.title, h.snippet);
+                    !(names(&said, &artist.name) || bears(&h.url, &artist.name))
+                });
+                wanted.extend(hits.into_iter().map(|h| h.url));
+            }
+            Err(e) => {
+                trouble = Some(e.to_string());
+                break;
+            }
+        }
     }
     // A page that leads to the artist's own address is about them, too, and so is one that a
     // sure page names.
@@ -373,22 +498,48 @@ fn tells_of(page: &Page, a: &Appearance) -> bool {
     }
 }
 
-/// Two questions for a search engine: what they do, and where they appear.
-fn queries(name: &str, here: &[Appearance]) -> Vec<String> {
-    let name = name.replace('"', " ");
-    let trade = match here.first().map(|a| a.schema_type.as_str()) {
-        Some("ExhibitionEvent") => "Künstler Ausstellung",
-        Some("MusicEvent" | "DanceEvent" | "Festival") => "Musik",
-        Some("TheaterEvent") => "Theater",
-        Some("ComedyEvent") => "Comedy Kabarett",
-        Some("LiteraryEvent") => "Autor Buch",
+/// Questions for a search engine, the best first: what they do and where, where their music is,
+/// with whom they play, and the venue.
+pub fn queries(name: &str, here: &[Appearance], genres: &[String], bill: &[String]) -> Vec<String> {
+    let clean = |s: &str| {
+        s.replace('"', " ")
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    let name = clean(name);
+    let first = here.first();
+    let kind = first.map(|a| a.schema_type.as_str()).unwrap_or_default();
+    let music = matches!(kind, "MusicEvent" | "DanceEvent" | "Festival");
+    let decks = genres.iter().any(|g| {
+        let g = words(g);
+        DECKS.iter().any(|d| g.contains(&format!(" {d} ")))
+    });
+    let trade = match kind {
+        "ExhibitionEvent" => "Künstler Ausstellung",
+        _ if music && decks => "DJ",
+        _ if music => "Musik",
+        "TheaterEvent" => "Theater",
+        "ComedyEvent" => "Comedy Kabarett",
+        "LiteraryEvent" => "Autor Buch",
         _ => "",
     };
-    let mut out = vec![format!("\"{name}\" {trade}").trim().to_owned()];
-    if let Some(a) = here.first() {
-        out.push(format!("\"{name}\" {} {}", a.venue, a.city).trim().into());
+    let city = first.map(|a| clean(&a.city)).unwrap_or_default();
+    let mut out = vec![format!("\"{name}\" {trade} {city}")];
+    if music {
+        out.push(format!("\"{name}\" soundcloud"));
+        out.extend(bill.first().map(|b| format!("\"{name}\" \"{}\"", clean(b))));
     }
+    if let Some(a) = first {
+        out.push(format!("\"{name}\" {} {city}", clean(&a.venue)));
+    }
+    let mut out: Vec<String> = out.iter().map(|q| clean_spaces(q)).collect();
+    out.dedup();
     out
+}
+
+fn clean_spaces(s: &str) -> String {
+    s.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 pub fn host(url: &Url) -> &str {
@@ -422,13 +573,23 @@ fn spellings(name: &str) -> [String; 2] {
     [long, short]
 }
 
-/// Is the name in this address? Short ones may be there by chance.
+/// Is the name in this address? Short ones may be there by chance, so for them a whole part of it
+/// has to be the name.
 fn bears(url: &Url, name: &str) -> bool {
     let letters = |s: &str| -> String { s.chars().filter(|c| c.is_alphanumeric()).collect() };
     let address = letters(&format!("{}{}", host(url), url.path()).to_lowercase());
-    spellings(name)
-        .iter()
-        .any(|s| s.len() >= 5 && address.contains(s))
+    let host = host(url);
+    let site = host.rsplit_once('.').map_or(host, |(site, _)| site);
+    let parts: Vec<String> = site
+        .split('.')
+        .chain(url.path().split('/'))
+        .map(|p| letters(&p.to_lowercase()))
+        .collect();
+    spellings(name).iter().any(|s| match s.len() {
+        0..=2 => false,
+        3..=4 => parts.contains(s),
+        _ => address.contains(s),
+    })
 }
 
 /// The artist's website and profiles, from the pages themselves and where these lead.
@@ -437,7 +598,20 @@ fn addresses(name: &str, from: &[&Found]) -> (Option<String>, Vec<String>) {
         .iter()
         .flat_map(|f| std::iter::once(&f.page.url).chain(&f.page.links))
         .filter(|u| bears(u, name));
-    let (profiles, rest): (Vec<&Url>, Vec<&Url>) = all.partition(|u| is_at(u, &PLACES));
+    let elsewhere = |u: &&Url| is_at(u, &PLACES) || is_at(u, &CLOSED);
+    let (mut profiles, rest): (Vec<&Url>, Vec<&Url>) = all.partition(elsewhere);
+    // Spotify has numbers instead of names. On a page of their own, the only one is theirs.
+    let spotify: Vec<&Url> = from
+        .iter()
+        .filter(|f| !f.event && bears(&f.page.url, name))
+        .filter_map(|f| {
+            let theirs = |u: &&Url| host(u) == "open.spotify.com" && u.path().contains("/artist/");
+            let mut there = f.page.links.iter().filter(theirs);
+            let first = there.next()?;
+            there.all(|u| u.path() == first.path()).then_some(first)
+        })
+        .collect();
+    profiles.extend(spotify);
     let own = |u: &&&Url| {
         let mut bare = (**u).clone();
         bare.set_path("/");
@@ -483,6 +657,14 @@ mod tests {
             "Ina Müller-Quarz"
         ));
         assert!(!bears(&at("https://amelie.example/"), "Ame"), "too short");
+        for a in [
+            "https://soundcloud.com/vexo",
+            "https://www.instagram.com/vexo___/",
+            "https://vexo.example/",
+        ] {
+            assert!(bears(&at(a), "VEXO"), "{a}");
+        }
+        assert!(!bears(&at("https://soundcloud.com/vexomusic"), "VEXO"));
     }
 
     #[test]
@@ -494,6 +676,7 @@ mod tests {
             <a href="https://instagram.com/museum">Museum</a>"#;
         let found = Found {
             page: Page::of(at("https://haus.example/ina-quarz"), html),
+            event: false,
             sure: None,
         };
         let (url, links) = addresses("Ina Quarz", &[&found]);

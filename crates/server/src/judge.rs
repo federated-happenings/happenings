@@ -364,12 +364,24 @@ async fn house(app: &App, model: &Model, e: &EventRow, venue: &str) -> Result<()
 }
 
 /// What is known here about an artist, as text.
-fn events(told: &[Told]) -> String {
+pub fn events(told: &[Told]) -> String {
     let one = |t: &Told| {
         let place = format!("{}, {}", t.venue, t.city);
         let genres = t.genres.lines().collect::<Vec<_>>().join(", ");
         let (own, page) = (cut(&t.description, ABOUT), cut(&t.page, ABOUT));
-        let lines = [&t.title, &t.schema_type, &place, &genres, &own, &page];
+        let others = match t.others.is_empty() {
+            true => String::new(),
+            false => format!("With {}", t.others),
+        };
+        let lines = [
+            &t.title,
+            &t.schema_type,
+            &place,
+            &genres,
+            &others,
+            &own,
+            &page,
+        ];
         let lines: Vec<&str> = lines.into_iter().map(|l| l.trim()).collect();
         let lines = lines.into_iter().filter(|l| !l.is_empty());
         lines.collect::<Vec<_>>().join("\n")
@@ -393,7 +405,7 @@ async fn who(
     llm::who_answer(&reply, &name, &events, entries).ok_or(NONSENSE)
 }
 
-fn proof((here, there): &(String, String)) -> String {
+pub fn proof((here, there): &(String, String)) -> String {
     format!("„{here}“ und „{there}“")
 }
 
