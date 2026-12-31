@@ -125,6 +125,7 @@ struct AgentsPage {
     offers: Vec<lend::Offered>,
     wishes: usize,
     engine: super::websearch::Engine,
+    office: super::errands::Office,
     similar: super::similar::Comparing,
 }
 
@@ -136,6 +137,8 @@ pub struct Note {
     suche: String,
     /// So is the model that compares events.
     aehnlich: String,
+    /// `neu` or `test`: ask the agent that gets errands.
+    auftrag: String,
 }
 
 /// What came out when something new was tried.
@@ -143,6 +146,7 @@ pub struct Note {
 struct Tried {
     search: String,
     similar: String,
+    errand: String,
 }
 
 pub async fn show(
@@ -163,6 +167,9 @@ pub async fn show(
     }
     if !n.aehnlich.is_empty() {
         tried.similar = super::similar::tried(&app).await;
+    }
+    if !n.auftrag.is_empty() {
+        tried.errand = super::errands::tried(&app, n.auftrag == "neu").await?;
     }
     page(&app, me, None, note.into(), tried).await
 }
@@ -254,6 +261,7 @@ async fn page(
         },
         wishes: app.store.wishes().await?.len(),
         engine: super::websearch::engine(app, tried.search).await?,
+        office: super::errands::office(app, tried.errand).await?,
         similar: super::similar::comparing(app, tried.similar).await?,
     })
 }

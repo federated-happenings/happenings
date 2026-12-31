@@ -9,6 +9,7 @@ mod backup;
 mod circles;
 mod doubles;
 mod entry;
+mod errands;
 mod events;
 pub mod feeds;
 mod friends;
@@ -178,6 +179,7 @@ pub fn router(app: App) -> Router {
         )
         .route("/ort/{id}/zeichen.png", get(venues::mark))
         .route("/ort/{id}/lesen", post(venues::read_now))
+        .route("/ort/{id}/auftrag", post(errands::commission))
         .route("/ort/{id}/quelle/{channel}", post(venues::rules))
         .route("/ort/{id}/quelle/{channel}/antwort", post(venues::answer))
         .route("/ort/{id}/angaben", post(venues::save))
@@ -197,6 +199,9 @@ pub fn router(app: App) -> Router {
         .route("/jobs/nochmal", post(jobs::again))
         .route("/jobs/ki/{id}/zurueck", post(jobs::undo))
         .route("/jobs/{id}/nochmal", post(jobs::once_more))
+        .route("/jobs/auftrag/{id}/antwort", post(errands::answer))
+        .route("/jobs/auftrag/{id}/zurueck", post(errands::undo))
+        .route("/jobs/quelle/{id}/auftrag", post(errands::once_more))
         .route("/doppelt", post(doubles::decide))
         .route("/event/{id}/trennen", post(doubles::separate))
         .route("/betreiben", get(operate::show))
@@ -234,6 +239,8 @@ pub fn router(app: App) -> Router {
         .route("/agenten/modell/testen", post(agents::test_model))
         .route("/agenten/suche", post(websearch::set))
         .route("/agenten/aehnlich", post(similar::set))
+        .route("/agenten/auftrag", post(errands::set))
+        .route("/agenten/auftrag/testen", post(errands::test))
         .route("/agenten/schluessel", post(agents::set_key))
         .route("/agenten/verleihen", post(agents::lend))
         .route("/agenten/helfer", post(agents::helper))

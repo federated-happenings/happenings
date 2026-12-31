@@ -13,7 +13,7 @@ One Rust service in Docker: source plugins deliver event candidates, a matching 
 ## Components
 
 1. **Source plugins** (trait `Source`): ics, jsonld, recipe, llm, instagram. Each returns an `EventCandidate` with source, timestamp and raw-data hash.
-2. **External agents:** HTTP/MCP interface `submit_candidates`. Agents (Hermes, opencode …) handle browsers and logins; Happenings validates and stores. This is the project's most important contract.
+2. **External agents:** HTTP/MCP interface `submit_candidates`. Agents (Hermes, opencode …) handle browsers and logins; Happenings validates and stores. This is the project's most important contract. The other way round, Happenings gives jobs that need a browser to an agent that runs already ([ADR 0071](adr/0071-hard-jobs-go-to-an-agent.md)).
 3. **LLM interface** (trait `ExtractionModel`): text and image extraction against a JSON schema derived from Rust types (`schemars`). Providers via configuration: OpenAI, Anthropic, Ollama or any OpenAI-compatible endpoint (vLLM, Melli). Roles map to models: `extraction`, `vision`, `matching`; `auto` lets a router like Melli decide.
 4. **Matching:** stage 1 in code merges while reading what is clear (same venue, day and similar title). Stage 2 looks for pairs among the stored events that may be one and lets an LLM or a person decide ([ADR 0032](adr/0032-pairs-are-compared.md)). Every decision is logged and can be undone.
 5. **Entities:** artists get MusicBrainz IDs, venues OSM or Wikidata IDs.
