@@ -268,7 +268,11 @@ impl Person {
                 e.artists.iter().any(|a| artists.contains(&a.id))
                     || self.series(e).is_some()
                     || e.kind() == SchemaType::Festival
-                        && (follows(&e.venue_id) || e.organisers.iter().any(|(id, _)| follows(id)))
+                        && (follows(&e.venue_id)
+                            || e.organisers
+                                .iter()
+                                .chain(&e.floors)
+                                .any(|(id, _)| follows(id)))
             }
         };
         if !wants || e.cancelled() || self.tickets.contains(&e.id) {
@@ -394,6 +398,7 @@ impl Person {
                     !(whole && self.follows.venues.contains(&e.venue_id))
                 })
                 .cloned()
+                .chain(self.floors(e))
                 .collect(),
             friends: self.company.get(&e.id).cloned().unwrap_or_default(),
             answers: self.taste.learned.about(e.id, &traits),
@@ -406,6 +411,16 @@ impl Person {
             radius_km: self.profile.settings.radius_km,
         };
         scoring::reasons(&signals, &self.weights)
+    }
+
+    /// The floors of this event they follow. Following the venue says it already.
+    fn floors(&self, e: &EventRow) -> Vec<(String, String)> {
+        if self.follows.venues.contains(&e.venue_id) {
+            return Vec::new();
+        }
+        let ours = e.floors.iter();
+        let ours = ours.filter(|(id, _)| self.follows.venues.contains(id));
+        ours.cloned().collect()
     }
 
     pub fn score(&self, e: &EventRow, venue: Option<&Venue>) -> f64 {
@@ -434,6 +449,7 @@ impl Person {
     /// entered and what they have answered.
     pub fn chose(&self, e: &EventRow) -> bool {
         self.follows.venues.contains(&e.venue_id)
+            || !self.floors(e).is_empty()
             // Also the museum a house belongs to.
             || e.organisers.iter().any(|(id, _)| self.follows.venues.contains(id))
             || e.artists.iter().any(|a| self.follows.artists.contains(&a.id))

@@ -33,6 +33,8 @@ pub struct Venue {
     pub profile_id: Option<i64>,
     /// The venue whose website speaks for this house, too (ADR 0038).
     pub part_of: Option<String>,
+    /// Not a house but a floor of it: same address, and one event may be on several (ADR 0072).
+    pub floor: bool,
     /// At OpenStreetMap, as `way/123` (ADR 0043).
     pub osm_id: Option<String>,
     /// At Wikidata, as `Q42`.
@@ -185,7 +187,7 @@ pub enum RunResult {
 }
 
 const VENUE: &str = "SELECT id, name, address, city, lat, lon, url, paper, ink, face,
-    region, state, country, address_source, profile_id, part_of, osm_id, wikidata_id,
+    region, state, country, address_source, profile_id, part_of, floor, osm_id, wikidata_id,
     opening_hours, m.hash AS mark, m.ratio AS mark_ratio FROM venue LEFT JOIN mark m ON m.venue_id = venue.id";
 
 /// Where an event for one of the circles of profile `?1` takes place.
@@ -240,10 +242,10 @@ impl Store {
     /// houses. Pages ask this in passing, so it must not load them all.
     pub async fn how_many(&self) -> Result<(i64, i64, i64)> {
         let sql = format!(
-            "SELECT count(*) FILTER (WHERE NOT roams AND NOT whole), count(*) FILTER (WHERE roams),
+            "SELECT count(*) FILTER (WHERE NOT roams AND NOT whole AND NOT floor), count(*) FILTER (WHERE roams),
                 (SELECT count(*) FROM channel WHERE kind NOT IN ('{PEER}', '{TOUR}', '{HAND}'))
              FROM (SELECT id IN (SELECT venue_id FROM channel WHERE roams) AS roams,
-                id IN (SELECT part_of FROM venue WHERE part_of IS NOT NULL) AS whole
+                id IN (SELECT part_of FROM venue WHERE part_of IS NOT NULL AND NOT floor) AS whole, floor
                 FROM venue WHERE profile_id IS NULL)"
         );
         Ok(sqlx::query_as(&sql).fetch_one(&self.db).await?)
@@ -314,7 +316,7 @@ impl Store {
     /// added have their turn after their first reading.
     pub async fn placeless(&self, now: DateTime<Utc>) -> Result<Option<Venue>> {
         let sql = format!(
-            "{VENUE} WHERE profile_id IS NULL
+            "{VENUE} WHERE profile_id IS NULL AND NOT floor
                 AND (EXISTS (SELECT 1 FROM event e WHERE e.venue_id = venue.id AND e.visibility = 'public')
                     OR NOT EXISTS (SELECT 1 FROM channel c WHERE c.venue_id = venue.id AND c.kind = 'hand'))
                 AND (located_at IS NULL OR located_at < ?)

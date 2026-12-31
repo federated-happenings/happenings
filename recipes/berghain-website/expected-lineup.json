@@ -1,0 +1,45 @@
+[
+  {
+    "end": "2027-01-01T04:30:00Z",
+    "name": "Ogazón",
+    "stage": "Berghain",
+    "start": "2027-01-01T00:00:00Z"
+  },
+  {
+    "end": "2027-01-01T07:30:00Z",
+    "label": "WSNWG",
+    "name": "Rødhåd",
+    "stage": "Berghain",
+    "start": "2027-01-01T04:30:00Z"
+  },
+  {
+    "end": "2027-01-01T04:00:00Z",
+    "name": "Pancratio",
+    "stage": "Panorama Bar",
+    "start": "2027-01-01T00:00:00Z"
+  },
+  {
+    "end": "2027-01-01T07:00:00Z",
+    "label": "seven",
+    "name": "CRYME",
+    "stage": "Panorama Bar",
+    "start": "2027-01-01T04:00:00Z"
+  },
+  {
+    "end": "2027-01-01T15:30:00Z",
+    "label": "Live · Mute",
+    "name": "JakoJako",
+    "stage": "Elektroakustischer Salon",
+    "start": "2027-01-01T14:30:00Z"
+  },
+  {
+    "label": "Live",
+    "name": "Anna Z.",
+    "stage": "Säule"
+  },
+  {
+    "label": "Tresor Records",
+    "name": "Ireen Amnes",
+    "stage": "Säule"
+  }
+]

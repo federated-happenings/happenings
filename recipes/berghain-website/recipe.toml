@@ -1,0 +1,37 @@
+# Berghain, Berlin. One entry is one night, often on several floors.
+
+[recipe]
+id = "berghain-website"
+version = "1.0.0"
+source_url = "https://www.berghain.berlin/de/program/"
+strategy = "css"
+saved = "2026-12-31"
+instead_of = [
+    "https://www.berghain.berlin",
+    "https://www.berghain.berlin/de/",
+    "https://www.berghain.berlin/en/",
+    "https://www.berghain.berlin/en/program/",
+]
+
+[css]
+item = "a.upcoming-event"
+title = "h2"
+start = "p"
+doors = "p"
+url = "a.upcoming-event@href"
+artists = "h4 > span > span:first-child"
+
+[defaults]
+venue = "Berghain"
+schema_type = "MusicEvent"
+
+# Hours are there only shortly before a night.
+[lineup]
+pages = "/de/event/"
+group = "[data-set-floor]"
+stage = "h2"
+item = "[data-set-item]"
+name = ".running-order-set__info > span"
+label = ".running-order-set__info > span > span"
+start = "[data-set-item]@data-set-item-start"
+end = "[data-set-item]@data-set-item-end"

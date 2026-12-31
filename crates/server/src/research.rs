@@ -9,7 +9,7 @@ use crate::progress::{Claim, Kind, Step};
 use crate::reader::{Period, ReadError, PAUSE};
 use crate::{agent, network, picture, publish, tour, App};
 use chrono::{DateTime, Duration, Utc};
-use happenings_core::{web_url, Details, SchemaType};
+use happenings_core::{web_url, Details, SchemaType, Slot, Stock};
 use happenings_extract_llm::{details, Page};
 use happenings_network::{self as net, Body, Passed};
 use happenings_store::{EventRow, Research, PEER};
@@ -26,6 +26,8 @@ const OUTAGE: Wait = Wait::from_secs(300);
 const BACK_HOURS: i64 = 1;
 /// Tries before a job counts as failed.
 const TRIES: i64 = 3;
+/// So many names are a line-up with hours.
+const LONG: usize = 3;
 
 /// How a job ended this time.
 enum End {
@@ -56,7 +58,11 @@ pub async fn next(app: &App) -> anyhow::Result<Wait> {
         };
         let url = event.url.clone().unwrap_or_default();
         let before = app.store.research(id).await?.filter(|r| r.url == url);
-        let end = look_into(app, &event, &url, before.as_ref(), &claim).await?;
+        let mut slots = Vec::new();
+        let mut end = look_into(app, &event, &url, before.as_ref(), &claim, &mut slots).await?;
+        if let End::Done(d, ..) = &mut end {
+            bill(d, slots, &event);
+        }
         let rest = match end {
             End::Outage(_) => OUTAGE,
             End::Later(..) => PAUSE,
@@ -69,6 +75,31 @@ pub async fn next(app: &App) -> anyhow::Result<Wait> {
         return Ok(rest);
     }
     Ok(IDLE)
+}
+
+/// What a recipe read counts more than what a model did. Another date on the same page has the
+/// names, but not the hours.
+fn bill(d: &mut Details, slots: Vec<Slot>, event: &EventRow) {
+    if !slots.is_empty() {
+        d.lineup.clear();
+        for s in &slots {
+            let known = |n: &String| n.to_lowercase() == s.name.to_lowercase();
+            if !d.lineup.iter().any(known) {
+                d.lineup.push(s.name.clone());
+            }
+        }
+        d.slots = slots;
+    }
+    Slot::fit(&mut d.slots, event.start_date, event.end_date);
+}
+
+/// Clubs tell the hours of a long line-up only shortly before (ADR 0072): the next look at one, if
+/// there is any left.
+fn late(event: &EventRow, names: usize, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
+    let loud = event.kind().stock() == Some(Stock::Loud) && !event.is_run();
+    let looks = [72, 36, 6].map(|h| event.start_date - Duration::hours(h));
+    let next = looks.into_iter().find(|t| *t > now);
+    next.filter(|_| loud && names >= LONG)
 }
 
 /// Festivals say who plays and when tickets are sold bit by bit, the line-up sometimes two
@@ -134,12 +165,30 @@ async fn keep(
         lineup: String::new(),
         poster: String::new(),
         again: false,
+        slots: String::new(),
+        late: false,
     };
     match end {
         End::Done(d, via, raw_hash, links, looked) => {
             let d = *d;
             app.store.learn_lineup(event.id, &d.lineup).await?;
+            if let Some(start) = d.start {
+                app.store.learn_start(event.id, start).await?;
+            }
             r.next_at = again(event, now);
+            if raw_hash.is_empty() && app.model().is_some() {
+                // The model has not seen it yet.
+                r.next_at = now + Duration::days(1);
+            }
+            if let Some(next) = late(event, d.lineup.len(), now) {
+                r.late = true;
+                // The other reasons for another look are in `again`.
+                let other = event.kind() == SchemaType::Festival || !looked && d.poster.is_none();
+                r.next_at = if other { next.min(r.next_at) } else { next };
+            }
+            if !d.slots.is_empty() {
+                r.slots = serde_json::to_string(&d.slots)?;
+            }
             r.lineup = d.lineup.join("\n");
             if !d.sales.is_empty() {
                 r.sales = serde_json::to_string(&d.sales)?;
@@ -153,6 +202,7 @@ async fn keep(
                 && d.genres.is_empty()
                 && d.sales.is_empty()
                 && d.lineup.is_empty()
+                && d.start.is_none()
             {
                 r.note = "Auf der Seite steht nicht mehr".into();
             }
@@ -188,6 +238,7 @@ async fn look_into(
     url: &str,
     before: Option<&Research>,
     claim: &Claim,
+    slots: &mut Vec<Slot>,
 ) -> anyhow::Result<End> {
     let Some(address) = web_url(url).and_then(|u| Url::parse(&u).ok()) else {
         return Ok(End::Failed("Der Link zur Eventseite ist keiner".into()));
@@ -197,9 +248,9 @@ async fn look_into(
     let asked = known.is_some_and(|r| r.again);
     let twin = app.store.twin(event.id, url, &event.title).await?;
     let twin = twin.filter(|_| !asked);
-    // Another date of a festival may have been read long ago.
-    let festival = event.kind() == SchemaType::Festival;
-    let twin = twin.filter(|t| !festival || Utc::now() - t.changed_at < Duration::hours(5));
+    // Another date may have been read long ago, and this one has its turn for a reason.
+    let anew = event.kind() == SchemaType::Festival || known.is_some();
+    let twin = twin.filter(|t| !anew || Utc::now() - t.changed_at < Duration::hours(5));
     if let Some(twin) = twin {
         return Ok(End::Done(
             Box::new(twin.details()),
@@ -221,7 +272,8 @@ async fn look_into(
         spent = agent::used_up(app, model, Share::Details).await?;
     }
     let room = model.is_some() && spent.is_none();
-    if offers.is_empty() {
+    // A recipe needs neither a model nor others.
+    if offers.is_empty() && !app.reader.knows_lineup(&address) {
         let readers = app.store.readers(event.id).await?;
         if before.is_none() && readers.iter().all(|(kind, ..)| kind == PEER) {
             // Whoever told us is probably reading the page right now.
@@ -243,6 +295,7 @@ async fn look_into(
             if event.spot().is_some() {
                 tour::move_in(app, event, app.reader.declared(&url, &html)).await?;
             }
+            *slots = app.reader.lineup(&url, &html);
             Page::of(url, &html)
         }
         Err(e @ ReadError::Unreachable(_)) => return Ok(End::Again(e.to_string())),
@@ -271,6 +324,15 @@ async fn look_into(
             looked,
         ));
     }
+    // Hours that came late are no reason to ask a model again.
+    if let Some(r) = known.filter(|r| !r.raw_hash.is_empty() && !slots.is_empty() && !asked) {
+        let (d, looked) = match r.poster.is_empty() {
+            true => with_poster(app, event, &page, r.details(), room, claim).await,
+            false => (r.details(), true),
+        };
+        let (via, links) = (r.via.clone(), r.links.clone());
+        return Ok(End::Done(Box::new(d), via, raw_hash, links, looked));
+    }
     let elsewhere = page.links.iter().filter(|l| l.host() != page.url.host());
     let links: Vec<&str> = elsewhere.map(Url::as_str).take(60).collect();
     let links = links.join("\n");
@@ -281,6 +343,12 @@ async fn look_into(
             let (d, looked) = with_poster(app, event, &page, known, room, claim).await;
             return Ok(End::Done(Box::new(d), Some(who), raw_hash, links, looked));
         }
+    }
+    if !slots.is_empty() && !room {
+        // Who plays is worth more than waiting. An empty hash has the model asked later.
+        let d = known.map(Research::details).unwrap_or_default();
+        let looked = d.poster.is_some();
+        return Ok(End::Done(Box::new(d), None, String::new(), links, looked));
     }
     let Some(model) = &model else {
         let why = "Was andere Instanzen wissen, steht nicht auf der Seite";
@@ -296,6 +364,7 @@ async fn look_into(
         event.start_date.with_timezone(&app.config.tz).date_naive(),
         &venue.name,
         page.url.as_str(),
+        !slots.is_empty(),
         &text.unwrap_or_default(),
     );
     let reply = match agent::ask_details(app, model, &question, &event.venue_id, claim).await {

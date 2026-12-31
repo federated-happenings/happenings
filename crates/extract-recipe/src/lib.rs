@@ -7,7 +7,8 @@ pub mod draft;
 mod when;
 
 use chrono::{NaiveDate, Utc};
-use happenings_core::{classify, web_url, EventCandidate, EventStatus, SchemaType};
+use chrono_tz::Tz;
+use happenings_core::{classify, web_url, EventCandidate, EventStatus, SchemaType, Slot};
 use happenings_extract_ical::Ical;
 use happenings_extract_jsonld::JsonLd;
 use happenings_plugin_api::{Context, Extractor, PluginError};
@@ -39,6 +40,7 @@ pub fn built_in() -> Vec<Recipe> {
 struct File {
     recipe: Head,
     css: Option<Css>,
+    lineup: Option<Lineup>,
     #[serde(default)]
     kinds: HashMap<String, String>,
     #[serde(default)]
@@ -87,6 +89,31 @@ struct Css {
     city: Option<Places>,
     kind: Option<Places>,
     cancelled: Option<Places>,
+}
+
+/// The table `[lineup]`: who plays when, on the pages of single events (ADR 0072).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Lineup {
+    /// How the paths of these pages begin.
+    pages: String,
+    /// One floor or stage with its sets. Without it, the whole page is one.
+    group: Option<String>,
+    stage: Option<Places>,
+    item: String,
+    /// Only its own words, not those of the elements inside.
+    name: Places,
+    label: Option<Places>,
+    start: Option<Places>,
+    end: Option<Places>,
+}
+
+/// The same, with its selectors understood.
+#[derive(Debug, Clone)]
+struct Sets {
+    group: Selector,
+    item: Selector,
+    of: Lineup,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -152,6 +179,10 @@ impl TryFrom<OneOrMore> for Places {
 impl Places {
     /// Everything the first place with something to say holds. The entry itself counts, too.
     fn all(&self, item: ElementRef) -> Vec<String> {
+        self.words(item, text)
+    }
+
+    fn words(&self, item: ElementRef, text: fn(ElementRef) -> String) -> Vec<String> {
         let read = |p: &Place| -> Vec<String> {
             let own = p.selector.matches(&item).then_some(item);
             own.into_iter()
@@ -187,6 +218,7 @@ impl Places {
 pub struct Recipe {
     head: Head,
     css: Option<(Selector, Css)>,
+    lineup: Option<Sets>,
     /// In lower case.
     kinds: HashMap<String, SchemaType>,
     venue: Option<String>,
@@ -230,8 +262,24 @@ impl Recipe {
             .css
             .map(|c| Ok((select(&c.item).map_err(refuse)?, c)))
             .transpose()?;
+        let lineup = file
+            .lineup
+            .map(|l| {
+                if !l.pages.starts_with('/') || l.pages.len() < 2 {
+                    return Err(refuse(
+                        "pages needs the start of a path, like /event/".into(),
+                    ));
+                }
+                Ok(Sets {
+                    group: select(l.group.as_deref().unwrap_or(":root")).map_err(refuse)?,
+                    item: select(&l.item).map_err(refuse)?,
+                    of: l,
+                })
+            })
+            .transpose()?;
         Ok(Recipe {
             css,
+            lineup,
             kinds: file
                 .kinds
                 .iter()
@@ -272,6 +320,53 @@ impl Recipe {
             return Some(self.source.clone());
         }
         self.also_for.contains(&asked).then(|| address.clone())
+    }
+
+    /// Where the pages of single events begin, if the recipe reads their line-up.
+    pub fn event_pages(&self) -> Option<Url> {
+        self.source.join(&self.lineup.as_ref()?.of.pages).ok()
+    }
+
+    /// Is this the page of an event whose line-up it reads?
+    pub fn has_lineup(&self, page: &Url) -> bool {
+        let host = |u: &Url| {
+            u.host_str()
+                .map(|h| h.trim_start_matches("www.").to_owned())
+        };
+        let sets = self.lineup.as_ref();
+        host(page) == host(&self.source)
+            && sets.is_some_and(|s| page.path().starts_with(&s.of.pages))
+    }
+
+    /// Who plays when, and where, on the page of one event. Empty: not a page of this recipe, or
+    /// nothing is there.
+    pub fn lineup(&self, page: &Url, raw: &str, tz: Tz) -> Vec<Slot> {
+        let Some(sets) = self.lineup.as_ref().filter(|_| self.has_lineup(page)) else {
+            return Vec::new();
+        };
+        let doc = Html::parse_document(raw);
+        let of = &sets.of;
+        let mut slots = Vec::new();
+        for group in doc.select(&sets.group) {
+            let stage = of.stage.as_ref().and_then(|p| p.first(group));
+            for item in group.select(&sets.item) {
+                let Some(name) = of.name.words(item, own_text).into_iter().next() else {
+                    continue;
+                };
+                let when = |p: &Option<Places>| when::exact(&p.as_ref()?.first(item)?, tz);
+                let label = of.label.as_ref().map(|p| p.all(item).join(" · "));
+                let start = when(&of.start);
+                slots.push(Slot {
+                    name,
+                    stage: stage.clone().unwrap_or_default(),
+                    label: label.unwrap_or_default(),
+                    end: when(&of.end).filter(|e| start.is_some_and(|t| *e > t)),
+                    start,
+                });
+            }
+        }
+        slots.truncate(Slot::MOST);
+        slots
     }
 
     /// The same as [`Extractor::extract`] on another day: it tells the year where none is printed.
@@ -435,6 +530,15 @@ fn tidy(s: &str) -> String {
     // Invisible characters come from copying names; they would make another artist of them.
     let visible = s.replace(['\u{200b}', '\u{feff}', '\u{ad}'], "");
     visible.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// The words of an element without those of the elements inside.
+fn own_text(element: ElementRef) -> String {
+    let words = element.children().filter_map(|c| match c.value() {
+        Node::Text(t) => Some(&**t),
+        _ => None,
+    });
+    tidy(&words.collect::<Vec<_>>().join(" "))
 }
 
 const SKIP: [&str; 5] = ["script", "style", "svg", "template", "noscript"];

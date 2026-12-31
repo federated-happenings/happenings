@@ -11,7 +11,9 @@ recipes/
 └── open-ground-website/
     ├── recipe.toml        the recipe
     ├── test-page.html     a saved copy of the list of events (test-page.ics for a feed)
-    └── expected.json      the events the recipe must extract from it
+    ├── expected.json      the events the recipe must extract from it
+    ├── test-event.html    with [lineup]: a saved copy of the page of one event
+    └── expected-lineup.json
 ```
 
 ## recipe.toml
@@ -41,6 +43,15 @@ Klubnacht = "DanceEvent"
 [defaults]
 venue = "Hall"
 schema_type = "MusicEvent"
+
+# Who plays when, on the pages of single events
+[lineup]
+pages = "/event/"
+group = ".floor"
+stage = "h2"
+item = "li"
+name = "b"
+start = "time@datetime"
 ```
 
 `selector@attribute` reads an attribute instead of the text. Selectors look inside of the `item` and at the item itself. A list like `title = ["h2", ".category"]` takes the first one that says something.
@@ -57,6 +68,15 @@ schema_type = "MusicEvent"
 | `venue`, `city` | If they change from event to event |
 | `kind` | The category, for `[kinds]`. What is not listed there is guessed from title and category |
 | `cancelled` | If this is there, the event is cancelled |
+
+| Field in `[lineup]` | |
+| --- | --- |
+| `pages`, `item`, `name` | Needed. `pages` is how the path of these pages begins. Of `name` only its own words count, not those of elements inside |
+| `group`, `stage` | One floor or stage, and where its name is |
+| `label` | What stands behind the name: a label, "live". Several are joined with " · " |
+| `start`, `end` | Day and hour together, best an ISO date in an attribute |
+
+With `[lineup]`, the hours and floors of an event need no language model ([ADR 0072](../docs/adr/0072-who-plays-when-and-on-which-floor.md)).
 
 Days and hours are read the way people print them: `Fr 08.01.27 20:00`, `8. Januar, 20 Uhr`, `5.–7.2.2027`, `22:00–06:00`, `Einlass 19:00, Beginn 20:00`, or ISO dates. Without a year, the day is up to three months ago or still to come. Dates with slashes and "January 8" are not understood.
 
