@@ -12,13 +12,12 @@
 <details class="under" style="padding-inline:0"><summary>Trotzdem hinzufügen</summary>{% else if f.dateless %}<p class="hint" style="margin-bottom:12px">Wir sehen hier keine Termine und keinen Link dorthin. Hat die Website eine Seite mit dem Programm, nimm lieber die.</p>{% endif %}
 <form class="stack-form" method="post" action="/orte/neu">{% if f.doubt %}<input type="hidden" name="trotzdem" value="1">{% endif %}<input type="hidden" name="url" value="{{ url }}">{% if let Some(w) = wish %}<input type="hidden" name="vorschlag" value="{{ w }}">{% endif %}
 {% if f.kind.is_empty() %}{% call kinds(f) %}{% endif %}
-{% if f.name.is_empty() %}<label class="hp-field">Name<input name="name" maxlength="120" required></label>{% endif %}
+{% if f.name.is_empty() %}<label class="hp-field">Name<input name="name" maxlength="120" required></label>{% else %}<label class="hp-field">Name<input name="name" value="{{ f.name }}" maxlength="120" autocomplete="off"></label>{% if let Some((page, rest)) = f.left_out %}<p class="hint">Die Seite nennt sich „{{ page }}“. „{{ rest }}“ haben wir weggelassen.</p>{% endif %}{% endif %}
 {% if f.kind == "haeuser" %}<label class="hp-field">Haus, Straße, Stadt, eins pro Zeile<textarea name="haeuser" rows="4">{{ f.houses }}</textarea></label><p class="hint">Adressen von der Website. Steht bei einem Event kein Haus, fragen wir nach, statt zu raten.</p>{% endif %}
 {% if f.profile %}<input type="hidden" name="art" value="person"><p class="hint">Profile verlinken wir, lesen sie aber nicht. Termine kommen von den Orten, die wir kennen. Gehört es einem Ort oder einer Reihe, nimm oben deren eigene Website.</p>{% endif %}
 {% if !f.profile %}<input type="hidden" name="gewaehlt" value="1">{% if f.museum %}{% call ui::exhibitions(f.rules) %}{% endif %}{% endif %}
 <details class="under" style="padding-inline:0"{% if f.unfolded() %} open{% endif %}><summary>Ändern</summary><div class="gap">
 {% if !f.kind.is_empty() && !f.profile %}{% call kinds(f) %}{% endif %}
-{% if !f.name.is_empty() %}<label class="hp-field">Name<input name="name" value="{{ f.name }}" maxlength="120"></label>{% endif %}
 <label class="hp-field">Stadt<input name="city" value="{{ f.city }}" placeholder="Leer lassen, dann suchen wir im Impressum"></label>
 <label class="check"><input type="checkbox" name="mark" value="1"{% if f.mark %} checked{% endif %}><span>Logo auf die Plakate drucken<small>Von der Website, einfarbig in der Schriftfarbe. Es bleibt auf dieser Instanz.</small></span></label>
 {% if !f.museum && !f.profile %}{% call ui::exhibitions(f.rules) %}{% endif %}{% call ui::rules(f.rules) %}</div></details>

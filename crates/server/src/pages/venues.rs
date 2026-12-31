@@ -4,7 +4,7 @@ use super::events::FollowForm;
 use super::mutes::{self, Hidden};
 use super::series;
 use super::tips::{self, Tip, Tips};
-use super::{artists, feeds, html, return_path, slug, Page};
+use super::{artists, feeds, html, links, return_path, slug, Page};
 use crate::auth::{Curator, Me};
 use crate::error::{AppError, Result};
 use crate::opening::Opening;
@@ -27,7 +27,9 @@ use happenings_core::geo::{distance_km, Point};
 use happenings_core::look::{self, Face};
 use happenings_core::repeats::{self, key};
 use happenings_core::{classify, genre};
-use happenings_store::{Channel, City, EventRow, Origin, Role, Rules, Venue, HAND, PEER, TOUR};
+use happenings_store::{
+    Channel, City, EventRow, Origin, Role, Rules, Venue, GONE, HAND, PEER, TOUR,
+};
 use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
@@ -381,6 +383,10 @@ struct ChannelView {
     asks: bool,
     /// Somebody took a recipe over for it.
     own_recipe: bool,
+    /// "14 Events"
+    ahead: String,
+    /// Where to take it away.
+    leave: String,
 }
 
 /// The colour form of a venue or an artist.
@@ -452,6 +458,9 @@ struct VenuePage {
     summaries: Vec<Summary>,
     curator: bool,
     channels: Vec<ChannelView>,
+    /// Its profiles elsewhere, which we only show.
+    shown: Vec<links::Link>,
+    leaving: Option<links::Leaving>,
     /// Peers that tell us about this venue.
     told_by: String,
     /// Artists whose websites name this venue.
@@ -508,6 +517,10 @@ struct Again {
 }
 
 impl VenuePage {
+    fn path(&self) -> String {
+        format!("/ort/{}", self.venue.id)
+    }
+
     /// Something is wrong with reading it, or was chosen by hand: worth seeing at once.
     fn source_matters(&self) -> bool {
         self.fruitless || self.filtered || self.channels.iter().any(|v| v.c.last_error.is_some())
@@ -518,6 +531,7 @@ pub async fn show(
     State(app): State<App>,
     Me(me): Me,
     Path(id): Path<String>,
+    Query(away): Query<links::Away>,
 ) -> Result<Html<String>> {
     let world = World::load(&app, Some(me.id)).await?;
     let venue = world.venue(&id).cloned().ok_or(AppError::NotFound)?;
@@ -567,7 +581,7 @@ pub async fn show(
             );
             continue;
         }
-        if c.kind == HAND {
+        if c.kind == HAND || c.kind == GONE {
             continue;
         }
         if c.kind == TOUR {
@@ -593,10 +607,13 @@ pub async fn show(
                 .as_deref()
                 .map_or("noch nicht gelesen", labels::extractor),
             read: c.last_success.map(labels::ago).unwrap_or_default(),
-            host: url::Url::parse(&c.url)
-                .ok()
-                .and_then(|u| u.host_str().map(str::to_owned))
-                .unwrap_or_else(|| c.url.clone()),
+            host: links::site(&c.url),
+            ahead: labels::count(
+                app.store.ahead(c.id, Utc::now()).await? as usize,
+                "Event",
+                "Events",
+            ),
+            leave: links::leave(&format!("/ort/{id}"), &c.url),
             c,
         });
     }
@@ -669,6 +686,10 @@ pub async fn show(
             }
         })
         .collect();
+    let page = format!("/ort/{id}");
+    let shown = app.store.venue_links(&id).await?;
+    let shown = shown.iter().map(|l| links::Link::shown(l, &page)).collect();
+    let leaving = links::leaving_venue(&app, &id, &away.weg).await?;
     let agent = match channels.iter().any(|v| crate::errands::can_go(&v.c)) {
         true => crate::errands::setup(&app).await?.map(|s| s.system.name()),
         false => None,
@@ -798,6 +819,8 @@ pub async fn show(
         shares: channels.iter().any(|c| c.c.share),
         sharing: network::sharing(&app).await?,
         channels,
+        shown,
+        leaving,
         feed,
         venue,
     })
@@ -958,28 +981,32 @@ pub async fn read_now(
 ) -> Result<Redirect> {
     app.store.venue(&id).await?.ok_or(AppError::NotFound)?;
     for c in app.store.channels().await? {
-        if c.venue_id != id || !c.is_own() {
-            continue;
+        if c.venue_id == id && c.is_own() {
+            read_one(&app, c);
         }
-        let Some(claim) = app.progress.claim(c.id) else {
-            continue;
-        };
-        // Pressing the button means: look again, even if nothing seems to have changed.
-        let fresh = Channel {
-            raw_hash: None,
-            ..c
-        };
-        let app = app.clone();
-        tokio::spawn(async move {
-            match schedule::read(&app, &fresh, &claim).await {
-                Ok(Ok(t)) if t.held => {}
-                Ok(Ok(t)) => claim.done(t.found, t.new),
-                Ok(Err(e)) => tracing::info!("{}: {e}", fresh.venue_id),
-                Err(e) => tracing::error!("{}: {e:#}", fresh.venue_id),
-            }
-        });
     }
     Ok(Redirect::to(&format!("/ort/{id}")))
+}
+
+/// Reads a source behind the scenes, unless somebody is at it.
+pub fn read_one(app: &App, c: Channel) {
+    let Some(claim) = app.progress.claim(c.id) else {
+        return;
+    };
+    // Pressing the button means: look again, even if nothing seems to have changed.
+    let fresh = Channel {
+        raw_hash: None,
+        ..c
+    };
+    let app = app.clone();
+    tokio::spawn(async move {
+        match schedule::read(&app, &fresh, &claim).await {
+            Ok(Ok(t)) if t.held => {}
+            Ok(Ok(t)) => claim.done(t.found, t.new),
+            Ok(Err(e)) => tracing::info!("{}: {e}", fresh.venue_id),
+            Err(e) => tracing::error!("{}: {e:#}", fresh.venue_id),
+        }
+    });
 }
 
 #[derive(Deserialize)]
@@ -1191,6 +1218,8 @@ struct Found {
     /// One of `KINDS`, or empty: then the person has to choose.
     kind: &'static str,
     name: String,
+    /// What the page calls itself, and what we left out of it.
+    left_out: Option<(String, String)>,
     city: String,
     houses: String,
     mark: bool,
@@ -1258,9 +1287,18 @@ impl Found {
                 "Was ist das? Die Website sagt es nicht eindeutig.".into(),
             ),
         };
+        // Nobody is called "tickets", a place neither.
+        let bare = match kind {
+            "person" | "" => recognise::bare_name(&seen.name),
+            _ => None,
+        };
+        let (name, left_out) = match bare {
+            Some((name, rest)) => (name, Some((seen.name, rest))),
+            None => (seen.name, None),
+        };
         let host = parse_address(address).map(|u| (site_name(&u), recognise::is_profile(&u)));
         let (host, profile) = host.unwrap_or_default();
-        let museum = seen.museum || classify::is_museum(&seen.name);
+        let museum = seen.museum || classify::is_museum(&name);
         Found {
             museum,
             doubt: doubt.is_some(),
@@ -1270,10 +1308,11 @@ impl Found {
             dateless: seen.dateless && kind != "person",
             kind,
             // Somebody's profile is not called like the platform.
-            name: match seen.name.is_empty() && !profile && kind != "person" {
+            name: match name.is_empty() && !profile && kind != "person" {
                 true => host,
-                false => seen.name,
+                false => name,
             },
+            left_out,
             // Not where the person lives: a wrong city is worse than none, and we look it up.
             city: String::new(),
             houses: houses::lines(&seen.houses),
@@ -1449,8 +1488,7 @@ pub async fn create(
     };
     if f.art == "person" {
         let url = parse_address(&f.url)?;
-        let profile = recognise::is_profile(&url);
-        let id = artists::add(&app, &me, &f.name, url.as_str(), profile).await?;
+        let id = artists::add(&app, &me, &f.name, url.as_str()).await?;
         let to = done.unwrap_or(&format!("/kuenstler/{id}")).to_owned();
         return Ok(Redirect::to(&to).into_response());
     }
@@ -1503,6 +1541,7 @@ pub async fn create(
                     says: String::new(),
                     kind: known.map_or("ort", |k| k.0),
                     name: f.name,
+                    left_out: None,
                     city: f.city,
                     houses: f.haeuser,
                     mark: f.mark.is_some(),
@@ -1555,6 +1594,8 @@ pub async fn create(
         .store
         .add_channel(&id, address.as_str(), "web", 72)
         .await?;
+    // It may have been taken away before.
+    app.store.revive_channel(channel).await?;
     if f.gewaehlt.is_none() {
         let new = app.store.channel(channel).await?;
         rules.exhibitions |= new.is_some_and(|c| c.rules.exhibitions) && !rules.roams;

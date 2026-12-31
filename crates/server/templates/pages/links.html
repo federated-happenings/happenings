@@ -5,6 +5,6 @@
 <nav class="tools start" aria-label="Hinzufügen">{% call ui::tool("/orte/neu", "neu", "Link hinzufügen") %}</nav>
 {% if links.is_empty() %}<p class="lead" style="margin-top:16px">Noch keine.</p>{% else %}<p class="p" style="margin:12px 0 8px">Diese Seiten lesen wir. Die Schilder zeigen, wohin ihre Events gehen.</p>
 <div class="links">{% for l in links %}<div class="row">{% call ui::icon(crate::labels::sign(l.icon)) %}<div><b>{{ l.site }}</b><small>{{ l.state }}</small></div>
-<p>{% for (href, name, style) in l.signs %}<a href="{{ href }}" style="{{ style }}">{{ name }}</a>{% endfor %}{% if l.icon == "reihen" %}<small>an wechselnden Orten</small>{% endif %}</p>
+<p>{% for (href, name, style) in l.signs %}<a href="{{ href }}" style="{{ style }}">{{ name }}</a>{% endfor %}{% if l.icon == "reihen" %}<small>an wechselnden Orten</small>{% endif %}<a class="away" href="{{ l.leave }}" aria-label="{{ l.site }} entfernen">Entfernen</a></p>
 {% if let Some(href) = l.unhoused %}<a class="hp-btn" href="{{ href }}">Haus wählen</a>{% else if l.reading %}<span></span>{% else %}<form class="inline" method="post" action="{{ l.read }}"><button class="hp-btn">Jetzt lesen</button></form>{% endif %}</div>{% endfor %}</div>{% endif %}</div>
 {% endblock %}

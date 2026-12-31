@@ -634,6 +634,11 @@ pub async fn settle(
         });
     }
     let _one_at_a_time = app.reading.lock().await;
+    // Somebody took the link away while it was read.
+    let now = app.store.channel(channel.id).await?;
+    if now.is_none_or(|c| !c.is_own()) {
+        return Ok(tally);
+    }
     let since = Utc::now();
     for (id, venue, c) in placed.iter().flatten() {
         let outcome = match houses.is_empty() {
