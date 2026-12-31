@@ -56,6 +56,8 @@ const PER_DAY: usize = 4;
 const LATER: usize = 4;
 /// What is on for a while. The rest is folded.
 const BARS: usize = 6;
+/// Venues an empty wall suggests.
+const NEAR: usize = 6;
 
 impl Filter {
     fn has(&self, s: Stock) -> bool {
@@ -470,6 +472,10 @@ struct WallPage {
     /// Address and number of the rows not shown.
     more: Option<(String, usize)>,
     empty_house: bool,
+    /// They follow nothing yet.
+    alone: bool,
+    /// Venues to follow, if nothing hangs: with the city and how much is on.
+    near: Vec<(Venue, String)>,
 }
 
 pub async fn wall(
@@ -516,6 +522,8 @@ pub async fn wall(
         .events
         .iter()
         .filter(|e| person.in_reach(e, world.place(e)) && !person.hides(e) && while_there(e))
+        // Whoever looks at another city wants to know what is on there.
+        .filter(|e| city.is_some() || person.chose(e))
         .collect();
     let hints = Hints::load(&app).await?;
     let (mut runs, dated): (Vec<&EventRow>, Vec<&EventRow>) =
@@ -761,7 +769,10 @@ pub async fn wall(
         .filter_map(|a| Some((a, a.name(settings)?)))
         .filter_map(|(a, (name, about))| {
             let there = world.events.iter().filter(|e| {
-                person.at_home(a, e, world.place(e)) && !person.hides(e) && !e.cancelled()
+                person.at_home(a, e, world.place(e))
+                    && person.chose(e)
+                    && !person.hides(e)
+                    && !e.cancelled()
             });
             let (n, on) = (there.count(), a == area && city.is_none());
             // Some venues only say their district. An empty city helps nobody.
@@ -875,6 +886,11 @@ pub async fn wall(
     runs.sort_by_key(|e| e.ends());
     running.truncate(BARS);
     let still_running = show.lines(runs.into_iter().skip(BARS).take(ROWS));
+    let nothing = if filter.calendar() {
+        none_fits
+    } else {
+        board.is_empty() && lines.is_empty()
+    };
     let page = WallPage {
         summaries,
         page: Page::new("Aktuell", "aktuell", &person).lit(
@@ -939,11 +955,12 @@ pub async fn wall(
             None => filter.as_calendar(),
         },
         calendar,
-        nothing: if filter.calendar() {
-            none_fits
-        } else {
-            board.is_empty() && lines.is_empty()
+        near: match nothing && !filter.any() && city.is_none() {
+            true => near(&world, &person),
+            false => Vec::new(),
         },
+        alone: person.follows_nothing() && !filter.any(),
+        nothing,
         list_href: filter.with(|f| f.ansicht = "liste".into()),
         chosen,
         what,
@@ -969,6 +986,29 @@ pub async fn wall(
         empty_house: world.events.is_empty(),
     };
     Ok(html(&page)?.into_response())
+}
+
+/// Venues within reach they do not follow yet, the busiest first.
+fn near(world: &World, person: &Person) -> Vec<(Venue, String)> {
+    let mut there: HashMap<&str, usize> = HashMap::new();
+    for e in &world.events {
+        let open = !e.cancelled() && !person.hides(e) && !person.chose(e);
+        if open && person.in_reach(e, world.place(e)) {
+            *there.entry(&e.venue_id).or_default() += 1;
+        }
+    }
+    let mut busiest: Vec<_> = there
+        .into_iter()
+        .filter_map(|(id, n)| Some((world.venue(id)?, n)))
+        .filter(|(v, _)| v.profile_id.is_none())
+        .collect();
+    busiest.sort_by(|(a, n), (b, m)| m.cmp(n).then_with(|| a.name.cmp(&b.name)));
+    let line = |(v, n): (&Venue, usize)| {
+        let about = [v.city.clone(), count(n, "Event", "Events")];
+        let about: Vec<String> = about.into_iter().filter(|s| !s.is_empty()).collect();
+        (v.clone(), about.join(", "))
+    };
+    busiest.into_iter().take(NEAR).map(line).collect()
 }
 
 #[derive(Template)]
@@ -1035,7 +1075,7 @@ pub async fn discover(
     })
 }
 
-/// What hangs first on this person's wall, a few small sheets of it.
+/// A few small sheets of what is on near this person.
 pub async fn first(app: &App, person: &Person) -> Result<Vec<Ticket>> {
     let world = World::load(app, Some(person.profile.id)).await?;
     let mut person = Person::load(app, person.profile.clone()).await?;

@@ -34,7 +34,7 @@ You need Docker, nothing else.
 
 ```sh
 git clone https://github.com/federated-happenings/happenings.git && cd happenings
-cp .env.example .env      # set HAPPENINGS_ADMIN_TOKEN; HAPPENINGS_DEMO=true fills the wall with samples
+cp .env.example .env      # set HAPPENINGS_ADMIN_TOKEN; HAPPENINGS_DEMO=true brings sample venues to follow
 docker compose up -d --build
 ```
 

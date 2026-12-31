@@ -102,6 +102,7 @@ async fn friends_are_named_on_the_sheets_they_go_to() {
     let app = app(|c| c.admin_token = Some("geheim".into())).await;
     let (mut anna, mut ben, a, b) = two(&app).await;
     concert(&app).await;
+    follow_all(&app, b).await;
     let c = app.store.channels().await.unwrap()[0].id;
     let titles = ["Amsel", "Drossel", "Fink", "Star", "Meise", "Specht"];
     for title in titles {
@@ -182,6 +183,7 @@ async fn a_number_without_names() {
     let app = app(|c| c.admin_token = Some("geheim".into())).await;
     let (mut anna, mut ben, a, b) = two(&app).await;
     let id = concert(&app).await;
+    follow_all(&app, a).await;
     let event = format!("/event/{id}");
     let hint = "Dein Ja zählt ohne Namen mit";
     assert!(anna.open("/").await.body.contains(hint));

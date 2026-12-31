@@ -68,6 +68,7 @@ pub struct EventRow {
     city_lon: Option<f64>,
     city_state: Option<String>,
     city_country: Option<String>,
+    roams: bool,
 }
 
 /// Lets unknown types from a newer version fall back to a plain event instead of failing.
@@ -158,6 +159,11 @@ impl EventRow {
             country: or(&self.city_country),
             osm_id: None,
         })
+    }
+
+    /// Its organiser is on the road and does not even say in which city it is.
+    pub fn is_nowhere(&self) -> bool {
+        self.roams && self.city_lat.is_none()
     }
 
     pub fn kind(&self) -> SchemaType {
@@ -295,7 +301,8 @@ const EVENT: &str =
     venue_id, description, url, ticket_url, price, previous_start, sequence,
     visibility, profile_id, circle_id, (SELECT name FROM circle c WHERE c.id = circle_id) AS circle,
     created_at, houses, sales AS sales_json, paper, ink, face, motif,
-    l.city, l.lat AS city_lat, l.lon AS city_lon, l.state AS city_state, l.country AS city_country
+    l.city, l.lat AS city_lat, l.lon AS city_lon, l.state AS city_state, l.country AS city_country,
+    EXISTS (SELECT 1 FROM channel c WHERE c.venue_id = event.venue_id AND c.roams) AS roams
     FROM event LEFT JOIN event_look ON event_look.event_id = event.id
     LEFT JOIN locality l ON l.name = event.locality AND EXISTS
         (SELECT 1 FROM channel c WHERE c.venue_id = event.venue_id AND c.roams)";

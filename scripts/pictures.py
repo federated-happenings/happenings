@@ -44,7 +44,7 @@ with sync_playwright() as p:
     page.click("main button[data-main]")
     page.goto(BASE + "/start?schritt=3")
     page.click("main button[data-main]")
-    for venue in VENUES[:2]:
+    for venue in VENUES:
         page.goto(f"{BASE}/ort/{venue}")
         page.locator("button", has_text="Folgen").first.click()
         page.wait_for_timeout(200)

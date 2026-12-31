@@ -102,7 +102,7 @@ Between hand and screen: **glass, not rubber.** It does not bend. It holds, a cr
 - Give the reason, not a score: "Weil du Hof 12 folgst." Never "87 % Match".
 - Say where a fact comes from: "Quelle: hof12.example, gelesen vor 2 Stunden." If a model shortened the text, say so in words. No sparkle icon.
 - Prices are "frei", "Hut" or an amount.
-- An empty wall gives the next step: "Heute hängt hier nichts. Vergrößere den Umkreis oder füge einen Ort hinzu."
+- An empty wall gives the next step: "Hier hängt, was du folgst. Folge einem Ort, dann hängen hier seine Events."
 - An error names what broke and what to do: "Open Ground ließ sich nicht lesen. Wir versuchen es in 3 Tagen wieder. Jetzt neu versuchen."
 
 ## Guests
@@ -152,6 +152,7 @@ A plugin's **summary** is a sheet of `paper` with a title, up to five tags as li
 
 ## Finding your way
 
+- **The wall is what you follow.** Venues, artists and series, where friends go, and what circles or the person entered. Everything else nearby is under *Entdecken* (ADR 0068). Another city shows all that is on there. An empty wall suggests venues nearby, each with its heart.
 - **The wall is for what is still open.** Whatever got a yes or a maybe is under *Dabei* and leaves wall and list with the next visit. The calendar keeps it, because there the question is what lies around it.
 - **By day.** The wall goes from day to day, each with its heading. A day has up to four sheets: where friends go first, then the best match, a venue two at most while others have something. What else there is on that day is behind *noch 3* beside the heading. After sixteen sheets no further day is begun, and beyond two weeks only while fewer than four hang. On a phone each day is a row to swipe and its heading stays; on a desktop all days share one grid and the heading stands above the first sheet of its day.
 - **Then what is new.** What was found in the last three days is marked *Neu*. If it is on a day without a sheet for it, it hangs after the days under *Neu gefunden*. If more than half of all events are new, nothing is. Discover still deals the new ones first.

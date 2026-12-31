@@ -33,6 +33,7 @@ mod learning;
 mod links;
 mod listens;
 mod many;
+mod mine;
 mod misfits;
 mod museums;
 mod mutes;
@@ -183,6 +184,14 @@ async fn started(app: &App) -> i64 {
     post(app, "/start", "section=wand&place=Wuppertal&radius_km=10").await;
     assert_eq!(post(app, "/start", "section=kalender").await.location, "/");
     app.store.owner().await.unwrap().unwrap().id
+}
+
+/// The wall hangs what somebody follows.
+async fn follow_all(app: &App, who: i64) {
+    for v in app.store.venues().await.unwrap() {
+        let done = app.store.set_follow(who, "venue", &v.id, true).await;
+        done.unwrap();
+    }
 }
 
 #[tokio::test]

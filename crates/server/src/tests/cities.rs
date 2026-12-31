@@ -46,6 +46,8 @@ async fn another_city_has_its_own_wall() {
     play(&app, club, "club", "Dachlicht", 20, "Bo").await;
     play(&app, hof, "hof", "Hofkonzert", 2, "Cleo").await;
 
+    let follows = app.store.set_follow(me, "venue", "hof", true).await;
+    follows.unwrap();
     let home = open(&app, "/").await.body;
     assert!(home.contains("Hofkonzert") && !home.contains("Ada"));
     assert!(open(&app, "/ort/club")
@@ -117,7 +119,7 @@ async fn how_far_to_look_around() {
     let address = format!("http://{}/karte", listener.local_addr().unwrap());
     tokio::spawn(async move { axum::serve(listener, map).await.unwrap() });
     let app = app(|c| c.geocoder_url = address).await;
-    started(&app).await;
+    let me = started(&app).await;
     for (id, city, lat, state) in [
         ("hof", "Wuppertal", 51.25, "Nordrhein-Westfalen"),
         ("ort", "Remscheid", 51.18, "Nordrhein-Westfalen"),
@@ -136,6 +138,7 @@ async fn how_far_to_look_around() {
         app.store.set_whereabouts(id, &w).await.unwrap();
         play(&app, c, id, "Abend", 3, &format!("Wer-{id}")).await;
     }
+    follow_all(&app, me).await;
     let hangs = |body: &str| {
         let all = ["hof", "ort", "gloria", "skaters", "club"];
         let there = all.iter().filter(|i| body.contains(&format!("Wer-{i}")));

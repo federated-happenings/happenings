@@ -6,13 +6,14 @@ use happenings_core::EventCandidate;
 #[tokio::test]
 async fn the_wall_can_be_narrowed_to_what_a_plugin_says() {
     let app = app(|_| {}).await;
-    started(&app).await;
+    let me = started(&app).await;
     let venue = happenings_store::Venue {
         id: "hof".into(),
         name: "Hof".into(),
         ..Default::default()
     };
     app.store.save_venue(&venue).await.unwrap();
+    follow_all(&app, me).await;
     let c = app
         .store
         .add_channel("hof", "https://hof.example", "web", 72);
@@ -187,13 +188,14 @@ async fn a_plugin_sums_up_what_somebody_goes_to_and_a_venue_shows() {
 #[tokio::test]
 async fn a_word_with_a_pictogram_hangs_on_the_sheet() {
     let app = app(|_| {}).await;
-    started(&app).await;
+    let me = started(&app).await;
     let venue = happenings_store::Venue {
         id: "hof".into(),
         name: "Hof".into(),
         ..Default::default()
     };
     app.store.save_venue(&venue).await.unwrap();
+    follow_all(&app, me).await;
     let url = "https://hof.example";
     let c = app.store.add_channel("hof", url, "web", 72).await.unwrap();
     let e = EventCandidate::new("Reparaturcafe", Utc::now() + Duration::days(1));

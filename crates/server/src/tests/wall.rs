@@ -22,13 +22,14 @@ async fn venue(app: &App, id: &str, titles: &[(&str, i64)]) {
 #[tokio::test]
 async fn what_is_decided_leaves_the_wall() {
     let app = app(|_| {}).await;
-    started(&app).await;
+    let me = started(&app).await;
     venue(
         &app,
         "hof",
         &[("Chorprobe", 1), ("Lesekreis", 2), ("Tanztee", 3)],
     )
     .await;
+    follow_all(&app, me).await;
     post(&app, "/event/1/antwort", "answer=yes").await;
     post(&app, "/event/2/antwort", "answer=maybe").await;
     for path in ["/", "/?ansicht=liste"] {
@@ -57,14 +58,7 @@ async fn the_wall_goes_by_days_and_no_day_papers_over_the_others() {
     venue(&app, "club", &nights).await;
     venue(&app, "buch", &[("Lesung", 3), ("Gespräch", 4)]).await;
     venue(&app, "kino", &[("Kurzfilme", 5), ("Matinee", 60)]).await;
-    app.store
-        .set_follow(me, "venue", "club", true)
-        .await
-        .unwrap();
-    app.store
-        .set_follow(me, "venue", "kino", true)
-        .await
-        .unwrap();
+    follow_all(&app, me).await;
     let page = open(&app, "/").await.body;
     let (wall, rest) = page.split_once("Außerdem").unwrap();
     for title in ["Lesung", "Gespräch", "Kurzfilme"] {
