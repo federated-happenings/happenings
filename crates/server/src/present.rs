@@ -444,6 +444,22 @@ impl Person {
             || matches!(self.answer(e.id), Answer::Yes | Answer::Maybe)
     }
 
+    /// Within reach, not hidden and still without an answer.
+    pub fn may_see(&self, e: &EventRow, venue: Option<&Venue>) -> bool {
+        !e.cancelled()
+            && self.answer(e.id) == Answer::Open
+            && self.in_reach(e, venue)
+            && !self.hides(e)
+    }
+
+    /// How many events they have said something about.
+    pub fn answered(&self) -> usize {
+        self.answers
+            .values()
+            .filter(|a| **a != Answer::Open)
+            .count()
+    }
+
     pub fn follows_nothing(&self) -> bool {
         let f = &self.follows;
         f.venues.is_empty() && f.artists.is_empty() && f.series.is_empty()
@@ -799,6 +815,8 @@ pub struct Ticket {
     /// Who goes there, on a label stuck to a small sheet: whom, the rest of the sentence, and
     /// who that is.
     pub who: Option<(String, &'static str, String)>,
+    /// They do not follow it. Says so on a label, `why` says more.
+    pub tip: bool,
 }
 
 /// Sheets below one heading: a day, or what else belongs together.
@@ -872,6 +890,7 @@ impl Ticket {
             sub,
             fit,
             who,
+            tip: false,
         }
     }
 }

@@ -37,11 +37,11 @@
   {% else if home.is_some() %}
   <p class="lead">Von hier kennen wir gerade nichts Neues. <a href="/orte/neu">Füge einen Ort in {{ heading }} hinzu</a>, dann wird er gleich gelesen.</p>
   {% else if alone %}
-  <p class="lead">Hier hängt, was du folgst. Folge einem Ort, dann hängen hier seine Events. Alles andere in deiner Nähe findest du unter <a href="/entdecken">Entdecken</a>.</p>
+  <p class="lead">Hier hängt, was du folgst. Folge einem Ort, dann hängen hier seine Events. Alle Orte stehen unter <a href="/orte">Szene</a>.</p>
   {% else %}
-  <p class="lead">Von dem, was du folgst, hängt hier gerade nichts Neues. <a href="/einstellungen/wand">Vergrößere den Umkreis</a>, <a href="/orte">folge mehr Orten</a> oder schau unter <a href="/entdecken">Entdecken</a>.</p>
+  <p class="lead">Von dem, was du folgst, hängt hier gerade nichts Neues. <a href="/einstellungen/wand">Vergrößere den Umkreis</a> oder <a href="/orte">folge mehr Orten</a>.</p>
   {% endif %}
-  {% if !near.is_empty() %}<h2 id="orte-hier">Orte in deiner Nähe</h2><div class="bill">{% for (v, about) in near %}<div><a href="/ort/{{ v.id }}"><b>{{ v.name }}</b><small>{{ about }}</small></a>{% call ui::heart("ort", v.id, false, v.name) %}</div>{% endfor %}</div>{% endif %}
+  {% call ui::nearby(near) %}
 {% elif list %}{% call ui::days(lines) %}{% call further() %}
 {% else if calendar.is_none() %}<div class="hp-board">{% for r in board %}{% let n = loop.index %}<section class="hp-row" aria-labelledby="tag-{{ n }}"><div class="hp-reel">{% for t in r.tickets %}<div class="hp-cell">{% if loop.first %}<h2 id="tag-{{ n }}">{{ r.name }}{% if r.today %} <small>heute</small>{% endif %}{% if let Some((href, words)) = r.more %} <a href="{{ href }}"{% if href.starts_with("/?") %} data-swap{% endif %} aria-label="{{ r.name }}: {{ words }}">{{ words }}</a>{% endif %}</h2>{% endif %}{{ t }}</div>{% endfor %}</div></section>
 {% if loop.index == 3 || (loop.last && loop.index < 3) %}{% call ask() %}{% endif %}{% endfor %}</div>{% endif %}

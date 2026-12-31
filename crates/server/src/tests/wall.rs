@@ -107,9 +107,10 @@ async fn a_row_takes_every_answer_and_says_where_and_why() {
 #[tokio::test]
 async fn the_back_of_a_poster_helps_to_decide() {
     let app = app(|_| {}).await;
-    started(&app).await;
+    let me = started(&app).await;
     venue(&app, "hof", &[("Chorprobe", 2), ("Tanztee", 9)]).await;
     venue(&app, "kino", &[("Kurzfilme", 2)]).await;
+    follow_all(&app, me).await;
     let path = "/entdecken?rueckseite=1";
     let back = |page: String| page.split_once("disc-about").unwrap().1.to_owned();
     let before = back(open(&app, path).await.body);
@@ -127,8 +128,9 @@ async fn the_back_of_a_poster_helps_to_decide() {
 #[tokio::test]
 async fn an_event_says_what_kind_of_art_it_is_in_its_own_colours() {
     let app = app(|_| {}).await;
-    started(&app).await;
+    let me = started(&app).await;
     venue(&app, "hof", &[("Tanztee", 2)]).await;
+    follow_all(&app, me).await;
     let c = app.store.channels().await.unwrap()[0].id;
     let mut e = EventCandidate::new("Farbe bekennen", Utc::now() + Duration::days(3));
     e.schema_type = happenings_core::SchemaType::ExhibitionEvent;

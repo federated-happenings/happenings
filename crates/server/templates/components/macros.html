@@ -1,5 +1,7 @@
 {% macro lines(list) %}<ul class="hp-lines">{% for l in list %}{{ l }}{% endfor %}</ul>{% endmacro %}
 
+{# Venues to follow, for whoever has an empty wall. #}
+{% macro nearby(near) %}{% if !near.is_empty() %}<h2 id="orte-hier">Orte in deiner Nähe</h2><div class="bill">{% for (v, about) in near %}<div><a href="/ort/{{ v.id }}"><b>{{ v.name }}</b><small>{{ about }}</small></a>{% call heart("ort", v.id, false, v.name) %}</div>{% endfor %}</div>{% endif %}{% endmacro %}
 {# By date: a heading per day, so the rows only say the time. #}
 {% macro days(list) %}{% for l in list %}{% if let Some(d) = l.day %}{% if !loop.first %}</ul></section>{% endif %}<section class="hp-dayset"><h3 class="hp-date"><span>{{ d }}</span></h3><ul class="hp-lines hp-days">{% endif %}{{ l }}{% if loop.last %}</ul></section>{% endif %}{% endfor %}{% endmacro %}
 

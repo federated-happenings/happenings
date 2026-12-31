@@ -13,6 +13,7 @@ use crate::present::{
     Ticket, World, NEAR_DAYS, SHEETS,
 };
 use crate::reminders;
+use crate::suggest::{self, Been};
 use crate::taste::Genres;
 use crate::App;
 use askama::Template;
@@ -1021,6 +1022,10 @@ struct DiscoverPage {
     back: Back,
     /// The next best sheets.
     next: Vec<Ticket>,
+    /// They follow nothing yet.
+    alone: bool,
+    /// Venues to follow, if there is no sheet.
+    near: Vec<(Venue, String)>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -1043,9 +1048,21 @@ pub async fn discover(
         tz: app.config.tz,
         host: None,
     };
-    let open = open(&world, &person);
-    let left = count(open.len(), "Plakat", "Plakate");
-    let ranked = show.news_first(show.ranked(open), &show.fresh());
+    let mut open = open(&world, &person);
+    open.retain(|e| person.chose(e));
+    let followed = show.news_first(show.ranked(open), &show.fresh());
+    let been = Been::load(&app, &world, &person).await?;
+    let suggested = been.suggest(&world, &person);
+    let (ranked, whys) = suggest::deal(followed, suggested, person.answered());
+    let left = count(ranked.len(), "Plakat", "Plakate");
+    let sheet = |e: &EventRow, size| {
+        let mut t = show.ticket(e, size);
+        if let Some(why) = whys.get(&e.id) {
+            t.tip = true;
+            t.why = (size == Size::A4).then(|| why.clone());
+        }
+        t
+    };
     // Turning a poster over must not deal the next one.
     let event = flip
         .rueckseite
@@ -1057,16 +1074,24 @@ pub async fn discover(
         .iter()
         .filter(|e| Some(e.id) != event.map(|e| e.id))
         .take(4)
-        .map(|e| show.ticket(e, Size::A6))
+        .map(|e| sheet(e, Size::A6))
         .collect();
-    let back = match event {
+    let mut back = match event {
         Some(e) => Back::of(&app, &show, e).await?,
         None => Back::default(),
     };
-    let ticket = event.map(|e| show.ticket(e, Size::A4));
+    let ticket = event.map(|e| sheet(e, Size::A4));
+    if let Some(why) = event.and_then(|e| whys.get(&e.id)) {
+        back.reasons.insert(0, why.clone());
+    }
     html(&DiscoverPage {
         page: Page::new("Entdecken", "entdecken", &person)
             .lit(&person, ticket.as_ref().and_then(|t| t.p.paper())),
+        near: match ticket {
+            None => near(&world, &person),
+            Some(_) => Vec::new(),
+        },
+        alone: person.follows_nothing(),
         left,
         ticket,
         flipped,
@@ -1093,13 +1118,8 @@ pub async fn first(app: &App, person: &Person) -> Result<Vec<Ticket>> {
 
 /// Within reach, not hidden and still without an answer.
 fn open<'w>(world: &'w World, person: &Person) -> Vec<&'w EventRow> {
-    let open = |e: &&EventRow| {
-        !e.cancelled()
-            && person.answer(e.id) == Answer::Open
-            && person.in_reach(e, world.place(e))
-            && !person.hides(e)
-    };
-    world.events.iter().filter(open).collect()
+    let all = world.events.iter();
+    all.filter(|e| person.may_see(e, world.place(e))).collect()
 }
 
 #[derive(Debug, Default, Deserialize)]
