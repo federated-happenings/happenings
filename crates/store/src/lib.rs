@@ -144,4 +144,34 @@ mod tests {
         std::fs::remove_dir_all(&folder).unwrap();
         assert_eq!(kept, 2, "2 is MEMORY");
     }
+
+    /// While somebody else writes, a mark waits for its turn instead of giving up.
+    #[tokio::test]
+    async fn a_mark_waits_for_other_writers() {
+        let folder = std::env::temp_dir().join(format!("happenings-marks-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let store = Store::open(&folder.join("test.db")).await.unwrap();
+        let venue = Venue {
+            id: "haus".into(),
+            name: "Haus".into(),
+            ..Venue::default()
+        };
+        store.save_venue(&venue).await.unwrap();
+        let mut other = store.db.begin_with("BEGIN IMMEDIATE").await.unwrap();
+        sqlx::query("UPDATE venue SET city = 'Köln'")
+            .execute(&mut *other)
+            .await
+            .unwrap();
+        let png: &[u8] = b"png";
+        let marked = store.make_mark("haus", Origin::Name, (png, 1.0, "a"), true);
+        let done = async {
+            tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+            other.commit().await
+        };
+        let (marked, done) = tokio::join!(marked, done);
+        done.unwrap();
+        marked.unwrap();
+        store.db.close().await;
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
 }

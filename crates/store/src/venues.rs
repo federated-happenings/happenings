@@ -467,7 +467,9 @@ impl Store {
         (png, ratio, hash): (&[u8], f64, &str),
         print: bool,
     ) -> Result<()> {
-        let mut tx = self.db.begin().await?;
+        // It reads before it writes. Without the lock from the start SQLite does not wait for
+        // others in between, it gives up at once.
+        let mut tx = self.db.begin_with("BEGIN IMMEDIATE").await?;
         let printed: bool = sqlx::query_scalar(
             "SELECT EXISTS (SELECT 1 FROM mark m JOIN mark_found f USING (venue_id, hash)
              WHERE venue_id = ? AND f.origin = ?)",

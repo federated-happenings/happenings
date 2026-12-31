@@ -156,11 +156,21 @@ pub fn start(app: App) {
             tokio::time::sleep(rest).await;
         }
     });
+    let lettering = app.clone();
+    tokio::spawn(async move {
+        let mut rest = Duration::from_secs(60);
+        loop {
+            match houses::letter_all(&lettering).await {
+                Ok(0) => break,
+                Ok(n) => tracing::warn!("lettering: {n} houses left, trying again"),
+                Err(e) => tracing::error!("lettering: {e:#}"),
+            }
+            tokio::time::sleep(rest).await;
+            rest = (rest * 2).min(Duration::from_secs(60 * 60));
+        }
+    });
     let housing = app.clone();
     tokio::spawn(async move {
-        if let Err(e) = houses::letter_all(&housing).await {
-            tracing::error!("lettering: {e:#}");
-        }
         loop {
             let rest = match houses::next(&housing).await {
                 Ok(rest) => rest,
