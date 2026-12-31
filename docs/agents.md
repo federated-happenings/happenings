@@ -52,7 +52,7 @@ Try it on one address without saving anything:
 docker compose exec happenings happenings venue test https://example.org/programm
 ```
 
-It cannot read pages that are empty without JavaScript, pictures of flyers, or Instagram.
+It cannot read pages that are empty without JavaScript, or Instagram. For the first there is the next section.
 
 ## Similar events
 
@@ -110,9 +110,40 @@ Instances on the same [index](index-node.md) can help each other.
 
 Whoever asks sends only name and address of a venue, never a question, so your model cannot be used for anything else. Whoever is helped checks every event against the page. Details: [ADR 0022](adr/0022-lending-a-model.md).
 
-## Your own agent
+## Giving hard jobs to an agent
 
-Any agent with a browser can do that. Open the door under *Einstellungen → Sprachmodell* and copy address and key.
+If you run [Hermes](https://hermesagent.com/docs/) already, Happenings can send it to the pages that need a browser. It asks by itself: when a page is empty without a browser, when the model has never seen an event there, or when you press *An Hermes geben* on the page of a venue.
+
+1. Switch on the API server of your Hermes: `API_SERVER_ENABLED=true` and `API_SERVER_KEY` in its `.env`. If Happenings runs on another machine or in a container, Hermes also has to listen there (`API_SERVER_HOST=0.0.0.0`). Keep that port inside your own network.
+2. Enter address and key under *Einstellungen → Sprachmodell → Agent beauftragen*, for example `http://192.168.1.20:8642`. *Speichern und testen* says whether it answers, whether it has a browser, and which other tools it has.
+
+One job runs at a time, at most ten a day and 15 minutes each unless you change that. *Jobs* shows what runs, waits, is stuck or was done. What Happenings finds on the pages itself is taken in at once. What it cannot check it shows you once per venue: three of the events, a link to the website, *Stimmt* or *Stimmt nicht*. *Rückgängig* removes what the agent brought from a venue. Details: [ADR 0071](adr/0071-hard-jobs-go-to-an-agent.md).
+
+### What the agent may do
+
+Hermes reads websites of strangers for this, and a page could try to talk it into something. Happenings asks it to use only web and browser, gives it no key and never grants a permission. But it cannot take tools away: the API of Hermes has no field for that, so what your Hermes may do, it may do here, too.
+
+A profile in the same Hermes solves this. It is no second Hermes: the running one serves it under a path of its own, with its own key, tools and memory, and your other uses stay as they are. By [the documentation of Hermes](https://hermesagent.com/docs/user-guide/multi-profile-gateways):
+
+```sh
+hermes profile create happenings
+hermes -p happenings setup        # the language model
+```
+
+Put an `API_SERVER_KEY` of its own into `profiles/happenings/.env`, and the tools into `profiles/happenings/config.yaml`:
+
+```yaml
+platform_toolsets:
+  api_server: [web, browser, no_mcp]
+```
+
+Then enter `http://192.168.1.20:8642/p/happenings` with the key of the profile. *Verbindung testen* shows whether the restriction works. It cannot see MCP servers.
+
+We have tested this with a made-up Hermes, not with a real one. Some versions are said to give no browser to an agent without a terminal, so have a look at the first job.
+
+## Agents that come by themselves
+
+Any agent with a browser can also fetch its work here. Open the door under *Einstellungen → Sprachmodell* and copy address and key.
 
 ### MCP
 

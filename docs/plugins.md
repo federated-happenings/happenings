@@ -120,4 +120,4 @@ text = "Welche Ziele hinter deinen Abenden stehen."  # optional, at most 160
 
 ## Larger ones
 
-What needs a browser, a login or a network of its own runs as a separate program and brings events through the [agent interface](agents.md#your-own-agent). Instagram will be one of those.
+What needs a browser, a login or a network of its own runs as a separate program and brings events through the [agent interface](agents.md#agents-that-come-by-themselves). Instagram will be one of those.

@@ -258,7 +258,7 @@ fn wish_id(channel: i64) -> String {
 }
 
 /// Only pages of the same site, and not many.
-fn addresses<'a>(list: impl Iterator<Item = &'a str>, site: &str) -> Vec<Url> {
+pub fn addresses<'a>(list: impl Iterator<Item = &'a str>, site: &str) -> Vec<Url> {
     let host = |u: &Url| {
         u.host_str()
             .map(|h| h.trim_start_matches("www.").to_owned())

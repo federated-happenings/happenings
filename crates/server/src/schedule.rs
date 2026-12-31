@@ -3,7 +3,7 @@
 use crate::progress::{Claim, Kind, Step};
 use crate::reader::ReadError;
 use crate::{
-    agent, backups, demo, doubles, houses, invites, judge, labels, lend, listens, looks,
+    agent, backups, demo, doubles, errands, houses, invites, judge, labels, lend, listens, looks,
     musicbrainz, network, plugins, preview, profile, publish, push, recipes, reminders, research,
     scout, series, similar, taste, tour, whereabouts, App,
 };
@@ -203,6 +203,19 @@ pub fn start(app: App) {
                 Ok(rest) => rest,
                 Err(e) => {
                     tracing::error!("questions: {e:#}");
+                    Duration::from_secs(60)
+                }
+            };
+            tokio::time::sleep(rest).await;
+        }
+    });
+    let giving = app.clone();
+    tokio::spawn(async move {
+        loop {
+            let rest = match errands::next(&giving).await {
+                Ok(rest) => rest,
+                Err(e) => {
+                    tracing::error!("errands: {e:#}");
                     Duration::from_secs(60)
                 }
             };
