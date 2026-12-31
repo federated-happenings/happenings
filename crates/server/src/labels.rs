@@ -301,6 +301,7 @@ pub fn task(k: Kind) -> (&'static str, &'static str) {
         Kind::Look => ("Farben und Logo von der Website holen", "ansicht"),
         Kind::Tour => ("Termine von der eigenen Website lesen", "kuenstler"),
         Kind::Question => ("Rückfrage beantworten: Das Sprachmodell liest", "agenten"),
+        Kind::Errand => ("Auftrag an einen Agenten", "agenten"),
     }
 }
 
@@ -326,6 +327,7 @@ pub fn tasks_done(k: Kind) -> (&'static str, &'static str) {
             "Websites von Künstler*innen gelesen",
         ),
         Kind::Question => ("Rückfrage beantwortet", "Rückfragen beantwortet"),
+        Kind::Errand => ("Auftrag an einen Agenten", "Aufträge an Agenten"),
     }
 }
 

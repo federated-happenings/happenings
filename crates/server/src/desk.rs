@@ -232,7 +232,7 @@ pub async fn submit(app: &App, p: Parcel) -> Result<Thanks> {
     Ok(thanks)
 }
 
-fn candidate(
+pub fn candidate(
     b: Brought,
     source: &str,
     model: Option<&str>,

@@ -403,7 +403,7 @@ impl Store {
 
     /// Writes an event anew from what its sources said last, as if they had come one after the
     /// other. `old` is how it was before; `began` the first day of a run.
-    async fn refill(&self, old: &EventRow, began: Option<DateTime<Utc>>) -> Result<()> {
+    pub(crate) async fn refill(&self, old: &EventRow, began: Option<DateTime<Utc>>) -> Result<()> {
         let id = old.id;
         let told: Vec<(i64, String, String)> = sqlx::query_as(
             "SELECT c.id, c.venue_id, o.extract_json FROM observation o

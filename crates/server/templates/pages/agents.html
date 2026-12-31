@@ -3,7 +3,7 @@
 {% macro cost(c) %}<div class="row"><div>{% if let Some(h) = c.href %}<a href="{{ h }}"><b>{{ c.name }}</b></a>{% else %}<b>{{ c.name }}</b>{% endif %}{% if !c.parts.is_empty() %}<small>{{ c.parts }}</small>{% endif %}</div><div style="text-align:right"><b>{{ c.week }}</b>{% if c.week_before > 0 %}<small>letzte Woche {{ c.week_before }}</small>{% endif %}</div></div>{% endmacro %}
 {% block main %}
 <div class="area"><h1 class="m">Sprachmodell</h1>
-<p class="p">Viele Orte haben keinen Kalender-Feed. Dann liest diese Instanz die Website selbst mit einem Sprachmodell, eine andere tut es für sie, oder ein Agent von dir bringt die Events.</p>
+<p class="p">Viele Orte haben keinen Kalender-Feed. Dann liest diese Instanz die Website selbst mit einem Sprachmodell, eine andere tut es für sie, oder ein Agent mit Browser bringt die Events.</p>
 <section class="set" id="modell"><header><h2>Modell</h2><p>Liest mit, wenn eine Website weder Feed noch Event-Daten hat. Gefragt wird es nur, wenn sich die Seite geändert hat.</p></header><div>
 {% if !note.is_empty() %}<p class="strip" role="status">{{ note }}</p>{% endif %}
 {% if let Some(name) = model %}
@@ -45,7 +45,8 @@
 <div class="tight">{% for o in offers %}<div class="row"><div><b>{{ o.name }}</b><small>{% if o.model.is_empty() %}bietet gerade nichts an{% else %}{{ o.model }}{% endif %}<br>Kennung {{ o.fingerprint }}</small></div><form class="inline" method="post" action="/agenten/helfer"><input type="hidden" name="key" value="{{ o.key }}"><input type="hidden" name="name" value="{{ o.name }}"><button class="hp-btn"{% if !o.accepted %} data-main{% endif %} name="on" value="{% if o.accepted %}0{% else %}1{% endif %}" data-wait="Moment">{% if o.accepted %}Nicht mehr{% else %}Annehmen{% endif %}</button></form></div>{% endfor %}</div>
 {% if wishes > 0 %}<p class="hint" style="margin-top:8px">Gerade gefragt: {{ wishes }} {% if wishes == 1 %}Ort{% else %}Orte{% endif %}.</p>{% endif %}</div></section>
 {% endif %}
-<section class="set" id="eigene"><header><h2>Eigener Agent</h2><p>Hermes, Claude oder ein anderer Agent mit Browser schafft auch Seiten, die erst im Browser entstehen. Er fragt hier nach, welche Orte warten, und gibt die Events ab.</p></header><div class="gap">
+{% include "components/errands.html" %}
+<section class="set" id="eigene"><header><h2>Agenten, die selbst kommen</h2><p>Hermes, Claude oder ein anderer Agent mit Browser schafft auch Seiten, die erst im Browser entstehen. Er fragt hier nach, welche Orte warten, und gibt die Events ab.</p></header><div class="gap">
 {% if !waiting.is_empty() %}<div><p class="sm">Diese Orte warten auf einen</p><div class="tight">{% for v in waiting %}<a class="row" href="/ort/{{ v.id }}#quelle"><div><b>{{ v.name }}</b><small>{{ v.problem }}</small></div></a>{% endfor %}</div></div>{% endif %}
 {% if let Some(k) = key %}
 <div><p class="sm" style="margin-bottom:4px">MCP-Adresse</p>{% call ui::copy("MCP-Adresse", mcp) %}</div>

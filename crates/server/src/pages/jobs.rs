@@ -6,7 +6,7 @@ use crate::error::Result;
 use crate::present::Person;
 use crate::progress::{Kind, Step};
 use crate::reader::ReadError;
-use crate::{agent, judge, labels, App};
+use crate::{agent, errands, judge, labels, App};
 use askama::Template;
 use axum::extract::{Path, Query, State};
 use axum::response::{Html, Redirect};
@@ -25,6 +25,8 @@ const SOON: usize = 5;
 /// Decisions of the model that can be looked at, and how many of them at once.
 const DECIDED: i64 = 50;
 const LATEST: usize = 5;
+/// Events of an agent that a person compares with the website.
+const SAMPLES: usize = 3;
 /// So many artists are looked up in one go; there may be more.
 const MOST_ARTISTS: usize = 50;
 
@@ -51,6 +53,8 @@ struct Group {
     number: usize,
     /// There may be some we did not count.
     more: bool,
+    /// Why they wait, if there is a reason.
+    why: String,
 }
 
 impl Group {
@@ -61,7 +65,6 @@ impl Group {
 
 /// What the model decided in the place of a person.
 struct Decided {
-    id: i64,
     icon: &'static str,
     href: String,
     /// Whom it is about, and the second event of a pair.
@@ -71,6 +74,8 @@ struct Decided {
     quote: String,
     /// When, and which model.
     when: String,
+    /// Where to take it back.
+    undo: String,
 }
 
 /// Something only a person can say.
@@ -80,6 +85,10 @@ pub struct Question {
     sides: Vec<Side>,
     what: String,
     answer: Answer,
+    /// Some of what it is about, to compare with the page.
+    samples: Vec<String>,
+    /// The page to compare it with.
+    site: Option<String>,
     /// About an artist. There may be many of these.
     who: bool,
 }
@@ -132,6 +141,9 @@ struct JobsPage {
     decided: Vec<Decided>,
     /// The same from before.
     earlier: Vec<Decided>,
+    /// What an agent has read for us, and before.
+    brought: Vec<Decided>,
+    brought_before: Vec<Decided>,
     failed: Vec<Row>,
     waiting: Vec<Group>,
     /// Why all event pages wait, if it is the same for each.
@@ -208,6 +220,40 @@ async fn open_questions(app: &App) -> Result<(Vec<Question>, Vec<Row>)> {
                 title: name,
                 place: String::new(),
             }],
+            samples: Vec::new(),
+            site: None,
+            who: false,
+        });
+    }
+    for e in app.store.errands(errands::ASKED).await? {
+        let Some(c) = app.store.channel(e.channel_id).await? else {
+            continue;
+        };
+        let events = errands::delivery(&e).events;
+        let found = labels::count(events.len(), "Event", "Events");
+        let whence = match &e.feed {
+            Some(feed) => format!("in einem Kalender auf einer anderen Website ({feed})"),
+            None => "die ohne Browser nicht zu sehen sind".into(),
+        };
+        let shown = events.iter().take(SAMPLES);
+        all.push(Question {
+            icon: "ort",
+            what: format!("{} hat {found} gefunden, {whence}. Stimmt das?", e.agent),
+            samples: shown.map(|x| super::errands::sample(x, tz)).collect(),
+            answer: Answer::Here {
+                action: format!("/jobs/auftrag/{}/antwort", e.id),
+                fields: Vec::new(),
+                buttons: vec![
+                    Button::new("stimmt", "ja", "Stimmt"),
+                    Button::new("stimmt", "nein", "Stimmt nicht"),
+                ],
+            },
+            sides: vec![Side {
+                href: format!("/ort/{}", c.venue_id),
+                title: named(&c.venue_id),
+                place: String::new(),
+            }],
+            site: Some(c.url),
             who: false,
         });
     }
@@ -249,6 +295,8 @@ async fn open_questions(app: &App) -> Result<(Vec<Question>, Vec<Row>)> {
                 fields: Vec::new(),
                 buttons,
             },
+            samples: Vec::new(),
+            site: None,
             who: false,
         });
     }
@@ -281,6 +329,8 @@ async fn open_questions(app: &App) -> Result<(Vec<Question>, Vec<Row>)> {
                     Button::new("was", "zwei", "Zwei Events"),
                 ],
             },
+            samples: Vec::new(),
+            site: None,
             who: false,
         });
     }
@@ -301,6 +351,8 @@ async fn open_questions(app: &App) -> Result<(Vec<Question>, Vec<Row>)> {
             }],
             what: format!("Ohne Sprachmodell lesen? Der Probelauf hat {found} gefunden."),
             answer: Answer::There(format!("/ort/{}/rezept/{}", c.venue_id, c.id)),
+            samples: Vec::new(),
+            site: None,
             who: false,
         });
     }
@@ -313,6 +365,8 @@ async fn open_questions(app: &App) -> Result<(Vec<Question>, Vec<Row>)> {
         }],
         what,
         answer: Answer::There(format!("/kuenstler/{id}#{part}")),
+        samples: Vec::new(),
+        site: None,
         who: true,
     };
     let someone = |id: i64, name: String| Row {
@@ -364,7 +418,6 @@ async fn decided(app: &App) -> Result<Vec<Decided>> {
                 _ => "kuenstler",
             };
             all.push(Decided {
-                id: v.id,
                 icon,
                 href,
                 name,
@@ -375,8 +428,38 @@ async fn decided(app: &App) -> Result<Vec<Decided>> {
                 reason: v.reason,
                 quote: v.quote,
                 when: format!("{}, {}", labels::ago(v.changed_at), v.model),
+                undo: format!("/jobs/ki/{}/zurueck", v.id),
             });
         }
+    }
+    Ok(all)
+}
+
+/// What an agent brought, the latest first.
+async fn brought(app: &App) -> Result<Vec<Decided>> {
+    let mut all = Vec::new();
+    for e in app.store.errands_done(DECIDED).await? {
+        let Some(c) = app.store.channel(e.channel_id).await? else {
+            continue;
+        };
+        let venue = app.store.venue(&c.venue_id).await?.unwrap_or_default();
+        let ended = e.ended_at.unwrap_or(e.started_at);
+        all.push(Decided {
+            icon: "ort",
+            href: format!("/ort/{}", venue.id),
+            name: venue.name,
+            answer: match e.feed {
+                Some(_) => "Kalender gefunden".into(),
+                None => labels::count(e.found as usize, "Event", "Events"),
+            },
+            reason: e.note,
+            quote: String::new(),
+            when: match e.model.is_empty() {
+                true => format!("{}, {}", labels::ago(ended), e.agent),
+                false => format!("{}, {} mit {}", labels::ago(ended), e.agent, e.model),
+            },
+            undo: format!("/jobs/auftrag/{}/zurueck", e.id),
+        });
     }
     Ok(all)
 }
@@ -630,10 +713,56 @@ pub async fn show(
     let reading: HashMap<i64, _> = app.progress.running().into_iter().map(of_channel).collect();
     let (mut queued, mut broken) = (Vec::new(), Vec::new());
     let asked = ReadError::Asked.to_string();
+    // What the agent looks after is not stuck, unless the agent is.
+    let mut with_agent = HashSet::new();
+    let mut orders = Vec::new();
+    let mut hindrance = String::new();
+    if let Some(setup) = errands::setup(&app).await? {
+        hindrance = errands::hindrance(&app, &setup).await?.unwrap_or_default();
+        for (c, s) in errands::queue(&app, &setup).await? {
+            let venue = app.store.venue(&c.venue_id).await?.unwrap_or_default();
+            with_agent.insert(c.id);
+            let row = Row {
+                icon: "agenten",
+                href: format!("/ort/{}", venue.id),
+                name: venue.name,
+                state: s.note,
+                ..Row::default()
+            };
+            match s.paused || s.next_at > Utc::now() {
+                true => broken.push(Row {
+                    again: Some(format!("/jobs/quelle/{}/auftrag", c.id)),
+                    ..row
+                }),
+                false => orders.push(Row {
+                    place: c.last_error.unwrap_or_default(),
+                    ..row
+                }),
+            }
+        }
+    }
+    for e in app.store.errands("running").await? {
+        let Some(c) = app.store.channel(e.channel_id).await? else {
+            continue;
+        };
+        let venue = app.store.venue(&c.venue_id).await?.unwrap_or_default();
+        with_agent.insert(c.id);
+        running.push(Row {
+            icon: "agenten",
+            href: format!("/ort/{}", venue.id),
+            name: venue.name,
+            place: format!("{} liest das Programm im Browser", e.agent),
+            since: labels::since((Utc::now() - e.started_at).to_std().unwrap_or_default()),
+            ..Row::default()
+        });
+    }
+    let open = app.store.errands(errands::ASKED).await?;
+    with_agent.extend(open.iter().map(|e| e.channel_id));
     for c in app.store.channels().await? {
         let step = reading.get(&c.id);
         // A doubt is a question, see above.
         let problem = c.last_error.as_ref().filter(|e| **e != asked);
+        let problem = problem.filter(|_| !with_agent.contains(&c.id));
         let new = c.last_run.is_none();
         if step.is_none() && (!c.enabled || !c.is_own() || (!new && problem.is_none())) {
             continue;
@@ -708,6 +837,18 @@ pub async fn show(
         _ => String::new(),
     };
     let mut waiting = Vec::new();
+    let n = orders.len();
+    orders.truncate(WAITING);
+    if n > 0 {
+        waiting.push(Group {
+            key: "auftraege",
+            label: "Aufträge an den Agenten",
+            rows: orders,
+            number: n,
+            more: false,
+            why: hindrance,
+        });
+    }
     let mut wait = |key, label, number: usize, more, rows: Vec<Row>| {
         if number > 0 {
             waiting.push(Group {
@@ -716,6 +857,7 @@ pub async fn show(
                 rows,
                 number,
                 more,
+                why: String::new(),
             });
         }
     };
@@ -788,10 +930,13 @@ pub async fn show(
             rows: soon,
             number: n,
             more: false,
+            why: String::new(),
         });
     }
     let mut decided = decided(&app).await?;
     let earlier = decided.split_off(decided.len().min(LATEST));
+    let mut brought = brought(&app).await?;
+    let brought_before = brought.split_off(brought.len().min(LATEST));
     html(&JobsPage {
         page: Page::settings(&app, "Jobs", "jobs", &person).await?,
         calendar: calendar(&app, q.tag.parse().ok()).await?,
@@ -824,6 +969,8 @@ pub async fn show(
         running,
         decided,
         earlier,
+        brought,
+        brought_before,
         asked,
         people,
         waiting,
@@ -853,6 +1000,7 @@ pub async fn undo(State(app): State<App>, _: Curator, Path(id): Path<i64>) -> Re
 pub async fn again(State(app): State<App>, _: Curator) -> Result<Redirect> {
     app.store.hurry_failed().await?;
     app.store.research_again(None).await?;
+    errands::hurry(&app).await?;
     Ok(Redirect::to("/jobs"))
 }
 

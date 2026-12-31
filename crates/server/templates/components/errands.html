@@ -1,0 +1,20 @@
+<section class="set" id="auftrag"><header><h2>Agent beauftragen</h2><p>Woran das Sprachmodell scheitert, das gibt Happenings an ein Agentensystem mit Browser weiter, das bei dir schon läuft. Es bekommt nur den Auftrag, keinen Zugang zu Happenings.</p></header><div>
+{% if !office.note.is_empty() %}<p class="strip" role="status">{{ office.note }}</p>{% endif %}
+{% if let Some(name) = office.name %}
+<p class="big-name">{{ name }}</p>
+<div class="facts"><div><small>Aufträge heute, höchstens {{ office.limit }}</small><b>{{ office.today }}</b></div>{% if !office.record.is_empty() %}<div><small>Geklappt, letzte 30 Tage</small><b>{{ office.record }}</b></div><div><small>Dauert im Schnitt</small><b>{{ office.took }}</b></div>{% endif %}</div>
+{% if office.paused %}<p class="hint" style="margin-top:8px">Macht Pause. Neue Aufträge warten.</p>{% else if !office.hindrance.is_empty() %}<p class="hint" style="margin-top:8px">{{ office.hindrance }}</p>{% endif %}
+<div class="flex" style="margin-top:12px"><form method="post" action="/agenten/auftrag/testen"><button class="hp-btn" data-wait="Wird gefragt">Verbindung testen</button></form><form method="post" action="/agenten/auftrag">{% if office.paused %}<button class="hp-btn" name="set" value="go">Weitermachen</button>{% else %}<button class="hp-btn" name="set" value="pause">Pause</button>{% endif %}</form></div>
+{% else %}<p class="p">Aus. Du brauchst einen laufenden Hermes mit eingeschaltetem API-Server.</p>{% endif %}
+<details class="fold"{% if office.name.is_none() %} open{% endif %}><summary>{% if office.name.is_some() %}Ändern{% else %}Einrichten{% endif %}</summary>
+<form class="stack-form" method="post" action="/agenten/auftrag">
+<label class="hp-field">Adresse von Hermes<input type="url" name="url" value="{{ office.url }}" placeholder="http://192.168.1.20:8642" required></label>
+<p class="hint">Hat Hermes ein eigenes Profil für Happenings, gehört es dazu, zum Beispiel http://192.168.1.20:8642/p/happenings.</p>
+<label class="hp-field">Schlüssel<input type="password" name="key" autocomplete="new-password"{% if office.name.is_some() %} placeholder="Leer lassen behält ihn"{% else %} placeholder="API_SERVER_KEY" required{% endif %}></label>
+<p class="hint">Der Agent liest fremde Websites. Was er dabei tun darf, bestimmt seine eigene Einstellung, nicht Happenings. Am besten hat er für diese Aufträge nur Web und Browser. „Verbindung testen“ zeigt, was er darf.</p>
+<label class="check"><input type="checkbox" name="programmes" value="1"{% if office.programmes %} checked{% endif %}><span>Programme von Orten<small>Seiten, die ohne Browser leer sind oder auf denen das Sprachmodell nichts findet. Sonst nur, wenn du es beim Ort sagst.</small></span></label>
+<label class="hp-field">Aufträge am Tag, höchstens<input type="number" name="limit" min="1" max="200" value="{{ office.limit }}" required></label>
+<label class="hp-field">Minuten für einen Auftrag, höchstens<input type="number" name="minutes" min="2" max="120" value="{{ office.minutes }}" required></label>
+<div><button class="hp-btn" data-main data-wait="Wird gefragt">Speichern und testen</button></div></form>
+{% if office.name.is_some() %}<form method="post" action="/agenten/auftrag" style="margin-top:12px"><button class="hp-btn" name="set" value="off">Ausschalten</button></form>{% endif %}
+</details></div></section>

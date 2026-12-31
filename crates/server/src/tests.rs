@@ -22,6 +22,7 @@ mod cities;
 mod door;
 mod doubles;
 mod entry;
+mod errands;
 mod festivals;
 mod friends;
 mod genres;

@@ -493,6 +493,8 @@ struct VenuePage {
     note: String,
     /// Read, and still no events: offer ways on.
     fruitless: bool,
+    /// An agent system could read it.
+    agent: Option<&'static str>,
 }
 
 /// A series on the page of its venue.
@@ -667,7 +669,12 @@ pub async fn show(
             }
         })
         .collect();
+    let agent = match channels.iter().any(|v| crate::errands::can_go(&v.c)) {
+        true => crate::errands::setup(&app).await?.map(|s| s.system.name()),
+        false => None,
+    };
     html(&VenuePage {
+        agent,
         evenings: usual.evenings,
         unfit: app
             .store
