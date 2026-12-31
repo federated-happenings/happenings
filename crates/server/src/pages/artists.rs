@@ -1,24 +1,27 @@
-//! Adding artists by hand, and where else they can be found.
+//! Adding artists by hand, what they are called, and where else they can be found.
 
 use super::{html, Page};
 use crate::auth::{Curator, Me};
 use crate::error::{AppError, Result};
 use crate::present::Person;
 use crate::reader::parse_address;
-use crate::{labels, App};
+use crate::{labels, musicbrainz, App};
 use askama::Template;
 use axum::extract::{Path, Query, State};
 use axum::response::{Html, Redirect};
 use axum::Form;
 use chrono::{Duration, Utc};
-use happenings_core::matching::same_day;
+use happenings_core::matching::{plain, same_day};
 use happenings_core::EventCandidate;
-use happenings_store::{EventRow, Follows, Match, Namesake, Profile, Role};
+use happenings_store::{EventRow, Follows, Match, Namesake, Offer, Profile, Renamed, Role};
 use serde::Deserialize;
+use std::time::Duration as Wait;
 
 const MAX_NAME: usize = 120;
 const MAX_LINKS: usize = 10;
 const MAX_ADDRESS: usize = 500;
+/// Nobody waits longer than this to hear whose profile it is.
+const LOOK_UP: Wait = Wait::from_secs(5);
 
 #[derive(Template)]
 #[template(path = "pages/artist_new.html")]
@@ -32,7 +35,7 @@ struct NewPage {
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct Wanted {
-    name: String,
+    pub name: String,
 }
 
 pub async fn new(
@@ -129,11 +132,127 @@ pub async fn links(
     Path(id): Path<i64>,
     Form(f): Form<ArtistForm>,
 ) -> Result<Redirect> {
-    app.store.artist(id).await?.ok_or(AppError::NotFound)?;
+    let old = app.store.artist(id).await?.ok_or(AppError::NotFound)?;
+    let links = profiles(&f.links)?;
     app.store
-        .set_artist_links(id, website(&f.url)?.as_deref(), &profiles(&f.links)?)
+        .set_artist_links(id, website(&f.url)?.as_deref(), &links)
         .await?;
+    let new = links
+        .lines()
+        .filter(|l| !old.links.lines().any(|o| o == *l));
+    for link in new.take(3) {
+        if offer(&app, id, &old.name, link).await? {
+            return Ok(Redirect::to(&format!("/kuenstler/{id}#name-neu")));
+        }
+    }
     Ok(Redirect::to(&format!("/kuenstler/{id}#links")))
+}
+
+/// Does somebody else know whose profile it is, and by another name? Then a person may take it.
+async fn offer(app: &App, id: i64, name: &str, link: &str) -> Result<bool> {
+    let Ok(url) = parse_address(link) else {
+        return Ok(false);
+    };
+    let found = tokio::time::timeout(LOOK_UP, musicbrainz::behind(app, &url)).await;
+    let Some(found) = found.ok().flatten().and_then(|n| proper(&n).ok()) else {
+        return Ok(false);
+    };
+    if plain(&found) == plain(name) {
+        return Ok(false);
+    }
+    let offer = Offer {
+        name: found,
+        link: link.to_owned(),
+    };
+    app.store.offer_name(id, &offer).await?;
+    Ok(app.store.name_offer(id).await?.is_some())
+}
+
+/// A better name, as the page shows it.
+#[derive(Default)]
+pub struct Naming {
+    /// In the field: what somebody typed, or the name as it is.
+    pub typed: String,
+    /// Sources call them that, too.
+    pub others: String,
+    /// (name, "Instagram")
+    pub offer: Option<(String, String)>,
+    /// Who has the typed name already: number, name, how many dates.
+    pub twin: Option<(i64, String, String)>,
+}
+
+/// `wanted`: a name somebody typed that is taken.
+pub async fn naming(
+    app: &App,
+    id: i64,
+    name: &str,
+    wanted: &str,
+    events: &[EventRow],
+) -> Result<Naming> {
+    let mut out = Naming {
+        typed: name.to_owned(),
+        others: app.store.other_names(id).await?.join(", "),
+        offer: app
+            .store
+            .name_offer(id)
+            .await?
+            .map(|o| (o.name, link_name(&o.link))),
+        twin: None,
+    };
+    let other = app.store.artist_called(wanted.trim()).await?;
+    if let Some(other) = other.filter(|o| *o != id) {
+        if let Some(a) = app.store.artist(other).await? {
+            let on = |e: &&EventRow| e.artists.iter().any(|x| x.id == other);
+            let n = events.iter().filter(on).count();
+            out.typed = a.name.clone();
+            out.twin = Some((other, a.name, labels::count(n, "Termin", "Terminen")));
+        }
+    }
+    Ok(out)
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct NameForm {
+    name: String,
+    /// They know that somebody has the name, and it is the same one.
+    zusammen: Option<String>,
+    /// Not the name we offered.
+    nein: Option<String>,
+}
+
+pub async fn rename(
+    State(app): State<App>,
+    _: Curator,
+    Path(id): Path<i64>,
+    Form(f): Form<NameForm>,
+) -> Result<Redirect> {
+    app.store.artist(id).await?.ok_or(AppError::NotFound)?;
+    if f.nein.is_some() {
+        app.store.refuse_offer(id).await?;
+        return Ok(Redirect::to(&format!("/kuenstler/{id}")));
+    }
+    let name = proper(&f.name)?;
+    let to = match app.store.rename_artist(id, &name).await? {
+        Renamed::Done => id,
+        Renamed::Taken(other) if f.zusammen.is_some() => {
+            app.store.merge_artists(id, other).await?;
+            other
+        }
+        Renamed::Taken(_) => {
+            let q = url::form_urlencoded::Serializer::new(String::new())
+                .append_pair("name", &name)
+                .finish();
+            return Ok(Redirect::to(&format!("/kuenstler/{id}?{q}#name")));
+        }
+    };
+    Ok(Redirect::to(&format!("/kuenstler/{to}")))
+}
+
+pub async fn remove(State(app): State<App>, _: Curator, Path(id): Path<i64>) -> Result<Redirect> {
+    app.store.artist(id).await?.ok_or(AppError::NotFound)?;
+    app.store.remove_artist(id).await?;
+    Ok(Redirect::to("/kuenstler"))
 }
 
 pub async fn read_now(State(app): State<App>, _: Curator, Path(id): Path<i64>) -> Result<Redirect> {

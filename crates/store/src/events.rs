@@ -514,11 +514,13 @@ impl Store {
     pub async fn known_artists(&self, names: &[String]) -> Result<Vec<String>> {
         let mut out = Vec::new();
         for name in names {
-            let known: Option<String> =
-                sqlx::query_scalar("SELECT name FROM artist WHERE name = ? COLLATE NOCASE")
-                    .bind(name)
-                    .fetch_optional(&self.db)
-                    .await?;
+            let known: Option<String> = sqlx::query_scalar(
+                "SELECT name FROM artist WHERE name = ?1 COLLATE NOCASE
+                        OR id = (SELECT artist_id FROM artist_alias WHERE name = ?1)",
+            )
+            .bind(name)
+            .fetch_optional(&self.db)
+            .await?;
             out.extend(known);
         }
         Ok(out)
@@ -695,6 +697,9 @@ impl Store {
 
     /// Takes in what somebody entered by hand. Returns the event, which may be one we know.
     pub async fn enter(&self, profile: i64, venue: &str, c: &EventCandidate) -> Result<i64> {
+        for name in &c.performers {
+            self.allow_name(name).await?;
+        }
         let address = format!("hand:{venue}");
         let channel = self.add_channel(venue, &address, HAND, 24 * 30).await?;
         Ok(self.take_in(channel, venue, c, Some(profile)).await?.1)
@@ -929,6 +934,9 @@ impl Store {
         let Some(old) = self.any_event(id).await? else {
             return Ok(());
         };
+        for name in &c.performers {
+            self.allow_name(name).await?;
+        }
         let moved = old.start_date != c.start_date;
         let changed = moved || old.status != c.status.as_str();
         sqlx::query("DELETE FROM observation WHERE event_id = ?")
@@ -1174,13 +1182,18 @@ impl Store {
             if known {
                 continue;
             }
-            sqlx::query("INSERT INTO artist (name) VALUES (?) ON CONFLICT DO NOTHING")
-                .bind(name)
-                .execute(&self.db)
-                .await?;
+            // A person removed or corrected the name (ADR 0073).
+            sqlx::query(
+                "INSERT INTO artist (name) SELECT ?1
+                 WHERE NOT EXISTS (SELECT 1 FROM artist_alias WHERE name = ?1) ON CONFLICT DO NOTHING",
+            )
+            .bind(name)
+            .execute(&self.db)
+            .await?;
             sqlx::query(
                 "INSERT INTO event_artist (event_id, artist_id, position)
-                 SELECT ?, id, ? FROM artist WHERE name = ? COLLATE NOCASE ON CONFLICT DO NOTHING",
+                 SELECT ?1, id, ?2 FROM artist WHERE name = ?3 COLLATE NOCASE
+                    OR id = (SELECT artist_id FROM artist_alias WHERE name = ?3) ON CONFLICT DO NOTHING",
             )
             .bind(event)
             .bind(there + i as i64)

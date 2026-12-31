@@ -62,6 +62,7 @@ Notifications (`push.rs`, [ADR 0060](adr/0060-notifications.md)) reach phones an
 | `annotation` | id, event_id, namespace, body_json, plugin, plugin_version, model, created_at |
 | `research` | event_id, url, state, description, genres, sales, lineup, source, model, raw_hash, via, links (ADR 0025, 0030), poster (ADR 0031), again: somebody asked (ADR 0070), slots: who plays when and on which floor, late: read again shortly before (ADR 0072) |
 | `event_look` | event_id, channel_id (the peer who said so), paper, ink, face, motif |
+| `artist_alias` | name, artist_id; nobody if a person removed the name (ADR 0073) |
 | `artist_match` | artist_id, state, mbid, how, genres, url, links, options, via (ADR 0026) |
 | `past_evening`, `past_act` | venue_id, organiser_id, title, schema_type, day, genres, source, and who was on: what is left of a public event when it is forgotten (ADR 0053) |
 | `dedupe_decision` | event_id, candidate, decision (same, two, split), decided_by, reason |

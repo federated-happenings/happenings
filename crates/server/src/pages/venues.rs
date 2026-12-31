@@ -1191,6 +1191,8 @@ struct Found {
     /// One of `KINDS`, or empty: then the person has to choose.
     kind: &'static str,
     name: String,
+    /// What the page calls itself, and what we left out of it.
+    left_out: Option<(String, String)>,
     city: String,
     houses: String,
     mark: bool,
@@ -1258,9 +1260,18 @@ impl Found {
                 "Was ist das? Die Website sagt es nicht eindeutig.".into(),
             ),
         };
+        // Nobody is called "tickets", a place neither.
+        let bare = match kind {
+            "person" | "" => recognise::bare_name(&seen.name),
+            _ => None,
+        };
+        let (name, left_out) = match bare {
+            Some((name, rest)) => (name, Some((seen.name, rest))),
+            None => (seen.name, None),
+        };
         let host = parse_address(address).map(|u| (site_name(&u), recognise::is_profile(&u)));
         let (host, profile) = host.unwrap_or_default();
-        let museum = seen.museum || classify::is_museum(&seen.name);
+        let museum = seen.museum || classify::is_museum(&name);
         Found {
             museum,
             doubt: doubt.is_some(),
@@ -1270,10 +1281,11 @@ impl Found {
             dateless: seen.dateless && kind != "person",
             kind,
             // Somebody's profile is not called like the platform.
-            name: match seen.name.is_empty() && !profile && kind != "person" {
+            name: match name.is_empty() && !profile && kind != "person" {
                 true => host,
-                false => seen.name,
+                false => name,
             },
+            left_out,
             // Not where the person lives: a wrong city is worse than none, and we look it up.
             city: String::new(),
             houses: houses::lines(&seen.houses),
@@ -1503,6 +1515,7 @@ pub async fn create(
                     says: String::new(),
                     kind: known.map_or("ort", |k| k.0),
                     name: f.name,
+                    left_out: None,
                     city: f.city,
                     houses: f.haeuser,
                     mark: f.mark.is_some(),

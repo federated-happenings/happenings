@@ -93,7 +93,7 @@ async fn a_model_helps_where_the_website_is_silent() {
 }
 
 /// A server for one test.
-async fn serve(site: Router) -> String {
+pub(super) async fn serve(site: Router) -> String {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = format!("http://{}", listener.local_addr().unwrap());
     tokio::spawn(async move { axum::serve(listener, site).await.unwrap() });

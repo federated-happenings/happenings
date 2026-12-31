@@ -39,6 +39,7 @@ mod mine;
 mod misfits;
 mod museums;
 mod mutes;
+mod names;
 mod posters;
 mod profiles;
 mod push;

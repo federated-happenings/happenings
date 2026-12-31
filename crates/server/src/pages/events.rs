@@ -621,7 +621,23 @@ pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
         .flatten();
     let read = app.store.research(id).await?;
     let read = read.filter(|r| r.state == "done" && Some(&r.url) == event.url.as_ref());
-    let slots = read.map(|r| r.details().slots).unwrap_or_default();
+    let mut slots = read.map(|r| r.details().slots).unwrap_or_default();
+    // The page goes on printing names that were corrected or removed here (ADR 0073).
+    let printed: Vec<String> = slots
+        .iter()
+        .map(|s| matching::without_instrument(&s.name).to_owned())
+        .collect();
+    let corrected = app.store.corrected(&printed).await?;
+    slots.retain_mut(|s| {
+        match corrected.get(&matching::without_instrument(&s.name).to_lowercase()) {
+            Some(Some(name)) => {
+                s.name = name.clone();
+                true
+            }
+            Some(None) => false,
+            None => true,
+        }
+    });
     let (venues, artists) = (&person.follows.venues, &person.follows.artists);
     let (floors, on) = super::lineup::floors(&event, slots, venues, artists, app.config.tz);
     let mut back = Back::of(&app, &show, &event).await?;
@@ -878,6 +894,7 @@ struct ArtistPage {
     url: Option<String>,
     /// (address, name)
     links: Vec<(String, String)>,
+    naming: super::artists::Naming,
     elsewhere: Elsewhere,
     entry: super::artists::Entry,
     portrait: super::profiles::Portrait,
@@ -897,6 +914,7 @@ pub async fn artist(
     State(app): State<App>,
     Me(me): Me,
     Path(id): Path<i64>,
+    Query(wanted): Query<super::artists::Wanted>,
 ) -> Result<Html<String>> {
     let artist = app.store.artist(id).await?.ok_or(AppError::NotFound)?;
     let world = World::load(&app, Some(me.id)).await?;
@@ -915,6 +933,8 @@ pub async fn artist(
         .filter(|e| e.artists.iter().any(|a| a.id == id))
         .cloned()
         .collect();
+    let naming =
+        super::artists::naming(&app, id, &artist.name, &wanted.name, &world.events).await?;
     let elsewhere = super::artists::elsewhere(&app, id, &dates).await?;
     let mut entry = super::artists::entry(&app, id, &artist.links).await?;
     // Whoever is looked at is next in line, within the budget.
@@ -992,6 +1012,7 @@ pub async fn artist(
         ),
         curator: person.profile.role >= Role::Curator,
         url: artist.url,
+        naming,
         elsewhere,
         entry,
         portrait,
