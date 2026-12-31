@@ -73,5 +73,6 @@
 | [0072](0072-who-plays-when-and-on-which-floor.md) | Who plays when, and on which floor | accepted, extends 0025, 0038, 0040, 0070 |
 | [0073](0073-a-person-says-what-somebody-is-called.md) | A person says what somebody is called | accepted, extends 0034, 0039 |
 | [0074](0074-links-of-venues-and-artists-are-alike.md) | Links of venues and artists are alike | accepted, extends 0024, 0039 |
+| [0077](0077-listen-where-the-name-is.md) | Listen where the name is, and load nothing before | accepted, extends 0074 |
 
 New ADR: copy the shape of an existing one, take the next number, open a pull request.

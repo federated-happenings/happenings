@@ -36,6 +36,30 @@ impl Store {
         Ok(())
     }
 
+    /// Every address we know of these artists, except those a person took away: what is entered
+    /// first, then MusicBrainz, then what a search on the web proved.
+    pub async fn artist_addresses(&self, artists: &[i64]) -> Result<Vec<(i64, String)>> {
+        let rows: Vec<(i64, String, String)> = sqlx::query_as(
+            "SELECT w.value, l.links, coalesce((SELECT group_concat(u.url, char(10))
+                FROM artist_unlinked u WHERE u.artist_id = w.value), '')
+             FROM json_each(?1) w JOIN (
+                SELECT 1 AS n, id, coalesce(url, '') || char(10) || links AS links FROM artist
+                UNION ALL SELECT 2, artist_id, links FROM artist_match WHERE state = 'done'
+                UNION ALL SELECT 3, artist_id, links FROM artist_profile WHERE state = 'done'
+             ) l ON l.id = w.value ORDER BY w.key, l.n",
+        )
+        .bind(serde_json::to_string(artists)?)
+        .fetch_all(&self.db)
+        .await?;
+        let mut out = Vec::new();
+        for (id, links, gone) in rows {
+            let left = links.lines().filter(|l| !l.is_empty());
+            let left = left.filter(|l| !gone.lines().any(|g| g == *l));
+            out.extend(left.map(|l| (id, l.to_owned())));
+        }
+        Ok(out)
+    }
+
     /// How many events ahead a source told of.
     pub async fn ahead(&self, channel: i64, now: DateTime<Utc>) -> Result<i64> {
         Ok(sqlx::query_scalar(
@@ -246,6 +270,29 @@ mod tests {
         assert_eq!(s.add_channel("hof", one, "web", 72).await.unwrap(), a);
         s.revive_channel(a).await.unwrap();
         assert_eq!(s.due_channels(Utc::now()).await.unwrap().len(), 2);
+    }
+
+    #[tokio::test]
+    async fn addresses_of_artists_without_those_taken_away() {
+        let s = Store::in_memory().await.unwrap();
+        let ada = s.artist_named("Ada").await.unwrap();
+        let bo = s.artist_named("Bo").await.unwrap();
+        let (site, sound) = ("https://ada.example/", "https://soundcloud.com/ada");
+        s.set_artist_links(ada, Some(site), sound).await.unwrap();
+        let all = s.artist_addresses(&[bo, ada]).await.unwrap();
+        assert_eq!(all, [(ada, site.to_owned()), (ada, sound.to_owned())]);
+        sqlx::query(
+            "INSERT INTO artist_match (artist_id, state, links, next_at, changed_at)
+             VALUES (?, 'done', ?, '', '')",
+        )
+        .bind(ada)
+        .bind(sound)
+        .execute(&s.db)
+        .await
+        .unwrap();
+        s.drop_artist_link(ada, sound, None).await.unwrap();
+        let all = s.artist_addresses(&[ada]).await.unwrap();
+        assert_eq!(all, [(ada, site.to_owned())]);
     }
 
     #[tokio::test]

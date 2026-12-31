@@ -1,6 +1,7 @@
 //! Who plays when, and on which floor (ADR 0072).
 
 use crate::labels;
+use crate::listen::Play;
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use chrono_tz::Tz;
 use happenings_core::{matching, Slot};
@@ -16,6 +17,7 @@ pub struct Set {
     pub artist: Option<i64>,
     pub follows: bool,
     pub label: String,
+    pub play: Option<Play>,
 }
 
 /// The sets of one floor. Without a name if the page has only one.
@@ -28,6 +30,13 @@ pub struct Floor {
     pub open: bool,
     pub timed: bool,
     pub sets: Vec<Set>,
+}
+
+impl Floor {
+    /// Somebody here can be heard, so there is a column for the keys.
+    pub fn heard(&self) -> bool {
+        self.sets.iter().any(|s| s.play.is_some())
+    }
 }
 
 /// The floors in the order of the page, and which artists are on them. Empty if the page has
@@ -85,6 +94,7 @@ pub fn floors(
                 artist,
                 name: s.name,
                 label: s.label,
+                play: None,
             });
             last = day.or(last);
         }

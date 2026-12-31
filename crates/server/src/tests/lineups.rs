@@ -266,3 +266,24 @@ async fn a_floor_gets_a_page_only_by_hand() {
     assert!(app.store.venue("dach").await.unwrap().is_none());
     assert!(app.store.event(1).await.unwrap().is_some());
 }
+
+#[tokio::test]
+async fn who_has_a_player_gets_a_key_and_nothing_is_loaded_before() {
+    let (app, ..) = floors().await;
+    crate::research::next(&app).await.unwrap();
+    let path = "/event/1";
+    assert!(!open(&app, path).await.body.contains("data-play"));
+    let e = app.store.event(1).await.unwrap().unwrap();
+    let ada = e.artists.iter().find(|a| a.name == "Ada Umspann").unwrap();
+    app.store
+        .set_artist_links(ada.id, None, "https://soundcloud.com/ada-umspann")
+        .await
+        .unwrap();
+    let page = open(&app, path).await;
+    assert_eq!(page.body.matches("data-play=").count(), 1);
+    assert!(page
+        .body
+        .contains(r#"href="https://soundcloud.com/ada-umspann" target="_blank""#));
+    assert!(page.body.contains(r#"aria-label="Ada Umspann anhören""#));
+    assert!(!page.body.contains("<iframe"));
+}
