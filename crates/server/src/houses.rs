@@ -292,12 +292,17 @@ pub async fn add(
     Ok(())
 }
 
-/// Houses from before their names were drawn. Once, when the instance starts.
-pub async fn letter_all(app: &App) -> anyhow::Result<()> {
+/// Houses from before their names were drawn, when the instance starts. One that fails does not
+/// keep the others waiting. Returns how many are left for another try.
+pub async fn letter_all(app: &App) -> anyhow::Result<usize> {
+    let mut left = 0;
     for id in app.store.unlettered().await? {
-        letter(app, &id).await?;
+        if let Err(e) = letter(app, &id).await {
+            tracing::warn!("lettering {id}: {e:#}");
+            left += 1;
+        }
     }
-    Ok(())
+    Ok(left)
 }
 
 /// Draws the name of a house as its mark: the website has one logo for all of them, and that does

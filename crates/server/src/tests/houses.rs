@@ -333,7 +333,7 @@ async fn a_house_prints_its_name_the_logo_of_its_museum_or_its_own() {
 
     // Whoever wants plain words keeps them, also after a restart.
     post(&app, "/ort/h1/aussehen", &look("", "serif")).await;
-    houses::letter_all(&app).await.unwrap();
+    assert_eq!(houses::letter_all(&app).await.unwrap(), 0);
     assert!(venue("h1").await.mark.is_none());
 }
 
@@ -349,7 +349,7 @@ async fn houses_from_before_get_their_name() {
         app.store.save_venue(&v).await.unwrap();
     }
     app.store.add_house("fluss", "h1").await.unwrap();
-    houses::letter_all(&app).await.unwrap();
+    assert_eq!(houses::letter_all(&app).await.unwrap(), 0);
     let mark = |id: &'static str| {
         let app = app.clone();
         async move { app.store.venue(id).await.unwrap().unwrap().mark }
