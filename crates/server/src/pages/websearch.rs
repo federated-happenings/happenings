@@ -42,7 +42,7 @@ pub async fn found(app: &App) -> String {
     if !search::ready(app).await {
         return "Gespeichert, ohne Suchdienst.".into();
     }
-    match search::web(app, "Pina Bausch Tanztheater").await {
+    match search::ask(app, search::KNOWN).await.map(|(hits, _)| hits) {
         Ok(hits) if hits.is_empty() => {
             "Der Suchdienst antwortet, findet aber nichts. Bei SearXNG sind vielleicht die Suchmaschinen gesperrt.".into()
         }

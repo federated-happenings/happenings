@@ -99,7 +99,9 @@ What rules cannot settle, the model answers in the place of a person: which of s
 Without further setup only event pages, their links and Wikipedia are used. To search the whole web, choose an engine under *Einstellungen → Sprachmodell → Websuche*:
 
 - **SearXNG** on your own machine: `deploy/search/docker-compose.yml` starts it next to Happenings. Enter `http://searxng:8080`. If its container cannot resolve names, give it the same `dns:` entry as Happenings. If you have one already, its `settings.yml` must allow `json` under `search: formats:`.
-- **Brave Search** with a key from [api-dashboard.search.brave.com](https://api-dashboard.search.brave.com). Each artist takes two searches.
+- **Brave Search** with a key from [api-dashboard.search.brave.com](https://api-dashboard.search.brave.com). Each artist takes two to four searches.
+
+SearXNG gets one question a minute. If the engines behind it block it, the search rests for half an hour or longer and goes on by itself. Nobody ends up without a profile because of that ([ADR 0076](adr/0076-little-known-artists.md)).
 
 ## Lend your model, or borrow one
 

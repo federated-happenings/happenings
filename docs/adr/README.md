@@ -74,6 +74,7 @@
 | [0073](0073-a-person-says-what-somebody-is-called.md) | A person says what somebody is called | accepted, extends 0034, 0039 |
 | [0074](0074-links-of-venues-and-artists-are-alike.md) | Links of venues and artists are alike | accepted, extends 0024, 0039 |
 | [0075](0075-nothing-on-is-no-error.md) | Nothing on is no error | accepted, extends 0019 |
+| [0076](0076-little-known-artists.md) | Little-known artists are looked for where they are | accepted, changes 0034 |
 | [0077](0077-listen-where-the-name-is.md) | Listen where the name is, and load nothing before | accepted, extends 0074 |
 
 New ADR: copy the shape of an existing one, take the next number, open a pull request.

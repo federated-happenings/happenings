@@ -83,6 +83,8 @@ pub struct Config {
     pub places_url: Option<String>,
     /// Address of a Wikipedia; `off` asks none.
     pub wikipedia_url: Option<String>,
+    /// Tells name and description of a profile at SoundCloud (oEmbed); `off` asks nobody.
+    pub soundcloud_url: Option<String>,
     /// Starting values for the web search: address of a SearXNG, or a key for Brave.
     pub search_url: Option<String>,
     pub brave_key: Option<String>,
@@ -193,6 +195,10 @@ impl Config {
                 var("WIKIPEDIA_URL").unwrap_or_else(|| "https://de.wikipedia.org".into()),
             )
             .filter(|u| u != "off"),
+            soundcloud_url: Some(
+                var("SOUNDCLOUD_URL").unwrap_or_else(|| "https://soundcloud.com/oembed".into()),
+            )
+            .filter(|u| u != "off"),
             search_url: var("SEARCH_URL"),
             brave_key: var("BRAVE_KEY"),
             home: parsed("HOME_LAT")?.zip(parsed("HOME_LON")?),
@@ -246,6 +252,7 @@ impl Config {
             lastfm_key: None,
             places_url: None,
             wikipedia_url: None,
+            soundcloud_url: None,
             search_url: None,
             brave_key: None,
             home: None,

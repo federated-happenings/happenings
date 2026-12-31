@@ -46,6 +46,50 @@ fn has(text: &str, quote: &str) -> bool {
     quote.trim().chars().count() >= PROOF && crate::profile::words(text).contains(&quote)
 }
 
+/// On half of all pages, so sharing one of them proves nothing.
+const COMMON: [&str; 26] = [
+    "music",
+    "musik",
+    "musicevent",
+    "danceevent",
+    "event",
+    "rock",
+    "electronic",
+    "live",
+    "club",
+    "party",
+    "artist",
+    "band",
+    "with",
+    "from",
+    "deutschland",
+    "germany",
+    "festival",
+    "konzert",
+    "concert",
+    "tickets",
+    "night",
+    "sound",
+    "https",
+    "soundcloud",
+    "instagram",
+    "eine",
+];
+
+/// Do both quotes stand where they are said to, and do they share a word that means something?
+/// Stricter than a look at entries of a database: pages of strangers print a lot.
+pub fn holds(name: &str, events: &str, here: &str, page: &str, there: &str) -> bool {
+    let (name, there_words) = (crate::profile::words(name), crate::profile::words(there));
+    let telling = |w: &&str| {
+        w.chars().count() >= PROOF && !COMMON.contains(w) && !name.contains(&format!(" {w} "))
+    };
+    let shared = crate::profile::words(here)
+        .split_whitespace()
+        .filter(telling)
+        .any(|w| there_words.contains(&format!(" {w} ")));
+    shared && has(events, here) && has(page, there)
+}
+
 pub fn who_system() -> &'static str {
     "Artists share names. You get events where an artist appears, and entries about people or bands of that name. You say which entry is that artist and answer with JSON only.
 Rules:
