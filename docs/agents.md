@@ -134,7 +134,9 @@ hermes profile create happenings
 hermes -p happenings setup        # the language model
 ```
 
-Put an `API_SERVER_KEY` of its own into `profiles/happenings/.env`, and the tools into `profiles/happenings/config.yaml`:
+Do not use `--clone`: it copies the keys and the access of your other profile.
+
+Put an `API_SERVER_KEY` of its own, at least 16 characters long, into `profiles/happenings/.env`, and the tools into `profiles/happenings/config.yaml`:
 
 ```yaml
 platform_toolsets:
