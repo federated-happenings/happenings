@@ -1,11 +1,12 @@
 //! "Szene": whom one can follow, and the links it all comes from. The places are in `venues`.
 
+use super::links::{leave, site};
 use super::venues::state;
 use super::{html, Page};
 use crate::auth::{Curator, Me};
 use crate::error::Result;
 use crate::present::{Person, World};
-use crate::{labels, App};
+use crate::{labels, tour, App};
 use askama::Template;
 use axum::extract::State;
 use axum::response::Html;
@@ -24,7 +25,9 @@ pub async fn counts(app: &App, person: &Person) -> Result<HashMap<&'static str, 
         ("reihen", series as usize + person.follows.series.len()),
     ]);
     if person.profile.role >= Role::Curator {
-        out.insert("links", own as usize + app.store.touring().await?.len());
+        let touring = app.store.touring().await?;
+        let tours: usize = touring.iter().map(|a| tour::pages(a).len()).sum();
+        out.insert("links", own as usize + tours);
         out.insert("vorschlaege", app.store.suggestions(None).await?.len());
     }
     Ok(out)
@@ -101,12 +104,16 @@ struct Link {
     site: String,
     state: String,
     trouble: bool,
+    /// Nothing is on there, and we know why.
+    quiet: bool,
     /// Where its events go: address, name, colours. Empty: to changing places.
     signs: Vec<(String, String, String)>,
     /// Events whose house nobody knows, and where to say it.
     unhoused: Option<String>,
     read: String,
     reading: bool,
+    /// Where to take it away.
+    leave: String,
 }
 
 #[derive(Template)]
@@ -114,11 +121,6 @@ struct Link {
 struct LinksPage {
     page: Page,
     links: Vec<Link>,
-}
-
-fn site(url: &str) -> String {
-    let s = url.split_once("://").map_or(url, |(_, rest)| rest);
-    s.trim_start_matches("www.").trim_end_matches('/').into()
 }
 
 fn standing(
@@ -157,9 +159,12 @@ pub async fn links(State(app): State<App>, Curator(me): Curator) -> Result<Html<
             Some(_) => ("Wartet auf deine Antwort".into(), true),
             None => standing(c.last_error.as_ref(), c.last_success),
         };
-        let reading = !state(&app, std::slice::from_ref(c), &venue.id).is_empty() && !trouble;
+        let silence = c.silence().filter(|_| !trouble);
+        let reading = !state(&app, std::slice::from_ref(c), &venue.id, true).is_empty() && !trouble;
         if reading {
             said = "Wird gerade gelesen".into();
+        } else if let Some(q) = &silence {
+            said = format!("{}. „{}“", labels::quiet(q), q.quote);
         } else if let Some(how) = c.extractor.as_deref().filter(|_| !trouble) {
             said = format!("{said}, {}", labels::extractor(how));
         }
@@ -168,6 +173,7 @@ pub async fn links(State(app): State<App>, Curator(me): Curator) -> Result<Html<
             site: site(&c.url),
             state: said,
             trouble,
+            quiet: silence.is_some(),
             signs: houses
                 .into_iter()
                 .map(|v| {
@@ -178,38 +184,42 @@ pub async fn links(State(app): State<App>, Curator(me): Curator) -> Result<Html<
             unhoused: unhoused.then(|| format!("/ort/{}/haeuser", venue.id)),
             read: format!("/ort/{}/lesen", venue.id),
             reading,
+            leave: leave(&format!("/ort/{}", venue.id), &c.url),
         });
     }
     for a in app.store.touring().await? {
-        let tour = app.store.tour(a.id).await?.unwrap_or_default();
-        let (state, trouble) = standing(tour.last_error.as_ref(), tour.last_success);
-        links.push(Link {
-            icon: "konto",
-            site: site(a.url.as_deref().unwrap_or_default()),
-            state,
-            trouble,
-            signs: vec![(format!("/kuenstler/{}", a.id), a.name, String::new())],
-            unhoused: None,
-            read: format!("/kuenstler/{}/lesen", a.id),
-            reading: false,
-        });
+        for url in tour::pages(&a) {
+            let tour = app.store.tour(a.id, &url).await?;
+            let (state, trouble) = standing(tour.last_error.as_ref(), tour.last_success);
+            links.push(Link {
+                icon: "konto",
+                site: site(&url),
+                state,
+                trouble,
+                quiet: false,
+                signs: vec![(
+                    format!("/kuenstler/{}", a.id),
+                    a.name.clone(),
+                    String::new(),
+                )],
+                unhoused: None,
+                read: format!("/kuenstler/{}/lesen", a.id),
+                reading: false,
+                leave: leave(&format!("/kuenstler/{}", a.id), &url),
+            });
+        }
     }
     // What needs somebody comes first.
-    links.sort_by_key(|l| (!l.trouble, l.unhoused.is_none(), l.site.to_lowercase()));
+    links.sort_by_key(|l| {
+        (
+            !l.trouble,
+            l.unhoused.is_none(),
+            !l.quiet,
+            l.site.to_lowercase(),
+        )
+    });
     html(&LinksPage {
         page: Page::scene(&app, "Links", "links", &person).await?,
         links,
     })
-}
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn addresses_are_short() {
-        assert_eq!(super::site("https://www.hof12.de/"), "hof12.de");
-        assert_eq!(
-            super::site("https://hof12.de/programm"),
-            "hof12.de/programm"
-        );
-    }
 }

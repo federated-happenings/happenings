@@ -126,7 +126,7 @@ impl Store {
     }
 
     /// Forgets events that ended three months ago, unless somebody went there, and artists
-    /// without events, past evenings, followers, a look or genres chosen by hand. An instance knows its region, not the
+    /// without events, past evenings, followers, a look, or genres or a name given by hand. An instance knows its region, not the
     /// world. [`Store::retire`] comes first and keeps what the events said about genres.
     pub async fn tidy(&self, now: DateTime<Utc>) -> Result<()> {
         sqlx::query(
@@ -140,6 +140,7 @@ impl Store {
         sqlx::query(
             "DELETE FROM artist WHERE paper IS NULL
                 AND NOT EXISTS (SELECT 1 FROM artist_genres g WHERE g.artist_id = artist.id)
+                AND NOT EXISTS (SELECT 1 FROM artist_alias l WHERE l.artist_id = artist.id)
                 AND NOT EXISTS (SELECT 1 FROM event_artist ea WHERE ea.artist_id = artist.id)
                 AND NOT EXISTS (SELECT 1 FROM past_act pa WHERE pa.artist_id = artist.id)
                 AND NOT EXISTS (SELECT 1 FROM follow f WHERE f.target_type = 'artist'

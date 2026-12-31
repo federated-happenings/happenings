@@ -573,16 +573,17 @@ async fn planned(
         }
     }
     for a in app.store.touring().await? {
-        let tour = app.store.tour(a.id).await?.unwrap_or_default();
-        for at in tour.runs(now, until) {
-            let row = Row {
-                icon: "kuenstler",
-                href: format!("/kuenstler/{}", a.id),
-                name: a.name.clone(),
-                place: labels::task(Kind::Tour).0.into(),
-                ..Row::default()
-            };
-            all.push((at, row));
+        for url in crate::tour::pages(&a) {
+            for at in app.store.tour(a.id, &url).await?.runs(now, until) {
+                let row = Row {
+                    icon: "kuenstler",
+                    href: format!("/kuenstler/{}", a.id),
+                    name: a.name.clone(),
+                    place: labels::task(Kind::Tour).0.into(),
+                    ..Row::default()
+                };
+                all.push((at, row));
+            }
         }
     }
     for p in app.store.planned(now, until).await? {

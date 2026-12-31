@@ -7,6 +7,7 @@ use chrono_tz::Tz;
 use happenings_core::affinity::Tie;
 use happenings_core::learning::{About, Opinion};
 use happenings_core::look::Face;
+use happenings_core::quiet::{Quiet, Why};
 use happenings_core::scoring::Cause;
 use happenings_core::{Answer, Sale, SchemaType, Stock};
 
@@ -524,6 +525,25 @@ pub fn sign(key: &str) -> &'static str {
     }
 }
 /// Why a link is probably the wrong one, and what to take instead.
+/// Why nothing is on at a venue, as its website says.
+pub fn quiet(q: &Quiet) -> String {
+    let date = q.date.map(|d| {
+        let month = MONTHS[d.month0() as usize];
+        format!("{}. {month} {}", d.day(), d.year())
+    });
+    match (q.why, date) {
+        (Why::Pause, Some(d)) => format!("Pause bis {d}"),
+        (Why::Pause, None) => "Macht gerade Pause".into(),
+        (Why::Past, Some(d)) => format!("Gerade nichts angekündigt, zuletzt am {d}"),
+        _ => "Gerade nichts angekündigt".into(),
+    }
+}
+
+/// All events a page listed are gone from it, and it does not say why.
+pub fn gone(events: usize) -> String {
+    format!("Auf der Seite steht kein Termin mehr, vorher waren es {events} kommende. Vielleicht wurde sie umgebaut.")
+}
+
 pub fn doubt(d: &Doubt) -> &'static str {
     match d {
         Doubt::Listing => "Hier stehen Events vieler Orte, wie in einem Stadtkalender oder Ticketshop. Nimm lieber die eigene Website des Ortes, den du meinst.",

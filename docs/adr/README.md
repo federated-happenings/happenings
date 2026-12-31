@@ -71,6 +71,9 @@
 | [0070](0070-names-from-the-events-own-page.md) | Names come from the event's own page, whatever kind it is | accepted, extends 0025, 0030 |
 | [0071](0071-hard-jobs-go-to-an-agent.md) | Hard jobs go to an agent that runs already | accepted, extends 0019 |
 | [0072](0072-who-plays-when-and-on-which-floor.md) | Who plays when, and on which floor | accepted, extends 0025, 0038, 0040, 0070 |
+| [0073](0073-a-person-says-what-somebody-is-called.md) | A person says what somebody is called | accepted, extends 0034, 0039 |
+| [0074](0074-links-of-venues-and-artists-are-alike.md) | Links of venues and artists are alike | accepted, extends 0024, 0039 |
+| [0075](0075-nothing-on-is-no-error.md) | Nothing on is no error | accepted, extends 0019 |
 | [0076](0076-little-known-artists.md) | Little-known artists are looked for where they are | accepted, changes 0034 |
 
 New ADR: copy the shape of an existing one, take the next number, open a pull request.

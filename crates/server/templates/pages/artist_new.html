@@ -4,7 +4,8 @@
 <div class="narrow"><h1 class="m">Künstler*in hinzufügen</h1>
 <form class="stack-form" method="post"><label class="hp-field">Name<input name="name" value="{{ name }}" maxlength="120" autocomplete="off" required{% if name.is_empty() %} autofocus{% endif %}></label>
 <p class="hint">So geschrieben wie auf den Plakaten. Steht der Name bei einem Ort im Programm, hängt der Termin an deiner Wand.</p>
-{% if curator %}{% call ui::addresses("", links) %}{% endif %}
+{% if curator %}<label class="hp-field">Links, einer pro Zeile<textarea name="links" rows="3" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="instagram.com/beispiel"></textarea></label>
+<p class="hint">Alle hier sehen diese Links. Auf Websites suchen wir nach Terminen in der Nähe, am besten mit der Adresse der Tourseite. Profile zeigen wir nur an.</p>{% endif %}
 <div><button class="hp-btn" data-main>Hinzufügen und folgen</button></div></form>
 </div>
 {% endblock %}

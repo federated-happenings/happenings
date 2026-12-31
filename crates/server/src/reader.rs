@@ -6,6 +6,7 @@
 
 use chrono::{Datelike, Duration, Utc};
 use chrono_tz::Tz;
+use happenings_core::quiet::Quiet;
 use happenings_core::{EventCandidate, Slot};
 use happenings_extract_ical::Ical;
 use happenings_extract_jsonld::JsonLd;
@@ -59,7 +60,7 @@ pub enum ReadError {
     Nothing,
     #[error("Die Seite ist ohne Browser leer. Ein Agent mit Browser kann sie lesen.")]
     Empty,
-    #[error("Im Text der Seite stehen keine kommenden Termine. Vielleicht ist gerade nichts geplant, vielleicht braucht sie einen Agenten mit Browser.")]
+    #[error("Im Text der Seite stehen keine kommenden Termine, und sie sagt nicht, warum. Vielleicht erscheint das Programm nur im Browser. Dann kann ein Agent es lesen.")]
     Unseen,
     #[error("Das Sprachmodell hilft gerade nicht ({0})")]
     Model(String),
@@ -112,6 +113,8 @@ pub struct Reading {
     pub site_name: Option<String>,
     /// Pages the built-in agent found events on.
     pub pages: Vec<String>,
+    /// Why nothing is on, if a page says so.
+    pub quiet: Option<Quiet>,
 }
 
 pub struct Reader {
@@ -432,6 +435,7 @@ impl Reader {
             raw_hash: hash(&format!("{week:?}{raw}")),
             site_name: about.name,
             pages: Vec::new(),
+            quiet: None,
         })
     }
 

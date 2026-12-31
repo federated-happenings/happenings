@@ -19,6 +19,7 @@ mod jobs;
 pub(crate) mod join;
 mod kin;
 mod lineup;
+mod links;
 mod me;
 mod members;
 mod museums;
@@ -105,7 +106,15 @@ pub fn router(app: App) -> Router {
         .route("/kuenstler/neu", get(artists::new).post(artists::create))
         .route("/kuenstler/{id}/lesen", post(artists::read_now))
         .route("/kuenstler/{id}/wer", post(artists::who))
-        .route("/kuenstler/{id}/links", post(artists::links))
+        .route("/kuenstler/{id}/link", post(links::add_to_artist))
+        .route(
+            "/kuenstler/{id}/link/entfernen",
+            post(links::drop_from_artist),
+        )
+        .route("/ort/{id}/link", post(links::add_to_venue))
+        .route("/ort/{id}/link/entfernen", post(links::drop_from_venue))
+        .route("/kuenstler/{id}/name", post(artists::rename))
+        .route("/kuenstler/{id}/entfernen", post(artists::remove))
         .route("/kuenstler/{id}/recherche", post(profiles::ask))
         .route("/kuenstler/{id}/profil", post(profiles::judge))
         .route("/kuenstler/{id}/auftrag", post(errands::seek))

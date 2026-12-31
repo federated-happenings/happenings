@@ -211,6 +211,18 @@ async fn a_line_up_has_floors_and_later_hours() {
     let slots = app.store.research(1).await.unwrap().unwrap();
     let slots = slots.details().slots;
     assert_eq!(slots.iter().filter(|s| s.start.is_some()).count(), 3);
+
+    // The page goes on printing names that a person corrected or removed.
+    let of = |name: &'static str| app.store.artist_named(name);
+    let (trafo, ada) = (
+        of("Trafo Süd").await.unwrap(),
+        of("Ada Umspann").await.unwrap(),
+    );
+    app.store.rename_artist(trafo, "Süd").await.unwrap();
+    app.store.remove_artist(ada).await.unwrap();
+    let page = open(&app, "/event/1").await.body;
+    assert!(page.contains(">Süd</a>") && !page.contains("Trafo Süd"));
+    assert!(!page.contains("Ada Umspann"));
 }
 
 #[tokio::test]
