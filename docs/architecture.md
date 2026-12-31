@@ -56,12 +56,16 @@ Notifications (`push.rs`, [ADR 0060](adr/0060-notifications.md)) reach phones an
 | `event` | id, title, schema_type, start, end, venue_id, status, short_description, url, ticket_url, offers, door_time, sales (ADR 0030), network_id, visibility, profile_id: who entered it (ADR 0027), circle_id: a private event for a circle (ADR 0051), created_at |
 | `event_artist` | event_id, artist_id, role |
 | `tag`, `event_tag` | free tags (outdoor, family, free) |
-| `source` / `channel` | id, venue_id, kind, url, extractor, recipe, interval, last_run, tdm_reservation, share; rules of the people who look after it: only_with, cities, hint, roams, pictures (ADR 0029), exhibitions (ADR 0067) |
+| `source` / `channel` | id, venue_id, kind, url, extractor, recipe, interval, last_run, tdm_reservation, share; rules of the people who look after it: only_with, cities, hint, roams, pictures (ADR 0029), exhibitions (ADR 0067). Kind `gone`: a link taken away, kept for its observations and never read (ADR 0074) |
 | `channel_recipe` | channel_id, used, proposal, state (again, open, refused, failed), events and missing of the test run, note, model (ADR 0041) |
 | `observation` | id, channel_id, event_id, raw_hash, extract_json, extractor, model, confidence, observed_at, echo: a second entry of the same source, was: event before a merger (ADR 0032) |
 | `annotation` | id, event_id, namespace, body_json, plugin, plugin_version, model, created_at |
 | `research` | event_id, url, state, description, genres, sales, lineup, source, model, raw_hash, via, links (ADR 0025, 0030), poster (ADR 0031), again: somebody asked (ADR 0070), slots: who plays when and on which floor, late: read again shortly before (ADR 0072) |
 | `event_look` | event_id, channel_id (the peer who said so), paper, ink, face, motif |
+| `artist_alias` | name, artist_id; nobody if a person removed the name (ADR 0073) |
+| `tour` | artist_id, url: one row per page of an artist that is read (ADR 0024, 0074) |
+| `venue_link` | venue_id, url: profiles of a venue, only shown (ADR 0074) |
+| `artist_unlinked` | artist_id, url: a website somebody took away, not found again by a search (ADR 0074) |
 | `artist_match` | artist_id, state, mbid, how, genres, url, links, options, via (ADR 0026) |
 | `past_evening`, `past_act` | venue_id, organiser_id, title, schema_type, day, genres, source, and who was on: what is left of a public event when it is forgotten (ADR 0053) |
 | `dedupe_decision` | event_id, candidate, decision (same, two, split), decided_by, reason |

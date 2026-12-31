@@ -118,7 +118,10 @@ impl Store {
         .execute(&mut *tx)
         .await?;
         sqlx::query(
-            "UPDATE artist SET url = coalesce(url, (SELECT url FROM artist_match WHERE artist_id = ?1), ?2)
+            "UPDATE artist SET url = coalesce(url, (SELECT o.url FROM (
+                SELECT 1 AS n, url FROM artist_match WHERE artist_id = ?1 UNION ALL SELECT 2, ?2) o
+                WHERE o.url IS NOT NULL AND o.url NOT IN (SELECT url FROM artist_unlinked WHERE artist_id = ?1)
+                ORDER BY n LIMIT 1))
              WHERE id = ?1",
         )
         .bind(p.artist_id)

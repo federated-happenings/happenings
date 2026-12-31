@@ -2,6 +2,7 @@
 {% import "components/macros.html" as ui %}
 {% block main %}
 <header class="masthead" style="--word:{{ page.word() }}">{{ motif|safe }}<h1>{{ name }}</h1>{% if !trade.is_empty() %}<p>{{ trade }}</p>{% endif %}</header>
+{% if curator %}{% if let Some((offered, link)) = naming.offer %}<form class="strip" id="name-neu" method="post" action="/kuenstler/{{ id }}/name" style="margin-top:12px"><span>Laut {{ link }}-Link heißt dieser Act {{ offered }}</span><button name="name" value="{{ offered }}">Übernehmen</button><button name="nein" value="1">Nein</button></form>{% endif %}<p class="links"><a href="#name">Name ändern</a></p>{% endif %}
 <div class="tools">{% call ui::follow("kuenstler", id, follows) %}{% if let Some(u) = url %}<a href="{{ u }}" target="_blank" rel="noopener noreferrer">{% call ui::icon(crate::labels::sign("website")) %}Website</a>{% endif %}<a href="#abo">{% call ui::icon(crate::labels::sign("kalender")) %}Abonnieren</a>{% if curator && !portrait.done && !portrait.open && !portrait.running %}<form method="post" action="/kuenstler/{{ id }}/recherche"><button data-wait="Moment">{% call ui::icon(crate::labels::sign("suche")) %}Im Netz suchen</button></form>{% endif %}</div>
 {% if !links.is_empty() || !entry.links.is_empty() %}<p class="links">{% for (u, name) in links %}<a href="{{ u }}" target="_blank" rel="noopener noreferrer">{{ name }}</a> {% endfor %}{% for (u, name) in entry.links %}<a href="{{ u }}" target="_blank" rel="noopener noreferrer">{{ name }}</a> {% endfor %}</p>{% endif %}
 {% include "components/portrait.html" %}
@@ -20,18 +21,28 @@
 {% else if !entry.choices.is_empty() %}<h2 id="wer">Wer ist das?</h2><p class="p" style="margin-bottom:12px">Bei MusicBrainz gibt es den Namen. Wähl aus, dann kommen Genres, Website und Profile von dort.</p>
 <form class="tight" method="post" action="/kuenstler/{{ id }}/wer">{% for c in entry.choices %}<div class="row"><div><a href="https://musicbrainz.org/artist/{{ c.mbid }}" target="_blank" rel="noopener noreferrer"><b>{{ c.name }}</b></a><small>{{ c.about }}</small></div><button class="hp-btn" name="mbid" value="{{ c.mbid }}">Das ist es</button></div>{% endfor %}<div class="row"><div><b>Niemand davon</b></div><button class="hp-btn" name="mbid" value="">Auswählen</button></div></form>{% endif %}
 <h2>Verwalten</h2>
+<details class="fold"{% if naming.twin.is_some() %} open{% endif %}><summary>Name</summary><div id="name">
+{% if let Some((other, called, dates)) = naming.twin %}<p class="strip"><span>{{ called }} gibt es schon, mit {{ dates }}. Beide zusammenlegen?</span><a href="/kuenstler/{{ other }}">Ansehen</a></p>
+<p class="p" style="margin-bottom:12px">Termine, Links und wer folgt, ziehen zu {{ called }} um. Der Eintrag {{ name }} geht darin auf. Zurück geht das nicht.</p>
+<form method="post" action="/kuenstler/{{ id }}/name" class="flex"><input type="hidden" name="name" value="{{ naming.typed }}"><button class="hp-btn" data-main name="zusammen" value="1">Zusammenlegen</button><a class="hp-btn" href="/kuenstler/{{ id }}">Abbrechen</a></form>
+{% else %}<form class="stack-form" method="post" action="/kuenstler/{{ id }}/name"><label class="hp-field">Name<input name="name" value="{{ naming.typed }}" maxlength="120" autocomplete="off" required></label>
+<p class="hint">Gilt überall, auch auf Plakaten. Den alten Namen merken wir uns: Steht er wieder auf einer Seite, landet er hier.{% if !naming.others.is_empty() %} Auch bekannt als: {{ naming.others }}.{% endif %}</p>
+<div><button class="hp-btn" data-main>Speichern</button></div></form>{% endif %}
+</div></details>
 {% if portrait.done %}<details class="fold"><summary>Text aus dem Netz</summary><div><p class="p">{{ portrait.why }}</p>{% if !portrait.state.is_empty() %}<p class="p">{{ portrait.state }}</p>{% endif %}
 <div class="flex" style="margin-top:12px">{% if !portrait.running %}<form method="post" action="/kuenstler/{{ id }}/recherche"><button class="hp-btn">Noch einmal suchen</button></form>{% endif %}<form method="post" action="/kuenstler/{{ id }}/profil"><button class="hp-btn" name="value" value="nein">Das ist jemand anderes</button></form></div></div></details>{% endif %}
-<details class="fold"{% if elsewhere.homeless || elsewhere.problem.is_some() %} open{% endif %}><summary>Website und Profile</summary><div id="links">
-<form class="stack-form" method="post" action="/kuenstler/{{ id }}/links">{% call ui::addresses(url.as_deref().unwrap_or_default(), links) %}
-<div><button class="hp-btn" data-main>Speichern</button></div></form>
-{% if url.is_some() %}{% if elsewhere.homeless %}<p class="strip" style="margin-top:12px"><span>Termine fehlen: Wir wissen nicht, was in deiner Nähe ist</span><a href="/einstellungen/wand">Ort angeben</a></p>{% endif %}{% if let Some(e) = elsewhere.problem %}<p class="strip" style="margin-top:12px"><span>{{ e }}</span></p>{% endif %}<p class="p" style="margin-top:12px">{{ elsewhere.state }}</p>
-<form method="post" action="/kuenstler/{{ id }}/lesen" style="margin-top:8px"><button class="hp-btn">Noch einmal lesen</button></form>{% endif %}
+<details class="fold"{% if elsewhere.homeless || leaving.is_some() || self.stuck() %} open{% endif %}><summary>Links</summary><div id="links">
+{% if let Some(l) = leaving %}{% call ui::leaving(l, self.path(), "Künstler*in") %}{% endif %}
+<div class="tight">{% for l in rows %}{% call ui::link(l) %}{% if let Some(e) = l.trouble %}<p class="strip"><span>{{ e }}</span></p>{% endif %}{% endfor %}</div>
+{% call ui::another(self.path(), "instagram.com/beispiel") %}
+{% if elsewhere.homeless %}<p class="strip" style="margin-top:12px"><span>Termine fehlen: Wir wissen nicht, was in deiner Nähe ist</span><a href="/einstellungen/wand">Ort angeben</a></p>{% endif %}
+{% if url.is_some() %}<form method="post" action="/kuenstler/{{ id }}/lesen" style="margin-top:12px"><button class="hp-btn">Noch einmal lesen</button></form>{% endif %}
 </div></details>
 <details class="fold"><summary>Aussehen</summary><div id="aussehen">
 <p class="p" style="margin-bottom:12px">Gilt für diese Seite und für alle Plakate, auf denen {{ name }} steht.</p>
 <form method="post" action="/kuenstler/{{ id }}/aussehen" class="look">
 <div id="look" data-theme="tag">{% if let Some(t) = sample %}{{ t }}{% endif %}</div>
 <div class="gap" style="align-content:start">{% call ui::looks(look) %}
-<div class="flex"><button class="hp-btn" data-main>Speichern</button><button class="hp-btn" name="from" value="website" data-wait="Wird gelesen">Von der Website</button><button class="hp-btn" name="from" value="reset">Hausplakat</button></div></div></form></div></details>{% endif %}</div>
+<div class="flex"><button class="hp-btn" data-main>Speichern</button><button class="hp-btn" name="from" value="website" data-wait="Wird gelesen">Von der Website</button><button class="hp-btn" name="from" value="reset">Hausplakat</button></div></div></form></div></details>
+<details class="fold"><summary>Entfernen</summary><p class="p" style="margin-bottom:12px">{{ name }} verschwindet aus Line-ups und Suche, und niemand folgt mehr. Die Events bleiben. Der Name kommt beim nächsten Lesen nicht wieder, nur wenn ihn jemand von Hand hinzufügt.</p><form method="post" action="/kuenstler/{{ id }}/entfernen"><button class="hp-btn">Endgültig entfernen</button></form></details>{% endif %}</div>
 {% endblock %}

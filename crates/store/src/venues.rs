@@ -1,6 +1,6 @@
 //! Venues and the channels they are read from.
 
-use crate::{Result, Store, HAND, PEER, TOUR};
+use crate::{Result, Store, GONE, HAND, PEER, TOUR};
 use chrono::{DateTime, Duration, Utc};
 use happenings_core::geo::Point;
 use happenings_core::{choice, classify, EventCandidate};
@@ -161,7 +161,7 @@ impl Rules {
 impl Channel {
     /// We read the venue here, rather than being told by a peer, a tour or a person.
     pub fn is_own(&self) -> bool {
-        ![crate::PEER, crate::TOUR, crate::HAND].contains(&self.kind.as_str())
+        ![PEER, TOUR, HAND, GONE].contains(&self.kind.as_str())
     }
 }
 
@@ -243,7 +243,7 @@ impl Store {
     pub async fn how_many(&self) -> Result<(i64, i64, i64)> {
         let sql = format!(
             "SELECT count(*) FILTER (WHERE NOT roams AND NOT whole AND NOT floor), count(*) FILTER (WHERE roams),
-                (SELECT count(*) FROM channel WHERE kind NOT IN ('{PEER}', '{TOUR}', '{HAND}'))
+                (SELECT count(*) FROM channel WHERE kind NOT IN ('{PEER}', '{TOUR}', '{HAND}', '{GONE}'))
              FROM (SELECT id IN (SELECT venue_id FROM channel WHERE roams) AS roams,
                 id IN (SELECT part_of FROM venue WHERE part_of IS NOT NULL AND NOT floor) AS whole, floor
                 FROM venue WHERE profile_id IS NULL)"
