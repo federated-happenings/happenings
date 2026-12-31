@@ -38,7 +38,7 @@
 <header class="bar">
   <a class="brand hp-n" href="/"><span id="mark" aria-hidden="true">{% include "components/mark.html" %}</span>happenings</a>
   <script src="/static/early.js?v={{ page.version() }}"></script>
-  {% if !page.bare %}<nav aria-label="Schnellzugriff"><a href="/neu" aria-label="Event hinzufügen"{% if page.nav == "neu" %} aria-current="page"{% endif %}>{% call ui::icon(page.icon("neu")) %}Neu</a><a href="/suche"{% if page.nav == "suche" %} aria-current="page"{% endif %}>{% call ui::icon(page.icon("suche")) %}Suche</a></nav>{% endif %}
+  {% if !page.bare %}<nav aria-label="Schnellzugriff"><a href="/neu" aria-label="Event hinzufügen"{% if page.nav == "neu" %} aria-current="page"{% endif %}>{% call ui::icon(page.icon("neu")) %}Neu</a><a class="up" href="/suche"{% if page.nav == "suche" %} aria-current="page"{% endif %}>{% call ui::icon(page.icon("suche")) %}Suche</a><a class="gear" href="/einstellungen" aria-label="Einstellungen"{% if page.nav == "einstellungen" %} aria-current="page"{% endif %}>{% call ui::icon(page.icon("einstellungen")) %}</a></nav>{% endif %}
 </header>
 {% if !page.bare %}
 <nav class="hp-nav tabs" aria-label="Hauptmenü">
@@ -46,6 +46,7 @@
   <a href="{{ m.href }}"{% if m.current %} aria-current="page"{% endif %}>{% if m.current %}<i class="on"></i>{% endif %}{% call ui::icon(page.icon(m.key)) %}<span>{{ m.label }}</span>{% if m.counts %}<sup id="going">{% if page.going > 0 %}{{ page.going }}{% endif %}</sup>{% endif %}</a>
   {% if m.apart %}<button type="button" id="fold" aria-expanded="true" aria-label="Seitenleiste" title="Leiste einklappen" hidden>{% call ui::icon(page.icon("leiste")) %}</button></div>{% endif %}{% endfor %}
 </nav>
+<a class="find" href="/suche" aria-label="Suche"{% if page.nav == "suche" %} aria-current="page"{% endif %}>{% call ui::icon(page.icon("suche")) %}</a>
 {% endif %}
 <main id="main"{% if !page.sections.is_empty() %} class="beside{% if page.nav == "szene" %} strip-list{% else if page.back.is_none() %} list{% endif %}"{% endif %}>
 {% if !page.sections.is_empty() %}<nav class="sections" aria-label="{% if page.nav == "szene" %}Szene{% else %}Einstellungen{% endif %}">{% if page.back.is_none() && page.nav != "szene" %}<h1 class="m">Einstellungen</h1>{% endif %}{% for e in page.sections %}{% if let Some(g) = e.group %}<h2>{{ g }}</h2>{% endif %}<a href="{{ e.href }}"{% if e.current %} aria-current="page"{% endif %}>{% if e.current %}<i class="on"></i>{% endif %}{% call ui::icon(page.icon(e.key)) %}<span>{{ e.label }}{% if !e.about.is_empty() %}<small>{{ e.about }}</small>{% endif %}</span>{% if let Some(n) = e.count %}{% if *n > 0 %}<sup>{{ n }}</sup>{% endif %}{% endif %}</a>{% endfor %}
