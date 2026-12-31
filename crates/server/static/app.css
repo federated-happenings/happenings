@@ -91,7 +91,7 @@ input[type=color]::-webkit-color-swatch-wrapper{padding:0}input[type=color]::-we
 .buy{display:flex;justify-content:space-between;align-items:center;gap:16px;min-height:60px;padding:0 16px;margin-top:20px;background:var(--ink);color:var(--on-ink);font-family:var(--font-narrow);font-weight:800;font-size:26px;line-height:1;text-decoration:none}
 .buy[data-had]{background:var(--paper);color:var(--ink)}.buy span+span{font-size:20px;text-align:right}
 .tools{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);margin:12px 0 4px}.tools form{display:grid}
-.tools a,.tools button{display:grid;justify-items:center;align-content:center;gap:6px;min-height:60px;font-size:var(--small);font-weight:600;line-height:1.2;color:var(--ink);text-decoration:none}.tools svg{width:24px;height:24px;fill:currentColor}
+.tools a,.tools button{display:grid;justify-items:center;align-content:center;gap:6px;min-height:60px;font-size:var(--small);font-weight:600;line-height:1.2;color:var(--ink);text-decoration:none}.tools svg{width:24px;height:24px;fill:currentColor}.tools button:disabled{opacity:.6}
 .story .lead{font-size:19px;line-height:1.45}
 .fine{margin-top:44px}.fine .fold{margin:0}.fine .fold>summary{min-height:44px;font:600 var(--body)/1.3 var(--font-text);color:var(--ink-2)}
 @media(min-width:760px){.story{grid-template-columns:minmax(0,400px) minmax(0,680px);gap:40px}.bleed{position:sticky;top:calc(var(--bar) + 8px)}.disc-about .hp-line .hp-stub:not([value=yes]){display:none}}

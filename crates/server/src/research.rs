@@ -100,11 +100,18 @@ async fn keep(
         matches!(end, End::Done(..)),
     ) {
         // What we know stays, whatever is wrong with the page today.
-        r.next_at = match end {
-            End::Later(at, _) => at,
-            End::Outage(_) => now + Duration::hours(BACK_HOURS),
-            _ => again(event, now),
+        let (at, why, over) = match end {
+            End::Later(at, why) => (at, why, false),
+            End::Outage(why) => (now + Duration::hours(BACK_HOURS), why, false),
+            End::Again(why) | End::Failed(why) => (again(event, now), why, true),
+            End::Done(..) => unreachable!("is told apart above"),
         };
+        r.next_at = at;
+        // Whoever asked for it wants to know.
+        if r.again {
+            r.note = why;
+            r.again = !over;
+        }
         app.store.save_research(&r).await?;
         return Ok(());
     }
@@ -126,6 +133,7 @@ async fn keep(
         sales: String::new(),
         lineup: String::new(),
         poster: String::new(),
+        again: false,
     };
     match end {
         End::Done(d, via, raw_hash, links, looked) => {
@@ -185,7 +193,10 @@ async fn look_into(
         return Ok(End::Failed("Der Link zur Eventseite ist keiner".into()));
     };
     let known = before.filter(|r| r.state == "done");
+    // Then neither another date nor what we know already is an answer.
+    let asked = known.is_some_and(|r| r.again);
     let twin = app.store.twin(event.id, url, &event.title).await?;
+    let twin = twin.filter(|_| !asked);
     // Another date of a festival may have been read long ago.
     let festival = event.kind() == SchemaType::Festival;
     let twin = twin.filter(|t| !festival || Utc::now() - t.changed_at < Duration::hours(5));
@@ -246,7 +257,7 @@ async fn look_into(
         return Ok(End::Failed(why.into()));
     }
     let raw_hash = agent::fingerprint([page.text.as_str()].into_iter());
-    if let Some(r) = known.filter(|r| r.raw_hash == raw_hash) {
+    if let Some(r) = known.filter(|r| r.raw_hash == raw_hash && !asked) {
         let (mut d, mut looked) = (r.details(), !r.poster.is_empty());
         if !looked {
             (d, looked) = with_poster(app, event, &page, d, room, claim).await;
@@ -300,6 +311,8 @@ async fn look_into(
     Ok(match details::answer(&reply, &page, app.config.tz) {
         Some(mut d) => {
             d.model = Some(model.name.clone());
+            // A poster that was looked at is not what they asked about.
+            d.poster = known.filter(|_| asked).and_then(|r| r.details().poster);
             let (d, looked) = with_poster(app, event, &page, d, true, claim).await;
             End::Done(Box::new(d), None, raw_hash, links, looked)
         }

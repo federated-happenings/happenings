@@ -67,5 +67,6 @@
 | [0066](0066-each-house-its-own-mark.md) | Each house its own mark | accepted, extends 0038 |
 | [0067](0067-only-exhibitions.md) | A museum can be read for its exhibitions alone | accepted, extends 0029 |
 | [0068](0068-the-wall-is-what-you-follow.md) | The wall is what you follow | accepted, changes 0036 |
+| [0070](0070-names-from-the-events-own-page.md) | Names come from the event's own page, whatever kind it is | accepted, extends 0025, 0030 |
 
 New ADR: copy the shape of an existing one, take the next number, open a pull request.

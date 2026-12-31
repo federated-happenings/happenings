@@ -60,7 +60,7 @@ Notifications (`push.rs`, [ADR 0060](adr/0060-notifications.md)) reach phones an
 | `channel_recipe` | channel_id, used, proposal, state (again, open, refused, failed), events and missing of the test run, note, model (ADR 0041) |
 | `observation` | id, channel_id, event_id, raw_hash, extract_json, extractor, model, confidence, observed_at, echo: a second entry of the same source, was: event before a merger (ADR 0032) |
 | `annotation` | id, event_id, namespace, body_json, plugin, plugin_version, model, created_at |
-| `research` | event_id, url, state, description, genres, sales, lineup, source, model, raw_hash, via, links (ADR 0025, 0030), poster (ADR 0031) |
+| `research` | event_id, url, state, description, genres, sales, lineup, source, model, raw_hash, via, links (ADR 0025, 0030), poster (ADR 0031), again: somebody asked (ADR 0070) |
 | `event_look` | event_id, channel_id (the peer who said so), paper, ink, face, motif |
 | `artist_match` | artist_id, state, mbid, how, genres, url, links, options, via (ADR 0026) |
 | `past_evening`, `past_act` | venue_id, organiser_id, title, schema_type, day, genres, source, and who was on: what is left of a public event when it is forgotten (ADR 0053) |
