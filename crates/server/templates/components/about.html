@@ -5,7 +5,7 @@
 {% for (when, note) in back.sales %}<p class="strip"><span>Vorverkauf: {{ when }}{% if let Some(n) = note %}, {{ n }}{% endif %}</span></p>{% endfor %}
 {% if !back.same_day.is_empty() %}<h3>An dem Tag hast du schon was</h3>{% call ui::lines(back.same_day) %}{% endif %}
 {% if let Some(text) = back.text %}<p class="told">{{ text }}</p>{% endif %}
-{% if back.tickets.is_some() || back.website.is_some() %}<div class="flex">{% if let Some(url) = back.tickets %}<a class="hp-btn" href="{{ url }}" rel="noopener noreferrer">Tickets</a>{% endif %}{% if let Some(url) = back.website %}<a class="hp-btn" href="{{ url }}" rel="noopener noreferrer">Website</a>{% endif %}</div>{% endif %}
+{% if back.tickets.is_some() || back.website.is_some() %}<div class="flex">{% if let Some(url) = back.tickets %}<a class="hp-btn" href="{{ url }}" target="_blank" rel="noopener noreferrer">Tickets</a>{% endif %}{% if let Some(url) = back.website %}<a class="hp-btn" href="{{ url }}" target="_blank" rel="noopener noreferrer">Website</a>{% endif %}</div>{% endif %}
 {% if !back.acts.is_empty() %}<h3>{{ back.people }}</h3>{% call ui::acts(back.acts, back.crowd) %}{% endif %}
 <h3>Wo</h3>
 {% call ui::place(back) %}

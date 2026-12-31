@@ -1127,6 +1127,11 @@ impl Store {
     }
 
     pub(crate) async fn add_artists(&self, event: i64, names: &[String]) -> Result<()> {
+        // Whoever comes later stands behind those who are there.
+        let there: i64 = sqlx::query_scalar("SELECT count(*) FROM event_artist WHERE event_id = ?")
+            .bind(event)
+            .fetch_one(&self.db)
+            .await?;
         for (i, name) in names.iter().enumerate() {
             sqlx::query("INSERT INTO artist (name) VALUES (?) ON CONFLICT DO NOTHING")
                 .bind(name)
@@ -1137,7 +1142,7 @@ impl Store {
                  SELECT ?, id, ? FROM artist WHERE name = ? COLLATE NOCASE ON CONFLICT DO NOTHING",
             )
             .bind(event)
-            .bind(i as i64)
+            .bind(there + i as i64)
             .bind(name)
             .execute(&self.db)
             .await?;

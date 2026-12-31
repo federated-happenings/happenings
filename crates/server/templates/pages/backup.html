@@ -4,7 +4,7 @@
 <div class="area"><h1 class="m">Sicherung</h1>
 {% if saved %}<p class="strip" role="status">Gespeichert</p>{% endif %}
 <section class="set"><header><h2>Jeden Tag eine Kopie</h2><p>Der ganzen Datenbank, auf einer anderen Platte. Geht die eine kaputt, ist auf der anderen noch alles da.</p></header>
-{% if !s.place && s.keep.is_none() %}<div><p class="p">Dafür braucht Happenings eine zweite Platte, zum Beispiel per USB. Wer den Server betreut, hängt sie ein und trägt sie einmal ein, danach schaltest du die Sicherung hier an.</p><p class="hint"><a href="https://github.com/federated-happenings/happenings/blob/main/docs/deployment.md#copies-on-another-disk" rel="noopener noreferrer">So geht das</a> (Englisch)</p></div>
+{% if !s.place && s.keep.is_none() %}<div><p class="p">Dafür braucht Happenings eine zweite Platte, zum Beispiel per USB. Wer den Server betreut, hängt sie ein und trägt sie einmal ein, danach schaltest du die Sicherung hier an.</p><p class="hint"><a href="https://github.com/federated-happenings/happenings/blob/main/docs/deployment.md#copies-on-another-disk" target="_blank" rel="noopener noreferrer">So geht das</a> (Englisch)</p></div>
 {% else %}<form method="post" action="/sicherung" data-auto><fieldset class="choice" aria-label="So viele Kopien bleiben"><label><input type="radio" name="behalten" value="0"{% if s.keep.is_none() %} checked{% endif %}><span>Aus</span></label>{% for n in choices %}<label><input type="radio" name="behalten" value="{{ n }}"{% if s.keeps(n) %} checked{% endif %}><span>{{ n }}</span></label>{% endfor %}</fieldset><p class="hint">So viele Kopien bleiben. Ältere löschen wir, sobald eine neue da ist.</p>
 <div data-save style="margin-top:12px"><button class="hp-btn" data-main>Speichern</button></div></form>{% endif %}</section>
 <div id="stand" data-live>{% if let Some(t) = s.trouble %}<p class="strip"><span>{{ t }}</span></p>{% endif %}
@@ -32,6 +32,6 @@
 {% else if out.link %}<p class="p">{% if let Some(at) = fetched %}Zuletzt abgeholt: {{ at }}{% else %}Noch nicht abgeholt.{% endif %}</p>{% endif %}
 <div class="flex" style="margin-top:12px">{% if fresh %}<form method="post" action="/sicherung/link"><button class="hp-btn">{% if out.link %}Neuer Link{% else %}Link machen{% endif %}</button></form>{% else if !out.link %}<p class="p">Noch kein Link.</p>{% endif %}{% if out.link %}<form method="post" action="/sicherung/link/aus"><button class="hp-btn">Abschalten</button></form>{% endif %}</div></div></section>
 <section class="set" id="laden"><header><h2>Herunterladen</h2><p>Eine Kopie von jetzt, zum Beispiel vor einem Umzug.</p></header>
-<div><a class="hp-btn" href="/sicherung/laden" download>Herunterladen</a><p class="hint"><a href="https://github.com/federated-happenings/happenings/blob/main/docs/deployment.md#encrypted-copies-elsewhere" rel="noopener noreferrer">So öffnest du eine Kopie</a> (Englisch)</p></div></section>{% endif %}
+<div><a class="hp-btn" href="/sicherung/laden" download>Herunterladen</a><p class="hint"><a href="https://github.com/federated-happenings/happenings/blob/main/docs/deployment.md#encrypted-copies-elsewhere" target="_blank" rel="noopener noreferrer">So öffnest du eine Kopie</a> (Englisch)</p></div></section>{% endif %}
 </div>
 {% endblock %}

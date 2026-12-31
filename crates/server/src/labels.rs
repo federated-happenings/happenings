@@ -503,6 +503,7 @@ pub fn sign(key: &str) -> &'static str {
         "suche" => "M10 2a8 8 0 1 0 4.9 14.3l5 5l2.1-2.1l-5-5A8 8 0 0 0 10 2ZM10 5a5 5 0 1 1 0 10a5 5 0 1 1 0-10Z",
         "neu" => "M9.5 3h5v6.5H21v5h-6.5V21h-5v-6.5H3v-5h6.5Z",
         "website" => "M4 3h7v3H6v12h12v-5h3v8H3V3ZM14 3h7v7h-3V8.1l-7 7L8.9 13l7-7H14Z",
+        "nochmal" => "M12 3a9 9 0 1 0 9 9h-3a6 6 0 1 1-6-6c1.500 0 2.900.6 4 1.500L13.500 10H21V2.500l-2.900 2.900A9 9 0 0 0 12 3Z",
         "teilen" => "M12 2l6 6l-2.1 2.1L13.5 7.7V16h-3V7.7L8.100 10.1L6 8ZM4 12h3v7h10v-7h3v10H4Z",
         "bild" => "M3 3h18v18H3ZM6 6v9l4-4l3 3l2-2l3 3V6ZM14.500 7.500h2v2h-2Z",
         "leiste" => "M3 4h18v16H3ZM10 7v10h8V7Z",

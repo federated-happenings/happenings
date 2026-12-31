@@ -101,6 +101,8 @@ struct Source {
     href: Option<String>,
     how: String,
     when: String,
+    /// What comes next, for the event's own page.
+    next: String,
     /// The observation, if it can be taken out of this event.
     apart: Option<i64>,
 }
@@ -155,6 +157,8 @@ struct EventPage {
     opening: Option<Opening>,
     /// The picture its page offers, if it is an exhibition.
     art: Option<Art>,
+    /// For curators only: may its page be read again, or is that under way?
+    reread: Option<bool>,
     /// For curators only: what it may be the same as.
     twins: Vec<Twin>,
     /// For curators only.
@@ -198,6 +202,107 @@ pub struct Told {
     pub series: Option<String>,
     /// Somebody here chose the genres (ADR 0055).
     pub by_hand: bool,
+}
+
+/// How far the reading of the event's own page is.
+struct Reading {
+    source: Source,
+    /// It is read, or has its turn in a moment.
+    busy: bool,
+    /// Not if it is over, private or made up.
+    offered: bool,
+}
+
+impl Reading {
+    /// `None` if there is no page to read, or it never was.
+    async fn of(app: &App, event: &EventRow) -> Result<Option<Reading>> {
+        let Some(url) = event.url.as_deref().and_then(happenings_core::web_url) else {
+            return Ok(None);
+        };
+        let now = chrono::Utc::now();
+        let offered = app.store.has_page(event.id, now).await?;
+        let known = app.store.research(event.id).await?;
+        let known = known.filter(|r| Some(&r.url) == event.url.as_ref());
+        if known.is_none() && !offered {
+            return Ok(None);
+        }
+        let running = app.researching.running().iter().any(|j| j.0 == event.id);
+        let (mut how, mut next) = (vec!["Eventseite".to_owned()], String::new());
+        let when;
+        let soon = |at| match at <= now {
+            true => "ist gleich dran".to_owned(),
+            false => format!("wieder {}", labels::moment(at, false, app.config.tz)),
+        };
+        let mut busy = running;
+        match &known {
+            None => {
+                when = "noch nicht gelesen".into();
+                next = soon(now);
+                busy = true;
+            }
+            Some(r) => {
+                busy |= offered && r.next_at <= now && (r.again || r.state == "waiting");
+                let again = r.again || event.kind() == SchemaType::Festival || r.poster.is_empty();
+                match r.state.as_str() {
+                    "done" => {
+                        when = format!("gelesen {}", labels::ago(r.changed_at));
+                        how.extend(r.model.as_ref().map(|m| format!("Sprachmodell ({m})")));
+                        how.extend(r.via.as_ref().map(|v| format!("über {v}")));
+                        let names = r.lineup.lines().count();
+                        if names > 0 {
+                            how.push(labels::count(names, "Name", "Namen"));
+                        }
+                        if offered && again {
+                            next = soon(r.next_at);
+                        }
+                    }
+                    "failed" => {
+                        when = format!("nicht gelesen, versucht {}", labels::ago(r.changed_at))
+                    }
+                    _ => {
+                        when = "noch nicht gelesen".into();
+                        if offered {
+                            next = soon(r.next_at);
+                        }
+                    }
+                }
+                if !r.note.is_empty() {
+                    how.push(r.note.clone());
+                }
+            }
+        }
+        if running {
+            next = "wird gerade gelesen".into();
+        }
+        let host = url::Url::parse(&url).ok();
+        let name = host.and_then(|u| u.host_str().map(str::to_owned));
+        Ok(Some(Reading {
+            source: Source {
+                name: name.unwrap_or_else(|| url.clone()),
+                href: Some(url),
+                how: how.join(", "),
+                when,
+                next,
+                apart: None,
+            },
+            busy,
+            offered,
+        }))
+    }
+}
+
+/// Reads the event's own page once more.
+pub async fn read_again(
+    State(app): State<App>,
+    _: Curator,
+    Path(id): Path<i64>,
+) -> Result<Redirect> {
+    let now = chrono::Utc::now();
+    if !app.store.has_page(id, now).await? {
+        return Err(AppError::NotFound);
+    }
+    app.store.read_again(id, now).await?;
+    Ok(Redirect::to(&format!("/event/{id}#quelle")))
 }
 
 pub async fn told(app: &App, event: &EventRow) -> Result<Told> {
@@ -250,7 +355,8 @@ async fn own_words(app: &App, event: &EventRow) -> Result<Told> {
                 .unwrap_or_else(|| source.to_owned()),
             href: link,
             how,
-            when: labels::ago(read),
+            when: format!("gelesen {}", labels::ago(read)),
+            next: String::new(),
             apart: None,
         }
     };
@@ -271,16 +377,6 @@ async fn own_words(app: &App, event: &EventRow) -> Result<Told> {
     };
     let longer = length(&r.description) > length(&told.text);
     told.genres = r.genres.lines().map(str::to_owned).collect();
-    if longer || !told.genres.is_empty() {
-        let mut how = "Eventseite".to_owned();
-        if let Some(model) = &r.model {
-            how.push_str(&format!(", Sprachmodell ({model})"));
-        }
-        if let Some(via) = &r.via {
-            how.push_str(&format!(", über {via}"));
-        }
-        told.source = Some(page(&r.source, how, r.changed_at));
-    }
     if longer {
         told.text = r.description;
     }
@@ -340,7 +436,8 @@ pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
                     }
                     how
                 },
-                when: labels::ago(o.observed_at),
+                when: format!("gelesen {}", labels::ago(o.observed_at)),
+                next: String::new(),
                 apart: (curates && i > 0).then_some(o.id),
             }
         })
@@ -355,6 +452,10 @@ pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
         by_hand,
     } = told(&app, &event).await?;
     sources.extend(source);
+    let reading = Reading::of(&app, &event).await?;
+    let reread = curates.then(|| reading.as_ref().filter(|r| r.offered).map(|r| r.busy));
+    let reread = reread.flatten();
+    sources.extend(reading.map(|r| r.source));
     let of = from.iter().filter_map(|(id, _)| {
         let a = event.artists.iter().find(|a| a.id == *id)?;
         Some((a.id, a.name.clone()))
@@ -371,6 +472,7 @@ pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
             href: None,
             how: "Genres".into(),
             when: String::new(),
+            next: String::new(),
             apart: None,
         });
     }
@@ -397,7 +499,10 @@ pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
             name,
             href,
             how: format!("Genre von {}", a.name),
-            when: read.map(labels::ago).unwrap_or_default(),
+            when: read
+                .map(|t| format!("gelesen {}", labels::ago(t)))
+                .unwrap_or_default(),
+            next: String::new(),
             apart: None,
         });
     }
@@ -406,6 +511,7 @@ pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
         href: None,
         how: format!("Genre von „{words}“"),
         when: String::new(),
+        next: String::new(),
         apart: None,
     }));
     let mut twins: Vec<&EventRow> = world
@@ -537,6 +643,7 @@ pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
                 (when, s.note.clone(), s.over(now))
             })
             .collect(),
+        reread,
         saw: event
             .artists
             .iter()
