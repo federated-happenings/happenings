@@ -7,13 +7,49 @@ use crate::{Result, Store, Venue};
 use chrono::{DateTime, Duration, Utc};
 use happenings_core::houses::{House, Where};
 use happenings_core::EventCandidate;
+use sqlx::FromRow;
 
 /// A page is read again after so many days if it did not name a house.
 const AGAIN_DAYS: i64 = 7;
 
+/// An upcoming event whose house nobody knows.
+#[derive(Debug, Clone, FromRow)]
+pub struct Unplaced {
+    pub id: i64,
+    /// The venue with the website.
+    pub venue: String,
+    pub title: String,
+    pub url: String,
+}
+
+/// An event whose house is known.
+#[derive(Debug, Clone, FromRow)]
+pub struct Placed {
+    pub title: String,
+    pub url: String,
+    house: String,
+    houses: String,
+}
+
+impl Placed {
+    pub fn at(&self) -> Where {
+        match self.houses.is_empty() {
+            true => Where::In(self.house.clone()),
+            false => Where::Several(self.houses.clone()),
+        }
+    }
+}
+
 /// Observations of its own channels say that an event belongs to the family of `?1`.
 const TOLD: &str = "SELECT o.event_id FROM observation o JOIN channel c ON c.id = o.channel_id
     WHERE c.venue_id = ?1";
+
+/// An event `e` to come that nobody could place, although its page was looked at. `?1`: now.
+const HOUSELESS: &str = "e.house_from = '' AND e.houses = ''
+    AND e.visibility = 'public' AND e.status != 'cancelled'
+    AND (e.start_date >= ?1 OR e.end_date >= ?1)
+    AND (e.house_at IS NOT NULL OR coalesce(e.url, '') = '')
+    AND EXISTS (SELECT 1 FROM venue h WHERE h.part_of = e.venue_id AND NOT h.floor)";
 
 impl Store {
     /// The houses that belong to this venue.
@@ -100,8 +136,8 @@ impl Store {
         Ok(())
     }
 
-    /// Says where an event is, if it belongs to this family. What a person said stays, unless a
-    /// person says something else. `Unknown` changes nothing.
+    /// Says where an event is, if it belongs to this family. What a person said or took back
+    /// stays, unless a person says something else. `Unknown` changes nothing.
     pub async fn put_in(&self, event: i64, venue: &str, at: &Where, person: bool) -> Result<()> {
         let (to, names, from) = match at {
             Where::In(house) => (house.as_str(), "", "found"),
@@ -113,7 +149,8 @@ impl Store {
             "UPDATE event SET sequence = sequence + (venue_id != ?1),
                 updated_at = CASE WHEN venue_id != ?1 OR houses != ?2 THEN ?3 ELSE updated_at END,
                 venue_id = ?1, houses = ?2, house_from = ?4
-             WHERE id = ?5 AND (?6 OR house_from != 'person')
+             WHERE id = ?5 AND (?6 OR (house_from != 'person' AND NOT EXISTS (SELECT 1 FROM verdict d
+                    WHERE d.kind = 'house' AND d.about = event.id AND d.state = 'undone')))
                 AND EXISTS (SELECT 1 FROM venue f WHERE f.id = event.venue_id AND ?7 IN (f.id, f.part_of))
                 AND EXISTS (SELECT 1 FROM venue t WHERE t.id = ?1 AND ?7 IN (t.id, t.part_of))",
         )
@@ -147,15 +184,32 @@ impl Store {
     /// Upcoming events only a person can place: nothing names their house. Event and the venue
     /// with the website, the soonest first.
     pub async fn house_questions(&self, now: DateTime<Utc>) -> Result<Vec<(i64, String)>> {
+        let sql = format!(
+            "SELECT e.id, e.venue_id FROM event e WHERE {HOUSELESS} ORDER BY e.start_date, e.id"
+        );
+        Ok(sqlx::query_as(&sql).bind(now).fetch_all(&self.db).await?)
+    }
+
+    /// The [house questions](Store::house_questions) nobody took back an answer to.
+    pub async fn unplaced(&self, now: DateTime<Utc>) -> Result<Vec<Unplaced>> {
+        let sql = format!(
+            "SELECT e.id, e.venue_id AS venue, e.title, coalesce(e.url, '') AS url FROM event e
+             WHERE {HOUSELESS} AND NOT EXISTS (SELECT 1 FROM verdict d
+                WHERE d.kind = 'house' AND d.about = e.id AND d.state = 'undone')"
+        );
+        Ok(sqlx::query_as(&sql).bind(now).fetch_all(&self.db).await?)
+    }
+
+    /// Events of this family with a page and a known house. What a person said comes first.
+    pub async fn housed(&self, venue: &str) -> Result<Vec<Placed>> {
         Ok(sqlx::query_as(
-            "SELECT e.id, e.venue_id FROM event e WHERE e.house_from = '' AND e.houses = ''
-                AND e.visibility = 'public' AND e.status != 'cancelled'
-                AND (e.start_date >= ?1 OR e.end_date >= ?1)
-                AND (e.house_at IS NOT NULL OR coalesce(e.url, '') = '')
-                AND EXISTS (SELECT 1 FROM venue h WHERE h.part_of = e.venue_id AND NOT h.floor)
-             ORDER BY e.start_date, e.id",
+            "SELECT e.title, e.url, e.venue_id AS house, e.houses FROM event e
+                JOIN venue v ON v.id = e.venue_id
+             WHERE ?1 IN (v.id, v.part_of) AND NOT v.floor AND e.house_from != '' AND coalesce(e.url, '') != ''
+                AND (e.venue_id != ?1 OR e.houses != '') AND e.visibility = 'public'
+             ORDER BY e.house_from = 'person' DESC, e.start_date DESC, e.id",
         )
-        .bind(now)
+        .bind(venue)
         .fetch_all(&self.db)
         .await?)
     }

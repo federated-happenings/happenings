@@ -4,6 +4,7 @@
 - Date: 2026-12-30
 - Supersedes parts of: [ADR 0026](0026-artists-at-musicbrainz.md), [ADR 0032](0032-pairs-are-compared.md), [ADR 0034](0034-artists-on-the-web.md), [ADR 0038](0038-one-website-several-houses.md), [ADR 0041](0041-a-model-proposes-recipes.md)
 - Adds to: [ADR 0063](0063-links-that-do-not-fit.md)
+- Changed by: [ADR 0069](0069-no-proof-is-not-no.md)
 
 ## Context
 

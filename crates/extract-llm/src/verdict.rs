@@ -22,7 +22,9 @@ pub struct Candidate {
 pub struct Who {
     /// Which of the candidates. `None`: none is proven.
     pub pick: Option<usize>,
-    /// What our events say and what the entry says.
+    /// The one it named without a proof that holds. A person has to look.
+    pub guess: Option<usize>,
+    /// What our events say and what the entry says. With a guess: what it claimed.
     pub quotes: (String, String),
     pub reason: String,
 }
@@ -48,7 +50,7 @@ pub fn who_system() -> &'static str {
     "Artists share names. You get events where an artist appears, and entries about people or bands of that name. You say which entry is that artist and answer with JSON only.
 Rules:
 - entry: the number of the entry, or 0 if none is proven. The name alone proves nothing.
-- Proof is something both say: the same style, trade, place they come from, work, or people they play with. Copy it word for word: here from the events, there from the entry.
+- Proof is something both say: the same style, trade, place they come from, work, or people they play with. Copy it word for word: here from the events, there from the entry. Do not translate, shorten or join lines, and do not quote only the name.
 - A style nearly everybody has, such as rock or pop, is no proof.
 - If two entries fit, 0. A stranger's profile is worse than none.
 - reason: one short sentence in German.
@@ -107,29 +109,23 @@ pub fn who_answer(reply: &str, name: &str, events: &str, entries: &[Candidate]) 
     let proven = |(_, c): &(usize, &Candidate)| {
         has(events, &raw.here) && has(&c.about, &raw.there) && more(&raw.here) && more(&raw.there)
     };
-    let said_one = pick.is_some();
-    let pick = pick.filter(proven).map(|(n, _)| n);
-    Some(match pick {
-        Some(_) => Who {
-            pick,
-            quotes: (line(&raw.here), line(&raw.there)),
-            reason: line(&raw.reason),
+    let holds = pick.as_ref().is_some_and(proven);
+    let named = pick.map(|(n, _)| n);
+    Some(Who {
+        pick: named.filter(|_| holds),
+        guess: named.filter(|_| !holds),
+        quotes: match named {
+            Some(_) => (line(&raw.here), line(&raw.there)),
+            None => Default::default(),
         },
-        None => Who {
-            pick,
-            quotes: Default::default(),
-            reason: match said_one {
-                true => "Es fehlt ein Beleg.".into(),
-                false => line(&raw.reason),
-            },
-        },
+        reason: line(&raw.reason),
     })
 }
 
 pub fn house_system() -> &'static str {
     "A museum or venue has several houses. You read the page of one event and say in which house it is. Answer with JSON only.
 Rules:
-- quote: the sentence or line of the page that says where this event is, copied word for word. It has to have the name or the street of the house in it. Empty if there is none.
+- quote: the sentence or line of the page that says where this event is, or its title, copied word for word. It has to have the name or the street of the house in it. Empty if there is none.
 - Opening hours, addresses for visitors, other events and menus say nothing about this event.
 - houses: the names from the list, exactly as printed there. More than one only if the quote says that the event is in all of them. Empty if the page does not say it. Never guess from what you know.
 - reason: one short sentence in German.
@@ -272,10 +268,12 @@ mod tests {
             ("Nebula", "Oslo"),
             ("", ""),
         ] {
-            let none = say(2, here, there).unwrap();
-            assert_eq!((none.pick, &*none.reason), (None, "Es fehlt ein Beleg."));
+            let open = say(2, here, there).unwrap();
+            assert_eq!((open.pick, open.guess), (None, Some(1)));
+            assert_eq!(open.quotes, (here.into(), there.into()), "kept to look at");
         }
-        assert_eq!(say(0, "", "").unwrap().reason, "So.");
+        let none = say(0, "Oslo", "Oslo").unwrap();
+        assert_eq!((none.pick, none.guess, &*none.reason), (None, None, "So."));
         assert!(say(3, "Oslo", "Oslo").is_none());
         assert!(who_answer("Nummer zwei!", "Nebula", events, &entries).is_none());
     }

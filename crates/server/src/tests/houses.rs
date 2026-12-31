@@ -69,7 +69,7 @@ fn at(all: &[(&str, &str)]) -> Vec<(String, String)> {
 }
 
 /// The museum, read, with its two houses. Its id is "fluss".
-async fn with_houses() -> App {
+pub(super) async fn with_houses() -> App {
     with_houses_and("<p>Malerei</p>", |_| {}).await
 }
 
