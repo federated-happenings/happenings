@@ -7,6 +7,7 @@
 
 use crate::agent::{Cause, Share};
 use crate::musicbrainz::{nobody, same_page};
+use crate::progress::Kind;
 use crate::reader::{ReadError, PAUSE};
 use crate::{agent, search, App};
 use chrono::{DateTime, Duration, Utc};
@@ -69,6 +70,9 @@ pub async fn next(app: &App) -> anyhow::Result<Wait> {
     let Some(artist) = app.store.artist(id).await? else {
         return Ok(IDLE);
     };
+    let page = format!("/kuenstler/{id}");
+    let _at_work = app.bench.begin(Kind::Profile, &artist.name, page);
+    app.count(Kind::Profile).await;
     let before = app.store.artist_profile(id).await?;
     let old = before.clone().unwrap_or_default();
     let end = look_for(app, &model, &artist, &old).await;

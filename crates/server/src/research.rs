@@ -5,7 +5,7 @@
 //! Only then our own model is asked.
 
 use crate::agent::Share;
-use crate::progress::{Claim, Step};
+use crate::progress::{Claim, Kind, Step};
 use crate::reader::{Period, ReadError, PAUSE};
 use crate::{agent, network, picture, publish, tour, App};
 use chrono::{DateTime, Duration, Utc};
@@ -59,7 +59,11 @@ pub async fn next(app: &App) -> anyhow::Result<Wait> {
         let end = look_into(app, &event, &url, before.as_ref(), &claim).await?;
         let rest = match end {
             End::Outage(_) => OUTAGE,
-            _ => PAUSE,
+            End::Later(..) => PAUSE,
+            _ => {
+                app.count(Kind::Event).await;
+                PAUSE
+            }
         };
         keep(app, &event, url, before, end).await?;
         return Ok(rest);

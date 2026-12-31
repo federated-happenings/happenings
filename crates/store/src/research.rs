@@ -1,6 +1,6 @@
 //! Jobs that find out more about one event each, and what they found (ADR 0025).
 
-use crate::{Result, Store};
+use crate::{Planned, Result, Store};
 use chrono::{DateTime, Utc};
 use happenings_core::Details;
 use sqlx::FromRow;
@@ -78,6 +78,22 @@ impl Store {
         );
         Ok(sqlx::query_scalar(&sql)
             .bind(now)
+            .fetch_all(&self.db)
+            .await?)
+    }
+
+    /// Pages that have their next turn between now and then, see [`Store::due_research`].
+    pub async fn planned(&self, now: DateTime<Utc>, until: DateTime<Utc>) -> Result<Vec<Planned>> {
+        let sql = format!(
+            "SELECT e.id AS event_id, e.title, v.name AS venue, r.state = 'waiting' AS waits, r.next_at
+             {JOBS} AND r.next_at > ?1 AND r.next_at < ?2 AND (r.state = 'waiting'
+                OR (r.state = 'done' AND (e.schema_type = 'Festival' OR r.poster = ''
+                    OR (e.schema_type = 'ExhibitionEvent' AND r.raw_hash = ''))))
+             ORDER BY r.next_at, e.id"
+        );
+        Ok(sqlx::query_as(&sql)
+            .bind(now)
+            .bind(until)
             .fetch_all(&self.db)
             .await?)
     }

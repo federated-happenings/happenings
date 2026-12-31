@@ -98,6 +98,32 @@ pub struct Channel {
     pub rules: Rules,
 }
 
+impl Channel {
+    fn is_read(&self) -> bool {
+        self.enabled && self.is_own() && self.doubt.is_none()
+    }
+
+    /// Hours to its next reading.
+    fn wait(&self) -> i64 {
+        // Where the model saw nothing, six hours change little and may cost questions.
+        let unseen = self.extractor.as_deref() == Some("llm") && self.pages.is_none();
+        match self.last_error.is_some() && !unseen {
+            true => self.interval_hours.min(6),
+            false => self.interval_hours,
+        }
+    }
+
+    /// When it will be read, if all goes well.
+    pub fn runs(&self, now: DateTime<Utc>, until: DateTime<Utc>) -> Vec<DateTime<Utc>> {
+        match self.is_read() {
+            true => {
+                crate::joblog::times(self.last_run, self.wait(), self.interval_hours, now, until)
+            }
+            false => Vec::new(),
+        }
+    }
+}
+
 /// What people tell us about a source, so that we read it well (ADR 0029).
 #[derive(Debug, Clone, Default, PartialEq, FromRow)]
 pub struct Rules {
@@ -599,17 +625,9 @@ impl Store {
             .await?
             .into_iter()
             .filter(|c| {
-                // Where the model saw nothing, six hours change little and may cost questions.
-                let unseen = c.extractor.as_deref() == Some("llm") && c.pages.is_none();
-                let wait = if c.last_error.is_some() && !unseen {
-                    c.interval_hours.min(6)
-                } else {
-                    c.interval_hours
-                };
-                c.enabled
-                    && c.is_own()
-                    && c.doubt.is_none()
-                    && c.last_run.is_none_or(|t| now - t >= Duration::hours(wait))
+                c.is_read()
+                    && c.last_run
+                        .is_none_or(|t| now - t >= Duration::hours(c.wait()))
             })
             .collect())
     }

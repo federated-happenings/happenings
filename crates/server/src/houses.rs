@@ -2,6 +2,7 @@
 //!
 //! No model is asked. The house is printed with an event, on its own page, or a person says it.
 
+use crate::progress::Kind;
 use crate::reader::{self, PAUSE};
 use crate::{geocode, pages, whereabouts, App};
 use chrono::Utc;
@@ -47,6 +48,9 @@ pub async fn next(app: &App) -> anyhow::Result<Duration> {
     let Some(event) = app.store.event(id).await? else {
         return Ok(PAUSE);
     };
+    let page = format!("/event/{id}");
+    let _at_work = app.bench.begin(Kind::House, &event.title, page);
+    app.count(Kind::House).await;
     let all = app.store.houses(&event.venue_id).await?;
     let found = look(app, &event, &all).await;
     let _one_at_a_time = app.reading.lock().await;

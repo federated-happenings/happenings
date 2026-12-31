@@ -318,9 +318,12 @@ function jobs(){
   var j=$("jobs");if(!j||!("live"in j.dataset))return;
   setTimeout(function(){
     if(document.hidden||j.contains(document.activeElement))return jobs();
-    fetch(location.pathname,{headers:{"X-Requested-With":"happenings"}}).then(function(r){if(!r.ok||r.redirected)throw r;return r.text()}).then(function(html){
+    fetch(location.pathname+location.search,{headers:{"X-Requested-With":"happenings"}}).then(function(r){if(!r.ok||r.redirected)throw r;return r.text()}).then(function(html){
       var n=new DOMParser().parseFromString(html,"text/html").getElementById("jobs");
-      if(n&&n.innerHTML!==j.innerHTML)j.replaceWith(document.adoptNode(n));
+      if(!n)return;
+      /* What somebody has unfolded stays so. */
+      j.querySelectorAll("details[id]").forEach(function(d){var o=n.querySelector("#"+d.id);if(o)o.open=d.open});
+      if(n.innerHTML!==j.innerHTML)j.replaceWith(document.adoptNode(n));
     }).catch(function(){}).then(jobs);
   },4000);
 }

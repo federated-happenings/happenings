@@ -126,6 +126,22 @@ impl Store {
         .await?)
     }
 
+    /// Upcoming events only a person can place: nothing names their house. Event and the venue
+    /// with the website, the soonest first.
+    pub async fn house_questions(&self, now: DateTime<Utc>) -> Result<Vec<(i64, String)>> {
+        Ok(sqlx::query_as(
+            "SELECT e.id, e.venue_id FROM event e WHERE e.house_from = '' AND e.houses = ''
+                AND e.visibility = 'public' AND e.status != 'cancelled'
+                AND (e.start_date >= ?1 OR e.end_date >= ?1)
+                AND (e.house_at IS NOT NULL OR coalesce(e.url, '') = '')
+                AND EXISTS (SELECT 1 FROM venue h WHERE h.part_of = e.venue_id)
+             ORDER BY e.start_date, e.id",
+        )
+        .bind(now)
+        .fetch_all(&self.db)
+        .await?)
+    }
+
     pub async fn looked_for_house(&self, event: i64) -> Result<()> {
         sqlx::query("UPDATE event SET house_at = ? WHERE id = ?")
             .bind(Utc::now())

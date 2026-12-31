@@ -2335,9 +2335,18 @@ async fn every_event_is_a_job_and_its_page_is_read_once() {
     );
     let page = open(&app, "/jobs").await.body;
     assert!(
-        page.contains("Hat nicht geklappt") && page.contains("Status 404"),
+        page.contains("Klemmt</h2>") && page.contains("Status 404"),
         "{page}"
     );
+
+    assert!(page.contains("1 Programm gelesen") && page.contains("Eventseiten gelesen"));
+    // In three days the programme is read again.
+    let day = (Utc::now() + Duration::days(3)).with_timezone(&app.config.tz);
+    let page = open(&app, &format!("/jobs?tag={}", day.date_naive()))
+        .await
+        .body;
+    assert!(page.contains("alle 3 Tage"), "{page}");
+    assert!(!page.contains("1 Programm gelesen"));
 
     // Read again, the programme changes nothing for the jobs. A button starts one anew.
     post(&app, "/ort/hof/lesen", "").await;
@@ -2489,10 +2498,7 @@ async fn a_venue_that_failed_is_a_failed_job() {
     let due = crate::schedule::due(&app, Utc::now()).await.unwrap();
     crate::schedule::run(&app, &due[0]).await.unwrap().unwrap();
     assert_eq!(app.store.upcoming(Utc::now()).await.unwrap().len(), 1);
-    assert!(!open(&app, "/jobs")
-        .await
-        .body
-        .contains("Hat nicht geklappt"));
+    assert!(!open(&app, "/jobs").await.body.contains("Klemmt</h2>"));
 }
 
 /// A small MusicBrainz: two bands called Nebel, one singer, one entry without content.

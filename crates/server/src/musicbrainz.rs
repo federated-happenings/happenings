@@ -4,6 +4,7 @@
 //! its links or genres is also on an event's page, or if a person says so. What another
 //! instance says is only a hint which entry to look at.
 
+use crate::progress::Kind;
 use crate::App;
 use chrono::{Duration, Utc};
 use happenings_core::web_url;
@@ -216,6 +217,9 @@ pub async fn next(app: &App) -> anyhow::Result<Wait> {
         return Ok(PAUSE);
     };
     let old = app.store.artist_match(id).await?;
+    let page = format!("/kuenstler/{id}");
+    let _at_work = app.bench.begin(Kind::Artist, &artist.name, page);
+    app.count(Kind::Artist).await;
     match look_up(app, api.trim_end_matches('/'), &artist.name, id, old).await? {
         Ok(found) => {
             app.store.save_match(&found).await?;

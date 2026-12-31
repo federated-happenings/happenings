@@ -2,6 +2,7 @@
 //! merges or keeps apart. What it cannot tell waits for a person on the page *Jobs*.
 
 use crate::agent::Share;
+use crate::progress::Kind;
 use crate::reader::{ReadError, PAUSE};
 use crate::{agent, publish, App};
 use chrono::{Duration, Utc};
@@ -57,6 +58,9 @@ async fn compare(app: &App, model: &agent::Model, mut p: Pair) -> anyhow::Result
     let (Some(a), Some(b)) = (app.store.event(p.a).await?, app.store.event(p.b).await?) else {
         return Ok(Some(false));
     };
+    let page = format!("/event/{}", a.id);
+    let _at_work = app.bench.begin(Kind::Double, &a.title, page);
+    app.count(Kind::Double).await;
     let (a, b) = (entry(app, &a).await?, entry(app, &b).await?);
     let reply = match agent::ask_same(app, model, &a, &b).await {
         Ok(reply) => reply,

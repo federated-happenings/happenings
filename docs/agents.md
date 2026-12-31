@@ -38,11 +38,13 @@ Besides the daily limit there can be a budget for the week, from Monday to Sunda
 
 ### Pages of single events
 
-Every upcoming event with a page of its own is a job: its page is opened once, the soonest event first, and the model picks out a short text and the genres printed there. If an instance you follow or your index knows them already, they are taken over after a look at the page, without a question. If the page shows a poster and the model can see, a second question turns it into colours and shapes for a poster of our own ([ADR 0031](adr/0031-posters-of-our-own.md)); the picture is not kept. Pages of festivals are opened again, because line-ups and sales come bit by bit. *Jobs* shows what runs, waits, is done or went wrong.
+Every upcoming event with a page of its own is a job: its page is opened once, the soonest event first, and the model picks out a short text and the genres printed there. If an instance you follow or your index knows them already, they are taken over after a look at the page, without a question. If the page shows a poster and the model can see, a second question turns it into colours and shapes for a poster of our own ([ADR 0031](adr/0031-posters-of-our-own.md)); the picture is not kept. Pages of festivals are opened again, because line-ups and sales come bit by bit. *Einstellungen > Jobs* shows what runs and for how long, waits, is done or went wrong: event pages as well as programmes, artists, pairs, houses, recipes and the looks of venues.
 
 That is one question per event. Three quarters of the daily limit and of the weekly budget may go into it, the rest is kept for programmes. `HAPPENINGS_LLM_PARALLEL` (1) says how many questions the model gets at the same time; raise it only if your server really answers several at once.
 
 If the server is busy (status 429, 502, 503 or 504), the same question is asked again after 5, 20 and 45 seconds. If the model stays away, a venue has its next turn after an hour, an event after six, and after three failures it counts as failed. If two events fail in a row, it is the model: the jobs rest for five minutes, then go on with another event. *Jobs* shows both.
+
+*Jobs* also shows what is planned for the next seven days and what ran in the last seven, day by day. Planned are readings of programmes and tours and pages that are opened again; new events and artists come on top. What ran is only counted, by day and kind of job, and the counts are dropped after 30 days.
 
 Try it on one address without saving anything:
 

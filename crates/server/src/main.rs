@@ -91,6 +91,8 @@ pub struct Inner {
     pub progress: progress::Progress,
     /// Which events are being looked into, by event.
     pub researching: progress::Progress,
+    /// Everything else that is being worked on.
+    pub bench: progress::Bench,
     /// Questions about events in a row that the model failed.
     pub misses: std::sync::atomic::AtomicU32,
     /// Only one round of plugins at a time.
@@ -124,6 +126,16 @@ impl std::ops::Deref for App {
 }
 
 impl App {
+    /// One more job of this kind today, for whoever looks back.
+    pub async fn count(&self, kind: progress::Kind) {
+        let today = chrono::Utc::now()
+            .with_timezone(&self.config.tz)
+            .date_naive();
+        if let Err(e) = self.store.count_job(today, kind.id()).await {
+            tracing::warn!("counting jobs: {e}");
+        }
+    }
+
     pub fn new(config: Config, store: Store) -> anyhow::Result<Self> {
         let mailer = match &config.smtp_url {
             Some(smtp) => Some(Mailer::new(
@@ -154,6 +166,7 @@ impl App {
             reading: tokio::sync::Mutex::new(()),
             progress: Default::default(),
             researching: Default::default(),
+            bench: Default::default(),
             misses: Default::default(),
             annotating: tokio::sync::Mutex::new(()),
             plugins_shown: Default::default(),

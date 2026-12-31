@@ -31,7 +31,7 @@ pub async fn decide(
         Some(f.a)
     };
     Ok(match (f.jobs, left) {
-        (true, _) => Redirect::to("/jobs#doppelt"),
+        (true, _) => Redirect::to("/jobs#braucht"),
         (false, Some(id)) => Redirect::to(&format!("/event/{id}#quelle")),
         (false, None) => return Err(AppError::NotFound),
     })

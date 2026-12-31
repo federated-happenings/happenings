@@ -270,8 +270,6 @@ pub struct MenuItem {
     pub counts: bool,
     /// Not a place but about the person: sits apart, at the bottom left on a desktop.
     pub apart: bool,
-    /// Only where there is room: on a phone the way leads over the venues.
-    pub wide: bool,
 }
 
 /// The areas of the settings: key, address, name. A new one is a line here, an icon in
@@ -287,8 +285,9 @@ const YOURS: [(&str, &str, &str); 7] = [
     ("konto", "/konto", "Konto"),
 ];
 
-/// The same for whoever runs the instance.
-const INSTANCE: [(&str, &str, &str); 7] = [
+/// The same for whoever runs the instance. Who looks after venues sees the first one.
+const INSTANCE: [(&str, &str, &str); 8] = [
+    ("jobs", "/jobs", "Jobs"),
     ("betreiben", "/betreiben", "Instanz"),
     ("sicherung", "/sicherung", "Sicherung"),
     ("mitglieder", "/mitglieder", "Mitglieder"),
@@ -380,7 +379,6 @@ impl Page {
     /// A page of the settings, with their list beside it. `section` is a key of `YOURS` or
     /// `INSTANCE`.
     pub fn section(title: impl Into<String>, section: &str, person: &Person) -> Page {
-        let admin = person.profile.role == Role::Admin;
         let group = |name, all: &'static [(&'static str, &'static str, &'static str)]| {
             all.iter()
                 .enumerate()
@@ -395,9 +393,12 @@ impl Page {
                 })
         };
         let mut sections: Vec<Section> = group("Du", &YOURS).collect();
-        if admin {
-            sections.extend(group("Diese Instanz", &INSTANCE));
-        }
+        let shown = match person.profile.role {
+            Role::Admin => INSTANCE.len(),
+            Role::Curator => 1,
+            _ => 0,
+        };
+        sections.extend(group("Diese Instanz", &INSTANCE[..shown]));
         for s in &mut sections {
             s.current = s.key == section;
         }
@@ -448,7 +449,17 @@ impl Page {
     ) -> Result<Page> {
         let first = wall::first(app, person).await?;
         let paper = first.first().and_then(|t| t.p.paper());
-        Ok(Page::section(title, section, person).lit(person, paper))
+        let mut page = Page::section(title, section, person).lit(person, paper);
+        page.count_questions(app).await?;
+        Ok(page)
+    }
+
+    /// Says beside *Jobs* how much waits for an answer.
+    pub async fn count_questions(&mut self, app: &App) -> Result<()> {
+        if let Some(s) = self.sections.iter_mut().find(|s| s.key == "jobs") {
+            s.count = Some(jobs::questions(app).await?.len());
+        }
+        Ok(())
     }
 
     pub fn bare(title: impl Into<String>) -> Page {
@@ -511,11 +522,9 @@ impl Page {
             ("museen", "/museen", "Museen"),
             ("dabei", "/dabei", "Dabei"),
             ("szene", "/orte", "Szene"),
-            ("jobs", "/jobs", "Jobs"),
             ("einstellungen", "/einstellungen", "Einstellungen"),
         ]
         .into_iter()
-        .filter(|(key, ..)| self.curator || *key != "jobs")
         .map(|(key, href, label)| MenuItem {
             key,
             href,
@@ -523,7 +532,6 @@ impl Page {
             current: key == self.nav,
             counts: key == "dabei",
             apart: key == "einstellungen",
-            wide: key == "jobs",
         })
         .collect()
     }

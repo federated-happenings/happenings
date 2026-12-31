@@ -41,12 +41,20 @@ impl Tour {
     }
 
     pub fn is_due(&self, now: DateTime<Utc>) -> bool {
-        let wait = match self.last_error {
+        self.last_run
+            .is_none_or(|t| now - t >= Duration::hours(self.wait()))
+    }
+
+    fn wait(&self) -> i64 {
+        match self.last_error {
             Some(_) => RETRY_HOURS,
             None => INTERVAL_HOURS,
-        };
-        self.last_run
-            .is_none_or(|t| now - t >= Duration::hours(wait))
+        }
+    }
+
+    /// When the website will be read, if all goes well.
+    pub fn runs(&self, now: DateTime<Utc>, until: DateTime<Utc>) -> Vec<DateTime<Utc>> {
+        crate::joblog::times(self.last_run, self.wait(), INTERVAL_HOURS, now, until)
     }
 }
 

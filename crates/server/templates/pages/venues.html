@@ -2,7 +2,7 @@
 {% import "components/macros.html" as ui %}
 {% block main %}
 <div class="scene"><h1 class="m">Orte</h1>
-<nav class="tools start" aria-label="Hinzufügen">{% if curator %}{% call ui::tool("/orte/neu", "neu", "Link hinzufügen") %}<a class="phone" href="/jobs">{% call ui::icon(crate::labels::sign("jobs")) %}Jobs</a>{% else %}{% call ui::tool("/orte/neu", "ort", "Ort vorschlagen") %}{% endif %}</nav>
+<nav class="tools start" aria-label="Hinzufügen">{% if curator %}{% call ui::tool("/orte/neu", "neu", "Link hinzufügen") %}{% else %}{% call ui::tool("/orte/neu", "ort", "Ort vorschlagen") %}{% endif %}</nav>
 {% if many %}<form class="ask find" action="/orte" role="search"><label class="hp-field"><span class="hp-sr">Orte suchen</span><input id="suche" name="q" type="search" value="{{ q }}" autocomplete="off" placeholder="Name, Straße oder Stadt"></label>{% if !city.is_empty() %}<input type="hidden" name="stadt" value="{{ city }}">{% endif %}<button class="hp-btn">Suchen</button></form>
 {% if !towns.is_empty() %}<nav class="hp-togs towns" aria-label="Nach Stadt">{% for t in towns %}<a class="hp-tog" href="{{ t.href }}" data-swap aria-label="{{ t.name }}, {{ t.venues }}"{% if t.on %} aria-current="true"{% endif %}>{{ t.name }} <small>{{ t.venues }}</small></a>{% endfor %}</nav>{% endif %}{% endif %}
 {% if let Some(n) = hits %}<h2 role="status">{{ n }}</h2>{% if others.is_empty() %}<p class="p">Kennst du die Website? <a href="/orte/neu">{% if curator %}Ort hinzufügen{% else %}Ort vorschlagen{% endif %}</a></p>{% endif %}<div class="signs">{% for r in others %}{% call ui::sign(r) %}{% endfor %}</div>{% else %}
