@@ -1,4 +1,4 @@
-# 73. Nothing on is no error
+# 75. Nothing on is no error
 
 - Status: accepted
 - Date: 2026-12-31

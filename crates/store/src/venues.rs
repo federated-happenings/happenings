@@ -109,7 +109,7 @@ pub struct Channel {
 }
 
 impl Channel {
-    /// Why nothing is on there, as its own website says (ADR 0073).
+    /// Why nothing is on there, as its own website says (ADR 0075).
     pub fn silence(&self) -> Option<Quiet> {
         serde_json::from_str(self.quiet.as_deref()?).ok()
     }

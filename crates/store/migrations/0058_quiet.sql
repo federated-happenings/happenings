@@ -1,4 +1,4 @@
--- Why nothing is on there, as its own website says, as JSON (ADR 0073).
+-- Why nothing is on there, as its own website says, as JSON (ADR 0075).
 ALTER TABLE channel ADD COLUMN quiet TEXT;
 -- So many upcoming events were known when all of them were gone from the page at once.
 ALTER TABLE channel ADD COLUMN gone INTEGER NOT NULL DEFAULT 0;
