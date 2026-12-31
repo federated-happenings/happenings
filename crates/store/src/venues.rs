@@ -3,6 +3,7 @@
 use crate::{Result, Store, GONE, HAND, PEER, TOUR};
 use chrono::{DateTime, Duration, Utc};
 use happenings_core::geo::Point;
+use happenings_core::quiet::Quiet;
 use happenings_core::{choice, classify, EventCandidate};
 use sqlx::FromRow;
 use std::collections::HashSet;
@@ -99,11 +100,20 @@ pub struct Channel {
     pub trusted: bool,
     /// It was here before there was the choice to read exhibitions only, and nobody was asked yet.
     pub unasked: bool,
+    /// See [`Channel::silence`].
+    pub quiet: Option<String>,
+    /// So many upcoming events were known when all of them were gone from the page at once.
+    pub gone: i64,
     #[sqlx(flatten)]
     pub rules: Rules,
 }
 
 impl Channel {
+    /// Why nothing is on there, as its own website says (ADR 0075).
+    pub fn silence(&self) -> Option<Quiet> {
+        serde_json::from_str(self.quiet.as_deref()?).ok()
+    }
+
     fn is_read(&self) -> bool {
         self.enabled && self.is_own() && self.doubt.is_none()
     }
@@ -112,7 +122,7 @@ impl Channel {
     fn wait(&self) -> i64 {
         // Where the model saw nothing, six hours change little and may cost questions.
         let unseen = self.extractor.as_deref() == Some("llm") && self.pages.is_none();
-        match self.last_error.is_some() && !unseen {
+        match self.last_error.is_some() && !unseen && self.gone == 0 {
             true => self.interval_hours.min(6),
             false => self.interval_hours,
         }
@@ -840,6 +850,27 @@ impl Store {
         Ok(())
     }
 
+    /// After a good reading: nothing is on, and the website says why.
+    pub async fn fell_quiet(&self, id: i64, quiet: &Quiet) -> Result<()> {
+        sqlx::query("UPDATE channel SET quiet = ? WHERE id = ?")
+            .bind(serde_json::to_string(quiet)?)
+            .bind(id)
+            .execute(&self.db)
+            .await?;
+        Ok(())
+    }
+
+    /// After a good reading: the page listed nothing at all any more, and does not say why.
+    pub async fn went_missing(&self, id: i64, events: i64, message: &str) -> Result<()> {
+        sqlx::query("UPDATE channel SET gone = ?, last_error = ? WHERE id = ?")
+            .bind(events)
+            .bind(message)
+            .bind(id)
+            .execute(&self.db)
+            .await?;
+        Ok(())
+    }
+
     pub async fn finish_run(&self, id: i64, result: &RunResult) -> Result<()> {
         let now = Utc::now();
         match result {
@@ -850,7 +881,7 @@ impl Store {
                 pages,
             } => sqlx::query(
                 "UPDATE channel SET last_run = ?, last_success = ?, last_error = NULL,
-                        doubt = NULL,
+                        doubt = NULL, quiet = NULL, gone = 0,
                         extractor = ?, raw_hash = ?, feed_url = ?, pages = ? WHERE id = ?",
             )
             .bind(now)
@@ -867,7 +898,9 @@ impl Store {
                     .bind(id)
             }
             RunResult::Unseen { message, raw_hash } => sqlx::query(
-                "UPDATE channel SET last_run = ?, last_error = ?, extractor = 'llm', raw_hash = ? WHERE id = ?",
+                // Pages that only said why nothing is on are no programme.
+                "UPDATE channel SET last_run = ?, last_error = ?, extractor = 'llm', raw_hash = ?, gone = 0,
+                        pages = CASE WHEN quiet IS NULL THEN pages END, quiet = NULL WHERE id = ?",
             )
             .bind(now)
             .bind(message)

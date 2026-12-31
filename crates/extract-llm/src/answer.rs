@@ -1,8 +1,11 @@
 //! From a model's answer to candidates that can be trusted.
 
 use crate::Page;
-use chrono::{DateTime, Duration, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Timelike, Utc};
+use chrono::{
+    DateTime, Datelike, Duration, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Timelike, Utc,
+};
 use chrono_tz::Tz;
+use happenings_core::quiet::{self, Quiet, Why};
 use happenings_core::{classify, matching, EventCandidate, EventStatus, SchemaType};
 use serde::Deserialize;
 use std::collections::HashSet;
@@ -15,6 +18,8 @@ pub struct Answer {
     pub open: Vec<Url>,
     /// Events that are not on the page: misread or invented.
     pub doubtful: usize,
+    /// Why nothing is on, if the page says so.
+    pub quiet: Option<Quiet>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -22,6 +27,13 @@ pub struct Answer {
 struct Raw {
     events: Vec<serde_json::Value>,
     open: Vec<serde_json::Value>,
+    quiet: serde_json::Value,
+}
+
+#[derive(Debug, Deserialize)]
+struct Said {
+    quote: String,
+    date: Option<String>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -64,7 +76,7 @@ pub fn tour_answer(reply: &str, artist: &str, page: &Page, piece: &str, tz: Tz) 
     collect(reply, page, piece, tz, Host::Artist(artist))
 }
 
-fn collect(reply: &str, page: &Page, piece: &str, tz: Tz, host: Host) -> Option<Answer> {
+fn collect(reply: &str, page: &Page, piece: &str, tz: Tz, host_kind: Host) -> Option<Answer> {
     // Some models think aloud first, others wrap the answer in a code block.
     let reply = reply.rsplit("</think>").next().unwrap_or(reply);
     let json = reply.get(reply.find('{')?..=reply.rfind('}')?)?;
@@ -76,7 +88,7 @@ fn collect(reply: &str, page: &Page, piece: &str, tz: Tz, host: Host) -> Option<
         // One broken entry does not spoil the others.
         let candidate = serde_json::from_value::<Found>(value)
             .ok()
-            .and_then(|f| match host {
+            .and_then(|f| match host_kind {
                 Host::Artist(artist) => stop(f, artist, page, &words, tz),
                 Host::Venue => candidate(f, page, &words, tz),
                 Host::Organiser => somewhere(f, page, &words, tz),
@@ -104,7 +116,68 @@ fn collect(reply: &str, page: &Page, piece: &str, tz: Tz, host: Host) -> Option<
         .take(3)
         .cloned()
         .collect();
+    // An artist without dates is just not on tour.
+    if out.events.is_empty() && !matches!(host_kind, Host::Artist(_)) {
+        let today = Utc::now().with_timezone(&tz).date_naive();
+        let said = serde_json::from_value::<Said>(raw.quiet).ok();
+        out.quiet = said.and_then(|s| silence(&s, piece, today));
+    }
     Some(out)
+}
+
+/// What the model says about the silence, if it is printed: the sentence word for word, and the
+/// date in it or next to it.
+fn silence(said: &Said, piece: &str, today: NaiveDate) -> Option<Quiet> {
+    let split = |s: &str| -> Vec<String> {
+        // Links have a number in brackets, which nobody prints.
+        s.split_whitespace()
+            .filter(|w| !(w.starts_with('[') && w.ends_with(']')))
+            .flat_map(|w| w.split(|c: char| !c.is_alphanumeric()))
+            .filter(|w| !w.is_empty())
+            .map(str::to_lowercase)
+            .collect()
+    };
+    let (page, quote) = (split(piece), split(&said.quote));
+    if quote.len() < 2 || quote.len() > 60 {
+        return None;
+    }
+    let at = page.windows(quote.len()).position(|w| w == quote)?;
+    let day = said
+        .date
+        .as_deref()
+        .and_then(|d| NaiveDate::parse_from_str(d.trim().get(..10)?, "%Y-%m-%d").ok());
+    let near = |before: usize, after: usize| {
+        let to = (at + quote.len() + after).min(page.len());
+        let words = &page[at.saturating_sub(before)..to];
+        day.filter(|d| names_day(words, *d))
+    };
+    let text = said.quote.split_whitespace().collect::<Vec<_>>().join(" ");
+    let text = text.trim_end_matches([',', ';', ':']).to_owned();
+    match quiet::why(&said.quote) {
+        Some(why) => Some(Quiet {
+            why,
+            quote: text,
+            date: near(12, 20).filter(|d| why == Why::Pause && *d >= today),
+        }),
+        None => Quiet::past(text, near(0, 0)?, today),
+    }
+}
+
+/// "6. Februar 2027", "06.02." or "2027-02-06" is among these words.
+fn names_day(words: &[String], day: NaiveDate) -> bool {
+    let is = |w: &str, n: u32| w.len() <= 2 && w.parse() == Ok(n);
+    let month = |w: &str| {
+        is(w, day.month()) || crate::page::month(w).is_some_and(|m| m as u32 == day.month0())
+    };
+    let year = |w: &str| w.parse() == Ok(day.year()) || is(w, day.year().rem_euclid(100) as u32);
+    words.iter().enumerate().any(|(i, d)| {
+        let next = |n: usize| words.get(i + n).map(String::as_str);
+        // An hour may stand where the year is missing, but another year is another day.
+        let other = next(2).is_some_and(|y| y.len() == 4 && y.parse::<i32>().is_ok() && !year(y));
+        let ours = is(d, day.day()) && next(1).is_some_and(month) && !other;
+        let iso = d.parse() == Ok(day.year()) && next(1).is_some_and(month);
+        ours || iso && next(2).is_some_and(|d| is(d, day.day()))
+    })
 }
 
 /// Models take the number of the entry above or below. Where addresses name the day of the event,
@@ -627,5 +700,37 @@ mod tests {
             [Url::parse("https://hof.example/programm?monat=2").unwrap()]
         );
         assert!(answer("Leider nein.", &p, &p.text, Berlin).is_none());
+    }
+
+    #[test]
+    fn silence_counts_only_if_it_is_printed() {
+        let today = "2026-12-31".parse().unwrap();
+        let said = |quote: &str, date: &str, page: &str| {
+            let said = Said {
+                quote: quote.into(),
+                date: Some(date.into()),
+            };
+            silence(&said, page, today).map(|q| (q.why, q.date.map(|d| d.to_string())))
+        };
+        let heath = "Frohe Feiertage! Heideglühen ist jetzt [3] im Winterschlaf,\nam 6. Februar 2027 geht’s dann wieder los…";
+        let sleeps = "Heideglühen ist jetzt im Winterschlaf";
+        let back = Some("2027-02-06".to_owned());
+        assert_eq!(said(sleeps, "2027-02-06", heath), Some((Why::Pause, back)));
+        // A day that is not there is left out, a sentence that is not there counts for nothing.
+        assert_eq!(said(sleeps, "2027-03-06", heath), Some((Why::Pause, None)));
+        assert_eq!(said("Wir machen Winterpause", "", heath), None);
+
+        let lift = "Zuletzt: fr // 09.10.26 // Pre-Opening ab 17 h\nso // 11.10.26 // 12 – 18 h";
+        let last = Some("2026-10-11".to_owned());
+        let line = "so // 11.10.26 // 12 – 18 h";
+        assert_eq!(said(line, "2026-10-11", lift), Some((Why::Past, last)));
+        assert_eq!(said(line, "2026-10-12", lift), None);
+        assert_eq!(
+            said("so 11.10.2019 Fest", "2026-10-11", "so 11.10.2019 Fest"),
+            None
+        );
+        // Closed today and tomorrow is no break, and nothing that is over.
+        let hours = "DO 31.12. geschlossen FR 01.01. geöffnet";
+        assert_eq!(said("DO 31.12. geschlossen", "2026-12-31", hours), None);
     }
 }

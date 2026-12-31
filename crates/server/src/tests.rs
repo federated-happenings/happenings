@@ -43,6 +43,7 @@ mod names;
 mod posters;
 mod profiles;
 mod push;
+mod quiet;
 mod recipes;
 mod reminders;
 mod series;

@@ -12,6 +12,7 @@ use crate::present::{
     is_free, lies_in, same, Bar, Calendar, Line, Person, Pile, Poster, Presenter, Row, Size, Stack,
     Ticket, World, NEAR_DAYS, SHEETS,
 };
+use crate::reader::ReadError;
 use crate::reminders;
 use crate::suggest::{self, Been};
 use crate::taste::Genres;
@@ -23,9 +24,9 @@ use axum::Form;
 use chrono::{Datelike, Days, NaiveDate, Utc};
 use happenings_core::genre;
 use happenings_core::{weekend, Answer, SchemaType, Stock};
-use happenings_store::{City, EventRow, Venue};
+use happenings_store::{Channel, City, EventRow, Venue};
 use serde::Deserialize;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 /// Everything that narrows the wall lives in the address: it can be shared, bookmarked and
 /// works without JavaScript.
@@ -466,8 +467,8 @@ struct WallPage {
     still_running: Vec<Line>,
     /// What plugins make of their answers, for a glance.
     summaries: Vec<Summary>,
-    /// Venue, its name and what is wrong.
-    trouble: Vec<(String, String, &'static str)>,
+    /// For admins: what is wrong with reading venues, and where to look.
+    trouble: Vec<(String, String)>,
     /// For admins: no copy of the database for days.
     unsaved: bool,
     /// Address and number of the rows not shown.
@@ -740,28 +741,9 @@ pub async fn wall(
         _ => format!("{} Filter", chosen.len()),
     };
 
-    let trouble = if person.profile.role >= happenings_store::Role::Curator {
-        app.store
-            .channels()
-            .await?
-            .into_iter()
-            .filter(|c| c.enabled && (c.last_error.is_some() || c.doubt.is_some()))
-            .map(|c| {
-                (
-                    c.venue_id.clone(),
-                    world
-                        .venue(&c.venue_id)
-                        .map(|v| v.name.clone())
-                        .unwrap_or_default(),
-                    match c.doubt {
-                        Some(_) => "wartet auf deine Antwort",
-                        None => "lässt sich gerade nicht lesen",
-                    },
-                )
-            })
-            .collect()
-    } else {
-        Vec::new()
+    let trouble = match person.profile.role {
+        happenings_store::Role::Admin => trouble(&app.store.channels().await?, &world),
+        _ => Vec::new(),
     };
     let settings = &person.profile.settings;
     let area = Area::of(settings);
@@ -1267,6 +1249,41 @@ pub async fn search(
         venues,
         lines,
     })
+}
+
+/// One line for all venues that cannot be read, and one for all that wait for an answer. That the
+/// model is away or used up is not about any of them.
+fn trouble(channels: &[Channel], world: &World) -> Vec<(String, String)> {
+    let about = |c: &Channel| {
+        let e = c.last_error.as_deref()?;
+        (!ReadError::is_outage(e) && !ReadError::is_budget(e)).then_some(())
+    };
+    let named = |wrong: &dyn Fn(&Channel) -> bool| -> BTreeSet<&str> {
+        let own = channels.iter().filter(|c| c.enabled && c.is_own());
+        own.filter(|c| wrong(c)).map(|c| &*c.venue_id).collect()
+    };
+    let line = |ids: BTreeSet<&str>, one: &str, many: &str| match ids.len() {
+        0 => None,
+        1 => {
+            let id = ids.first()?;
+            let name = &world.venue(id)?.name;
+            Some((format!("{name} {one}"), format!("/ort/{id}#quelle")))
+        }
+        n => Some((format!("{n} Orte {many}"), "/links".into())),
+    };
+    let stuck = named(&|c| c.doubt.is_none() && about(c).is_some());
+    let asks = named(&|c| c.doubt.is_some());
+    [
+        line(
+            stuck,
+            "lässt sich gerade nicht lesen",
+            "lassen sich gerade nicht lesen",
+        ),
+        line(asks, "wartet auf deine Antwort", "warten auf deine Antwort"),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
 }
 
 #[cfg(test)]

@@ -219,6 +219,7 @@ pub async fn instead(app: &App, c: &Channel) -> anyhow::Result<Result<Reading, R
                     raw_hash: hash.clone(),
                     site_name: None,
                     pages: Vec::new(),
+                    quiet: None,
                 }));
             }
         }
