@@ -8,6 +8,8 @@ use sqlx::FromRow;
 
 /// Kind of the channel through which a venue hears of a tour.
 pub const TOUR: &str = "tour";
+/// Kind of a channel somebody took away. It only says where kept events were from.
+pub const GONE: &str = "gone";
 
 const INTERVAL_HOURS: i64 = 72;
 const RETRY_HOURS: i64 = 6;
@@ -71,29 +73,26 @@ pub struct Locality {
 }
 
 impl Store {
-    /// The tour of an artist, blank if their website was not read yet or is a new one.
-    pub async fn tour(&self, artist: i64) -> Result<Option<Tour>> {
-        let Some(url) = self.artist(artist).await?.and_then(|a| a.url) else {
-            return Ok(None);
-        };
+    /// What a page of an artist said, blank if it was not read yet.
+    pub async fn tour(&self, artist: i64, url: &str) -> Result<Tour> {
         let known: Option<Tour> =
             sqlx::query_as("SELECT * FROM tour WHERE artist_id = ? AND url = ?")
                 .bind(artist)
-                .bind(&url)
+                .bind(url)
                 .fetch_optional(&self.db)
                 .await?;
-        Ok(Some(known.unwrap_or_else(|| Tour {
+        Ok(known.unwrap_or_else(|| Tour {
             artist_id: artist,
-            url,
+            url: url.to_owned(),
             found: "[]".into(),
             ..Tour::default()
-        })))
+        }))
     }
 
-    /// Artists with a website whom somebody follows.
+    /// Artists with links whom somebody follows.
     pub async fn touring(&self) -> Result<Vec<Artist>> {
         Ok(sqlx::query_as(
-            "SELECT id, name, url, paper, ink, face, links FROM artist WHERE url IS NOT NULL
+            "SELECT id, name, url, paper, ink, face, links FROM artist WHERE (url IS NOT NULL OR links != '')
                 AND EXISTS (SELECT 1 FROM follow f WHERE f.target_type = 'artist'
                     AND f.target_id = CAST(artist.id AS TEXT)) ORDER BY id",
         )
@@ -123,7 +122,7 @@ impl Store {
         Ok(())
     }
 
-    /// Reads the website again soon, also if nothing seems to have changed.
+    /// Reads their pages again soon, also if nothing seems to have changed.
     pub async fn hurry_tour(&self, artist: i64) -> Result<()> {
         sqlx::query("UPDATE tour SET last_run = NULL, raw_hash = NULL WHERE artist_id = ?")
             .bind(artist)
@@ -137,10 +136,12 @@ impl Store {
     pub async fn tour_channel(&self, venue: &str, url: &str) -> Result<i64> {
         // The venue may be read from the same address. Then that channel stays what it is.
         let id = self.add_channel(venue, url, TOUR, INTERVAL_HOURS).await?;
-        sqlx::query("UPDATE channel SET share = 0 WHERE id = ? AND kind = 'tour'")
-            .bind(id)
-            .execute(&self.db)
-            .await?;
+        sqlx::query(
+            "UPDATE channel SET share = 0, kind = 'tour' WHERE id = ? AND kind IN ('tour', 'gone')",
+        )
+        .bind(id)
+        .execute(&self.db)
+        .await?;
         Ok(id)
     }
 

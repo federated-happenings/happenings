@@ -249,6 +249,43 @@ const NO_PROGRAMME: [&str; 7] = [
     "JobPosting",
 ];
 
+/// What stands behind the name on a page that sells or tells something. Words that are part of
+/// real names, such as music or live, are not here.
+const NOT_A_NAME: [&str; 14] = [
+    "official",
+    "offiziell",
+    "offizielle",
+    "ticket",
+    "tickets",
+    "tour",
+    "tourdaten",
+    "dates",
+    "website",
+    "webseite",
+    "homepage",
+    "site",
+    "shop",
+    "store",
+];
+
+/// "kettama tickets" → "kettama" and "tickets". `None`: nothing to leave out.
+pub fn bare_name(name: &str) -> Option<(String, String)> {
+    let words: Vec<&str> = name.split_whitespace().collect();
+    let odd = |w: &&&str| {
+        let w = w.to_lowercase();
+        NOT_A_NAME.contains(&w.trim_matches(|c: char| !c.is_alphanumeric()))
+    };
+    let kept = words.len() - words.iter().rev().take_while(odd).count();
+    // "The Tour" is a name.
+    let article = |w: &str| ["the", "die", "der", "das"].contains(&w.to_lowercase().as_str());
+    if kept == 0 || kept == words.len() || (kept == 1 && article(words[0])) {
+        return None;
+    }
+    let name = words[..kept].join(" ");
+    let name = name.trim_end_matches(|c: char| !c.is_alphanumeric() && c != ')' && c != '!');
+    (!name.is_empty()).then(|| (name.trim_end().to_owned(), words[kept..].join(" ")))
+}
+
 #[derive(Debug, Default)]
 pub struct Seen {
     /// Show this first. Adding it takes a second thought.
@@ -721,6 +758,28 @@ mod tests {
             ("/index.php?id=12", "Programm"),
         ] {
             assert_eq!(at(path, name), None, "{path}");
+        }
+    }
+
+    #[test]
+    fn nobody_is_called_tickets() {
+        for (page, name, rest) in [
+            ("kettama tickets", "kettama", "tickets"),
+            ("Moiré – Official Website", "Moiré", "Official Website"),
+            ("Moiré Tour Dates", "Moiré", "Tour Dates"),
+        ] {
+            let bare = bare_name(page);
+            assert_eq!(bare, Some((name.into(), rest.into())), "{page}");
+        }
+        for name in [
+            "Tickets",
+            "The Tour",
+            "Roxy Music",
+            "Die Probe",
+            "Tour de Trance",
+            "",
+        ] {
+            assert_eq!(bare_name(name), None, "{name}");
         }
     }
 }

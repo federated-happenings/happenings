@@ -515,7 +515,8 @@ pub async fn import(
     }
     let mut artists = 0;
     for name in l.artists.iter().map(|n| n.trim()).take(2000) {
-        if !name.is_empty() && name.chars().count() <= 120 {
+        let removed = app.store.is_removed(name).await?;
+        if !name.is_empty() && name.chars().count() <= 120 && !removed {
             let id = app.store.artist_named(name).await?.to_string();
             app.store.set_follow(me.id, "artist", &id, true).await?;
             artists += 1;

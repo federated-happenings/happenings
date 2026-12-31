@@ -39,6 +39,7 @@ mod mine;
 mod misfits;
 mod museums;
 mod mutes;
+mod names;
 mod posters;
 mod profiles;
 mod push;
@@ -708,7 +709,7 @@ async fn an_artist_dresses_page_and_posters() {
     let poster = open(&app, &format!("/event/{}", event.id)).await.body;
     assert!(poster.contains("--gp:#102a72;--gi:#ffe34d"));
     // Or in the colour their website gives itself.
-    post(&app, &format!("{path}/links"), &format!("url={site}/")).await;
+    post(&app, &format!("{path}/link"), &format!("url={site}/")).await;
     let form = "paper=%23000000&ink=%23000000&from=website";
     post(&app, &format!("{path}/aussehen"), form).await;
     assert!(open(&app, &path).await.body.contains("--wall:#ff9fc6"));
@@ -770,7 +771,7 @@ async fn artists_are_added_by_hand() {
     let page = open(&app, "/suche?q=Die+Probe").await.body;
     assert!(page.contains("/kuenstler/neu?name=Die%20Probe"));
     let form =
-        "name=+Die++Probe+&url=probe.example&links=instagram.com/probe%0D%0Aprobe.bandcamp.com";
+        "name=+Die++Probe+&links=probe.example%0D%0Ainstagram.com/probe%0D%0Aprobe.bandcamp.com";
     let added = post(&app, "/kuenstler/neu", form).await;
     assert!(added.location.starts_with("/kuenstler/"));
     let page = open(&app, &added.location).await.body;
@@ -1533,12 +1534,12 @@ async fn invited_people_get_a_role_and_suggest_venues() {
 
     // Members may add a name to follow, but no addresses for everybody to see.
     let added = kim
-        .post("/kuenstler/neu", "name=Moira&url=x.example&links=y.example")
+        .post("/kuenstler/neu", "name=Moira&links=x.example%0Ay.example")
         .await
         .location;
     let page = kim.open(&added).await.body;
     assert!(page.contains("Nicht mehr folgen") && !page.contains(".example/"));
-    let status = kim.post(&format!("{added}/links"), "url=x.example").await;
+    let status = kim.post(&format!("{added}/link"), "url=x.example").await;
     assert_eq!(status.status, StatusCode::FORBIDDEN);
 
     // A member may do nothing to others.
@@ -2224,7 +2225,7 @@ async fn a_tour_brings_only_what_is_near() {
     };
     app.store.observe(own, "palladium", &concert).await.unwrap();
 
-    let form = format!("name=Die+Probe&url={site}/tour");
+    let form = format!("name=Die+Probe&links={site}/tour");
     let path = post(&app, "/kuenstler/neu", &form).await.location;
     assert!(crate::tour::round(&app).await.unwrap());
 
