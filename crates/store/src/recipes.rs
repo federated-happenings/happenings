@@ -89,7 +89,7 @@ impl Store {
         Ok(sqlx::query_as(
             "SELECT c.* FROM channel c LEFT JOIN channel_recipe r ON r.channel_id = c.id
              WHERE c.kind = 'web' AND c.enabled AND c.pages IS NOT NULL
-                AND c.last_error IS NULL AND NOT c.roams AND NOT c.pictures AND NOT c.unsorted
+                AND c.last_error IS NULL AND c.quiet IS NULL AND NOT c.roams AND NOT c.pictures AND NOT c.unsorted
                 AND (c.extractor = 'llm' AND r.channel_id IS NULL OR r.state = 'again')
                 AND (SELECT count(*) FROM observation o JOIN event e ON e.id = o.event_id
                     WHERE o.channel_id = c.id AND NOT o.echo AND e.start_date > ?) >= 2

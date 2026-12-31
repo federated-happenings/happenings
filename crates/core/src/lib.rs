@@ -19,6 +19,7 @@ pub mod look;
 pub mod matching;
 mod model;
 pub mod motif;
+pub mod quiet;
 pub mod repeats;
 pub mod scoring;
 pub mod similar;

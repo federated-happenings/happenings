@@ -30,7 +30,7 @@
 {% if !houses.is_empty() %}<h2 id="haeuser">Häuser</h2><div class="signs">{% for r in houses %}{% call ui::sign(r) %}{% endfor %}</div>{% endif %}
 {% if !floors.is_empty() %}<h2 id="floors">Floors</h2><div class="signs">{% for r in floors %}{% call ui::sign(r) %}{% endfor %}</div>{% endif %}
 <h2>Termine</h2>
-<div id="termine">{% if !lines.is_empty() %}{% call ui::lines(lines) %}{% else if reading.is_some() %}<p class="p">Sie erscheinen hier, sobald alles gelesen ist.</p>{% else %}<p class="p">Gerade nichts angekündigt.</p>{% endif %}</div>
+<div id="termine">{% if !lines.is_empty() %}{% call ui::lines(lines) %}{% else if reading.is_some() %}<p class="p">Sie erscheinen hier, sobald alles gelesen ist.</p>{% else if let Some((why, quote)) = silence %}<p class="p"><b>{{ why }}.</b><br>„{{ quote }}“, steht auf der Website.</p>{% else %}<p class="p">Gerade nichts angekündigt.</p>{% endif %}</div>
 </div>
 <div class="side">
 {% if !often.is_empty() || !hidden.is_empty() %}<h2 id="wiederholt">Kommt immer wieder</h2>

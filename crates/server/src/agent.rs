@@ -10,6 +10,7 @@ use crate::reader::{Period, ReadError, Reading};
 use crate::{picture, App};
 use chrono::{DateTime, Duration, NaiveDate, Utc, Weekday};
 use happenings_core::motif::Print;
+use happenings_core::quiet::{is_programme, Quiet, Why};
 use happenings_extract_llm::{self as llm, Page};
 use happenings_store::{Asked, Limits, Rules, Usage, LENT};
 use reqwest::StatusCode;
@@ -751,7 +752,11 @@ pub async fn visit(
     } else {
         match browse(app, model, venue, known, hash, &memory).await {
             // The programme has moved: look for it again.
-            Ok(r) if r.candidates.is_empty() && Some(r.raw_hash.as_str()) != memory.hash => {
+            Ok(r)
+                if r.candidates.is_empty()
+                    && Some(r.raw_hash.as_str()) != memory.hash
+                    && r.quiet.as_ref().is_none_or(|q| q.why == Why::Past) =>
+            {
                 browse(app, model, venue, vec![start], None, &memory).await?
             }
             Err(ReadError::Status(_)) => {
@@ -811,6 +816,7 @@ async fn browse(
         raw_hash,
         site_name: None,
         pages: Vec::new(),
+        quiet: None,
     };
     if hash == Some(reading.raw_hash.as_str()) {
         return Ok(reading);
@@ -828,6 +834,7 @@ async fn browse(
     let mut questions = 0;
     let mut doubtful = 0;
     let mut programme = Vec::new();
+    let mut silences: Vec<(Quiet, Page)> = Vec::new();
     let mut number = 0;
     while let Some(page) = queue.pop_front() {
         number += 1;
@@ -859,7 +866,7 @@ async fn browse(
             let question = format!("{remark}{question}");
             let (system, schema) = match (tour, roams) {
                 (true, _) => (llm::tour_system(), llm::tour_schema()),
-                (_, true) => (llm::roaming_system(), llm::tour_schema()),
+                (_, true) => (llm::roaming_system(), llm::roaming_schema()),
                 _ => (llm::system(), llm::schema()),
             };
             let asking = model.ask(system, schema, &question);
@@ -875,6 +882,7 @@ async fn browse(
             hits += a.events.len();
             doubtful += a.doubtful;
             open.extend(a.open);
+            silences.extend(a.quiet.map(|q| (q, page.clone())));
             reading.candidates.extend(a.events);
             // The text is read. Nothing in it, or not all: now the pictures.
             let sure = memory.rules.is_some_and(|r| r.pictures);
@@ -920,10 +928,45 @@ async fn browse(
         c.provenance.model = Some(model.name.clone());
         c.provenance.raw_hash = reading.raw_hash.clone();
     }
+    // Old events the model took for new ones say the same as those it calls old.
+    let mut last: Option<(Quiet, Url)> = None;
+    for c in &reading.candidates {
+        let day = |t: chrono::DateTime<Utc>| t.with_timezone(&app.config.tz).date_naive();
+        let quiet = Quiet::past(
+            c.title.clone(),
+            day(c.end_date.unwrap_or(c.start_date)),
+            today,
+        );
+        let later = |q: &Quiet| last.as_ref().is_none_or(|(l, _)| q.date > l.date);
+        if let (Some(q), Ok(url)) = (quiet.filter(later), Url::parse(&c.provenance.source)) {
+            last = Some((q, url));
+        }
+    }
     reading.candidates.retain(|c| {
         let end = c.end_date.unwrap_or(c.start_date + Duration::hours(24));
         end >= now && c.start_date < now + Duration::days(400)
     });
+    if reading.candidates.is_empty() {
+        if let Some((q, url)) = last {
+            silences.extend(known.iter().find(|p| p.url == url).map(|p| (q, p.clone())));
+        }
+        // A programme that shows nothing without a browser is no empty one.
+        let hidden = |p: &Page| {
+            let site = |u: &&Url| u.host_str() == p.url.host_str() && !same_path(u, &p.url);
+            let mut links = known.iter().flat_map(|k| &k.links).filter(site);
+            !is_programme(p.url.path()) && links.any(|u| is_programme(u.path()))
+        };
+        silences.retain(|(q, p)| q.why != Why::Past || doubtful == 0 && !hidden(p));
+        let best = Quiet::best(silences.iter().map(|(q, _)| q.clone()).collect());
+        if let Some((_, page)) = silences.iter().find(|(q, _)| Some(q) == best.as_ref()) {
+            if reading.pages.is_empty() {
+                // Here it will say when it goes on.
+                reading.pages.push(page.url.to_string());
+                reading.raw_hash = fingerprint(std::iter::once(state(page).as_str()));
+            }
+        }
+        reading.quiet = best;
+    }
     let mut once = std::collections::HashSet::new();
     reading.candidates.retain(|c| {
         let house = c.venue_name.clone().filter(|_| !memory.houses.is_empty());
@@ -969,6 +1012,10 @@ async fn on_pictures(
         }
     }
     Ok((page, asked))
+}
+
+fn same_path(a: &Url, b: &Url) -> bool {
+    a.path().trim_end_matches('/') == b.path().trim_end_matches('/')
 }
 
 /// The same page: one address after all redirects, or the same words.
