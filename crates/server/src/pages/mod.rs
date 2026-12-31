@@ -117,6 +117,7 @@ pub fn router(app: App) -> Router {
         .route("/kuenstler/{id}/entfernen", post(artists::remove))
         .route("/kuenstler/{id}/recherche", post(profiles::ask))
         .route("/kuenstler/{id}/profil", post(profiles::judge))
+        .route("/kuenstler/{id}/auftrag", post(errands::seek))
         .route("/kuenstler/{id}", get(events::artist))
         .route("/kuenstler/{id}/folgen", post(events::follow_artist))
         .route("/kuenstler/{id}/aussehen", post(events::dress_artist))

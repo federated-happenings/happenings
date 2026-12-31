@@ -19,6 +19,7 @@ pub struct Office {
     pub limit: u32,
     pub minutes: u32,
     pub programmes: bool,
+    pub artists: bool,
     pub paused: bool,
     pub today: i64,
     /// "41 von 47", empty without any.
@@ -43,6 +44,7 @@ pub async fn office(app: &App, note: String) -> Result<Office> {
         limit: s.map_or(10, |s| s.limit),
         minutes: s.map_or(15, |s| s.minutes),
         programmes: s.is_none_or(|s| s.programmes),
+        artists: s.is_none_or(|s| s.artists),
         paused: s.is_some_and(|s| s.paused),
         today: errands::today(app).await?,
         record: match lately.all {
@@ -96,6 +98,7 @@ pub struct OfficeForm {
     limit: u32,
     minutes: u32,
     programmes: Option<String>,
+    artists: Option<String>,
     /// `off`, `pause` or `go`; otherwise the fields count.
     set: String,
 }
@@ -144,6 +147,7 @@ pub async fn set(
         limit: f.limit.clamp(1, 200),
         minutes: f.minutes.clamp(2, 120),
         programmes: f.programmes.is_some(),
+        artists: f.artists.is_some(),
         paused: old.is_some_and(|s| s.paused),
     };
     errands::choose(&app, Some(new)).await?;
@@ -170,6 +174,16 @@ pub async fn commission(
         }
     }
     Ok(Redirect::to("/jobs"))
+}
+
+/// The same for somebody our own search has not found.
+pub async fn seek(State(app): State<App>, _: Curator, Path(id): Path<i64>) -> Result<Redirect> {
+    app.store.artist(id).await?.ok_or(AppError::NotFound)?;
+    if errands::setup(&app).await?.is_none() {
+        return Err(AppError::Invalid("Es ist kein Agent eingetragen.".into()));
+    }
+    app.store.want_seek(id).await?;
+    Ok(Redirect::to(&format!("/kuenstler/{id}#agent")))
 }
 
 /// The same for one source, on the page *Jobs*.

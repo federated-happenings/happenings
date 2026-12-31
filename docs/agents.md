@@ -121,6 +121,8 @@ If you run [Hermes](https://hermesagent.com/docs/) already, Happenings can send 
 
 One job runs at a time, at most ten a day and 15 minutes each unless you change that. *Jobs* shows what runs, waits, is stuck or was done. What Happenings finds on the pages itself is taken in at once. What it cannot check it shows you once per venue: three of the events, a link to the website, *Stimmt* or *Stimmt nicht*. *Rückgängig* removes what the agent brought from a venue. Details: [ADR 0071](adr/0071-hard-jobs-go-to-an-agent.md).
 
+It also looks for artists who play here soon and whom our own search has not found, unless you switch that off. *An Hermes geben* on the page of an artist does it at once. What we find on the pages it names appears with its source, everything else is the question *Ist das …?* ([ADR 0076](adr/0076-little-known-artists.md)). For this the agent needs a tool to search the web.
+
 ### What the agent may do
 
 Hermes reads websites of strangers for this, and a page could try to talk it into something. Happenings asks it to use only web and browser, gives it no key and never grants a permission. But it cannot take tools away: the API of Hermes has no field for that, so what your Hermes may do, it may do here, too.
@@ -132,7 +134,9 @@ hermes profile create happenings
 hermes -p happenings setup        # the language model
 ```
 
-Put an `API_SERVER_KEY` of its own into `profiles/happenings/.env`, and the tools into `profiles/happenings/config.yaml`:
+Do not use `--clone`: it copies the keys and the access of your other profile.
+
+Put an `API_SERVER_KEY` of its own, at least 16 characters long, into `profiles/happenings/.env`, and the tools into `profiles/happenings/config.yaml`:
 
 ```yaml
 platform_toolsets:

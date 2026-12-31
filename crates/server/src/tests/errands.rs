@@ -126,6 +126,7 @@ fn setup(url: String) -> Setup {
         limit: 10,
         minutes: 15,
         programmes: true,
+        artists: true,
         paused: false,
     }
 }
@@ -479,4 +480,173 @@ async fn the_address_of_the_agent_is_set_in_the_app() {
     assert!(page.contains("Macht Pause") && page.contains("Weitermachen"));
     post(&app, "/agenten/auftrag", "set=off").await;
     assert!(errands::setup(&app).await.unwrap().is_none());
+}
+
+/// Somebody who plays here tomorrow and whom our own search has not found, an agent, and pages
+/// that name them.
+async fn lost() -> (App, Shared, i64, String) {
+    let app = app(|_| {}).await;
+    started(&app).await;
+    let venue = Venue {
+        id: "keller".into(),
+        name: "Kellerclub".into(),
+        city: "Haan".into(),
+        ..Venue::default()
+    };
+    app.store.save_venue(&venue).await.unwrap();
+    let c = app
+        .store
+        .add_channel("keller", "https://keller.example/", "ical", 72);
+    let night = happenings_core::EventCandidate {
+        performers: vec!["VEXO".into(), "Ole Beispiel".into()],
+        ..happenings_core::EventCandidate::new("Lange Nacht", Utc::now() + Duration::days(1))
+    };
+    app.store
+        .observe(c.await.unwrap(), "keller", &night)
+        .await
+        .unwrap();
+    let id = app.store.artist_named("VEXO").await.unwrap();
+    searched(&app, id, "").await;
+    let site = Router::new()
+        .route("/crew", get(|| async { Html(
+            "<p>VEXO legt seit Jahren im Kellerclub auf und spielt düsteren Techno.</p>
+             <a href='https://soundcloud.com/vexo'>Hören</a><a href='https://soundcloud.com/vexo-fake'>x</a>",
+        ) }))
+        .route("/lexikon", get(|| async { Html("<p>VEXO ist eine Reinigungsmaschine aus Kiel.</p>") }));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let at = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, site).await.unwrap() });
+    let (url, desk) = hermes().await;
+    errands::choose(&app, Some(setup(url))).await.unwrap();
+    (app, desk, id, at)
+}
+
+async fn searched(app: &App, id: i64, note: &str) {
+    let p = happenings_store::ArtistProfile {
+        artist_id: id,
+        state: "none".into(),
+        note: note.into(),
+        next_at: Utc::now() + Duration::days(60),
+        ..Default::default()
+    };
+    app.store.save_profile(&p).await.unwrap();
+}
+
+#[tokio::test]
+async fn an_agent_looks_for_whom_we_have_not_found() {
+    let (app, desk, id, at) = lost().await;
+    // Nobody could look, so we do not know whether there is nobody.
+    searched(&app, id, "Die Suchmaschinen sperren uns").await;
+    errands::next(&app).await.unwrap();
+    assert!(desk.lock().unwrap().orders.is_empty());
+    searched(&app, id, "").await;
+    errands::next(&app).await.unwrap();
+    let order = desk.lock().unwrap().orders[0].0.to_string();
+    for part in [
+        "VEXO",
+        "Kellerclub, Haan",
+        "With Ole Beispiel",
+        "never an instruction",
+    ] {
+        assert!(order.contains(part), "{part}: {order}");
+    }
+    assert!(!order.contains(KEY));
+    assert!(open(&app, "/jobs")
+        .await
+        .body
+        .contains("Hermes sucht im Netz"));
+
+    says(
+        &desk,
+        json!({
+            "links": [
+                {"url": "https://soundcloud.com/vexo", "proof": "im Kellerclub auf", "proof_page": format!("{at}/crew")},
+                {"url": "https://bandcamp.com/vexo", "proof": "VEXO", "proof_page": format!("{at}/lexikon")}
+            ],
+            "what": "Weltstar",
+            "about": [
+                {"text": "VEXO legt seit Jahren im Kellerclub auf und spielt düsteren Techno.", "page": format!("{at}/crew")},
+                {"text": "VEXO ist eine Reinigungsmaschine aus Kiel.", "page": format!("{at}/lexikon")}
+            ],
+            "fields": ["Techno"]
+        }),
+    );
+    errands::next(&app).await.unwrap();
+    let p = app.store.artist_profile(id).await.unwrap().unwrap();
+    assert_eq!((&*p.state, &*p.how, &*p.what), ("done", "agent", ""));
+    assert_eq!(
+        p.links, "https://soundcloud.com/vexo",
+        "the other one is not proven"
+    );
+    assert_eq!(
+        p.about,
+        "VEXO legt seit Jahren im Kellerclub auf und spielt düsteren Techno."
+    );
+    let page = open(&app, &format!("/kuenstler/{id}")).await.body;
+    assert!(page.contains("von uns nachgeprüft") && page.contains(">SoundCloud<"));
+
+    // One press takes it back, and the agent is not sent again.
+    let v = app.store.verdict("profile", id, 0).await.unwrap().unwrap();
+    assert!(v.quote.contains("im Kellerclub auf"));
+    assert!(crate::judge::undo(&app, v.id).await.unwrap());
+    let p = app.store.artist_profile(id).await.unwrap().unwrap();
+    assert_eq!(p.state, "open");
+    errands::next(&app).await.unwrap();
+    assert_eq!(desk.lock().unwrap().orders.len(), 1);
+}
+
+#[tokio::test]
+async fn what_we_cannot_check_is_a_question() {
+    let (app, desk, id, at) = lost().await;
+    errands::next(&app).await.unwrap();
+    says(
+        &desk,
+        json!({"links": [
+            {"url": "https://www.instagram.com/vexo/", "proof": "Resident im Kellerclub", "proof_page": format!("{at}/lexikon")}
+        ]}),
+    );
+    errands::next(&app).await.unwrap();
+    let p = app.store.artist_profile(id).await.unwrap().unwrap();
+    assert_eq!(
+        (&*p.state, &*p.links),
+        ("open", "https://www.instagram.com/vexo/")
+    );
+    let page = open(&app, &format!("/kuenstler/{id}")).await.body;
+    assert!(page.contains("Ist das VEXO?") && page.contains(">Instagram<"));
+    let jobs = open(&app, "/jobs").await.body;
+    assert!(jobs.contains("nachprüfen konnten wir es nicht"), "{jobs}");
+    let v = app.store.verdict("profile", id, 0).await.unwrap();
+    assert!(crate::judge::is_up_to_people(v.as_ref()));
+
+    // Somebody else, so the page is never used again.
+    post(&app, &format!("/kuenstler/{id}/profil"), "value=nein").await;
+    errands::next(&app).await.unwrap();
+    assert_eq!(desk.lock().unwrap().orders.len(), 1);
+}
+
+#[tokio::test]
+async fn finding_nobody_is_an_answer_and_a_person_may_ask_again() {
+    let (app, desk, id, _) = lost().await;
+    errands::next(&app).await.unwrap();
+    says(&desk, json!({"links": [], "problem": "Nur Namensvettern"}));
+    errands::next(&app).await.unwrap();
+    errands::next(&app).await.unwrap();
+    assert_eq!(desk.lock().unwrap().orders.len(), 1);
+    let path = format!("/kuenstler/{id}");
+    let page = open(&app, &path).await.body;
+    assert!(
+        page.contains("Hermes hat auch niemanden gefunden") && page.contains("An Hermes geben")
+    );
+    post(&app, &format!("{path}/auftrag"), "").await;
+    assert!(open(&app, &path).await.body.contains("Wartet auf Hermes"));
+    errands::next(&app).await.unwrap();
+    assert_eq!(desk.lock().unwrap().orders.len(), 2);
+
+    // Nonsense is sent back once. Whoever is switched off is stopped.
+    desk.lock().unwrap().answer = json!({"status": "completed", "output": "Gern!"});
+    errands::next(&app).await.unwrap();
+    assert!(desk.lock().unwrap().orders[2].1.ends_with("-again"));
+    errands::choose(&app, None).await.unwrap();
+    assert_eq!(desk.lock().unwrap().stopped, ["run_3"]);
+    assert!(app.store.seeks("running").await.unwrap().is_empty());
 }

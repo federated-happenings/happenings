@@ -50,6 +50,7 @@ mod research;
 mod schedule;
 mod scout;
 mod search;
+mod seek;
 mod series;
 mod share;
 mod similar;

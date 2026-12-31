@@ -13,6 +13,7 @@
 <label class="hp-field">Schlüssel<input type="password" name="key" autocomplete="new-password"{% if office.name.is_some() %} placeholder="Leer lassen behält ihn"{% else %} placeholder="API_SERVER_KEY" required{% endif %}></label>
 <p class="hint">Der Agent liest fremde Websites. Was er dabei tun darf, bestimmt seine eigene Einstellung, nicht Happenings. Am besten hat er für diese Aufträge nur Web und Browser. „Verbindung testen“ zeigt, was er darf.</p>
 <label class="check"><input type="checkbox" name="programmes" value="1"{% if office.programmes %} checked{% endif %}><span>Programme von Orten<small>Seiten, die ohne Browser leer sind oder auf denen das Sprachmodell nichts findet. Sonst nur, wenn du es beim Ort sagst.</small></span></label>
+<label class="check"><input type="checkbox" name="artists" value="1"{% if office.artists %} checked{% endif %}><span>Künstler*innen ohne Profil<small>Wer bald hier auftritt und bei unserer Suche nicht zu finden war. Höchstens die Hälfte der Aufträge.</small></span></label>
 <label class="hp-field">Aufträge am Tag, höchstens<input type="number" name="limit" min="1" max="200" value="{{ office.limit }}" required></label>
 <label class="hp-field">Minuten für einen Auftrag, höchstens<input type="number" name="minutes" min="2" max="120" value="{{ office.minutes }}" required></label>
 <div><button class="hp-btn" data-main data-wait="Wird gefragt">Speichern und testen</button></div></form>

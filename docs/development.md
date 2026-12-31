@@ -22,6 +22,7 @@ crates/server/src
   plugins.rs           installs plugins and shows them the events (ADR 0023)
   lend.rs              asking others to read, and reading for them (ADR 0022)
   errands.rs           gives hard jobs to an agent system and checks what it brings (ADR 0071)
+  seek.rs              lets it look for artists our search has not found (ADR 0076)
   hermes.rs            speaks to Hermes, the only file that knows how
   desk.rs              what agents from outside can do; doors in pages/agents.rs
   taste.rs             what somebody's answers say they like, for scoring

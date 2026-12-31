@@ -27,3 +27,11 @@ Worse, a search engine that had blocked us looked like one that finds nothing. P
 With SearXNG one artist takes some minutes, and a few hundred take a day. Whoever plays soonest comes first.
 
 Somebody of the same name in the same city can pass, if the page says nothing else. The name alone never does.
+
+## Whom our search does not find, an agent looks for
+
+If an agent is entered ([ADR 0071](0071-hard-jobs-go-to-an-agent.md)), it gets whoever our own search has looked for and not found, and who appears here soon or is followed. A search that was blocked does not count. Programmes of venues go first, artists get at most half of a day's jobs, and nobody is looked for twice within 180 days unless a curator presses *An Hermes geben*.
+
+The agent searches freely, so nothing it says is believed. For each link it names a page and the words there that connect the artist with an event here. We open that page. If it names the artist and has these words, and one of them is the venue, the city or somebody on the same bill, the profile appears, listed under *Jobs* with these words. A style alone is not enough here. What we cannot open or find is a question for a curator, with the link.
+
+The agent gets public events, links entered for the artist and pages a person has refused, nothing about who follows whom.

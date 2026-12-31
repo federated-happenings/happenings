@@ -6,7 +6,7 @@ use crate::error::Result;
 use crate::present::Person;
 use crate::progress::{Kind, Step};
 use crate::reader::ReadError;
-use crate::{agent, errands, judge, labels, App};
+use crate::{agent, errands, judge, labels, seek, App};
 use askama::Template;
 use axum::extract::{Path, Query, State};
 use axum::response::{Html, Redirect};
@@ -757,6 +757,15 @@ pub async fn show(
                 }),
             }
         }
+        for (id, name) in seek::queue(&app, &setup, MOST_ARTISTS as i64).await? {
+            orders.push(Row {
+                icon: "agenten",
+                href: format!("/kuenstler/{id}"),
+                name,
+                place: "Im Netz suchen".into(),
+                ..Row::default()
+            });
+        }
     }
     for e in app.store.errands("running").await? {
         let Some(c) = app.store.channel(e.channel_id).await? else {
@@ -770,6 +779,17 @@ pub async fn show(
             name: venue.name,
             place: format!("{} liest das Programm im Browser", e.agent),
             since: labels::since((Utc::now() - e.started_at).to_std().unwrap_or_default()),
+            ..Row::default()
+        });
+    }
+    for s in app.store.seeks(seek::RUNNING).await? {
+        let artist = app.store.artist(s.artist_id).await?.unwrap_or_default();
+        running.push(Row {
+            icon: "agenten",
+            href: format!("/kuenstler/{}", s.artist_id),
+            name: artist.name,
+            place: format!("{} sucht im Netz", s.agent),
+            since: labels::since((Utc::now() - s.started_at).to_std().unwrap_or_default()),
             ..Row::default()
         });
     }
