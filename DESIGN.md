@@ -254,6 +254,8 @@ A strip of the poster says what kind of evening it is: pictogram and kind, and a
 
 What the back says, in the order of the decision: when and what it costs, sales to come, what they already have on that day, the text, tickets and website, who plays (genres, seen before, where else), where and how to get there, what else comes there, why it hangs here, the source. What we do not know is left out, without a gap.
 
+Beside a name we can play stands a key with a triangle (`play`). It opens the provider's player at the lower edge, above the navigation on a phone and at the right on a desktop, where it stays while the page moves. The key is filled with a square while its player is open; the same key, the cross or Escape closes it. There is only one, and it is loaded by the tap, never before.
+
 ### GuestSheets
 
 The same event as house poster, with colours, with mark and with motif. Send `paper` and `ink` as hex values, `mark` as inline SVG with `currentColor`, `art` as image. All looks shown here are invented. Rules: see Guests in the brand book.

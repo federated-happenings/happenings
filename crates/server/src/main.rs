@@ -26,6 +26,7 @@ mod invites;
 mod judge;
 mod labels;
 mod lend;
+mod listen;
 mod listens;
 mod looks;
 mod musicbrainz;

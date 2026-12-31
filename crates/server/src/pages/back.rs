@@ -4,6 +4,7 @@ use super::events::{told, Facts};
 use super::series::Strand;
 use crate::error::Result;
 use crate::labels;
+use crate::listen::Play;
 use crate::present::{Line, Presenter, World};
 use crate::taste::Trade;
 use crate::App;
@@ -24,6 +25,8 @@ pub struct Act {
     pub follows: bool,
     /// Genres, whether they saw them, and where else they play.
     pub about: Vec<String>,
+    /// Only the page of the event offers to listen.
+    pub play: Option<Play>,
 }
 
 #[derive(Default)]
@@ -111,6 +114,7 @@ impl Back {
                 name,
                 follows,
                 about,
+                play: None,
             });
         }
 

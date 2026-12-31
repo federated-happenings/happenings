@@ -12,6 +12,7 @@ use super::{html, links, return_path, Page};
 use crate::auth::{Curator, Me};
 use crate::error::{AppError, Result};
 use crate::labels;
+use crate::listen::Play;
 use crate::opening::Opening;
 use crate::plugins::{self, Band};
 use crate::present::{Line, Person, Presenter, Size, Ticket, World};
@@ -639,11 +640,20 @@ pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
         }
     });
     let (venues, artists) = (&person.follows.venues, &person.follows.artists);
-    let (floors, on) = super::lineup::floors(&event, slots, venues, artists, app.config.tz);
+    let (mut floors, on) = super::lineup::floors(&event, slots, venues, artists, app.config.tz);
     let mut back = Back::of(&app, &show, &event).await?;
     if !floors.is_empty() {
         back.acts.retain(|a| !on.contains(&a.id));
         back.people = "Außerdem";
+    }
+    let bill: Vec<i64> = event.artists.iter().map(|a| a.id).collect();
+    let heard = app.store.artist_addresses(&bill).await?;
+    let play = |id: i64| Play::of(heard.iter().filter(|h| h.0 == id).map(|h| h.1.as_str()));
+    for a in &mut back.acts {
+        a.play = play(a.id);
+    }
+    for s in floors.iter_mut().flat_map(|f| &mut f.sets) {
+        s.play = s.artist.and_then(play);
     }
     Ok(html(&EventPage {
         floors,

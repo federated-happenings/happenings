@@ -309,6 +309,7 @@ pub async fn show(
             name: a.name,
             follows: person.follows.artists.contains(&id),
             about: Vec::new(),
+            play: None,
         }));
     }
 

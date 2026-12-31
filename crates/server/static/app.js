@@ -243,6 +243,36 @@ document.addEventListener("submit",function(e){
 });
 var kept=memory("scroll");if(kept&&location.hash)memory("scroll","");else if(kept){memory("scroll","");kept=kept.split("|");if(kept[0]===location.pathname+location.search)scrollTo(0,+kept[1])}
 
+/* Listen without leaving. The provider's player is loaded by this tap and never before; one at a time. */
+var player=null;
+function silence(back){
+  if(!player)return;var key=player.key;removeEventListener("message",player.box.said);player.box.remove();player=null;
+  document.querySelectorAll("[data-play][aria-current]").forEach(function(a){a.removeAttribute("aria-current")});
+  if(back&&key.isConnected)key.focus({preventScroll:true});
+}
+function listen(key,other){
+  var d=key.dataset,name=d.name,at=other?d.otherAt:d.at,page=other?d.otherPage:key.href,box=document.createElement("aside"),head=document.createElement("div"),frame=document.createElement("iframe");
+  function add(tag,text){var x=head.appendChild(document.createElement(tag));x.textContent=text;return x}
+  silence();key.setAttribute("aria-current","true");
+  box.className="player";box.setAttribute("aria-label",name+" anhören");
+  add("b",name);
+  if(d.other){var turn=add("button",other?d.at:d.otherAt);turn.type="button";turn.setAttribute("aria-label","Lieber bei "+turn.textContent+" anhören");turn.onclick=function(){listen(key,!other);player.box.querySelector("button").focus({preventScroll:true})}}
+  var out=add("a","Öffnen");out.href=page;out.target="_blank";out.rel="noopener noreferrer";out.setAttribute("aria-label","Bei "+at+" öffnen");out.onclick=function(){silence()};
+  var shut=add("button","");shut.type="button";shut.className="shut";shut.setAttribute("aria-label","Player schließen");
+  shut.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="3" d="M4 4L20 20M20 4L4 20"/></svg>';shut.onclick=function(){silence(true)};
+  frame.title=at+"-Player: "+name;frame.allow="autoplay; encrypted-media; fullscreen; clipboard-write";frame.referrerPolicy="no-referrer";frame.src=other?d.other:d.play;
+  /* Spotify has no word for this in the address, but takes it once it is ready. */
+  box.said=function(e){if(e.source===frame.contentWindow&&e.origin==="https://open.spotify.com"&&e.data&&e.data.type==="ready")frame.contentWindow.postMessage({command:"play"},e.origin)};
+  if(at==="Spotify")addEventListener("message",box.said);
+  box.appendChild(head);box.appendChild(frame);document.body.appendChild(box);player={box:box,key:key};
+  M.run(box,[{transform:"translateY(14px)",opacity:0},{transform:"none",opacity:1}],{duration:M.QUICK,easing:M.SNAP});
+}
+document.addEventListener("click",function(e){
+  var key=e.target.closest("[data-play]");if(!key||e.metaKey||e.ctrlKey||e.shiftKey)return;
+  e.preventDefault();if(player&&player.key===key)silence(true);else listen(key);
+});
+document.addEventListener("keydown",function(e){if(e.key==="Escape"&&player&&!document.querySelector(MENU))silence(true)});
+
 tips();
 
 /* A link into something folded opens it. */
