@@ -6,7 +6,7 @@
 
 use chrono::{Datelike, Duration, Utc};
 use chrono_tz::Tz;
-use happenings_core::EventCandidate;
+use happenings_core::{EventCandidate, Slot};
 use happenings_extract_ical::Ical;
 use happenings_extract_jsonld::JsonLd;
 use happenings_extract_recipe::Recipe;
@@ -293,6 +293,17 @@ impl Reader {
     fn programme(&self, typed: Url) -> (Option<&Recipe>, Url) {
         let known = |r| Some((Some(r), Recipe::page_for(r, &typed)?));
         self.recipes.iter().find_map(known).unwrap_or((None, typed))
+    }
+
+    /// Can a recipe tell who plays when on this page of an event?
+    pub fn knows_lineup(&self, page: &Url) -> bool {
+        self.recipes.iter().any(|r| r.has_lineup(page))
+    }
+
+    /// Who plays when, and where, if a recipe knows this page of an event.
+    pub fn lineup(&self, page: &Url, body: &str) -> Vec<Slot> {
+        let read = |r: &Recipe| Some(r.lineup(page, body, self.tz)).filter(|s| !s.is_empty());
+        self.recipes.iter().find_map(read).unwrap_or_default()
     }
 
     /// One look before a venue is added: may we read this, and what is the site called?

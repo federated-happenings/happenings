@@ -104,3 +104,153 @@ async fn an_outage_does_not_forget_who_asked() {
     let r = app.store.research(1).await.unwrap().unwrap();
     assert!(r.again && r.state == "done" && r.next_at > Utc::now());
 }
+
+/// A club with floors whose pages a recipe knows, and no model. The hours come later.
+async fn floors() -> (App, i64, Arc<Mutex<bool>>) {
+    let timed = Arc::new(Mutex::new(false));
+    let now = timed.clone();
+    let start = night();
+    let page = move || async move {
+        let at = |h: i64| match *now.lock().unwrap() {
+            true => format!(
+                r#" data-at="{}""#,
+                (start + Duration::hours(h)).to_rfc3339()
+            ),
+            false => String::new(),
+        };
+        let set = |h, name: &str| format!("<li{}><b>{name}</b></li>", at(h));
+        Html(format!(
+            "<h1>Kellernacht</h1><p>Eine lange Nacht im ganzen Haus, bis alle nach Hause wollen, und noch etwas länger.</p>
+             <section><h2>Keller</h2>{}{}</section><section><h2>Dach</h2>{}{}</section>",
+            set(3, "Trafo Süd <i>live</i>"),
+            set(0, "Ada Umspann"),
+            set(1, "Kabelbrand"),
+            // Another evening on the same page.
+            set(24 * 9, "DJ Nordbahn"),
+        ))
+    };
+    let site = Router::new().route("/nacht/1", get(page));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let at = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, site).await.unwrap() });
+    let mut app = app(|_| {}).await;
+    let recipe = format!(
+        r#"
+        [recipe]
+        id = "keller"
+        version = "1"
+        source_url = "{at}/programm"
+        strategy = "jsonld"
+        saved = "2026-12-31"
+        [lineup]
+        pages = "/nacht/"
+        group = "section"
+        stage = "h2"
+        item = "li"
+        name = "b"
+        label = "i"
+        start = "li@data-at""#
+    );
+    let recipe = happenings_extract_recipe::Recipe::parse(&recipe).unwrap();
+    Arc::get_mut(&mut app.0).unwrap().reader.recipes = vec![recipe];
+    let me = started(&app).await;
+    let v = happenings_store::Venue {
+        id: "keller".into(),
+        name: "Keller".into(),
+        address: "Hofstraße 1".into(),
+        ..Default::default()
+    };
+    app.store.save_venue(&v).await.unwrap();
+    let c = app.store.add_channel("keller", &at, "web", 72).await;
+    let night = EventCandidate {
+        schema_type: SchemaType::DanceEvent,
+        performers: vec!["Resi Dent".into()],
+        url: Some(format!("{at}/nacht/1")),
+        ..EventCandidate::new("Kellernacht", start)
+    };
+    let c = c.unwrap();
+    app.store.observe(c, "keller", &night).await.unwrap();
+    (app, me, timed)
+}
+
+/// On the hour, four days from now.
+fn night() -> chrono::DateTime<Utc> {
+    use chrono::{DurationRound, TimeDelta};
+    let later = Utc::now() + Duration::days(4);
+    later.duration_trunc(TimeDelta::hours(1)).unwrap()
+}
+
+#[tokio::test]
+async fn a_line_up_has_floors_and_later_hours() {
+    let (app, _, timed) = floors().await;
+    crate::research::next(&app).await.unwrap();
+    let all = [
+        "Resi Dent",
+        "Trafo Süd",
+        "Ada Umspann",
+        "Kabelbrand",
+        "DJ Nordbahn",
+    ];
+    assert_eq!(playing(&app).await, all);
+    let page = open(&app, "/event/1").await.body;
+    assert!(page.contains("Keller<small>2 Sets</small>") && page.contains("data-untimed"));
+    assert!(page.contains("Außerdem") && page.contains("Resi Dent"));
+
+    // Three days before it is read again, and so on until six hours before.
+    let r = app.store.research(1).await.unwrap().unwrap();
+    assert!(r.late && r.next_at == night() - Duration::hours(72));
+    *timed.lock().unwrap() = true;
+    post(&app, "/event/1/lesen", "").await;
+    crate::research::next(&app).await.unwrap();
+    let page = open(&app, "/event/1").await.body;
+    let first = crate::labels::time(night(), app.config.tz);
+    assert!(page.contains("2 Sets, ab ") && page.contains(&format!("<time>{first}</time>")));
+    let at = |name: &str| page.find(&format!(">{name}</a>")).unwrap();
+    assert!(at("Ada Umspann") < at("Trafo Süd"), "sorted by hour");
+    assert!(page.contains("<small>live</small>") && page.contains("mit Uhrzeiten"));
+    let slots = app.store.research(1).await.unwrap().unwrap();
+    let slots = slots.details().slots;
+    assert_eq!(slots.iter().filter(|s| s.start.is_some()).count(), 3);
+}
+
+#[tokio::test]
+async fn a_floor_gets_a_page_only_by_hand() {
+    let (app, me, _) = floors().await;
+    crate::research::next(&app).await.unwrap();
+    let page = open(&app, "/ort/keller").await.body;
+    // The venue is no floor of itself.
+    assert!(page.contains(r#"name="name" value="Dach""#) && !page.contains(r#"value="Keller">K"#));
+    assert_eq!(app.store.venues().await.unwrap().len(), 1);
+
+    // Only what a page names.
+    post(&app, "/ort/keller/floors", "name=Garage").await;
+    assert_eq!(app.store.venues().await.unwrap().len(), 1);
+    let to = post(&app, "/ort/keller/floors", "name=Dach").await.location;
+    assert_eq!(to, "/ort/keller#floors");
+    let floor = app.store.venue("dach").await.unwrap().unwrap();
+    assert!(floor.floor && floor.address == "Hofstraße 1");
+    // A floor is no house, so nobody asks in which one the event is.
+    assert!(app.store.houses("keller").await.unwrap().is_empty());
+    let page = open(&app, "/ort/keller").await.body;
+    assert!(page.contains(r#"id="floors""#) && !page.contains("fehlt das Haus"));
+    let page = open(&app, "/ort/dach").await.body;
+    assert!(page.contains("Ein Floor von") && page.contains("Kellernacht"));
+    assert!(open(&app, "/event/1")
+        .await
+        .body
+        .contains(r#"href="/ort/dach""#));
+
+    // Whoever follows the floor has the night on the wall.
+    assert!(!open(&app, "/").await.body.contains("Kellernacht"));
+    app.store
+        .set_follow(me, "venue", "dach", true)
+        .await
+        .unwrap();
+    assert!(open(&app, "/").await.body.contains("Kellernacht"));
+
+    let page = open(&app, "/ort/keller/haeuser").await.body;
+    assert!(page.contains("/ort/dach/haus-entfernen"));
+    post(&app, "/ort/dach/haus-entfernen", "").await;
+    assert!(app.store.venue("dach").await.unwrap().is_none());
+    assert!(app.store.event(1).await.unwrap().is_some());
+}

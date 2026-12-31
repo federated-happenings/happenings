@@ -14,7 +14,7 @@
 {% if venue.profile_id.is_some() %}<p class="strip" style="margin-top:12px"><span>Nur du siehst diesen Ort. Er verschwindet mit seinem letzten Event.</span></p>{% endif %}
 {% if far %}<form class="strip" method="post" action="/staedte" style="margin-top:12px"><input type="hidden" name="name" value="{{ venue.city }}"><span>Zu weit für deine Wand zuhause</span><button>Wand für {{ venue.city }}</button></form>{% endif %}
 {% if curator %}{% if let Some(t) = twin %}<p class="strip"><span>Dieses Haus steht noch einmal hier, als {{ t.name }}</span><a href="/ort/{{ t.id }}">Ansehen</a></p>{% endif %}{% endif %}
-{% if let Some(w) = whole %}<p class="p" style="margin-top:12px">Gehört zu <a href="/ort/{{ w.id }}">{{ w.name }}</a>. Die Termine stehen auf deren Website.</p>{% endif %}
+{% if let Some(w) = whole %}<p class="p" style="margin-top:12px">{% if venue.floor %}Ein Floor von <a href="/ort/{{ w.id }}">{{ w.name }}</a>. Hier steht, was auf diesem Floor läuft.{% else %}Gehört zu <a href="/ort/{{ w.id }}">{{ w.name }}</a>. Die Termine stehen auf deren Website.{% endif %}</p>{% endif %}
 {% if curator %}{% for v in channels %}{% if v.asks %}<p class="strip"><span>Diese Website geht auch ohne Sprachmodell. Passt der Vorschlag?</span><a href="/ort/{{ venue.id }}/rezept/{{ v.c.id }}">Ansehen</a></p>{% endif %}{% endfor %}{% endif %}
 {% if curator && unhoused > 0 %}<p class="strip"><span>{% if unhoused == 1 %}Bei einem Event fehlt das Haus{% else %}Bei {{ unhoused }} Events fehlt das Haus{% endif %}</span><a href="/ort/{{ venue.id }}/haeuser">Zuordnen</a></p>{% endif %}
 {% if roams %}<p class="p" style="margin-top:12px">Das ist kein fester Ort. Die Events finden an wechselnden Orten statt.</p>{% endif %}
@@ -27,6 +27,7 @@
 {% if curator %}<details class="under trim" id="genre-falsch"><summary>Genre falsch?</summary><form method="post" action="/ort/{{ venue.id }}/genres"><p class="p">Tippe an, was nicht passt. Es zählt dann für {{ venue.name }} nicht mehr, auch nicht aus neuen Events.</p><div class="flex">{% for (name, _n) in usual %}<button class="hp-btn" name="weg" value="{{ name }}" aria-label="{{ name }} passt nicht">{{ name }} <span aria-hidden="true">×</span></button>{% endfor %}</div>{% if !unfit.is_empty() %}<p class="hint">Passt hier nicht:</p><div class="flex">{% for name in unfit %}<button class="hp-btn" name="dazu" value="{{ name }}">{{ name }} wieder zählen</button>{% endfor %}</div>{% endif %}</form></details>{% endif %}</section>{% endif %}
 <div class="split"><div>
 {% if !houses.is_empty() %}<h2 id="haeuser">Häuser</h2><div class="signs">{% for r in houses %}{% call ui::sign(r) %}{% endfor %}</div>{% endif %}
+{% if !floors.is_empty() %}<h2 id="floors">Floors</h2><div class="signs">{% for r in floors %}{% call ui::sign(r) %}{% endfor %}</div>{% endif %}
 <h2>Termine</h2>
 <div id="termine">{% if !lines.is_empty() %}{% call ui::lines(lines) %}{% else if reading.is_some() %}<p class="p">Sie erscheinen hier, sobald alles gelesen ist.</p>{% else %}<p class="p">Gerade nichts angekündigt.</p>{% endif %}</div>
 </div>
@@ -53,6 +54,7 @@
 {% if own && reading.is_none() %}<form method="post" action="/ort/{{ venue.id }}/lesen" style="margin-top:8px"><button class="hp-btn">Jetzt lesen</button></form>{% endif %}
 </div></details>
 {% if whole.is_none() && !roams && own %}<details class="fold"><summary>Häuser</summary><p class="p" style="margin-bottom:12px">Hat die Website mehrere Orte, bekommt jeder seine eigene Adresse.</p><p><a class="hp-btn" href="/ort/{{ venue.id }}/haeuser{% if houses.is_empty() %}?suchen=1{% endif %}">{% if houses.is_empty() %}Häuser hinzufügen{% else %}Häuser bearbeiten{% endif %}</a></p></details>{% endif %}
+{% if !stages.is_empty() %}<details class="fold"><summary>Floors</summary><form method="post" action="/ort/{{ venue.id }}/floors"><p class="p" style="margin-bottom:12px">Im Line-up steht immer dabei, wer auf welchem Floor spielt. Ist ein Floor fast ein eigener Club, gib ihm eine eigene Seite. Dann kann man ihm einzeln folgen.</p><div class="flex">{% for s in stages %}<button class="hp-btn" name="name" value="{{ s }}">{{ s }}</button>{% endfor %}{% if stages.len() > 1 %}<button class="hp-btn" name="name" value="">Alle {{ stages.len() }}</button>{% endif %}</div></form></details>{% endif %}
 <details class="fold"><summary>Angaben</summary><div id="angaben">
 <form class="stack-form" method="post" action="/ort/{{ venue.id }}/angaben">
 <label class="hp-field">Name<input name="name" value="{{ venue.name }}" required></label>

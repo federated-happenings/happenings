@@ -145,7 +145,7 @@ pub async fn links(State(app): State<App>, Curator(me): Curator) -> Result<Html<
         let mut houses: Vec<_> = world
             .venues
             .values()
-            .filter(|v| v.part_of.as_ref() == Some(&venue.id))
+            .filter(|v| v.part_of.as_ref() == Some(&venue.id) && !v.floor)
             .collect();
         houses.sort_by(|a, b| a.name.cmp(&b.name));
         let open = |e: &&happenings_store::EventRow| e.venue_id == venue.id && e.houses.is_empty();

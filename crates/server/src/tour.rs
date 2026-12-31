@@ -329,7 +329,9 @@ pub(crate) async fn venue(
         .filter(|(s, _)| *s >= 0.85)
         .max_by(|a, b| a.0.total_cmp(&b.0));
     if let Some((_, v)) = best {
-        return Ok(v.id.clone());
+        // On a floor only if the event's page says so: it belongs to the venue.
+        let whole = v.part_of.as_ref().filter(|_| v.floor);
+        return Ok(whole.unwrap_or(&v.id).clone());
     }
     let whole = [name, address, city]
         .into_iter()

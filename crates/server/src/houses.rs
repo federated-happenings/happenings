@@ -259,18 +259,7 @@ pub async fn add(
     let id = match known.iter().find(same) {
         Some(v) => v.id.clone(),
         None => {
-            let base = pages::slug(name);
-            let taken = |id: &str| known.iter().any(|v| v.id == id);
-            let id = match taken(&base) || base.is_empty() {
-                true => format!("{}-{base}", whole.id),
-                false => base,
-            };
-            let mut free = id.clone();
-            let mut n = 2;
-            while taken(&free) {
-                free = format!("{id}-{n}");
-                n += 1;
-            }
+            let free = free_id(&known, whole, name);
             app.store
                 .save_venue(&Venue {
                     id: free.clone(),
@@ -303,6 +292,39 @@ pub async fn letter_all(app: &App) -> anyhow::Result<usize> {
         }
     }
     Ok(left)
+}
+
+/// An address of its own for a house or a floor.
+fn free_id(known: &[Venue], whole: &Venue, name: &str) -> String {
+    let base = pages::slug(name);
+    let taken = |id: &str| known.iter().any(|v| v.id == id);
+    let id = match taken(&base) || base.is_empty() {
+        true => format!("{}-{base}", whole.id),
+        false => base,
+    };
+    let mut free = id.clone();
+    let mut n = 2;
+    while taken(&free) {
+        free = format!("{id}-{n}");
+        n += 1;
+    }
+    free
+}
+
+/// Gives a floor an entry of its own (ADR 0072), dressed like its venue.
+pub async fn add_floor(app: &App, whole: &Venue, name: &str) -> anyhow::Result<()> {
+    let known = app.store.venues().await?;
+    let id = free_id(&known, whole, name);
+    let floor = Venue {
+        id: id.clone(),
+        name: name.to_owned(),
+        paper: whole.paper.clone(),
+        ink: whole.ink.clone(),
+        face: whole.face.clone(),
+        ..Venue::default()
+    };
+    app.store.add_floor(&whole.id, &floor).await?;
+    letter(app, &id).await
 }
 
 /// Draws the name of a house as its mark: the website has one logo for all of them, and that does

@@ -118,6 +118,8 @@ struct Twin {
 #[template(path = "pages/event.html")]
 struct EventPage {
     page: Page,
+    /// Who plays when, if its page says so. `back.acts` are then those it leaves out.
+    floors: Vec<super::lineup::Floor>,
     ticket: Ticket,
     event: EventRow,
     facts: Facts,
@@ -242,7 +244,10 @@ impl Reading {
             }
             Some(r) => {
                 busy |= offered && r.next_at <= now && (r.again || r.state == "waiting");
-                let again = r.again || event.kind() == SchemaType::Festival || r.poster.is_empty();
+                let again = r.again
+                    || r.late
+                    || event.kind() == SchemaType::Festival
+                    || r.poster.is_empty();
                 match r.state.as_str() {
                     "done" => {
                         when = format!("gelesen {}", labels::ago(r.changed_at));
@@ -251,6 +256,9 @@ impl Reading {
                         let names = r.lineup.lines().count();
                         if names > 0 {
                             how.push(labels::count(names, "Name", "Namen"));
+                        }
+                        if r.details().slots.iter().any(|s| s.start.is_some()) {
+                            how.push("mit Uhrzeiten".into());
                         }
                         if offered && again {
                             next = soon(r.next_at);
@@ -611,7 +619,18 @@ pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
     let opening = (exhibition && !event.cancelled() && event.ends() > now)
         .then(|| Opening::of(&venue, now, app.config.tz))
         .flatten();
+    let read = app.store.research(id).await?;
+    let read = read.filter(|r| r.state == "done" && Some(&r.url) == event.url.as_ref());
+    let slots = read.map(|r| r.details().slots).unwrap_or_default();
+    let (venues, artists) = (&person.follows.venues, &person.follows.artists);
+    let (floors, on) = super::lineup::floors(&event, slots, venues, artists, app.config.tz);
+    let mut back = Back::of(&app, &show, &event).await?;
+    if !floors.is_empty() {
+        back.acts.retain(|a| !on.contains(&a.id));
+        back.people = "Außerdem";
+    }
     Ok(html(&EventPage {
+        floors,
         opening,
         art,
         twins,
@@ -620,7 +639,7 @@ pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
             false => Page::new(event.title.clone(), "aktuell", &person).back("/", "Aktuell"),
         }
         .of(&person, paper, ink, face),
-        back: Back::of(&app, &show, &event).await?,
+        back,
         ticket,
         facts: Facts::of(&event, app.config.tz).beyond_the_sheet(),
         reasons,
