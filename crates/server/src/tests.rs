@@ -819,8 +819,16 @@ async fn phones_reach_search_and_settings() {
             assert!(page.contains(&link), "{path}: {link}");
         }
     }
+    let add = r#"<a class="find add" href="/neu" aria-label="Event hinzufügen">"#;
+    for (path, there) in [
+        ("/orte", true),
+        ("/neu", false),
+        ("/einstellungen/wand", false),
+    ] {
+        assert_eq!(open(&app, path).await.body.contains(add), there, "{path}");
+    }
     let start = open(&app, "/start?schritt=1").await.body;
-    assert!(!start.contains(r#"class="find""#) && !start.contains(r#"class="gear""#));
+    assert!(!start.contains(r#"class="find"#) && !start.contains(r#"class="gear""#));
 }
 
 #[tokio::test]
