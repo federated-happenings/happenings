@@ -47,7 +47,7 @@
 {% if loop.index == 3 || (loop.last && loop.index < 3) %}{% call ask() %}{% endif %}{% endfor %}</div>{% endif %}
 {% if let Some(c) = calendar %}<nav class="hp-togs" id="monate" aria-label="Monate">{% for m in c.months %}<a class="hp-tog" href="{{ m.href() }}" data-day>{% if loop.first %}Heute{% else %}{{ m.name }}{% endif %}</a>{% endfor %}</nav>
 {{ c }}{% endif %}
-{% if !trouble.is_empty() %}<div style="margin-top:32px">{% for (id, name, what) in trouble %}<p class="strip"><span>{{ name }} {{ what }}</span><a href="/ort/{{ id }}#quelle">Ansehen</a></p>{% endfor %}</div>{% endif %}
+{% if !trouble.is_empty() %}<div style="margin-top:32px">{% for (what, href) in trouble %}<p class="strip"><span>{{ what }}</span><a href="{{ href }}">Ansehen</a></p>{% endfor %}</div>{% endif %}
 {% if !trips.is_empty() %}<h2 id="reise">Lohnt die Reise</h2><div class="tight">{% for (id, head, at, why) in trips %}<a class="row" href="/event/{{ id }}"><div><b>{{ head }}</b><small>{{ at }}. {{ why }}</small></div></a>{% endfor %}</div>{% endif %}
 <div class="below{% if !rest.is_empty() && !running.is_empty() %} two{% endif %}">
 {% if !rest.is_empty() %}<div><h2>Außerdem</h2>{% call ui::days(rest) %}

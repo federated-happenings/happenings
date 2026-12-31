@@ -657,6 +657,7 @@ pub async fn start(
         .collect();
     venues.sort_by(|a, b| a.0.total_cmp(&b.0));
     let s = person.profile.settings.clone();
+    let curator = person.profile.role >= Role::Curator;
     html(&StartPage {
         page: Page {
             bare: true,
@@ -669,13 +670,13 @@ pub async fn start(
             .take(30)
             .map(|(_, v, d)| {
                 let on = person.follows.venues.contains(&v.id);
-                let state = super::venues::state(&app, &channels, &v.id);
+                let state = super::venues::state(&app, &channels, &v.id, curator);
                 (v, on, d, state)
             })
             .collect(),
         following: person.follows.venues.len(),
         mail: app.mailer.is_some(),
-        curator: person.profile.role >= Role::Curator,
+        curator,
         s,
         feed,
     })
