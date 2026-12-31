@@ -101,6 +101,8 @@ struct Link {
     site: String,
     state: String,
     trouble: bool,
+    /// Nothing is on there, and we know why.
+    quiet: bool,
     /// Where its events go: address, name, colours. Empty: to changing places.
     signs: Vec<(String, String, String)>,
     /// Events whose house nobody knows, and where to say it.
@@ -157,9 +159,12 @@ pub async fn links(State(app): State<App>, Curator(me): Curator) -> Result<Html<
             Some(_) => ("Wartet auf deine Antwort".into(), true),
             None => standing(c.last_error.as_ref(), c.last_success),
         };
-        let reading = !state(&app, std::slice::from_ref(c), &venue.id).is_empty() && !trouble;
+        let silence = c.silence().filter(|_| !trouble);
+        let reading = !state(&app, std::slice::from_ref(c), &venue.id, true).is_empty() && !trouble;
         if reading {
             said = "Wird gerade gelesen".into();
+        } else if let Some(q) = &silence {
+            said = format!("{}. „{}“", labels::quiet(q), q.quote);
         } else if let Some(how) = c.extractor.as_deref().filter(|_| !trouble) {
             said = format!("{said}, {}", labels::extractor(how));
         }
@@ -168,6 +173,7 @@ pub async fn links(State(app): State<App>, Curator(me): Curator) -> Result<Html<
             site: site(&c.url),
             state: said,
             trouble,
+            quiet: silence.is_some(),
             signs: houses
                 .into_iter()
                 .map(|v| {
@@ -188,6 +194,7 @@ pub async fn links(State(app): State<App>, Curator(me): Curator) -> Result<Html<
             site: site(a.url.as_deref().unwrap_or_default()),
             state,
             trouble,
+            quiet: false,
             signs: vec![(format!("/kuenstler/{}", a.id), a.name, String::new())],
             unhoused: None,
             read: format!("/kuenstler/{}/lesen", a.id),
@@ -195,7 +202,14 @@ pub async fn links(State(app): State<App>, Curator(me): Curator) -> Result<Html<
         });
     }
     // What needs somebody comes first.
-    links.sort_by_key(|l| (!l.trouble, l.unhoused.is_none(), l.site.to_lowercase()));
+    links.sort_by_key(|l| {
+        (
+            !l.trouble,
+            l.unhoused.is_none(),
+            !l.quiet,
+            l.site.to_lowercase(),
+        )
+    });
     html(&LinksPage {
         page: Page::scene(&app, "Links", "links", &person).await?,
         links,

@@ -65,7 +65,7 @@ const NO_PROGRAMME: [&str; 8] = [
     "logo", "icon", "sponsor", "avatar", "portrait", "banner", ".svg", ".gif",
 ];
 
-fn month(word: &str) -> Option<usize> {
+pub(crate) fn month(word: &str) -> Option<usize> {
     MONTHS
         .iter()
         .position(|names| names.iter().any(|n| word.starts_with(n)))

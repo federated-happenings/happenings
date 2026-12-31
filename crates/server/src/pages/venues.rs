@@ -88,7 +88,7 @@ impl Row {
             distance: person.km(Some(v)).map(labels::distance).unwrap_or_default(),
             events: labels::count(n, "Event", "Events"),
             follows,
-            state: state(app, channels, &v.id),
+            state: state(app, channels, &v.id, person.profile.role >= Role::Curator),
             venue: v.clone(),
         }
     }
@@ -127,11 +127,14 @@ pub fn colours(v: &Venue, quiet: bool) -> String {
     })
 }
 
-/// What to know about reading a venue, in a few words. Empty if all is well.
-pub fn state(app: &App, channels: &[Channel], venue: &str) -> &'static str {
+/// What to know about reading a venue, in a few words. Empty if all is well, or if somebody asks who
+/// cannot do anything about it.
+pub fn state(app: &App, channels: &[Channel], venue: &str, curator: bool) -> &'static str {
     let mut own = channels.iter().filter(|c| c.venue_id == venue);
     if own.clone().any(|c| app.progress.step(c.id).is_some()) {
         "wird gerade gelesen"
+    } else if !curator {
+        ""
     } else if own.clone().any(|c| c.doubt.is_some()) {
         "wartet auf eine Antwort"
     } else if own.any(|c| c.last_error.is_some()) {
@@ -489,6 +492,8 @@ struct VenuePage {
     feed: String,
     /// How far reading is, if somebody is at it.
     reading: Option<String>,
+    /// Why nothing is on, and the sentence on its website that says so.
+    silence: Option<(String, String)>,
     /// What a reading brought a moment ago.
     note: String,
     /// Read, and still no events: offer ways on.
@@ -552,6 +557,7 @@ pub async fn show(
         .collect();
     let mut own = false;
     let mut failed = false;
+    let mut silence = None;
     let mut steps = Vec::new();
     let mut result: Option<(usize, usize)> = None;
     for c in app.store.channels().await? {
@@ -576,6 +582,9 @@ pub async fn show(
         }
         own = true;
         failed |= c.last_error.is_some();
+        if let Some(q) = c.silence().filter(|_| c.last_error.is_none()) {
+            silence = Some((labels::quiet(&q), q.quote));
+        }
         steps.extend(app.progress.step(c.id));
         if let Some((found, new)) = app.progress.result(c.id) {
             let (f, n) = result.unwrap_or_default();
@@ -741,10 +750,12 @@ pub async fn show(
         lettered: app.store.prints_name(&id).await?,
         marks,
         reading: steps.first().map(|s| labels::step(*s)),
-        fruitless: steps.is_empty()
+        fruitless: silence.is_none()
+            && steps.is_empty()
             && own
             && events_empty
             && (failed || result.is_some_and(|(found, _)| found == 0)),
+        silence,
         note: match result.filter(|_| steps.is_empty()) {
             Some((0, _)) => "Keine kommenden Events gefunden.".into(),
             Some((n, new)) => {

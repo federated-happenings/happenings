@@ -1,7 +1,7 @@
 //! Background jobs: read channels that are due, send and receive calendar mail.
 
 use crate::progress::{Claim, Kind, Step};
-use crate::reader::ReadError;
+use crate::reader::{ReadError, Reading};
 use crate::{
     agent, backups, demo, doubles, errands, houses, invites, judge, labels, lend, listens, looks,
     musicbrainz, network, plugins, preview, profile, publish, push, recipes, reminders, research,
@@ -9,6 +9,7 @@ use crate::{
 };
 use chrono::{DateTime, Utc};
 use happenings_core::houses::House;
+use happenings_core::quiet::{Quiet, Why};
 use happenings_core::{choice, fit, EventCandidate, SchemaType};
 use happenings_store::{Channel, Outcome, RunResult};
 use std::collections::HashMap;
@@ -434,6 +435,7 @@ pub async fn read(
     if channel.kind != "demo" {
         app.count(Kind::Programme).await;
     }
+    let mut silence = Silence::default();
     let (candidates, result) = if channel.kind == "demo" {
         let found = demo::candidates(&channel.venue_id, Utc::now(), app.config.tz);
         let result = RunResult::Read {
@@ -461,13 +463,16 @@ pub async fn read(
         }
         if let (Err(ReadError::Nothing), Some(model)) = (&reading, &app.model()) {
             let houses = app.store.houses(&channel.venue_id).await?;
+            let today = Utc::now().with_timezone(&app.config.tz).date_naive();
+            // The break is over, says the page itself. It may not have changed a word.
+            let resumes = channel.silence().is_some_and(|q| q.is_over(today));
             let memory = agent::Memory {
                 houses: houses.into_iter().map(|h| h.name).collect(),
                 pages: channel.pages.as_deref(),
                 hash: channel
                     .raw_hash
                     .as_deref()
-                    .filter(|_| !channel.unsorted)
+                    .filter(|_| !channel.unsorted && !resumes)
                     .and_then(|h| h.strip_suffix(reach.as_str())),
                 rules: Some(&channel.rules),
                 claim: Some(claim),
@@ -484,10 +489,24 @@ pub async fn read(
         if matches!(reading, Err(ReadError::Nothing)) && app.model().is_none() {
             reading = lend::instead(app, channel).await?;
         }
+        let same = |r: &Reading| {
+            !channel.unsorted
+                && channel.raw_hash.as_deref() == Some(&*format!("{}{reach}", r.raw_hash))
+        };
+        if let Ok(r) = &reading {
+            silence = Silence::of(app, channel, r, same(r)).await?;
+        }
+        // Pages that only said why nothing is on are no programme.
+        let programme = channel.pages.is_some() && channel.quiet.is_none();
         match reading {
             // The model has never seen an event here. The page may draw its programme with
             // scripts, so an agent with a browser should look.
-            Ok(r) if r.extractor == "llm" && r.pages.is_empty() && channel.pages.is_none() => {
+            Ok(r)
+                if r.extractor == "llm"
+                    && r.pages.is_empty()
+                    && !programme
+                    && silence.quiet.is_none() =>
+            {
                 let unseen = RunResult::Unseen {
                     message: ReadError::Unseen.to_string(),
                     raw_hash: r.raw_hash,
@@ -496,9 +515,8 @@ pub async fn read(
                 return Ok(Err(ReadError::Unseen));
             }
             Ok(mut r) => {
+                let unchanged = same(&r);
                 r.raw_hash.push_str(&reach);
-                let unchanged =
-                    !channel.unsorted && channel.raw_hash.as_deref() == Some(r.raw_hash.as_str());
                 r.candidates = wanted(app, channel, r.candidates).await?;
                 let result = RunResult::Read {
                     extractor: r.extractor.into(),
@@ -526,11 +544,75 @@ pub async fn read(
         }
     };
     let tally = settle(app, channel, candidates, &result).await?;
+    if !tally.held {
+        silence.keep(app, channel).await?;
+    }
     // Only a model helps out where a recipe was enough before.
     if matches!(&result, RunResult::Read { extractor, .. } if extractor == "llm") {
         app.store.recipe_broke(channel.id).await?;
     }
     Ok(Ok(tally))
+}
+
+/// Nothing is on, for a reason the website gives, or for none.
+#[derive(Default)]
+struct Silence {
+    quiet: Option<Quiet>,
+    /// So many upcoming events were known, and now there is not one.
+    gone: usize,
+}
+
+/// One event may be put off. More of them do not vanish without a word.
+const MISSED: usize = 2;
+
+impl Silence {
+    async fn of(app: &App, c: &Channel, r: &Reading, same: bool) -> anyhow::Result<Silence> {
+        let now = Utc::now();
+        if same {
+            return Ok(Silence {
+                quiet: c.silence(),
+                gone: c.gone as usize,
+            });
+        }
+        let ahead = |e: &EventCandidate| e.end_date.unwrap_or(e.start_date) >= now;
+        if r.candidates.iter().any(ahead) {
+            return Ok(Silence::default());
+        }
+        // Events of an organiser on the road are kept with the places they are at.
+        let known = match c.rules.roams {
+            true => 0,
+            false => app.store.told_by(c.id, now).await?.len(),
+        };
+        let paused = r.quiet.as_ref().is_some_and(|q| q.why == Why::Pause);
+        if known >= MISSED && !paused {
+            return Ok(Silence {
+                quiet: None,
+                gone: known,
+            });
+        }
+        // Once the last of them is over, the page still owes us a word.
+        Ok(Silence {
+            gone: if r.quiet.is_none() {
+                c.gone as usize
+            } else {
+                0
+            },
+            quiet: r.quiet.clone(),
+        })
+    }
+
+    async fn keep(&self, app: &App, c: &Channel) -> anyhow::Result<()> {
+        if let Some(q) = &self.quiet {
+            app.store.fell_quiet(c.id, q).await?;
+        }
+        if self.gone > 0 {
+            let message = labels::gone(self.gone);
+            app.store
+                .went_missing(c.id, self.gone as i64, &message)
+                .await?;
+        }
+        Ok(())
+    }
 }
 
 /// What of it people want to have from this source.
