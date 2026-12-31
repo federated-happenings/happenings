@@ -441,8 +441,12 @@ impl Store {
     }
 
     /// An artist by name, added if nobody here has heard of them: people may follow somebody
-    /// who plays nowhere near at the moment.
+    /// who plays nowhere near at the moment. A name somebody removed is back, too.
     pub async fn artist_named(&self, name: &str) -> Result<i64> {
+        self.allow_name(name).await?;
+        if let Some(id) = self.artist_called(name).await? {
+            return Ok(id);
+        }
         sqlx::query("INSERT INTO artist (name) VALUES (?) ON CONFLICT DO NOTHING")
             .bind(name)
             .execute(&self.db)

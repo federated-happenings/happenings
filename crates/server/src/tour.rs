@@ -9,8 +9,8 @@ use crate::agent::{self, Memory};
 use crate::area::{Area, Spot};
 use crate::present::ARTIST_RADIUS_KM;
 use crate::progress::Kind;
-use crate::reader::ReadError;
-use crate::{geocode, pages, App};
+use crate::reader::{parse_address, ReadError};
+use crate::{geocode, pages as web, recognise, App};
 use chrono::{DateTime, Duration, Utc};
 use happenings_core::geo::{distance_km, Point};
 use happenings_core::{choice, matching, EventCandidate};
@@ -44,31 +44,67 @@ impl Reach {
     }
 }
 
+/// Do we look for dates there? Platforms, calendars for everybody and encyclopedias are only
+/// linked to, and so is somebody's page in the Fediverse.
+pub fn is_read(url: &str) -> bool {
+    let Ok(url) = parse_address(url) else {
+        return false;
+    };
+    !recognise::is_profile(&url)
+        && recognise::by_address(&url).is_none()
+        && !url.path().starts_with("/@")
+}
+
+/// The pages of an artist that are read: the website, and what else has dates.
+pub fn pages(a: &Artist) -> Vec<String> {
+    let mut all: Vec<String> = a.url.iter().cloned().collect();
+    for l in a.links.lines().filter(|l| is_read(l)) {
+        if !all.iter().any(|p| p == l) {
+            all.push(l.to_owned());
+        }
+    }
+    all
+}
+
+pub fn is_ahead(c: &EventCandidate, now: DateTime<Utc>) -> bool {
+    c.end_date.unwrap_or(c.start_date + Duration::hours(24)) > now
+}
+
 /// Once a minute, after the venues. `true` if there is news.
 pub async fn round(app: &App) -> anyhow::Result<bool> {
     let mut news = false;
     for artist in app.store.touring().await? {
-        let Some(mut tour) = app.store.tour(artist.id).await? else {
-            continue;
-        };
-        let error = tour.last_error.as_deref();
-        let error = error.filter(|_| tour.last_run.is_some());
-        let due = agent::due_again(app, error).await?;
-        if due.unwrap_or_else(|| tour.is_due(Utc::now())) {
-            let before = tour.found.clone();
-            let page = format!("/kuenstler/{}", artist.id);
-            let at_work = app.bench.begin(Kind::Tour, &artist.name, page);
-            read(app, &artist, &mut tour).await?;
-            drop(at_work);
-            app.count(Kind::Tour).await;
-            if tour.found != before {
-                tour.reach.clear();
-            }
-            app.store.save_tour(&tour).await?;
+        for url in pages(&artist) {
+            news |= turn(app, &artist, &url).await?;
         }
-        news |= place(app, &artist, tour).await?;
     }
     Ok(news)
+}
+
+/// One page, if it is due.
+async fn turn(app: &App, artist: &Artist, url: &str) -> anyhow::Result<bool> {
+    let mut tour = app.store.tour(artist.id, url).await?;
+    let error = tour.last_error.as_deref();
+    let error = error.filter(|_| tour.last_run.is_some());
+    let due = agent::due_again(app, error).await?;
+    if due.unwrap_or_else(|| tour.is_due(Utc::now())) {
+        let before = tour.found.clone();
+        let page = format!("/kuenstler/{}", artist.id);
+        let at_work = app.bench.begin(Kind::Tour, &artist.name, page);
+        read(app, artist, &mut tour).await?;
+        drop(at_work);
+        app.count(Kind::Tour).await;
+        if tour.found != before {
+            tour.reach.clear();
+        }
+        // Somebody took the link away while it was read.
+        let now = app.store.artist(artist.id).await?;
+        if !now.is_some_and(|a| pages(&a).iter().any(|p| p == url)) {
+            return Ok(false);
+        }
+        app.store.save_tour(&tour).await?;
+    }
+    place(app, artist, tour).await
 }
 
 /// Feed, event data, language model, like for a venue.
@@ -125,7 +161,7 @@ fn of_artist(mut c: EventCandidate, artist: &Artist) -> EventCandidate {
     }
     if c.source_uid.is_none() {
         // Without it every look would count as another merger.
-        let place = pages::slug(&locality(&c).unwrap_or_default());
+        let place = web::slug(&locality(&c).unwrap_or_default());
         c.source_uid = Some(format!("{}#{place}", c.start_date.format("%Y%m%d")));
     }
     c
@@ -351,7 +387,7 @@ pub(crate) async fn venue(
         return Ok(v.id.clone());
     }
     let at = exact.map_or(around, |l| l.at);
-    let slug = pages::slug(name);
+    let slug = web::slug(name);
     let mut id = slug.clone();
     let mut n = 2;
     while known.iter().any(|v| v.id == id) {

@@ -93,7 +93,7 @@ async fn a_model_helps_where_the_website_is_silent() {
 }
 
 /// A server for one test.
-async fn serve(site: Router) -> String {
+pub(super) async fn serve(site: Router) -> String {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = format!("http://{}", listener.local_addr().unwrap());
     tokio::spawn(async move { axum::serve(listener, site).await.unwrap() });
@@ -275,4 +275,86 @@ async fn the_scene_has_a_page_for_each_kind() {
     ] {
         assert!(links.contains(part), "{part}: {links}");
     }
+}
+
+#[tokio::test]
+async fn a_venue_gets_more_links_and_loses_them() {
+    let site = web().await;
+    let app = app(|_| {}).await;
+    started(&app).await;
+    let form = format!("url={site}/museum&art=ort&name=Fluss");
+    add(&app, &form).await;
+    let more = post(&app, "/ort/fluss/link", &format!("url={site}/still")).await;
+    assert_eq!(more.location, "/ort/fluss#links");
+    post(&app, "/ort/fluss/link", "url=instagram.com/fluss").await;
+    settled(&app).await;
+    assert_eq!(app.store.venues().await.unwrap().len(), 1);
+    let page = open(&app, "/ort/fluss").await.body;
+    assert!(page.contains("Nur verlinkt") && page.contains("/still entfernen"));
+    // A slip, a calendar of many places, and nothing at all.
+    for wrong in [
+        &*format!("{site}/fehlt"),
+        "eventim.de/x",
+        "javascript:alert(1)",
+    ] {
+        let answer = post(&app, "/ort/fluss/link", &format!("url={wrong}")).await;
+        assert_eq!(answer.status, StatusCode::UNPROCESSABLE_ENTITY, "{wrong}");
+    }
+
+    // It asks before, and only the last one may take the venue along.
+    let still = format!("url={site}/still");
+    let ask = |url: String| {
+        let q = url::form_urlencoded::Serializer::new(String::new())
+            .append_pair("weg", &url)
+            .finish();
+        format!("/ort/fluss?{q}")
+    };
+    let page = open(&app, &ask(format!("{site}/still"))).await.body;
+    assert!(page.contains("Link entfernen</button>") && !page.contains("Link und Ort"));
+    post(&app, "/ort/fluss/link/entfernen", &still).await;
+    let insta = "url=https://instagram.com/fluss";
+    post(&app, "/ort/fluss/link/entfernen", insta).await;
+    let page = open(&app, "/ort/fluss").await.body;
+    assert!(!page.contains("Nur verlinkt") && !page.contains("/still"));
+    assert!(!open(&app, "/links").await.body.contains("/still"));
+    let page = open(&app, &ask(format!("{site}/museum"))).await.body;
+    assert!(page.contains("Link und Ort"));
+    let form = format!("url={site}/museum&ganz=1");
+    let gone = post(&app, "/ort/fluss/link/entfernen", &form).await;
+    assert_eq!(gone.location, "/links");
+    assert!(app.store.venues().await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn an_artist_is_read_from_several_pages() {
+    let site = web().await;
+    let app = app(|_| {}).await;
+    started(&app).await;
+    let form = format!("name=Die+Probe&links={site}/still%0Ainstagram.com/probe");
+    let path = post(&app, "/kuenstler/neu", &form).await.location;
+    let id: i64 = path.rsplit('/').next().unwrap().parse().unwrap();
+    post(&app, &format!("{path}/link"), &format!("url={site}/tour")).await;
+    crate::tour::round(&app).await.unwrap();
+    let read = app.store.tour(id, &format!("{site}/tour")).await.unwrap();
+    assert!(!read.dates().is_empty());
+    let page = open(&app, &path).await.body;
+    assert!(page.contains("Nur verlinkt") && page.contains("Anderswo"));
+    assert_eq!(
+        open(&app, "/links")
+            .await
+            .body
+            .matches("class=\"away\"")
+            .count(),
+        2
+    );
+
+    // The next page is their website then.
+    let form = format!("url={site}/still");
+    post(&app, &format!("{path}/link/entfernen"), &form).await;
+    let a = app.store.artist(id).await.unwrap().unwrap();
+    assert_eq!(a.url, Some(format!("{site}/tour")));
+    assert_eq!(a.links, "https://instagram.com/probe");
+    let form = format!("url={site}/tour&ganz=1");
+    post(&app, &format!("{path}/link/entfernen"), &form).await;
+    assert!(app.store.artist(id).await.unwrap().is_none());
 }

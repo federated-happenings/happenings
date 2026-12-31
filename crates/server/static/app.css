@@ -254,7 +254,8 @@ details>summary::-webkit-details-marker{display:none}
 @media(min-width:760px){.guest h1.m{font-size:min(56px,calc((100vw - var(--side) - 60px)/(var(--word,8)*var(--cw))))}}
 
 /* Navigation. Phone: a pill that floats above the page with the places, icon above word, and the
-   search as a round key beside it. The settings are at the top right there, see layout.html.
+   search as a round key beside it, with a smaller one for a new event above that. The settings are
+   at the top right there, see layout.html.
    --dock is how far it reaches up from the lower edge. */
 .foot{display:contents}#fold,.bar .gear,.find{display:none}
 .tabs sup{font:700 12px/1 var(--font-text);align-self:center}
@@ -268,6 +269,13 @@ html{--tabs:62px;--afloat:max(12px,calc(env(safe-area-inset-bottom,0px) + 4px));
 .tabs .on{z-index:-1;top:3px;left:calc(50% - 25px);width:50px;height:28px;border-radius:14px;background:color-mix(in srgb,var(--ink) 16%,transparent)}
 .tabs sup{position:absolute;top:6px;left:calc(50% + 13px)}
 .find{display:grid;place-items:center;right:var(--edge);width:var(--tabs);color:var(--ink)}.find .ico{width:22px;height:22px}.find[aria-current]{background:var(--ink);color:var(--on-ink)}
+.add{--key-size:54px;right:calc(var(--edge) + (var(--tabs) - var(--key-size))/2);bottom:calc(var(--dock) + 10px);width:var(--key-size);height:var(--key-size)}
+/* What stands at the lower edge keeps clear of it. */
+.app:has(.add) main{padding-bottom:calc(var(--dock) + 80px)}.app:has(.add)~.toast{right:88px}
+/* The answers in Discover are never covered: on a low screen the sheet gets smaller and the key for
+   a new event goes. */
+.disc{max-width:clamp(250px,calc((100svh - var(--bar) - var(--dock) - 94px)/1.414),420px)}
+@media(max-height:800px){.app:has(.disc) .add{display:none}}
 }
 /* Only WebKit on an iPhone knows this property. There the pill is glass, and the place somebody
    is at is marked from edge to edge. */
@@ -383,17 +391,17 @@ main.beside>*{grid-column:2}.beside>.crumb,.sections h1,.sections small{display:
    bar slides to the new place. Browsers without view transitions just change the page. */
 @media(prefers-reduced-motion:no-preference){
 @view-transition{navigation:auto}
-.bar{view-transition-name:bar}#mark{view-transition-name:mark}.tabs{view-transition-name:tabs}.tabs .on{view-transition-name:tab-on}.find{view-transition-name:find}
+.bar{view-transition-name:bar}#mark{view-transition-name:mark}.tabs{view-transition-name:tabs}.tabs .on{view-transition-name:tab-on}.find{view-transition-name:find}.add{view-transition-name:add}
 ::view-transition-group(*){animation-duration:.24s;animation-timing-function:var(--e-paste)}
 ::view-transition-old(root){animation:none}
 ::view-transition-new(root){animation:hp-paste .24s var(--e-paste) both;mix-blend-mode:normal}
 /* A poster grows into the page of its event and goes back to its place. */
 .bleed .hp-ticket{view-transition-name:poster}
 ::view-transition-group(poster){animation-duration:.28s;animation-timing-function:var(--snap);z-index:2}
-::view-transition-group(bar),::view-transition-group(tabs),::view-transition-group(find){z-index:3}::view-transition-group(mark),::view-transition-group(tab-on){z-index:4}
+::view-transition-group(bar),::view-transition-group(tabs),::view-transition-group(find),::view-transition-group(add){z-index:3}::view-transition-group(mark),::view-transition-group(tab-on){z-index:4}
 ::view-transition-old(poster),::view-transition-new(poster){width:100%;height:100%;object-fit:cover;object-position:50% 0;animation:none}
 /* While it moves, the blur of the glass belongs to the group, which does not know the round ends. */
-@media(max-width:759px){::view-transition-group(tabs),::view-transition-group(find){border-radius:calc(var(--tabs)/2)}}
+@media(max-width:759px){::view-transition-group(tabs),::view-transition-group(find),::view-transition-group(add){border-radius:calc(var(--tabs)/2)}}
 /* One print at a time: two that fade into each other look like a mistake. */
 ::view-transition-old(poster){display:none}
 html:active-view-transition-type(open)::view-transition-old(root){animation:vt-out .07s linear both}
@@ -533,3 +541,4 @@ html[data-theme=nacht]{--tint:9%}@media(prefers-color-scheme:dark){html:not([dat
 @media(max-width:599px){.links .row{grid-template-columns:24px minmax(0,1fr) auto}.links .row>p{grid-column:2/4;grid-row:2}}
 .scene>.tools.start>:only-child{flex:none;width:174px}.scene>.tools.start:has(>:only-child){grid-template-columns:174px}
 .only{display:grid;gap:4px;max-width:560px;margin:0 0 20px;padding:16px;background:var(--paper);border-radius:var(--radius);box-shadow:var(--lift)}.only h2{margin:0}
+.links .row p a.away{background:none;padding:5px 0 5px 8px;color:inherit;text-decoration:underline;text-underline-offset:3px}

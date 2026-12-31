@@ -8,7 +8,7 @@ use super::kin::Kin;
 use super::museums::Seen;
 use super::mutes::{self, Hidden};
 use super::venues::Look;
-use super::{html, return_path, Page};
+use super::{html, links, return_path, Page};
 use crate::auth::{Curator, Me};
 use crate::error::{AppError, Result};
 use crate::labels;
@@ -621,7 +621,23 @@ pub async fn show(State(app): State<App>, Me(me): Me, Path(id): Path<i64>) -> Re
         .flatten();
     let read = app.store.research(id).await?;
     let read = read.filter(|r| r.state == "done" && Some(&r.url) == event.url.as_ref());
-    let slots = read.map(|r| r.details().slots).unwrap_or_default();
+    let mut slots = read.map(|r| r.details().slots).unwrap_or_default();
+    // The page goes on printing names that were corrected or removed here (ADR 0073).
+    let printed: Vec<String> = slots
+        .iter()
+        .map(|s| matching::without_instrument(&s.name).to_owned())
+        .collect();
+    let corrected = app.store.corrected(&printed).await?;
+    slots.retain_mut(|s| {
+        match corrected.get(&matching::without_instrument(&s.name).to_lowercase()) {
+            Some(Some(name)) => {
+                s.name = name.clone();
+                true
+            }
+            Some(None) => false,
+            None => true,
+        }
+    });
     let (venues, artists) = (&person.follows.venues, &person.follows.artists);
     let (floors, on) = super::lineup::floors(&event, slots, venues, artists, app.config.tz);
     let mut back = Back::of(&app, &show, &event).await?;
@@ -878,6 +894,10 @@ struct ArtistPage {
     url: Option<String>,
     /// (address, name)
     links: Vec<(String, String)>,
+    naming: super::artists::Naming,
+    /// For curators, with those we read.
+    rows: Vec<links::Link>,
+    leaving: Option<links::Leaving>,
     elsewhere: Elsewhere,
     entry: super::artists::Entry,
     portrait: super::profiles::Portrait,
@@ -893,10 +913,23 @@ struct ArtistPage {
     look: Look,
 }
 
+impl ArtistPage {
+    fn path(&self) -> String {
+        format!("/kuenstler/{}", self.id)
+    }
+
+    /// A page cannot be read: worth seeing at once.
+    fn stuck(&self) -> bool {
+        self.rows.iter().any(|l| l.trouble.is_some())
+    }
+}
+
 pub async fn artist(
     State(app): State<App>,
     Me(me): Me,
     Path(id): Path<i64>,
+    Query(wanted): Query<super::artists::Wanted>,
+    Query(away): Query<links::Away>,
 ) -> Result<Html<String>> {
     let artist = app.store.artist(id).await?.ok_or(AppError::NotFound)?;
     let world = World::load(&app, Some(me.id)).await?;
@@ -915,8 +948,14 @@ pub async fn artist(
         .filter(|e| e.artists.iter().any(|a| a.id == id))
         .cloned()
         .collect();
-    let elsewhere = super::artists::elsewhere(&app, id, &dates).await?;
+    let naming =
+        super::artists::naming(&app, id, &artist.name, &wanted.name, &world.events).await?;
+    let elsewhere = super::artists::elsewhere(&app, &artist, &dates).await?;
+    let touring = app.store.touring().await?;
+    let followed = touring.iter().any(|a| a.id == id);
     let mut entry = super::artists::entry(&app, id, &artist.links).await?;
+    let leaving = links::leaving_artist(&app, &artist, &away.weg).await?;
+    let rows = links::of_artist(&app, &artist, followed).await?;
     // Whoever is looked at is next in line, within the budget.
     app.store.wonder(id, chrono::Utc::now()).await?;
     let portrait = super::profiles::portrait(&app, id).await?;
@@ -992,6 +1031,9 @@ pub async fn artist(
         ),
         curator: person.profile.role >= Role::Curator,
         url: artist.url,
+        naming,
+        rows,
+        leaving,
         elsewhere,
         entry,
         portrait,
