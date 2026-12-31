@@ -6,9 +6,12 @@
 
 use crate::reader::ReadError;
 use crate::App;
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::time::Duration;
+use tokio::sync::Mutex;
+use tokio::time::Instant;
 use url::Url;
 
 pub const BRAVE: &str = "https://api.search.brave.com/res/v1/web/search";
@@ -20,6 +23,14 @@ const LONGEST: u64 = 120;
 /// Where the instance keeps what was set in the app: a [`Setup`], or `off`.
 const SETUP: &str = "search";
 const OFF: &str = "off";
+/// Until when the engine is left alone: a [`Rest`].
+const REST: &str = "search_rest";
+/// The longest rest, in minutes.
+const LONG_REST: i64 = 12 * 60;
+/// Everybody knows her. An engine that finds nothing about her finds nothing at all.
+pub const KNOWN: &str = "Pina Bausch Tanztheater";
+/// When we last asked. The engines behind SearXNG take many questions in a row for an attack.
+static LAST: Mutex<Option<Instant>> = Mutex::const_new(None);
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Hit {
@@ -54,6 +65,8 @@ pub enum SearchError {
     Key,
     #[error("Der Suchdienst hat gerade genug von uns")]
     Busy,
+    #[error("Die Suchmaschinen hinter SearXNG sperren uns gerade")]
+    Blocked,
     #[error("Der Suchdienst meldet einen Fehler (Status {0})")]
     Status(u16),
     #[error("{0}")]
@@ -93,6 +106,7 @@ pub async fn choose(app: &App, setup: Option<Setup>) -> anyhow::Result<()> {
         None => OFF.into(),
     };
     app.store.set_instance(SETUP, &value).await?;
+    app.store.set_instance(REST, "").await?;
     Ok(())
 }
 
@@ -101,8 +115,75 @@ pub async fn ready(app: &App) -> bool {
     matches!(setup(app).await, Ok(Some(_)))
 }
 
-/// Asks the search engine. At most ten hits, the best first.
+#[derive(Serialize, Deserialize)]
+struct Rest {
+    until: DateTime<Utc>,
+    minutes: i64,
+}
+
+async fn rest(app: &App) -> anyhow::Result<Option<Rest>> {
+    let kept = app.store.instance(REST).await?;
+    Ok(kept.and_then(|json| serde_json::from_str(&json).ok()))
+}
+
+/// Until when nobody should ask, because the engine has had enough of us.
+pub async fn resting(app: &App) -> anyhow::Result<Option<DateTime<Utc>>> {
+    let until = rest(app).await?.map(|r| r.until);
+    Ok(until.filter(|t| *t > Utc::now()))
+}
+
+/// First for half an hour, then for longer.
+async fn leave_alone(app: &App, why: &SearchError) -> anyhow::Result<()> {
+    let minutes = rest(app).await?.map_or(30, |r| r.minutes * 2);
+    let minutes = minutes.min(LONG_REST);
+    tracing::warn!("web search: {why}, next try in {minutes} min");
+    let until = Utc::now() + chrono::Duration::minutes(minutes);
+    let json = serde_json::to_string(&Rest { until, minutes })?;
+    app.store.set_instance(REST, &json).await?;
+    Ok(())
+}
+
+/// Asks the search engine, slowly, and not at all while it has had enough of us. At most ten
+/// hits, the best first. Nothing found means that there is nothing, not that nobody looked.
 pub async fn web(app: &App, query: &str) -> Result<Vec<Hit>> {
+    let internal = |e: anyhow::Error| SearchError::Internal(format!("{e:#}"));
+    if resting(app).await.map_err(internal)?.is_some() {
+        return Err(SearchError::Blocked);
+    }
+    let setup = setup(app).await.map_err(internal)?;
+    let gap = match setup.map(|s| s.kind) {
+        _ if cfg!(test) => Duration::ZERO,
+        Some(Kind::Searxng) => Duration::from_secs(60),
+        _ => Duration::from_millis(1100),
+    };
+    let mut last = LAST.lock().await;
+    if let Some(t) = *last {
+        tokio::time::sleep_until(t + gap).await;
+    }
+    let found = match ask(app, query).await {
+        // Silent engines and an unknown name look the same. One question tells them apart.
+        Ok((hits, true)) if hits.is_empty() => match ask(app, KNOWN).await {
+            Ok((known, _)) if known.is_empty() => Err(SearchError::Blocked),
+            Ok(_) => Ok(hits),
+            Err(e) => Err(e),
+        },
+        Ok((hits, _)) => Ok(hits),
+        Err(e) => Err(e),
+    };
+    *last = Some(Instant::now());
+    match &found {
+        Ok(_) => app
+            .store
+            .set_instance(REST, "")
+            .await
+            .map_err(|e| internal(e.into()))?,
+        Err(e) => leave_alone(app, e).await.map_err(internal)?,
+    }
+    found
+}
+
+/// Asks once, now. Also says whether some engine behind it did not answer.
+pub async fn ask(app: &App, query: &str) -> Result<(Vec<Hit>, bool)> {
     let internal = |e: anyhow::Error| SearchError::Internal(format!("{e:#}"));
     let setup = setup(app).await.map_err(internal)?;
     let setup = setup.ok_or(SearchError::Missing)?;
@@ -138,8 +219,12 @@ pub async fn web(app: &App, query: &str) -> Result<Vec<Hit>> {
     }
     let answer: Value = answer.json().await.map_err(|_| SearchError::NoJson)?;
     Ok(match setup.kind {
-        Kind::Searxng => hits(&answer["results"], "content"),
-        Kind::Brave => hits(&answer["web"]["results"], "description"),
+        Kind::Searxng => {
+            let silent = answer["unresponsive_engines"].as_array();
+            let silent = silent.is_some_and(|s| !s.is_empty());
+            (hits(&answer["results"], "content"), silent)
+        }
+        Kind::Brave => (hits(&answer["web"]["results"], "description"), false),
     })
 }
 
@@ -159,6 +244,49 @@ fn hits(list: &Value, snippet: &str) -> Vec<Hit> {
     };
     let all = list.as_array().map(Vec::as_slice).unwrap_or_default();
     all.iter().filter_map(hit).take(HITS).collect()
+}
+
+/// The address of somebody's profile at SoundCloud, also from the address of one of their tracks.
+pub fn at_soundcloud(url: &Url) -> Option<Url> {
+    const OTHERS: [&str; 10] = [
+        "discover", "search", "tags", "charts", "stream", "you", "pages", "upload", "jobs",
+        "oembed",
+    ];
+    let host = url.host_str()?;
+    if !["soundcloud.com", "www.soundcloud.com", "m.soundcloud.com"].contains(&host) {
+        return None;
+    }
+    let who = url.path_segments()?.next()?;
+    if who.is_empty() || who.contains('.') || OTHERS.contains(&who) {
+        return None;
+    }
+    Url::parse(&format!("https://soundcloud.com/{who}")).ok()
+}
+
+/// Name and description of a profile at SoundCloud, as HTML, from the address SoundCloud has for
+/// programs. The profile itself is empty without a browser.
+pub async fn soundcloud(app: &App, profile: &Url) -> Result<String, ReadError> {
+    let base = app.config.soundcloud_url.as_deref();
+    let mut url = Url::parse(base.ok_or(ReadError::Address)?).map_err(|_| ReadError::Address)?;
+    url.query_pairs_mut()
+        .extend_pairs([("format", "json"), ("url", profile.as_str())]);
+    let answer = patiently(app, url).await?;
+    let text = |key: &str| answer[key].as_str().unwrap_or_default().to_owned();
+    let plain = |s: &str| {
+        s.replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('"', "&quot;")
+    };
+    let about = text("description");
+    let links = about.split_whitespace().filter(|w| w.starts_with("http"));
+    let links: String = links
+        .map(|l| format!("<a href=\"{}\">Link</a> ", plain(l)))
+        .collect();
+    let lines: String = about
+        .lines()
+        .map(|l| format!("<p>{}</p>", plain(l)))
+        .collect();
+    Ok(format!("<h1>{}</h1>{lines}{links}", plain(&text("title"))))
 }
 
 /// Wikipedia says how long to wait when it has had enough, and we do.

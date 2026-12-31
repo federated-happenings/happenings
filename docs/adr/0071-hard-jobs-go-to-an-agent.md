@@ -1,4 +1,4 @@
-# 69. Hard jobs go to an agent that runs already
+# 71. Hard jobs go to an agent that runs already
 
 - Status: accepted
 - Date: 2026-12-31

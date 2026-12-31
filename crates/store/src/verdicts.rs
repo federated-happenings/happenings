@@ -39,6 +39,8 @@ pub struct Told {
     /// What its own page says.
     pub page: String,
     pub genres: String,
+    /// Who else plays there.
+    pub others: String,
 }
 
 impl Store {
@@ -123,10 +125,13 @@ impl Store {
         Ok(sqlx::query_as(
             "SELECT e.title, e.schema_type, v.name AS venue, v.city,
                 coalesce(e.description, '') AS description, coalesce(r.description, '') AS page,
-                coalesce(r.genres, '') AS genres
+                coalesce(r.genres, '') AS genres,
+                coalesce((SELECT group_concat(name, ', ') FROM (SELECT a.name FROM event_artist x
+                    JOIN artist a ON a.id = x.artist_id
+                    WHERE x.event_id = e.id AND x.artist_id != ?1 LIMIT 12)), '') AS others
              FROM event e JOIN event_artist ea ON ea.event_id = e.id JOIN venue v ON v.id = e.venue_id
                 LEFT JOIN research r ON r.event_id = e.id AND r.state = 'done'
-             WHERE ea.artist_id = ? AND e.visibility != 'private'
+             WHERE ea.artist_id = ?1 AND e.visibility != 'private'
              ORDER BY e.start_date DESC LIMIT 5",
         )
         .bind(artist)
